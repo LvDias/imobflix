@@ -2,7 +2,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditEntry, Channel, outbox};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, outbox};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -167,7 +167,7 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
         "create",
         "property",
         Uuid::now_v7(),
-        json!({ "title": "Casa" }),
+        AuditChanges::new().value("title", "Casa"),
     )
     .into_event(workspace_id)
     .unwrap();
@@ -255,9 +255,15 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     let broken = outbox::OutboxEvent::new(workspace_id, "audit.recorded", json!({ "bad": true }));
     let unknown = outbox::OutboxEvent::new(workspace_id, "nobody.listens", json!({}));
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
-    let good = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
-        .into_event(workspace_id)
-        .unwrap();
+    let good = AuditEntry::new(
+        &writer,
+        "create",
+        "property",
+        Uuid::now_v7(),
+        AuditChanges::new(),
+    )
+    .into_event(workspace_id)
+    .unwrap();
     let mut tx = pool.begin().await.unwrap();
     for event in [&broken, &unknown, &good] {
         outbox::publish(&mut tx, event).await.unwrap();
@@ -284,9 +290,15 @@ async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let workspace_id = Uuid::now_v7();
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
-    let event = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
-        .into_event(workspace_id)
-        .unwrap();
+    let event = AuditEntry::new(
+        &writer,
+        "create",
+        "property",
+        Uuid::now_v7(),
+        AuditChanges::new(),
+    )
+    .into_event(workspace_id)
+    .unwrap();
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &event).await.unwrap();
     tx.commit().await.unwrap();
@@ -324,9 +336,15 @@ async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events
             outbox::publish(&mut tx, &poison).await.unwrap();
         }
     }
-    let good = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
-        .into_event(workspace_id)
-        .unwrap();
+    let good = AuditEntry::new(
+        &writer,
+        "create",
+        "property",
+        Uuid::now_v7(),
+        AuditChanges::new(),
+    )
+    .into_event(workspace_id)
+    .unwrap();
     outbox::publish(&mut tx, &good).await.unwrap();
     tx.commit().await.unwrap();
     sqlx::query(

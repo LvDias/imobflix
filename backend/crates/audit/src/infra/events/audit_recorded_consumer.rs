@@ -49,3 +49,60 @@ impl AuditRecordedConsumer {
         Ok(response.data.id())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shared_kernel::{AuditChanges, outbox};
+
+    #[sqlx::test(migrations = false)]
+    async fn sensitive_values_never_reach_the_outbox_or_the_audit_records(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        crate::migrate(&pool).await.unwrap();
+        let workspace_id = Uuid::now_v7();
+        let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+        let sensitive = [
+            ("cpf", "529.982.247-25"),
+            ("cnpj", "12ABC34501DE35"),
+            ("bank_account", "9876543-2"),
+            ("bank_branch", "4321"),
+            ("pix_key", "corretora@example.com"),
+        ];
+        let changes = sensitive
+            .iter()
+            .fold(AuditChanges::new(), |changes, (field, value)| {
+                changes.masked(field, value)
+            })
+            .changed("address")
+            .value("professional_name", "Corretora Exemplo");
+        let event = AuditEntry::new(&writer, "update", "profile", Uuid::now_v7(), changes)
+            .into_event(workspace_id)
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        outbox::publish(&mut tx, &event).await.unwrap();
+        tx.commit().await.unwrap();
+
+        AuditRecordedConsumer::new(pool.clone())
+            .handle(&event)
+            .await
+            .unwrap();
+
+        let in_outbox: String = sqlx::query_scalar("SELECT payload::text FROM kernel.outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let in_audit: String = sqlx::query_scalar("SELECT changes::text FROM audit.records")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        for stored in [in_outbox, in_audit] {
+            for (field, value) in sensitive {
+                assert!(stored.contains(field), "{field} missing");
+                assert!(!stored.contains(value), "{field} leaked");
+            }
+            assert!(stored.contains("•••.•••.•••-25"));
+            assert!(stored.contains(r#""address": {"changed": true}"#));
+            assert!(stored.contains("Corretora Exemplo"));
+        }
+    }
+}
