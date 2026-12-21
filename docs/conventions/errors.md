@@ -14,6 +14,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Verification code that cannot be used, `field: "code"` (`code_invalid`, `code_expired`, `code_blocked`) | 422 |
 | Not logged in | 401 |
 | No permission | 403 |
+| Signed in, but without a workspace yet (`workspace_required`) | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version | 409 |

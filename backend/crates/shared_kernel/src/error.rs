@@ -25,6 +25,8 @@ pub enum UseCaseError {
     Unauthorized,
     #[error("forbidden")]
     Forbidden,
+    #[error("workspace required")]
+    WorkspaceRequired,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("method not allowed")]
@@ -70,7 +72,7 @@ impl UseCaseError {
             | UseCaseError::CodeExpired
             | UseCaseError::CodeBlocked => StatusCode::UNPROCESSABLE_ENTITY,
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
-            UseCaseError::Forbidden => StatusCode::FORBIDDEN,
+            UseCaseError::Forbidden | UseCaseError::WorkspaceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             UseCaseError::Conflict(_) => StatusCode::CONFLICT,
@@ -120,6 +122,11 @@ impl UseCaseError {
             UseCaseError::Forbidden => (
                 "forbidden",
                 "Você não tem permissão para esta ação.".into(),
+                None,
+            ),
+            UseCaseError::WorkspaceRequired => (
+                "workspace_required",
+                "Crie sua conta para continuar.".into(),
                 None,
             ),
             UseCaseError::NotFound(_) => ("not_found", "Registro não encontrado.".into(), None),
@@ -226,6 +233,12 @@ mod tests {
                 403,
                 "forbidden",
                 "Você não tem permissão para esta ação.",
+            ),
+            (
+                UseCaseError::WorkspaceRequired,
+                403,
+                "workspace_required",
+                "Crie sua conta para continuar.",
             ),
             (
                 UseCaseError::NotFound("audit_record"),
