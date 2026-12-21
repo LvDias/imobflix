@@ -294,7 +294,7 @@ mod tests {
 
     #[tokio::test]
     async fn status_201_without_a_message_id_is_not_sent() {
-        for code in [190, 131_042, 131_048, 132_001, 132_015] {
+        for code in [190, 131_042, 131_048, 132_000, 132_001, 132_015, 132_016] {
             let result = send(WhatsAppMode::CloudApi, meta_refusal(code)).await;
             assert_eq!(result, (Err("whatsapp_refused".into()), 1), "{code}");
         }

@@ -222,6 +222,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_unreachable_resend_is_an_external_failure() {
+        let gateway = ResendEmailGateway {
+            endpoint: "http://127.0.0.1:1/emails".into(),
+            retry_delay: Duration::ZERO,
+            ..ResendEmailGateway::new("re_invented", "no-reply@example.com").unwrap()
+        };
+
+        let (result, logs) = captured_logs(gateway.send(&message())).await;
+
+        assert_eq!(result.unwrap_err().status().as_u16(), 502);
+        assert_eq!(logs.matches("Resend did not answer").count(), 3, "{logs}");
+        for secret in ["ana@", "123456", "re_invented"] {
+            assert!(!logs.contains(secret), "{secret} in {logs}");
+        }
+    }
+
+    #[tokio::test]
     async fn permanent_failures_are_not_repeated() {
         let long_wait = Reply {
             retry_after: Some("60"),
@@ -232,6 +249,9 @@ mod tests {
             failure(400, "validation_error"),
             failure(401, "restricted_api_key"),
             failure(403, "validation_error"),
+            failure(403, "suspended_api_key"),
+            failure(404, "not_found"),
+            failure(405, "method_not_allowed"),
             failure(409, "invalid_idempotent_request"),
             failure(422, "invalid_parameter"),
             failure(429, "daily_quota_exceeded"),
