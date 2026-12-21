@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use axum::Json;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
@@ -182,17 +182,27 @@ impl From<sqlx::Error> for UseCaseError {
     }
 }
 
+fn failing_field<E: Error + 'static>(rejection: &(dyn Error + 'static)) -> Option<String> {
+    std::iter::successors(Some(rejection), |&error| error.source())
+        .find_map(|error| error.downcast_ref::<serde_path_to_error::Error<E>>())
+        .map(|error| error.path().to_string())
+        .filter(|path| path != ".")
+}
+
 impl From<QueryRejection> for UseCaseError {
     fn from(rejection: QueryRejection) -> Self {
-        let field = std::iter::successors(Some(&rejection as &dyn Error), |&error| error.source())
-            .find_map(|error| {
-                error.downcast_ref::<serde_path_to_error::Error<serde::de::value::Error>>()
-            })
-            .map(|error| error.path().to_string())
-            .filter(|path| path != ".");
         UseCaseError::Validation {
-            field,
+            field: failing_field::<serde::de::value::Error>(&rejection),
             message: "Parâmetros de consulta inválidos.".into(),
+        }
+    }
+}
+
+impl From<JsonRejection> for UseCaseError {
+    fn from(rejection: JsonRejection) -> Self {
+        UseCaseError::Validation {
+            field: failing_field::<serde_json::Error>(&rejection),
+            message: "Dados inválidos. Confira o preenchimento.".into(),
         }
     }
 }
@@ -373,5 +383,37 @@ mod tests {
             UseCaseError::Forbidden.into_response().status(),
             StatusCode::FORBIDDEN
         );
+    }
+
+    #[tokio::test]
+    async fn malformed_json_returns_422_on_the_offending_field_without_echoing_the_value() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Body {
+            #[allow(dead_code)]
+            phone: String,
+        }
+        for (content_type, body, field) in [
+            (true, r#"{"phone": 4321}"#, Some("phone")),
+            (true, r#"{"phone": "4321"} trailing"#, None),
+            (true, "{}", None),
+            (false, r#"{"phone": "4321"}"#, None),
+        ] {
+            let mut request = axum::http::Request::post("/");
+            if content_type {
+                request = request.header(header::CONTENT_TYPE, "application/json");
+            }
+            let rejection = <Json<Body> as axum::extract::FromRequest<()>>::from_request(
+                request.body(axum::body::Body::from(body)).unwrap(),
+                &(),
+            )
+            .await
+            .unwrap_err();
+
+            let error = UseCaseError::from(rejection);
+
+            assert_eq!(error.status().as_u16(), 422, "{body}");
+            assert_eq!(error.body().error.field.as_deref(), field, "{body}");
+            assert!(!error.to_string().contains("4321"));
+        }
     }
 }
