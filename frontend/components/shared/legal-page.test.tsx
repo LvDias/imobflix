@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { brandName } from "@/lib/brand";
 import { LegalPage } from "./legal-page";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -12,7 +13,7 @@ it("shows version, placeholder and the other page, with support as plain text wh
   expect(screen.getByRole("heading", { level: 1, name: "Termos de uso" })).toBeInTheDocument();
   expect(screen.getByText(/^Versão .+, de .+\.$/)).toBeInTheDocument();
   expect(
-    screen.getByText("Texto provisório. A versão final será publicada antes da abertura do Imobflix."),
+    screen.getByText(`Texto provisório. A versão final será publicada antes da abertura do ${brandName}.`),
   ).toBeInTheDocument();
   expect(screen.getByText("Dúvidas? Fale com o suporte.")).toBeInTheDocument();
   expect(screen.getAllByRole("link")).toHaveLength(1);

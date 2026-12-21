@@ -98,3 +98,28 @@ test("Configurações shows every row to the owner and a full-width Sair at 360p
   await main.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
 });
+
+test("code and phone fields accept a paste from the clipboard at 360px", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "/componentes", 360);
+  for (const [label, copied, value] of [
+    ["Código do celular", "123 456", "123456"],
+    ["Celular com DDD", "+55 11 91234-5678", "(11) 91234-5678"],
+  ]) {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), copied);
+    await page.getByLabel(label).focus();
+    await page.keyboard.press("ControlOrMeta+V");
+    await expect(page.getByLabel(label)).toHaveValue(value);
+  }
+});
+
+test("Esc closes the confirm dialog and returns focus to its trigger at 360px", async ({ page }) => {
+  await open(page, "/componentes", 360);
+  const trigger = page.getByRole("button", { name: "Remover da conta" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
