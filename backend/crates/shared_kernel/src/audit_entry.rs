@@ -7,14 +7,13 @@ use crate::{Actor, AuditChanges, Channel, OutboxEvent, UseCaseError};
 pub const AUDIT_RECORDED: &str = "audit.recorded";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub struct AuditEntry {
     pub actor_id: Uuid,
     pub channel: Channel,
     pub action: String,
     pub entity: String,
     pub entity_id: Uuid,
-    pub changes: Value,
+    changes: Value,
 }
 
 impl AuditEntry {
@@ -33,6 +32,10 @@ impl AuditEntry {
             entity_id,
             changes: changes.into(),
         }
+    }
+
+    pub fn changes(&self) -> &Value {
+        &self.changes
     }
 
     pub fn into_event(self, workspace_id: Uuid) -> Result<OutboxEvent, UseCaseError> {

@@ -36,12 +36,12 @@ impl AuditRecordedConsumer {
                 &system,
                 RegisterAuditRecordRequest {
                     event_id: event.id,
+                    changes: entry.changes().clone(),
                     actor_id: entry.actor_id,
                     channel: entry.channel,
                     action: entry.action,
                     entity: entry.entity,
                     entity_id: entry.entity_id,
-                    changes: entry.changes,
                     occurred_at: event.occurred_at,
                 },
             )
