@@ -11,16 +11,32 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `deny.toml` | `cargo deny` policy: advisories, permissive licenses, duplicate versions warn |
 | `Dockerfile` | multi-stage build, base images pinned by digest, distroless non-root runtime (build context: `backend/`). Dependencies are cached by building stub sources first, no BuildKit needed; a new crate needs its manifest `COPY` and stub there |
 | `app/` | binary: config from env, Axum router under `/api`, dev actor layer, outbox dispatcher, migrations on startup, OpenAPI |
-| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `Actor`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Storage` (S3 + in-memory) |
+| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`, `WORKSPACE_CREATED`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
+| `crates/auth/` | users, workspaces, members, limits; see "Auth base" |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
 
 A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app` runs them in order at startup.
 
 ## Key flows
 
-- Request actor: `Actor` is an Axum extractor reading request extensions; missing actor → 401. In Phase 0, `app/src/http.rs` injects a dev actor only when `APP_ENV=development` (`DEV_WORKSPACE_ID`, `DEV_USER_ID`). Phase 1 replaces that layer with real auth.
+- Request actor: `Actor` is an Axum extractor reading request extensions; missing actor → 401, or 403 `workspace_required` when there is a `SignedInUser`. In Phase 0, `app/src/http.rs` injects a dev actor only when `APP_ENV=development` (`DEV_WORKSPACE_ID`, `DEV_USER_ID`). Phase 1 replaces that layer with real auth.
 - Audit: a module writes its change and `AuditEntry::into_event(..)` via `shared_kernel::outbox::publish` in the same transaction. `app/src/dispatcher.rs` locks pending rows (`FOR UPDATE SKIP LOCKED`), hands each one to the consumer of its type in `Consumers`, marks them processed. A failed delivery backs off exponentially (`attempts`, `next_attempt_at`, `last_error`); after `outbox::MAX_ATTEMPTS` it gets `failed_at` and leaves the queue. `audit.records.event_id` is unique, so redelivery stores once.
+
+## Auth base
+
+`crates/auth` is built by several tasks at once. Areas do not import each other; what two of them share is here.
+
+- **Tables** (`auth.*`): `users` (an unfinished sign-up is a row without `email_verified_at`/`phone_verified_at`; only verified channels are unique), `workspaces`, `members`, `rate_limits`. New columns and tables come in the area's own migration.
+- **`AuthContext`** carries the pool, configuration, `Secrets`, `PasswordHasher`, `RateLimiter` and gateways. An area adds `infra/http/<area>/` with `router(&AuthContext) -> Router` and an `ApiDoc`, and one line each in `infra/http/mod.rs`; the `merge` goes before `.layer`, or the route gets no `ClientIp`.
+- **Value objects** validate and return 422 on a fixed `field`: `Email` (`email`), `Phone` (`phone`), `Password` (`password`), `Document` (`document`), `Role` (`role`). Their `Debug` hides the value.
+- **`Secrets`**: `generate_code`, `generate_token`, `hash`/`verify` (HMAC with a purpose; include the code's id in the value of a 6-digit code), `encrypt`/`decrypt` (AES-256-GCM; the context names field and owner, such as `totp:<user id>`).
+- **`PasswordHasher::verify(password, None)`** costs the same as a real check; call it for an unknown e-mail.
+- **`RateLimiter`**: `reserve` several `AuthLimits` before the attempt, all or none; `release` if the attempt must not count (successful sign-in, refused send). Subjects are stored as HMAC. For IP limits use `ClientIp::limit_subject()`.
+- **Who is calling**: the session middleware inserts `SignedInUser` and, if there is a member, `Member::actor(channel)`. `Actor` in a handler answers 401 when signed out and 403 `workspace_required` without a workspace. Both are plain request extensions in tests.
+- **Cookies**: `infra/http/cookies.rs`. `pending_flow::SIGN_UP` signs the sign-up in progress, issued by sign-up and by sign-in.
+- **JSON bodies**: take `Result<Json<T>, JsonRejection>` and use `?`; give text fields `#[serde(default)]`, so a missing one fails in its value object with the right `field`.
+- **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`.
 
 ## Commands (from `backend/`)
 
