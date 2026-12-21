@@ -2,6 +2,7 @@ pub mod invitation;
 pub mod marketing_consent;
 pub mod member;
 pub mod password;
+pub mod profile;
 pub mod session;
 pub mod sign_up;
 pub mod workspace;

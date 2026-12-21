@@ -10,7 +10,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, outbox};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, InMemoryStorage, outbox};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -57,6 +57,7 @@ fn router_with(
         },
         email_gateway,
         whatsapp_gateway,
+        Arc::new(InMemoryStorage::default()),
     );
     http::router(pool, auth, dev_actor)
 }
@@ -207,6 +208,8 @@ fn openapi_documents_every_route() {
         "/api/sign-ups/current/{channel}/codes",
         "/api/sign-ups/current/{channel}/confirm",
         "/api/marketing-consent",
+        "/api/profile",
+        "/api/profile/photo",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
