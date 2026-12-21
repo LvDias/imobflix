@@ -12,3 +12,5 @@ Items that must be done before the first production deploy. From security review
 - [ ] Production Compose: only Caddy publishes ports; api and web run with `no-new-privileges`, `cap_drop: [ALL]`, `read_only` (finding 4).
 - [ ] Review compression of `/api/*` responses for BREACH once CSRF tokens or secrets appear in responses (finding 5).
 - [ ] Sensitive values (CPF, RG, bank data) are masked before they enter audit `changes` (finding 6, applies from Phase 1).
+- [ ] Legal basis for the international transfer to Resend (US storage, 30-day content retention, no ANPD standard clauses) confirmed by a lawyer (LGPD art. 33) before real users.
+- [ ] Evolution API configured per docs/product/research/phase-1-evolution-resend.md section 1.2 (own API key, no instance key in webhooks, reduced logs, current Graph version, message storage off); Baileys mode only with a number that can be lost.

@@ -277,3 +277,7 @@ Longest chain: K1 → A0 → A2 → A5 → F4 → E1. A delay in A0 delays every
 Does not block any task.
 
 1. **How long do we keep a sign-up that was never finished?** It holds name, e-mail and phone. *Recommendation:* delete it after 7 days. Until the answer, nothing is deleted.
+
+## Addendum (2026-12-21, Luan)
+
+78. Sign-up shows an optional, unchecked checkbox "Quero receber novidades e ofertas do Imobflix". When checked, the account stores the consent with timestamp and the version of the text; the user can revoke it in Configurações → Segurança (or the profile). Unfinished sign-ups are never deleted. Owner: A1 (backend) and F1 (frontend).

@@ -4,6 +4,9 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 ## 2026-12-21 — Phase 1 GO
 
+- **Unfinished sign-ups are never deleted.** Luan. A future platform admin screen (Luan and his team) will use them for remarketing.
+- **Sign-up gets an optional, unchecked marketing consent checkbox** ("Quero receber novidades e ofertas do Imobflix"), storing date and text version, revocable later. Luan. Only people who opted in may be used for remarketing (LGPD).
+
 Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 question list (PO Q1–Q13, design a–i, research), except:
 
 - **Password requires at least one special character**, on top of 10–128 chars and refusing common passwords.
