@@ -63,6 +63,7 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::fakes::InMemorySubscriptionRepository;
+    use crate::application::usecases::READ_PERMISSION;
     use crate::application::usecases::test_support::actor;
 
     #[tokio::test]
@@ -100,7 +101,7 @@ mod tests {
 
         let error = use_case
             .handle(
-                &actor(Uuid::now_v7(), "billing:read"),
+                &actor(Uuid::now_v7(), READ_PERMISSION),
                 RegisterSubscriptionRequest {
                     started_at: clock::now(),
                 },
