@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::{UseCaseError, clock};
 
 pub const MAX_ATTEMPTS: i32 = 15;
+pub const WORKSPACE_CREATED: &str = "workspace.created";
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct OutboxEvent {

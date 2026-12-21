@@ -5,6 +5,7 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use crate::application::repositories::traits::{
     SubscriptionRepository, UsageRecordRepository, UsageTotals,
 };
+use crate::application::usecases::READ_PERMISSION;
 use crate::enterprise::entities::{Plan, Subscription};
 use crate::enterprise::value_objects::UsagePeriod;
 
@@ -41,7 +42,7 @@ impl GetSubscriptionUseCase {
         actor: &Actor,
         _request: GetSubscriptionRequest,
     ) -> Result<GetSubscriptionResponse, UseCaseError> {
-        actor.require("billing:read")?;
+        actor.require(READ_PERMISSION)?;
 
         let period = UsagePeriod::containing(clock::now());
         let subscription = self
@@ -107,7 +108,10 @@ mod tests {
         }
 
         let response = GetSubscriptionUseCase::new(subscriptions, usage)
-            .handle(&actor(workspace_id, "billing:read"), GetSubscriptionRequest)
+            .handle(
+                &actor(workspace_id, READ_PERMISSION),
+                GetSubscriptionRequest,
+            )
             .await
             .unwrap();
 
@@ -132,7 +136,7 @@ mod tests {
 
         let response = use_case
             .handle(
-                &actor(Uuid::now_v7(), "billing:read"),
+                &actor(Uuid::now_v7(), READ_PERMISSION),
                 GetSubscriptionRequest,
             )
             .await

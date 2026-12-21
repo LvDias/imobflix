@@ -48,15 +48,35 @@ impl Actor {
     }
 }
 
-impl<S: Send + Sync> FromRequestParts<S> for Actor {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignedInUser {
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for SignedInUser {
     type Rejection = UseCaseError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         parts
             .extensions
-            .get::<Actor>()
-            .cloned()
+            .get::<SignedInUser>()
+            .copied()
             .ok_or(UseCaseError::Unauthorized)
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Actor {
+    type Rejection = UseCaseError;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        match parts.extensions.get::<Actor>() {
+            Some(actor) => Ok(actor.clone()),
+            None if parts.extensions.get::<SignedInUser>().is_some() => {
+                Err(UseCaseError::WorkspaceRequired)
+            }
+            None => Err(UseCaseError::Unauthorized),
+        }
     }
 }
 
@@ -76,6 +96,35 @@ mod tests {
         assert!(matches!(
             actor.require("finance:read"),
             Err(UseCaseError::Forbidden)
+        ));
+    }
+
+    #[tokio::test]
+    async fn actor_is_401_when_signed_out_and_403_when_signed_in_without_a_workspace() {
+        let (mut parts, ()) = axum::http::Request::new(()).into_parts();
+        assert!(matches!(
+            Actor::from_request_parts(&mut parts, &()).await,
+            Err(UseCaseError::Unauthorized)
+        ));
+        assert!(matches!(
+            SignedInUser::from_request_parts(&mut parts, &()).await,
+            Err(UseCaseError::Unauthorized)
+        ));
+
+        let user = SignedInUser {
+            user_id: Uuid::now_v7(),
+            session_id: Uuid::now_v7(),
+        };
+        parts.extensions.insert(user);
+        assert_eq!(
+            SignedInUser::from_request_parts(&mut parts, &())
+                .await
+                .unwrap(),
+            user
+        );
+        assert!(matches!(
+            Actor::from_request_parts(&mut parts, &()).await,
+            Err(UseCaseError::WorkspaceRequired)
         ));
     }
 }

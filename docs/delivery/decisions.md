@@ -21,6 +21,16 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Phase 1 config defaults set by the PO** (reversible, in config): 5 refused documents per person/day; 20 invitation e-mails per workspace/day; second sign-in step valid 10 min; a wrong current password counts as a failed sign-in; the R$ 20/day ceiling uses a configured unit price in Baileys mode too; auditing starts at workspace creation. Maestro accepted.
 - **Parallel worktrees use one Postgres per worktree** (`#[sqlx::test]` database names collide across worktrees on one server); only one `make dev` at a time (fixed container names).
 
+- **Auth base (A0), all reversible.** backend-dev.
+  - An unfinished sign-up is a row in `auth.users` without verified channels; only verified channels are unique.
+  - Limits live in one struct (`AuthLimits`), injected by `app`, not in environment variables. Those written "per day" follow the calendar day in `America/Sao_Paulo`; the others are rolling windows. When several refuse, the longest wait is reported.
+  - IPv6 clients are limited by their /64 network. An unreadable `X-Forwarded-For` behind the proxy has its own shared bucket, never the proxy's.
+  - Authentication cookies use the `__Host-` prefix.
+  - `AUTH_HMAC_KEY` and `AUTH_ENCRYPTION_KEY` (64 hexadecimal digits) are required in every environment and must differ. Outside development the API refuses to start with the keys of `.env.example` or with in-memory gateways.
+  - The common-password list keeps only entries that pass the other rules, plus about 40 Brazilian ones added by hand.
+  - `shortcut:` the Sao Paulo business date (`shared_kernel::clock`) uses a fixed UTC-3 offset, since Brazil has had no daylight saving since 2019. If it comes back, use a time zone database.
+  - The API believes `X-Forwarded-For` only from `TRUSTED_PROXIES`. In Compose that is Caddy alone, at a fixed address; production must also list only its proxy.
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21

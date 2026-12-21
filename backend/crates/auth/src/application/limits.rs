@@ -1,0 +1,62 @@
+use time::Duration;
+
+use crate::enterprise::value_objects::RateLimit;
+
+#[derive(Debug, Clone)]
+pub struct AuthLimits {
+    pub code_interval_per_address: RateLimit,
+    pub codes_per_address: RateLimit,
+    pub codes_per_ip: RateLimit,
+    pub sign_ups_per_ip: RateLimit,
+    pub failed_sign_ins_per_email_and_ip: RateLimit,
+    pub failed_sign_ins_per_email: RateLimit,
+    pub failed_sign_ins_per_ip: RateLimit,
+    pub wrong_second_factors_per_user: RateLimit,
+    pub recovery_emails_per_email: RateLimit,
+    pub refused_documents_per_user: RateLimit,
+    pub invitation_emails_per_workspace: RateLimit,
+    pub wrong_attempts_per_code: u16,
+}
+
+impl Default for AuthLimits {
+    fn default() -> Self {
+        let quarter_hour = Duration::minutes(15);
+        Self {
+            code_interval_per_address: RateLimit::rolling(
+                "code_interval_per_address",
+                1,
+                Duration::MINUTE,
+            ),
+            codes_per_address: RateLimit::daily("codes_per_address", 5),
+            codes_per_ip: RateLimit::daily("codes_per_ip", 30),
+            sign_ups_per_ip: RateLimit::daily("sign_ups_per_ip", 10),
+            failed_sign_ins_per_email_and_ip: RateLimit::rolling(
+                "failed_sign_ins_per_email_and_ip",
+                5,
+                quarter_hour,
+            ),
+            failed_sign_ins_per_email: RateLimit::rolling(
+                "failed_sign_ins_per_email",
+                20,
+                Duration::HOUR,
+            ),
+            failed_sign_ins_per_ip: RateLimit::rolling("failed_sign_ins_per_ip", 30, quarter_hour),
+            wrong_second_factors_per_user: RateLimit::rolling(
+                "wrong_second_factors_per_user",
+                5,
+                quarter_hour,
+            ),
+            recovery_emails_per_email: RateLimit::rolling(
+                "recovery_emails_per_email",
+                3,
+                Duration::HOUR,
+            ),
+            refused_documents_per_user: RateLimit::daily("refused_documents_per_user", 5),
+            invitation_emails_per_workspace: RateLimit::daily(
+                "invitation_emails_per_workspace",
+                20,
+            ),
+            wrong_attempts_per_code: 5,
+        }
+    }
+}

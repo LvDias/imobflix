@@ -1,0 +1,119 @@
+use async_trait::async_trait;
+use shared_kernel::UseCaseError;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::MembershipRepository;
+use crate::enterprise::entities::{Member, MemberData};
+use crate::enterprise::value_objects::Role;
+
+pub struct PostgresMembershipRepository {
+    pool: PgPool,
+}
+
+impl PostgresMembershipRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct MemberRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    role: String,
+    finance_granted: bool,
+}
+
+impl TryFrom<MemberRow> for Member {
+    type Error = UseCaseError;
+
+    fn try_from(row: MemberRow) -> Result<Self, Self::Error> {
+        Ok(Member::restore(
+            row.id,
+            MemberData {
+                workspace_id: row.workspace_id,
+                user_id: row.user_id,
+                role: Role::parse(&row.role)?,
+                finance_granted: row.finance_granted,
+            },
+        ))
+    }
+}
+
+#[async_trait]
+impl MembershipRepository for PostgresMembershipRepository {
+    async fn find_by_user_id(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {
+        sqlx::query_as::<_, MemberRow>(
+            "SELECT id, workspace_id, user_id, role, finance_granted FROM auth.members \
+             WHERE user_id = $1 AND deleted_at IS NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{insert_member, insert_user, insert_workspace};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_user_resolves_only_to_the_own_workspace_until_removed(pool: PgPool) {
+        let repository = PostgresMembershipRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        let nobody = insert_user(&pool, "nobody@example.com", "62900000003").await;
+        let workspace_a = insert_workspace(&pool, "52998224725").await;
+        let workspace_b = insert_workspace(&pool, "11144477735").await;
+        insert_member(&pool, workspace_a, ana, Role::Owner).await;
+        insert_member(&pool, workspace_b, bia, Role::Owner).await;
+
+        let found = repository.find_by_user_id(ana).await.unwrap().unwrap();
+        assert_eq!(found.workspace_id(), workspace_a);
+        assert_eq!(found.role(), Role::Owner);
+        let found = repository.find_by_user_id(bia).await.unwrap().unwrap();
+        assert_eq!(found.workspace_id(), workspace_b);
+        assert!(repository.find_by_user_id(nobody).await.unwrap().is_none());
+
+        sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(repository.find_by_user_id(ana).await.unwrap().is_none());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_database_refuses_broken_memberships(pool: PgPool) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        let workspace_a = insert_workspace(&pool, "52998224725").await;
+        let workspace_b = insert_workspace(&pool, "11144477735").await;
+        insert_member(&pool, workspace_a, ana, Role::Owner).await;
+
+        for (workspace_id, user_id, role, finance_granted) in [
+            (workspace_a, bia, "owner", false),
+            (workspace_b, ana, "broker", false),
+            (workspace_b, bia, "assistant", true),
+            (workspace_b, bia, "root", false),
+        ] {
+            let inserted = sqlx::query(
+                "INSERT INTO auth.members (id, workspace_id, user_id, role, finance_granted, created_at, updated_at) \
+                 VALUES ($1, $2, $3, $4, $5, now(), now())",
+            )
+            .bind(Uuid::now_v7())
+            .bind(workspace_id)
+            .bind(user_id)
+            .bind(role)
+            .bind(finance_granted)
+            .execute(&pool)
+            .await;
+            assert!(inserted.is_err(), "{role} {finance_granted}");
+        }
+    }
+}

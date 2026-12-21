@@ -2,7 +2,7 @@ mod usage_consumer;
 mod workspace_created_consumer;
 
 pub use usage_consumer::UsageConsumer;
-pub use workspace_created_consumer::{WORKSPACE_CREATED, WorkspaceCreatedConsumer};
+pub use workspace_created_consumer::WorkspaceCreatedConsumer;
 
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;

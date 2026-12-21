@@ -1,0 +1,52 @@
+use std::sync::Arc;
+
+use ipnet::IpNet;
+use sqlx::PgPool;
+
+use crate::application::gateways::{EmailGateway, WhatsAppGateway};
+use crate::application::limits::AuthLimits;
+use crate::application::ports::{PasswordHasher, Secrets};
+use crate::application::rate_limiter::RateLimiter;
+use crate::infra::crypto::{Argon2PasswordHasher, AuthKeys, AwsLcSecrets};
+use crate::infra::database::PostgresRateLimitRepository;
+
+#[derive(Clone)]
+pub struct AuthConfig {
+    pub keys: AuthKeys,
+    pub limits: AuthLimits,
+    pub trusted_proxies: Vec<IpNet>,
+}
+
+#[derive(Clone)]
+pub struct AuthContext {
+    pub(crate) pool: PgPool,
+    pub(crate) config: AuthConfig,
+    pub(crate) secrets: Arc<dyn Secrets>,
+    pub(crate) password_hasher: Arc<dyn PasswordHasher>,
+    pub(crate) rate_limiter: Arc<RateLimiter>,
+    pub(crate) email_gateway: Arc<dyn EmailGateway>,
+    pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
+}
+
+impl AuthContext {
+    pub fn new(
+        pool: PgPool,
+        config: AuthConfig,
+        email_gateway: Arc<dyn EmailGateway>,
+        whatsapp_gateway: Arc<dyn WhatsAppGateway>,
+    ) -> Self {
+        let secrets: Arc<dyn Secrets> = Arc::new(AwsLcSecrets::new(&config.keys));
+        Self {
+            rate_limiter: Arc::new(RateLimiter::new(
+                Arc::new(PostgresRateLimitRepository::new(pool.clone())),
+                secrets.clone(),
+            )),
+            pool,
+            config,
+            secrets,
+            password_hasher: Arc::new(Argon2PasswordHasher::default()),
+            email_gateway,
+            whatsapp_gateway,
+        }
+    }
+}

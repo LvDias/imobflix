@@ -10,8 +10,6 @@ use crate::application::usecases::subscription::register::{
 };
 use crate::infra::database::PostgresSubscriptionRepository;
 
-pub const WORKSPACE_CREATED: &str = "workspace.created";
-
 pub struct WorkspaceCreatedConsumer {
     register: RegisterSubscriptionUseCase,
 }

@@ -1,11 +1,7 @@
 use std::fmt;
 
-use time::{Date, Duration, OffsetDateTime, UtcOffset};
-
-const SAO_PAULO: UtcOffset = match UtcOffset::from_hms(-3, 0, 0) {
-    Ok(offset) => offset,
-    Err(_) => panic!("invalid offset"),
-};
+use shared_kernel::clock;
+use time::{Date, Duration, OffsetDateTime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsagePeriod {
@@ -14,7 +10,7 @@ pub struct UsagePeriod {
 
 impl UsagePeriod {
     pub fn containing(instant: OffsetDateTime) -> Self {
-        let date = instant.to_offset(SAO_PAULO).date();
+        let date = clock::business_date(instant);
         Self {
             start: date - Duration::days(i64::from(date.day()) - 1),
         }

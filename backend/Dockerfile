@@ -4,10 +4,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY app/Cargo.toml app/
 COPY crates/shared_kernel/Cargo.toml crates/shared_kernel/
 COPY crates/audit/Cargo.toml crates/audit/
+COPY crates/auth/Cargo.toml crates/auth/
 COPY crates/billing/Cargo.toml crates/billing/
-RUN mkdir app/src crates/shared_kernel/src crates/audit/src crates/billing/src \
+RUN mkdir app/src crates/shared_kernel/src crates/audit/src crates/auth/src crates/billing/src \
     && echo 'fn main() {}' > app/src/main.rs \
-    && touch crates/shared_kernel/src/lib.rs crates/audit/src/lib.rs crates/billing/src/lib.rs \
+    && touch crates/shared_kernel/src/lib.rs crates/audit/src/lib.rs crates/auth/src/lib.rs crates/billing/src/lib.rs \
     && cargo build --release --locked -p app
 COPY app app
 COPY crates crates

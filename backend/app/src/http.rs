@@ -1,3 +1,4 @@
+use auth::AuthContext;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -12,16 +13,21 @@ use utoipa::{OpenApi, ToSchema};
 #[openapi(
     info(title = "Imobflix API"),
     paths(health),
-    nest((path = "/api", api = audit::ApiDoc), (path = "/api", api = billing::ApiDoc))
+    nest(
+        (path = "/api", api = audit::ApiDoc),
+        (path = "/api", api = auth::ApiDoc),
+        (path = "/api", api = billing::ApiDoc)
+    )
 )]
 pub struct ApiDoc;
 
-pub fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
+pub fn router(pool: PgPool, auth: AuthContext, dev_actor: Option<Actor>) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
         .merge(audit::router(pool.clone()))
+        .merge(auth::router(auth))
         .merge(billing::router(pool))
         .layer(middleware::from_fn_with_state(dev_actor, inject_dev_actor));
     Router::new()

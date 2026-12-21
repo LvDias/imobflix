@@ -8,12 +8,12 @@ pub mod outbox;
 pub mod pagination;
 pub mod storage;
 
-pub use actor::Actor;
+pub use actor::{Actor, SignedInUser};
 pub use audit_changes::AuditChanges;
 pub use audit_entry::{AUDIT_RECORDED, AuditEntry};
 pub use channel::Channel;
 pub use error::{ErrorBody, ErrorDetail, UseCaseError};
-pub use outbox::OutboxEvent;
+pub use outbox::{OutboxEvent, WORKSPACE_CREATED};
 pub use pagination::{PageMeta, PageRequest};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
 

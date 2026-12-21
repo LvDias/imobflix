@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use audit::AuditRecordedConsumer;
-use billing::{WORKSPACE_CREATED, WorkspaceCreatedConsumer};
-use shared_kernel::{AUDIT_RECORDED, UseCaseError, outbox};
+use billing::WorkspaceCreatedConsumer;
+use shared_kernel::{AUDIT_RECORDED, UseCaseError, WORKSPACE_CREATED, outbox};
 use sqlx::PgPool;
 
 const BATCH_SIZE: i64 = 50;
