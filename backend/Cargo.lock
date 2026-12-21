@@ -23,6 +23,7 @@ version = "0.1.0"
 dependencies = [
  "audit",
  "axum",
+ "billing",
  "serde",
  "serde_json",
  "shared_kernel",
@@ -505,6 +506,22 @@ checksum = "339abbe78e73178762e23bea9dfd08e697eb3f3301cd4be981c0f78ba5859195"
 dependencies = [
  "outref",
  "vsimd",
+]
+
+[[package]]
+name = "billing"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]
