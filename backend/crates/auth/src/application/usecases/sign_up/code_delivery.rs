@@ -219,7 +219,7 @@ impl CodeDelivery {
         let cents = self.budget.daily_ceiling_cents;
         let message = EmailMessage {
             id: Uuid::now_v7(),
-            to: to.clone(),
+            to: to.address().to_string(),
             subject: "Teto diário de códigos por WhatsApp atingido".to_string(),
             text: format!(
                 "O envio de códigos por WhatsApp chegou ao teto de R$ {},{:02} de hoje e está parado até a meia-noite.",

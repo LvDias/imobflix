@@ -1,6 +1,6 @@
 use std::env;
 
-use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, PhoneCodeBudget};
+use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;
 
@@ -65,7 +65,8 @@ impl Config {
                 phone_code_budget: phone_code_budget(
                     env::var("PHONE_CODE_DAILY_CEILING_CENTS").ok().as_deref(),
                     env::var("PHONE_CODE_PRICE_MILLS").ok().as_deref(),
-                    env::var("ALERT_EMAIL").ok(),
+                    &env::var("ALERT_EMAIL").unwrap_or_default(),
+                    development,
                 )?,
             },
             gateways,
@@ -137,8 +138,16 @@ fn trusted_proxies(value: &str) -> Result<Vec<auth::IpNet>, String> {
 fn phone_code_budget(
     daily_ceiling_cents: Option<&str>,
     unit_price_mills: Option<&str>,
-    alert_email: Option<String>,
+    alert_email: &str,
+    development: bool,
 ) -> Result<PhoneCodeBudget, String> {
+    let alert_email = match alert_email.trim() {
+        "" if development => None,
+        address => Some(
+            Email::parse(address)
+                .map_err(|_| "ALERT_EMAIL must be a valid e-mail address".to_string())?,
+        ),
+    };
     let default = PhoneCodeBudget::default();
     Ok(PhoneCodeBudget {
         daily_ceiling_cents: daily_ceiling_cents.map_or(
@@ -154,7 +163,7 @@ fn phone_code_budget(
                 "PHONE_CODE_PRICE_MILLS must be above zero, in thousandths of a real".to_string()
             })
         })?,
-        alert_email: alert_email.filter(|email| !email.trim().is_empty()),
+        alert_email,
     })
 }
 
@@ -192,14 +201,23 @@ mod tests {
 
     #[test]
     fn the_phone_code_budget_has_defaults_and_refuses_a_free_or_malformed_price() {
-        let default = phone_code_budget(None, None, Some(" ".into())).unwrap();
+        let default = phone_code_budget(None, None, " ", true).unwrap();
         assert_eq!(default.daily_ceiling_cents, 2_000);
         assert_eq!(default.unit_price_mills.get(), 35);
         assert_eq!(default.alert_email, None);
-        let custom = phone_code_budget(Some("500"), Some("50"), Some("a@example.com".into()));
+        let custom = phone_code_budget(Some("500"), Some("50"), "a@example.com", false);
         assert_eq!(custom.unwrap().daily_ceiling_cents, 500);
         for (ceiling, price) in [("20,00", "35"), ("-1", "35"), ("2000", "0"), ("2000", "")] {
-            assert!(phone_code_budget(Some(ceiling), Some(price), None).is_err());
+            assert!(phone_code_budget(Some(ceiling), Some(price), "", true).is_err());
+        }
+    }
+
+    #[test]
+    fn the_alert_address_is_required_outside_development_and_always_valid() {
+        assert!(phone_code_budget(None, None, "", false).is_err());
+        assert!(phone_code_budget(None, None, "a@example.com", false).is_ok());
+        for development in [true, false] {
+            assert!(phone_code_budget(None, None, "alertas", development).is_err());
         }
     }
 

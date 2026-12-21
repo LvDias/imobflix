@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
-use crate::enterprise::value_objects::RateLimit;
+use crate::enterprise::value_objects::{Email, RateLimit};
 use crate::infra::http::router as auth_router;
 use crate::test_support::{code_in, context, insert_user};
 
@@ -394,7 +394,7 @@ async fn simultaneous_sends_never_exceed_the_spending_ceiling(pool: PgPool) {
     let api = Api::with(&pool, |context| {
         context.config.phone_code_budget.daily_ceiling_cents = 300;
         context.config.phone_code_budget.unit_price_mills = 1_000.try_into().unwrap();
-        context.config.phone_code_budget.alert_email = Some("alerta@example.com".into());
+        context.config.phone_code_budget.alert_email = Email::parse("alerta@example.com").ok();
         context.config.limits.sign_ups_per_ip = RateLimit::daily("sign_ups_per_ip", 100);
         context.config.limits.codes_per_ip = RateLimit::daily("codes_per_ip", 100);
     });
@@ -535,4 +535,48 @@ async fn revoking_inside_a_workspace_is_audited_only_in_that_workspace(pool: PgP
         audited,
         [(workspace_id, json!(true)), (workspace_id, json!(false))]
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_sign_ups_confirming_the_same_phone_at_once_give_it_to_only_one(pool: PgPool) {
+    for _ in 0..5 {
+        sqlx::query("TRUNCATE auth.verification_codes, auth.users, auth.rate_limits CASCADE")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let api = Api::without_interval(&pool);
+        let mut contenders = Vec::new();
+        for email in ["ana@example.com", "bia@example.com"] {
+            let cookie = cookie_of(&api.sign_up(email, "62900000000").await);
+            let phone_code = api.phone_code();
+            let email_code = api.email_code();
+            assert_eq!(api.confirm("email", &cookie, &email_code).await.status, 200);
+            contenders.push((cookie, phone_code));
+        }
+
+        let mut confirms = JoinSet::new();
+        for (cookie, code) in contenders {
+            let router = api.router.clone();
+            confirms.spawn(async move {
+                let path = "/sign-ups/current/phone/confirm";
+                send(router, "POST", path, &cookie, json!({ "code": code })).await
+            });
+        }
+        let mut statuses: Vec<u16> = confirms
+            .join_all()
+            .await
+            .into_iter()
+            .map(|reply| reply.status)
+            .collect();
+        statuses.sort_unstable();
+
+        assert_eq!(statuses, vec![200, 422]);
+        let holders: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM auth.users WHERE phone = '+5562900000000' AND phone_verified_at IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(holders, 1);
+    }
 }

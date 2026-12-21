@@ -86,7 +86,7 @@ mod tests {
     use crate::application::usecases::sign_up::register::RegisterSignUpRequest;
     use crate::application::usecases::sign_up::scenario::{Scenario, request};
     use crate::enterprise::entities::ResendBlock;
-    use crate::enterprise::value_objects::RateLimit;
+    use crate::enterprise::value_objects::{Email, RateLimit};
 
     #[tokio::test]
     async fn a_new_code_kills_the_previous_one() {
@@ -155,7 +155,7 @@ mod tests {
         let scenario = Scenario::with(|delivery| {
             delivery.budget.daily_ceiling_cents = 200;
             delivery.budget.unit_price_mills = NonZeroU32::new(1_000).unwrap();
-            delivery.budget.alert_email = Some("alerta@example.com".into());
+            delivery.budget.alert_email = Email::parse("alerta@example.com").ok();
         });
         let mut last = None;
         for index in 0..4 {

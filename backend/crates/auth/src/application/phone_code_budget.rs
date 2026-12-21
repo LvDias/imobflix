@@ -1,21 +1,25 @@
 use std::num::NonZeroU32;
 
-use crate::enterprise::value_objects::RateLimit;
+use crate::enterprise::value_objects::{Email, RateLimit};
 
 const MILLS_PER_CENT: u64 = 10;
+const DEFAULT_UNIT_PRICE_MILLS: NonZeroU32 = match NonZeroU32::new(35) {
+    Some(price) => price,
+    None => NonZeroU32::MIN,
+};
 
 #[derive(Debug, Clone)]
 pub struct PhoneCodeBudget {
     pub daily_ceiling_cents: u32,
     pub unit_price_mills: NonZeroU32,
-    pub alert_email: Option<String>,
+    pub alert_email: Option<Email>,
 }
 
 impl Default for PhoneCodeBudget {
     fn default() -> Self {
         Self {
             daily_ceiling_cents: 2_000,
-            unit_price_mills: NonZeroU32::MIN.saturating_add(34),
+            unit_price_mills: DEFAULT_UNIT_PRICE_MILLS,
             alert_email: None,
         }
     }
