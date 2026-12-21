@@ -1,0 +1,148 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+
+const axeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+async function expectAccessible(page: Page, width: number) {
+  const results = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(results.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+  await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const path of ["/", "/configuracoes", "/nao-existe"]) {
+      test(`${path} has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+        await open(page, path, width, colorScheme);
+        await expectAccessible(page, width);
+      });
+    }
+
+    test(`audit empty and error states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      let status = 200;
+      await page.route("**/api/audit-records?**", (route) =>
+        status === 200
+          ? route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } })
+          : route.fulfill({ status, json: { error: { code: "internal", message: "Erro" } } }),
+      );
+      await open(page, "/configuracoes/auditoria", width, colorScheme);
+      await expect(page.getByText("Nenhum registro ainda")).toBeVisible();
+      await expectAccessible(page, width);
+
+      status = 500;
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible({ timeout: 15_000 });
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("the Mais sheet has no axe violations at 360px dark", async ({ page }) => {
+  await open(page, "/", 360, "dark");
+  await page.getByRole("button", { name: "Mais" }).click();
+  await expect(page.getByRole("dialog", { name: "Mais opções" })).toBeVisible();
+  await expectAccessible(page, 360);
+});
+
+test.describe("desktop keyboard", () => {
+  test("skip link, brand and sidebar come first in tab order and the skip link jumps to main", async ({ page }) => {
+    await open(page, "/", 1280);
+    await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(1);
+
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Pular para o conteúdo" });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+
+    const order = [brandName, "Início", "Clientes", "Negócios", "Imóveis", "Afiliados", "Publicações", "Financeiro", "Configurações"];
+    for (const name of order) {
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name, exact: true }).filter({ visible: true })).toBeFocused();
+    }
+
+    for (let i = 0; i < order.length; i++) await page.keyboard.press("Shift+Tab");
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main#conteudo")).toBeFocused();
+  });
+
+  test("Enter on a sidebar link navigates, marks it current and focuses the page h1", async ({ page }) => {
+    await open(page, "/", 1280);
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await nav.getByRole("link", { name: "Clientes" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/clientes$/);
+    await expect(page).toHaveTitle(`Clientes · ${brandName}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeFocused();
+    await expect(nav.getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("Disponível em breve").filter({ visible: true })).toBeVisible();
+  });
+
+  test("Configurações lists Auditoria and keyboard reaches the audit page with its title", async ({ page }) => {
+    await page.route("**/api/audit-records?**", (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+    );
+    await open(page, "/configuracoes", 1280);
+    await page.getByRole("main").getByRole("link", { name: /Auditoria/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1, name: "Auditoria" })).toBeFocused();
+    await expect(page).toHaveTitle(`Auditoria · ${brandName}`);
+    await expect(page.getByRole("link", { name: "Configurações", exact: true }).filter({ visible: true }).first()).toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.describe("mobile keyboard", () => {
+  test("bottom bar shows four items plus Mais and Enter navigates", async ({ page }) => {
+    await open(page, "/", 360);
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav).toHaveCount(1);
+    await expect(nav.getByRole("link")).toHaveText(["Início", "Clientes", "Negócios", "Imóveis"]);
+    await nav.getByRole("link", { name: "Imóveis" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1, name: "Imóveis" })).toBeFocused();
+    await expect(nav.getByRole("link", { name: "Imóveis" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Mais traps focus, closes on Escape and returns focus", async ({ page }) => {
+    await open(page, "/", 360);
+    const more = page.locator("[data-slot=sheet-trigger]");
+    await expect(more).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.focus();
+    await page.keyboard.press("Enter");
+
+    const sheet = page.getByRole("dialog", { name: "Mais opções" });
+    await expect(sheet).toBeVisible();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(more).toBeFocused();
+  });
+
+  test("choosing an item in Mais closes the sheet, navigates and marks Mais active", async ({ page }) => {
+    await open(page, "/", 360);
+    await page.getByRole("button", { name: "Mais" }).click();
+    const sheet = page.getByRole("dialog", { name: "Mais opções" });
+    await expect(sheet.getByRole("link")).toHaveText(["Afiliados", "Publicações", "Financeiro", "Configurações"]);
+    await sheet.getByRole("link", { name: "Financeiro" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(/\/financeiro$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Mais" })).toHaveClass(/font-semibold/);
+  });
+});

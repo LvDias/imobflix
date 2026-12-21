@@ -1,0 +1,26 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+let initialLoadDone = false;
+
+export function PageTitle({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (initialLoadDone) {
+      ref.current?.focus();
+      return;
+    }
+    const id = setTimeout(() => {
+      initialLoadDone = true;
+    });
+    return () => clearTimeout(id);
+  }, []);
+
+  return (
+    <h1 ref={ref} tabIndex={-1} className="text-xl font-semibold md:text-2xl">
+      {children}
+    </h1>
+  );
+}

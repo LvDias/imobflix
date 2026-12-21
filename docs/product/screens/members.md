@@ -1,0 +1,77 @@
+# Members and roles (`/configuracoes/membros`, `/convite`)
+
+**DRAFT.** Uses `access-shared.md`. Criteria 27, 42 to 46, 57. Permissions depend on Q7; invitation rules depend on Q8.
+
+## Members page
+
+- Back link "← Configurações". `h1`: "Membros". Text: "Quem participa da conta e o que pode fazer."
+- Action "Convidar pessoa" (Titular and Administrador only; for the others it is not rendered).
+
+**List "Pessoas na conta"**, Titular first, then by name: name, role `Badge` (`secondary`), "Você" on the person's own row. The e-mail appears only to Titular and Administrador.
+
+**List "Convites pendentes"** (Titular and Administrador only): e-mail, role, "Expira em 28/12/2026" or "Expirado", buttons "Reenviar" and "Cancelar convite".
+
+### Roles, as explained on screen
+
+| Role | Description |
+|---|---|
+| Titular | "Dono da conta. Acesso completo." |
+| Administrador | "Gerencia a conta e os membros. Não vê o financeiro, a menos que o titular libere." |
+| Corretor | "Trabalha com clientes, negócios e imóveis. Não vê o financeiro, a menos que o titular libere." |
+| Financeiro | "Cuida das finanças da conta." |
+| Assistente | "Apoia o dia a dia. Não vê o financeiro." |
+
+"Titular" is never offered in a role choice: there is one per account and no transfer in this phase (depends on Q8).
+
+### Invite
+
+A bottom `Sheet` at 360 px and a right one from md. Title "Convidar pessoa".
+
+- "E-mail" (`type="email"`, `autocomplete="off"`) and a radio group "Papel" with the descriptions above. No role is preselected: "Escolha um papel."
+- Button "Enviar convite" / "Enviando…". Text: "O convite vale por 7 dias." (depends on Q8)
+- Success: toast "Convite enviado para {e-mail}." **The same whether or not that e-mail has a login.**
+- Already a member of this account: "Esta pessoa já é membro da conta." Already invited: "Já existe um convite pendente para este e-mail." Both are already visible in the lists above, so nothing leaks.
+
+### Change role, finance access, remove
+
+Each row has a "Gerenciar" button that opens a `Sheet` titled with the person's name. It is not rendered on the person's own row, on the Titular's row, or for someone without permission.
+
+- Radio group "Papel" + "Salvar". Text: "A mudança vale imediatamente." Toast: "Papel alterado."
+- Checkbox "Pode ver o financeiro", **only for the Titular**, only for Administrador and Corretor, unticked by default (depends on Q7). Saved with the same button.
+- "Remover da conta" (destructive), after a border. `ConfirmDialog`: "Remover {nome}?", "A pessoa perde o acesso imediatamente. O que ela registrou continua na conta.", buttons "Cancelar" and "Remover membro". Toast: "{nome} não faz mais parte da conta."
+- "Cancelar convite": `ConfirmDialog` "Cancelar o convite?", "O link enviado para {e-mail} deixará de funcionar.", buttons "Voltar" and "Cancelar convite".
+- "Reenviar": toast "Convite reenviado. O link anterior não vale mais."
+
+### Layout
+
+- **360 px:** cards. Name and badge on the first line, e-mail below (`break-all`), button full width.
+- **≥ md:** a `Table` per list: "Nome", "E-mail", "Papel", and actions.
+- Shared pagination on each list, 20 per page.
+
+### States
+
+- **Loading:** 5 skeleton rows.
+- **Only the Titular:** under the row, icon `Users`, "Só você por aqui", "Convide quem trabalha com você.", button "Convidar pessoa". No pending invitations: that section is not rendered.
+- **Load error:** shared error state per list.
+- **403 on an action:** shared copy; the list reloads. **404 (already removed):** "Esta pessoa já não faz parte da conta.", and the list reloads. **409, 429:** shared copy.
+
+## Accept an invitation (`/convite`)
+
+Access layout. Opening the link accepts nothing.
+
+| Situation | Content |
+|---|---|
+| Not signed in | `h1` "Convite para {conta}". "O convite é para o papel de {papel}. Entre ou faça seu cadastro com o e-mail que recebeu o convite." Buttons "Entrar" and "Fazer cadastro"; both lead back here |
+| Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. Buttons "Aceitar convite" and "Agora não" |
+| Signed in, other e-mail | "Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite." Button "Sair". It does not show which e-mail |
+| Already has a workspace, **only when accepting** (depends on Q8) | "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só." The inviter is not told |
+| Expired, used, cancelled or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
+| Loading / error | skeleton / shared error state |
+
+After accepting: a Corretor goes to the profile (as in `workspace-creation.md`); the other roles go to `/`, toast "Agora você participa da conta {conta}."
+
+## Keyboard and screen readers
+
+- Buttons name the target: "Gerenciar Ana Souza", "Reenviar convite para ana@exemplo.com".
+- Sheets trap focus and close with Esc; focus returns to the trigger. After a removal, focus goes to the list heading.
+- Tables have a visually hidden `<caption>`; the actions column has the hidden header "Ações".

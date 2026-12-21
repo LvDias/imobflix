@@ -1,0 +1,3 @@
+mod in_memory_audit_record_repository;
+
+pub use in_memory_audit_record_repository::InMemoryAuditRecordRepository;

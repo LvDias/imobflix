@@ -1,0 +1,44 @@
+# Sign-up (`/cadastro`)
+
+**DRAFT.** Uses `access-shared.md`. Criteria 1, 2, 7, 10, 12 to 15.
+
+## Purpose
+
+Collect the minimum to create a login. Everything else comes later, in the profile.
+
+## Content
+
+- `h1`: "Fazer cadastro"
+- Text: "Depois desta etapa, vamos confirmar seu e-mail e seu celular."
+
+| Field | Label | Attributes | Error |
+|---|---|---|---|
+| `name` | "Nome completo" | `autocomplete="name"` | "Informe seu nome." |
+| `email` | "E-mail" | `type="email"`, `autocomplete="email"`, no autocapitalize | "Informe um e-mail válido, como nome@exemplo.com." |
+| `phone` | "Celular com DDD" | `PhoneField`; help: "Enviaremos um código por WhatsApp." | "Informe um celular do Brasil com DDD." |
+| `password` | "Senha" | `PasswordField`, `autocomplete="new-password"` | below |
+| `terms` | "Li e aceito os Termos de uso e a Política de privacidade." | checkbox, starts unchecked (depends on Q9) | "Para continuar, aceite os termos." |
+
+- Password errors (depends on Q2): "Use de 10 a 128 caracteres." / "Esta senha é muito comum. Escolha outra."
+- Disposable e-mail (422): "Não aceitamos e-mails temporários. Use outro endereço."
+- The two terms links open in a new tab, so the form is not lost; each accessible name ends with "(abre em nova aba)". They are separate from the checkbox label's click area: tapping a link does not tick the box.
+- Button: "Continuar" / "Enviando…"
+- Below: "Já tem cadastro? **Entrar**" → `/entrar`.
+
+There is no "confirm password" field: "Mostrar senha" does that job.
+
+## Layout
+
+Access layout, one column at every width. The checkbox row is at least 44 px tall.
+
+## States
+
+- **Loading:** none; the form is static.
+- **Success:** goes to `/cadastro/verificacao`, with the same status, body and next screen for a new or an already used e-mail or phone.
+- **422 / 429 / network:** shared patterns. The 429 text is the same whether the limit is by IP, e-mail or phone.
+- **Verification already in progress in this browser:** `Alert` at the top: "Você tem um cadastro em andamento." with the link "Continuar de onde parei" → `/cadastro/verificacao`. The form stays usable to start again.
+- **Already signed in:** redirect to `/`.
+
+## Keyboard and screen readers
+
+Tab order: brand → fields in order ("Mostrar senha" after the password) → checkbox → terms links → "Continuar" → "Entrar". The password rule is linked to the input by `aria-describedby`.

@@ -1,0 +1,3 @@
+mod postgres_audit_record_repository;
+
+pub use postgres_audit_record_repository::PostgresAuditRecordRepository;

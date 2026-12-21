@@ -32,4 +32,4 @@ Talk to Luan in pt-BR. Code, identifiers, commits and docs in English. User-faci
 
 ## Workflow
 
-Everything enters by branch and PR. Merge and deploy only with Luan's GO. No real data anywhere in the repo.
+Everything enters by branch and PR. The Maestro merges when CI is green and reviews approved; deploy only with Luan's GO. No real data anywhere in the repo.

@@ -1,0 +1,281 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use aws_sdk_s3::Client;
+use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation};
+use aws_sdk_s3::presigning::PresigningConfig;
+use aws_sdk_s3::primitives::ByteStream;
+use uuid::Uuid;
+
+use crate::UseCaseError;
+
+const MAX_URL_EXPIRY: Duration = Duration::from_secs(15 * 60);
+
+#[async_trait]
+pub trait Storage: Send + Sync {
+    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError>;
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError>;
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError>;
+}
+
+pub struct S3Config {
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+pub struct S3Storage {
+    client: Client,
+    bucket: String,
+}
+
+impl S3Storage {
+    pub fn new(config: S3Config) -> Self {
+        let s3_config = aws_sdk_s3::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .endpoint_url(config.endpoint)
+            .region(Region::new(config.region))
+            .credentials_provider(Credentials::new(
+                config.access_key,
+                config.secret_key,
+                None,
+                None,
+                "env",
+            ))
+            .force_path_style(true)
+            .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
+            .build();
+        Self {
+            client: Client::from_conf(s3_config),
+            bucket: config.bucket,
+        }
+    }
+}
+
+fn scoped_key(workspace_id: Uuid, key: &str) -> Result<String, UseCaseError> {
+    if key.contains("..") || key.split('/').any(str::is_empty) {
+        return Err(UseCaseError::validation(
+            "key",
+            "Caminho de arquivo inválido.",
+        ));
+    }
+    Ok(format!("{workspace_id}/{key}"))
+}
+
+fn check_expiry(expires_in: Duration) -> Result<(), UseCaseError> {
+    if expires_in > MAX_URL_EXPIRY {
+        return Err(UseCaseError::validation(
+            "expires_in",
+            "O link do arquivo pode valer no máximo 15 minutos.",
+        ));
+    }
+    Ok(())
+}
+
+fn external(error: impl std::fmt::Display) -> UseCaseError {
+    UseCaseError::ExternalService(error.to_string())
+}
+
+#[async_trait]
+impl Storage for S3Storage {
+    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError> {
+        self.client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .body(ByteStream::from(bytes))
+            .send()
+            .await
+            .map_err(external)?;
+        Ok(())
+    }
+
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        check_expiry(expires_in)?;
+        let request = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .presigned(PresigningConfig::expires_in(expires_in).map_err(external)?)
+            .await
+            .map_err(external)?;
+        Ok(request.uri().to_string())
+    }
+
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.client
+            .delete_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .send()
+            .await
+            .map_err(external)?;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryStorage {
+    objects: Mutex<HashMap<String, Vec<u8>>>,
+}
+
+impl InMemoryStorage {
+    pub fn get(&self, workspace_id: Uuid, key: &str) -> Option<Vec<u8>> {
+        let key = scoped_key(workspace_id, key).ok()?;
+        self.objects.lock().ok()?.get(&key).cloned()
+    }
+
+    fn objects(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Vec<u8>>>, UseCaseError> {
+        self.objects
+            .lock()
+            .map_err(|_| UseCaseError::Internal("storage lock poisoned".into()))
+    }
+}
+
+#[async_trait]
+impl Storage for InMemoryStorage {
+    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError> {
+        self.objects()?
+            .insert(scoped_key(workspace_id, key)?, bytes);
+        Ok(())
+    }
+
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        check_expiry(expires_in)?;
+        let key = scoped_key(workspace_id, key)?;
+        if !self.objects()?.contains_key(&key) {
+            return Err(UseCaseError::NotFound("file"));
+        }
+        Ok(format!(
+            "memory://{key}?expires_in={}",
+            expires_in.as_secs()
+        ))
+    }
+
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.objects()?.remove(&scoped_key(workspace_id, key)?);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINUTE: Duration = Duration::from_secs(60);
+
+    fn s3_storage() -> S3Storage {
+        S3Storage::new(S3Config {
+            endpoint: "http://localhost:9000".into(),
+            region: "us-east-1".into(),
+            bucket: "imobflix".into(),
+            access_key: "dev-access".into(),
+            secret_key: "dev-secret".into(),
+        })
+    }
+
+    fn assert_invalid<T: std::fmt::Debug>(result: Result<T, UseCaseError>, field: &str) {
+        let error = result.unwrap_err();
+        assert_eq!(error.status().as_u16(), 422);
+        assert_eq!(error.body().error.field.as_deref(), Some(field));
+    }
+
+    #[tokio::test]
+    async fn in_memory_storage_puts_signs_and_deletes_within_the_workspace() {
+        let storage = InMemoryStorage::default();
+        let owner = Uuid::now_v7();
+        let other = Uuid::now_v7();
+        storage.put(owner, "a.pdf", b"pdf".to_vec()).await.unwrap();
+
+        assert_eq!(storage.get(other, "a.pdf"), None);
+        assert!(matches!(
+            storage.presigned_get(other, "a.pdf", MINUTE).await,
+            Err(UseCaseError::NotFound(_))
+        ));
+        storage.delete(other, "a.pdf").await.unwrap();
+        assert_eq!(storage.get(owner, "a.pdf"), Some(b"pdf".to_vec()));
+        let url = storage.presigned_get(owner, "a.pdf", MINUTE).await.unwrap();
+        assert!(url.contains(&format!("{owner}/a.pdf")));
+
+        storage.delete(owner, "a.pdf").await.unwrap();
+        assert_eq!(storage.get(owner, "a.pdf"), None);
+    }
+
+    #[tokio::test]
+    async fn s3_storage_signs_path_style_urls_under_the_workspace_without_network() {
+        let workspace_id = Uuid::now_v7();
+        let url = s3_storage()
+            .presigned_get(workspace_id, "docs/a.pdf", MINUTE)
+            .await
+            .unwrap();
+        assert!(url.starts_with(&format!(
+            "http://localhost:9000/imobflix/{workspace_id}/docs/a.pdf?"
+        )));
+        assert!(url.contains("X-Amz-Signature="));
+    }
+
+    #[tokio::test]
+    async fn rejects_url_expiry_above_15_minutes() {
+        let workspace_id = Uuid::now_v7();
+        let memory = InMemoryStorage::default();
+        memory.put(workspace_id, "a.pdf", vec![]).await.unwrap();
+        let storages: [&dyn Storage; 2] = [&s3_storage(), &memory];
+        for storage in storages {
+            assert!(
+                storage
+                    .presigned_get(workspace_id, "a.pdf", MAX_URL_EXPIRY)
+                    .await
+                    .is_ok()
+            );
+            let too_long = MAX_URL_EXPIRY + Duration::from_secs(1);
+            assert_invalid(
+                storage.presigned_get(workspace_id, "a.pdf", too_long).await,
+                "expires_in",
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn every_method_rejects_unsafe_keys() {
+        let workspace_id = Uuid::now_v7();
+        let storages: [&dyn Storage; 2] = [&s3_storage(), &InMemoryStorage::default()];
+        for storage in storages {
+            for key in [
+                "",
+                "/a.pdf",
+                "a//b.pdf",
+                "a/",
+                "..",
+                "../other/a.pdf",
+                "a/../b.pdf",
+            ] {
+                assert_invalid(storage.put(workspace_id, key, vec![]).await, "key");
+                assert_invalid(
+                    storage.presigned_get(workspace_id, key, MINUTE).await,
+                    "key",
+                );
+                assert_invalid(storage.delete(workspace_id, key).await, "key");
+            }
+        }
+    }
+}
