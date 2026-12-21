@@ -13,7 +13,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `app/` | binary: config from env, Axum router under `/api`, dev actor layer, outbox dispatcher, migrations on startup, OpenAPI |
 | `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`, `WORKSPACE_CREATED`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
-| `crates/auth/` | users, workspaces, members, invitations, limits; see "Auth base" |
+| `crates/auth/` | users, workspaces, members, invitations, limits (see "Auth base"); broker profile (see "Broker profile") |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
 
 A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app` runs them in order at startup.
@@ -45,6 +45,14 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 - **Tests through `app`**: a write needs the header `sec-fetch-site: same-origin`; the same goes for `curl`.
 - **Sign-up** (`usecases/sign_up`): `CodeDelivery` holds limits, codes, sending and the WhatsApp spending ceiling; `auth.verification_codes` has one current code per user and channel. Any new flow that sends phone codes goes through the same `PhoneCodeBudget` limit.
 - **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`, `account_store` and `InvitationFixture` (in-memory).
+
+## Broker profile
+
+- `auth.broker_profiles`, one row per user, created on the first write. The person comes from `Actor::user_id`; the workspace only scopes the audit and the files.
+- Six steps (`ProfileStep`), each with its own version: a stale version returns 409 on that step only. Files have no version, the last one wins.
+- Until Identificação is saved, `Profile::restore` fills the name from the sign-up and the holder's CPF from the workspace.
+- `Profile::missing_publishing_items` is the rule for "ready to publish"; `PublicProfileDto` is the only shape that may leave the account.
+- `app/src/storage.rs` writes through `S3_ENDPOINT` and signs URLs for `S3_PUBLIC_ENDPOINT`, the address the browser reaches.
 
 ## Commands (from `backend/`)
 
