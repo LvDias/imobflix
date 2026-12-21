@@ -1,0 +1,96 @@
+use shared_kernel::UseCaseError;
+use time::OffsetDateTime;
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+use uuid::Uuid;
+
+use crate::enterprise::value_objects::Document;
+
+const MAX_NAME_LENGTH: usize = 80;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    id: Uuid,
+    name: String,
+    holder_document: Document,
+    created_at: OffsetDateTime,
+}
+
+impl Workspace {
+    pub fn new(
+        name: &str,
+        holder_document: Document,
+        created_at: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        let name = name.trim();
+        let refuse = |message| Err(UseCaseError::validation("name", message));
+        if name.is_empty() {
+            return refuse("Informe um nome para a conta.");
+        }
+        if name.chars().count() > MAX_NAME_LENGTH {
+            return refuse("Use no máximo 80 caracteres.");
+        }
+        if name
+            .chars()
+            .any(|c| c.general_category_group() == GeneralCategoryGroup::Other)
+        {
+            return refuse("O nome tem um caractere que não pode ser usado.");
+        }
+        Ok(Self {
+            id: Uuid::now_v7(),
+            name: name.to_string(),
+            holder_document,
+            created_at,
+        })
+    }
+
+    pub fn restore(
+        id: Uuid,
+        name: String,
+        holder_document: Document,
+        created_at: OffsetDateTime,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            holder_document,
+            created_at,
+        }
+    }
+
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn holder_document(&self) -> &Document {
+        &self.holder_document
+    }
+
+    pub fn created_at(&self) -> OffsetDateTime {
+        self.created_at
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+
+    use super::*;
+    use crate::enterprise::value_objects::DocumentType;
+
+    #[test]
+    fn the_name_is_trimmed_and_wrong_names_return_422_on_name() {
+        let document = Document::parse(DocumentType::Cpf, "52998224725").unwrap();
+        let new = |name: &str| Workspace::new(name, document.clone(), clock::now());
+
+        assert_eq!(new("  Ana Imóveis ").unwrap().name(), "Ana Imóveis");
+        assert!(new(&"á".repeat(80)).is_ok());
+        for name in ["", "  ", &"a".repeat(81), "Ana\r\nBcc: x", "Ana\u{202e}x"] {
+            let error = new(name).unwrap_err().body().error;
+            assert_eq!(error.field.as_deref(), Some("name"), "{name:?}");
+        }
+    }
+}

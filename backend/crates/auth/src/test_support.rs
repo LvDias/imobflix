@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use shared_kernel::{Channel, UseCaseError, clock};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
@@ -9,9 +10,24 @@ use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::ports::{PasswordHasher, Secrets};
+use crate::application::rate_limiter::RateLimiter;
+use crate::application::repositories::fakes::{InMemoryAccountStore, InMemoryRateLimitRepository};
+use crate::application::usecases::invitation::InvitationToken;
+use crate::application::usecases::invitation::open::{
+    OpenInvitationRequest, OpenInvitationResponse, OpenInvitationUseCase,
+};
+use crate::application::usecases::invitation::register::{
+    RegisterInvitationRequest, RegisterInvitationUseCase,
+};
+use crate::application::usecases::invitation::resend::ResendInvitationUseCase;
 use crate::context::{AuthConfig, AuthContext};
-use crate::enterprise::value_objects::{Email, Password, Phone, Role};
+use crate::enterprise::entities::{
+    Invitation, InvitationData, Member, MemberData, User, UserData, Workspace,
+};
+use crate::enterprise::value_objects::{Document, DocumentType, Email, Password, Phone, Role};
 use crate::infra::crypto::{AccessTokenKeys, AuthKeys, AwsLcSecrets};
+
+pub const WEB_URL: &str = "https://imobflix.example";
 
 fn keys() -> AuthKeys {
     AuthKeys::from_hex(&"01".repeat(32), &"02".repeat(32)).unwrap()
@@ -29,6 +45,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         trusted_proxies: Vec::new(),
         evolution_webhook_key: None,
         phone_code_budget: PhoneCodeBudget::default(),
+        web_url: WEB_URL.into(),
     };
     let mut context = AuthContext::new(
         pool,
@@ -114,4 +131,158 @@ pub fn code_in(text: &str) -> String {
         .find(|digits| digits.len() == 6)
         .unwrap()
         .to_string()
+}
+
+fn user(email: &str, verified: bool) -> User {
+    let verified_at = verified.then(clock::now);
+    User::restore(
+        Uuid::now_v7(),
+        UserData {
+            name: "Pessoa Inventada".into(),
+            email: Email::parse(email).unwrap(),
+            phone: Phone::parse("62900000000").unwrap(),
+            password_hash: String::new(),
+            email_verified_at: verified_at,
+            phone_verified_at: verified_at,
+        },
+    )
+}
+
+pub fn account_store() -> (Arc<InMemoryAccountStore>, [Member; 5]) {
+    let store = InMemoryAccountStore::default();
+    let document = Document::parse(DocumentType::Cpf, "52998224725").unwrap();
+    let workspace = Workspace::new("Conta Inventada", document, clock::now()).unwrap();
+    let members = Role::ALL.map(|role| {
+        let user = user(&format!("{}@example.com", role.as_str()), true);
+        let member = Member::new(MemberData {
+            workspace_id: workspace.id(),
+            user_id: user.id(),
+            role,
+            finance_granted: false,
+        })
+        .unwrap();
+        store.state().users.push(user);
+        store.state().members.push(member.clone());
+        member
+    });
+    store.state().workspaces.push(workspace);
+    (Arc::new(store), members)
+}
+
+pub fn token_in(text: &str) -> &str {
+    let (_, rest) = text.split_once("/convite#token=").unwrap();
+    rest.split_whitespace().next().unwrap()
+}
+
+pub struct InvitationFixture {
+    pub store: Arc<InMemoryAccountStore>,
+    pub members: [Member; 5],
+    pub email_gateway: Arc<InMemoryEmailGateway>,
+    pub secrets: Arc<dyn Secrets>,
+    rate_limiter: Arc<RateLimiter>,
+}
+
+impl InvitationFixture {
+    pub fn new() -> Self {
+        let (store, members) = account_store();
+        Self {
+            store,
+            members,
+            email_gateway: Arc::new(InMemoryEmailGateway::default()),
+            secrets: secrets(),
+            rate_limiter: Arc::new(RateLimiter::new(
+                Arc::new(InMemoryRateLimitRepository::default()),
+                secrets(),
+            )),
+        }
+    }
+
+    pub fn register(&self) -> RegisterInvitationUseCase {
+        RegisterInvitationUseCase {
+            invitation_repository: self.store.clone(),
+            member_repository: self.store.clone(),
+            membership_repository: self.store.clone(),
+            workspace_repository: self.store.clone(),
+            email_gateway: self.email_gateway.clone(),
+            secrets: self.secrets.clone(),
+            rate_limiter: self.rate_limiter.clone(),
+            emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
+            web_url: WEB_URL.into(),
+        }
+    }
+
+    pub fn resend(&self) -> ResendInvitationUseCase {
+        ResendInvitationUseCase {
+            invitation_repository: self.store.clone(),
+            membership_repository: self.store.clone(),
+            workspace_repository: self.store.clone(),
+            email_gateway: self.email_gateway.clone(),
+            secrets: self.secrets.clone(),
+            rate_limiter: self.rate_limiter.clone(),
+            emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
+            web_url: WEB_URL.into(),
+        }
+    }
+
+    pub fn open_use_case(&self) -> OpenInvitationUseCase {
+        OpenInvitationUseCase {
+            invitation_repository: self.store.clone(),
+            workspace_repository: self.store.clone(),
+            user_repository: self.store.clone(),
+            secrets: self.secrets.clone(),
+        }
+    }
+
+    pub async fn open(
+        &self,
+        token: InvitationToken,
+        user_id: Option<Uuid>,
+    ) -> Result<OpenInvitationResponse, UseCaseError> {
+        self.open_use_case()
+            .handle(OpenInvitationRequest { token, user_id })
+            .await
+    }
+
+    pub async fn invite(&self, email: &str, role: &str) -> Invitation {
+        self.register()
+            .handle(
+                &self.members[0].actor(Channel::Web),
+                RegisterInvitationRequest {
+                    email: email.into(),
+                    role: role.into(),
+                },
+            )
+            .await
+            .unwrap()
+            .data
+    }
+
+    pub fn last_token(&self) -> InvitationToken {
+        let message = self.email_gateway.sent().pop().unwrap();
+        InvitationToken::received(token_in(&message.text).into())
+    }
+
+    pub fn add_user(&self, email: &str, verified: bool) -> Uuid {
+        let user = user(email, verified);
+        let id = user.id();
+        self.store.state().users.push(user);
+        id
+    }
+
+    pub fn expire_invitations(&self) {
+        for invitation in &mut self.store.state().invitations {
+            *invitation = Invitation::restore(
+                invitation.id(),
+                InvitationData {
+                    workspace_id: invitation.workspace_id(),
+                    email: invitation.email().clone(),
+                    role: invitation.role(),
+                    token_hash: invitation.token_hash().to_string(),
+                    invited_by: invitation.invited_by(),
+                    created_at: invitation.created_at(),
+                    expires_at: clock::now(),
+                },
+            );
+        }
+    }
 }

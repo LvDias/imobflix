@@ -55,6 +55,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The spending ceiling is `PHONE_CODE_DAILY_CEILING_CENTS` over `PHONE_CODE_PRICE_MILLS` (thousandths of a real, because one message costs R$ 0.035). The alert goes to `ALERT_EMAIL` on the first refused send of the day; outside development the API refuses to start without a valid one.
   - The confirmation that completes the sign-up opens the session, exactly once: the database decides which one completed it. The sign-up cookie is removed and is worth nothing afterwards, so it can never replace the password or the second step.
   - The accepted terms and marketing versions are constants in `auth` (`0.1`); a test compares the terms version with `frontend/lib/legal.ts`.
+- **Workspace, members and invitations (A3), all reversible.** backend-dev.
+  - Only the owner hands out finance access: an admin can neither change the grant nor give, invite to or resend the `finance` role. Otherwise an admin could reach the finances through a second person.
+  - Nobody changes or removes their own membership; the owner's cannot be changed at all. A role that does not accept the finance grant drops it.
+  - The daily limit of refused documents counts documents already in use. A document with wrong check digits reveals nothing and does not count.
+  - A refused invitation e-mail keeps no invitation and does not count in the limit. On a resend the invitation stays, but the old link is already dead.
+  - An expired invitation stays in the list until resent or cancelled.
+  - `WEB_URL` (required) is the origin used in e-mail links; https only outside development. Maestro approved.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

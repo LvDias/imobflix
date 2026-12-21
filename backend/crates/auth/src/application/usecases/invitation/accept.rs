@@ -1,0 +1,169 @@
+use std::sync::Arc;
+
+use shared_kernel::{AuditChanges, AuditEntry, Channel, SignedInUser, UseCaseError, clock};
+
+use super::InvitationToken;
+use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase};
+use crate::application::repositories::traits::{
+    Acceptance, InvitationRepository, MembershipRepository,
+};
+use crate::enterprise::entities::{Member, MemberData, Workspace};
+use crate::enterprise::value_objects::Role;
+
+pub struct AcceptInvitationRequest {
+    pub token: InvitationToken,
+    pub channel: Channel,
+}
+
+#[derive(Debug)]
+pub struct JoinedWorkspace {
+    pub workspace: Workspace,
+    pub role: Role,
+}
+
+#[derive(Debug)]
+pub struct AcceptInvitationResponse {
+    pub data: JoinedWorkspace,
+}
+
+pub struct AcceptInvitationUseCase {
+    pub open: Arc<OpenInvitationUseCase>,
+    pub invitation_repository: Arc<dyn InvitationRepository>,
+    pub membership_repository: Arc<dyn MembershipRepository>,
+}
+
+impl AcceptInvitationUseCase {
+    pub async fn handle(
+        &self,
+        user: SignedInUser,
+        request: AcceptInvitationRequest,
+    ) -> Result<AcceptInvitationResponse, UseCaseError> {
+        let opened = self
+            .open
+            .handle(OpenInvitationRequest {
+                token: request.token,
+                user_id: Some(user.user_id),
+            })
+            .await?
+            .data;
+        if opened.viewer != InvitationViewer::Recipient {
+            return Err(UseCaseError::Forbidden);
+        }
+        let already_member = || UseCaseError::Conflict("user already has a workspace".into());
+        if self
+            .membership_repository
+            .find_by_user_id(user.user_id)
+            .await?
+            .is_some()
+        {
+            return Err(already_member());
+        }
+
+        let invitation = &opened.invitation;
+        let member = Member::new(MemberData {
+            workspace_id: invitation.workspace_id(),
+            user_id: user.user_id,
+            role: invitation.role(),
+            finance_granted: false,
+        })?;
+        let event = AuditEntry::new(
+            &member.actor(request.channel),
+            "created",
+            "member",
+            member.id(),
+            AuditChanges::new()
+                .value("role", member.role().as_str())
+                .value("invitation_id", invitation.id().to_string()),
+        )
+        .into_event(member.workspace_id())?;
+        match self
+            .invitation_repository
+            .accept(invitation, &member, clock::now(), &event)
+            .await?
+        {
+            Acceptance::Accepted => Ok(AcceptInvitationResponse {
+                data: JoinedWorkspace {
+                    workspace: opened.workspace,
+                    role: member.role(),
+                },
+            }),
+            Acceptance::NoLongerValid => Err(UseCaseError::NotFound("invitation")),
+            Acceptance::AlreadyMember => Err(already_member()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::test_support::InvitationFixture;
+
+    async fn accept(
+        fixture: &InvitationFixture,
+        user_id: Uuid,
+    ) -> Result<AcceptInvitationResponse, UseCaseError> {
+        AcceptInvitationUseCase {
+            open: Arc::new(fixture.open_use_case()),
+            invitation_repository: fixture.store.clone(),
+            membership_repository: fixture.store.clone(),
+        }
+        .handle(
+            SignedInUser {
+                user_id,
+                session_id: Uuid::now_v7(),
+            },
+            AcceptInvitationRequest {
+                token: fixture.last_token(),
+                channel: Channel::Web,
+            },
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn the_recipient_joins_once_with_the_invited_role() {
+        let fixture = InvitationFixture::new();
+        fixture.invite("nova@example.com", "finance").await;
+        let recipient = fixture.add_user("nova@example.com", true);
+
+        let joined = accept(&fixture, recipient).await.unwrap().data;
+
+        assert_eq!(joined.role, Role::Finance);
+        assert_eq!(joined.workspace.id(), fixture.members[0].workspace_id());
+        let again = accept(&fixture, recipient).await.unwrap_err();
+        assert_eq!(again.status().as_u16(), 404);
+        let state = fixture.store.state();
+        let member = state.members.last().unwrap();
+        assert_eq!(member.user_id(), recipient);
+        assert!(!member.finance_granted());
+        let audit = &state.events.last().unwrap().payload;
+        assert_eq!(audit["actor_id"], recipient.to_string());
+        assert_eq!(audit["entity"], "member");
+    }
+
+    #[tokio::test]
+    async fn another_email_an_unverified_one_and_a_member_elsewhere_are_refused() {
+        let fixture = InvitationFixture::new();
+        fixture.invite("nova@example.com", "broker").await;
+        let other = fixture.add_user("outra@example.com", true);
+        let unverified = fixture.add_user("nova@example.com", false);
+        let recipient = fixture.add_user("nova@example.com", true);
+        fixture.store.state().members.push(
+            Member::new(MemberData {
+                workspace_id: Uuid::now_v7(),
+                user_id: recipient,
+                role: Role::Owner,
+                finance_granted: false,
+            })
+            .unwrap(),
+        );
+
+        for (user_id, status) in [(other, 403), (unverified, 403), (recipient, 409)] {
+            let error = accept(&fixture, user_id).await.unwrap_err();
+            assert_eq!(error.status().as_u16(), status);
+        }
+        assert_eq!(fixture.store.state().invitations.len(), 1);
+    }
+}

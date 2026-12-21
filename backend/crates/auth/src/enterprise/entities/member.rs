@@ -55,6 +55,45 @@ impl Member {
         self.data.finance_granted
     }
 
+    pub fn ensure_can_assign(&self, role: Role) -> Result<(), UseCaseError> {
+        match role {
+            Role::Owner => Err(UseCaseError::validation("role", "Escolha um papel.")),
+            Role::Finance if self.data.role != Role::Owner => Err(UseCaseError::Forbidden),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn ensure_managed_by(&self, manager: &Member) -> Result<(), UseCaseError> {
+        if self.data.role == Role::Owner || self.id == manager.id {
+            return Err(UseCaseError::Forbidden);
+        }
+        Ok(())
+    }
+
+    pub fn reassigned(
+        &self,
+        manager: &Member,
+        role: Role,
+        finance_granted: Option<bool>,
+    ) -> Result<Self, UseCaseError> {
+        self.ensure_managed_by(manager)?;
+        if role != self.data.role {
+            manager.ensure_can_assign(role)?;
+        }
+        let kept = self.data.finance_granted && role.accepts_finance_grant();
+        let finance_granted = finance_granted.unwrap_or(kept);
+        if finance_granted != kept && manager.data.role != Role::Owner {
+            return Err(UseCaseError::Forbidden);
+        }
+        let mut reassigned = Self::new(MemberData {
+            role,
+            finance_granted,
+            ..self.data
+        })?;
+        reassigned.id = self.id;
+        Ok(reassigned)
+    }
+
     pub fn permissions(&self) -> Vec<String> {
         let granted = self.data.finance_granted.then_some("finance:access");
         self.data
@@ -128,6 +167,51 @@ mod tests {
                 let error = member.unwrap_err().body().error;
                 assert_eq!(error.field.as_deref(), Some("finance_granted"), "{role:?}");
             }
+        }
+    }
+
+    #[test]
+    fn only_the_owner_hands_out_finance_access_and_nobody_hands_out_ownership() {
+        for manager_role in [Role::Owner, Role::Admin] {
+            let manager = Member::new(data(manager_role, false)).unwrap();
+            let is_owner = manager_role == Role::Owner;
+            for role in Role::ALL {
+                let target = Member::new(data(Role::Broker, false)).unwrap();
+                let expected = role != Role::Owner && (is_owner || role != Role::Finance);
+                assert_eq!(manager.ensure_can_assign(role).is_ok(), expected);
+                assert_eq!(target.reassigned(&manager, role, None).is_ok(), expected);
+            }
+            for (granted, wanted) in [(false, true), (true, false)] {
+                let target = Member::new(data(Role::Broker, granted)).unwrap();
+                let changed = target.reassigned(&manager, Role::Broker, Some(wanted));
+                assert_eq!(changed.is_ok(), is_owner);
+                let same = target.reassigned(&manager, Role::Admin, Some(granted));
+                assert_eq!(same.unwrap().finance_granted(), granted);
+            }
+        }
+    }
+
+    #[test]
+    fn a_role_that_does_not_accept_the_grant_drops_it() {
+        let admin = Member::new(data(Role::Admin, false)).unwrap();
+        let target = Member::new(data(Role::Broker, true)).unwrap();
+
+        let assistant = target.reassigned(&admin, Role::Assistant, None).unwrap();
+        let broker = assistant.reassigned(&admin, Role::Broker, None).unwrap();
+
+        assert_eq!(assistant.id(), target.id());
+        assert!(!assistant.finance_granted() && !broker.finance_granted());
+    }
+
+    #[test]
+    fn the_owner_and_the_own_membership_cannot_be_changed() {
+        let owner = Member::new(data(Role::Owner, false)).unwrap();
+        let admin = Member::new(data(Role::Admin, false)).unwrap();
+        for (target, manager) in [(&owner, &admin), (&owner, &owner), (&admin, &admin)] {
+            assert!(matches!(
+                target.reassigned(manager, Role::Broker, None),
+                Err(UseCaseError::Forbidden)
+            ));
         }
     }
 }

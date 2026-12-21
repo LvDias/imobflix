@@ -4,11 +4,11 @@ use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget,
 };
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
+use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, outbox};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, SignedInUser, outbox};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -37,6 +37,7 @@ fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
             trusted_proxies: Vec::new(),
             evolution_webhook_key: None,
             phone_code_budget: PhoneCodeBudget::default(),
+            web_url: "http://localhost:3000".into(),
         },
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
@@ -613,4 +614,58 @@ async fn subscription_returns_401_outside_development_and_403_without_billing_re
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"]["code"], "forbidden");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_workspace_gets_its_subscription_and_a_masked_audit_record(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let user_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', '', now(), now(), now(), now())",
+    )
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let signed_in = SignedInUser {
+        user_id,
+        session_id: Uuid::now_v7(),
+    };
+    let body = json!({ "name": "Conta", "document_type": "cpf", "document": "529.982.247-25" });
+
+    let response = router(pool.clone(), None)
+        .layer(Extension(signed_in))
+        .oneshot(
+            Request::post("/api/workspaces")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let workspace_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.workspaces")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (status, body) = get(
+        router(pool.clone(), Some(dev_actor(workspace_id))),
+        "/api/subscription",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["status"], "active");
+    let changes: Value = sqlx::query_scalar(
+        "SELECT changes FROM audit.records WHERE workspace_id = $1 AND actor_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(changes["holder_document"], "•••••••••25");
 }
