@@ -1,6 +1,6 @@
 # Broker profile (`/configuracoes/perfil`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 47 to 52. The profile belongs to the person, not the workspace; only that person sees the private part (depends on Q12).
+Uses `access-shared.md`. Criteria 47 to 52. The profile belongs to the person, not the workspace; only that person sees the private part. There is no birth date.
 
 ## Purpose
 
@@ -11,12 +11,14 @@ Collect the full professional profile in short steps, saving each one, and show 
 - Back link "← Configurações". `h1`: "Perfil". Text: "Preencha aos poucos. Cada etapa fica salva."
 - **Publishing summary**, first block:
   - Missing: "Faltam {N} itens para publicar imóveis" + a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o restante do sistema normalmente."
+  - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." The same text shows under "Tipo" when "Estagiário" is chosen.
+  - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." The same text shows under "Situação" when one of them is chosen.
   - Complete: `CircleCheck` + "Seu perfil tem tudo o que é preciso para publicar."
 - **Step list** (`StepList`): the six steps, each with a status in text and icon: "Completa", "Incompleta", "Não iniciada". Any step opens in any order; the step lives in the URL (`?etapa=`).
 
 ## Steps and fields
 
-Marks: **P** needed to publish. Visibility: Pub / Priv. Only what the brief lists as public is public.
+Marks: **P** needed to publish. Visibility: Pub / Priv. Public: the brief's list plus specialties and languages. Everything else is private.
 
 **1. Identificação (`identificacao`)**
 
@@ -24,18 +26,17 @@ Marks: **P** needed to publish. Visibility: Pub / Priv. Only what the brief list
 |---|---|---|
 | "Nome completo" | Priv | starts with the sign-up name |
 | "Nome profissional" | Pub | "Como você aparece nos anúncios." |
-| "CPF" / "CNPJ" **P** | Priv, masked | same radio and errors as `workspace-creation.md` |
-| "Data de nascimento" | Priv | text field `dd/mm/aaaa`, numeric, no calendar. Error: "Informe uma data válida." |
+| "CPF" / "CNPJ" **P** | Priv, masked | same radio and errors as `workspace-creation.md`. For the owner, starts with the holder's document from the workspace when it is a CPF, already saved and masked; a CNPJ is not copied |
 | "Foto de perfil" **P** | Pub | `PhotoField` |
 
 **2. CRECI (`creci`)**
 
 | Field | Visibility | Notes |
 |---|---|---|
-| "Número do CRECI" **P** | Pub | |
+| "Número do CRECI" **P** | Pub | text keyboard: the number may have letters, such as `E-123`. Help: "Digite como está na sua carteira." |
 | "Estado (UF)" **P** | Pub | select, 27 options |
-| "Tipo" **P** | Pub | "Pessoa física", "Pessoa jurídica", "Estagiário" (depends on Q12) **[confirmar]** |
-| "Situação" **P** | Pub | "Ativo", "Suspenso", "Cancelado" (depends on Q12) **[confirmar]**. Help: "Informado por você. Ainda não conferimos com o CRECI." |
+| "Tipo" **P** | Pub | "Pessoa física", "Pessoa jurídica", "Secundária", "Estagiário". An intern CRECI saves normally but does not count as the CRECI needed to publish |
+| "Situação" **P** | Pub | "Ativo", "Suspenso", "Cancelado". All three save normally; only "Ativo" counts as the CRECI needed to publish. Help: "Informado por você. Ainda não conferimos com o CRECI." |
 | "Foto da carteira" | Priv | `PhotoField`, private variant |
 | "Imobiliária" | Priv | |
 | "Cargo" | Priv | |
@@ -55,14 +56,14 @@ Marks: **P** needed to publish. Visibility: Pub / Priv. Only what the brief list
 |---|---|---|
 | "Cidades" **P** | Pub | `TagField` |
 | "Bairros" | Pub | `TagField` |
-| "Especialidades" | Priv | `TagField`; help: "Exemplos: lançamentos, alto padrão, locação." |
+| "Especialidades" | Pub | `TagField`; help: "Exemplos: lançamentos, alto padrão, locação." |
 
 **5. Apresentação (`apresentacao`)**
 
 | Field | Visibility | Notes |
 |---|---|---|
 | "Apresentação" | Pub | textarea; character count announced only near the limit |
-| "Idiomas" | Priv | `TagField` |
+| "Idiomas" | Pub | `TagField` |
 | "Experiência" | Priv | textarea |
 
 **6. Dados bancários (`dados-bancarios`)**
@@ -77,12 +78,11 @@ Fields are grouped so that each group has one `VisibilityBadge` in its heading: 
 
 ## Why we ask
 
-Shown under each field or group, never behind a tooltip. **Draft texts: each purpose must be confirmed by Luan, because it is an LGPD statement.**
+Shown under each field or group, never behind a tooltip. Changing one of these texts changes an LGPD statement, so it needs Luan's approval.
 
 | Data | Text |
 |---|---|
 | CPF / CNPJ | "Identifica você como responsável pelos anúncios. Não aparece para o público." |
-| Nascimento | "Ajuda a confirmar sua identidade se você precisar de suporte. Não aparece para o público." |
 | Foto da carteira | "Comprova o CRECI informado. Não aparece para o público." |
 | Endereço | "É exigido para publicar imóveis. Não aparece nos anúncios." |
 | Telefones | "Para contato sobre a sua conta. Não aparecem para o público." |
@@ -91,7 +91,7 @@ Shown under each field or group, never behind a tooltip. **Draft texts: each pur
 ## New components
 
 - **`SensitiveField`** (document, bank data, Pix key). Saved value shows masked, e.g. "•••.•••.•••-12", with "Mostrar" and "Alterar". "Mostrar" fetches the value, turns into "Ocultar", and hides again on leaving the page; under it: "Cada consulta fica registrada na auditoria." "Alterar" opens an **empty** input with "Cancelar"; the masked text is never edited or sent. Screen readers hear "terminado em 12", not the dots. Reveal failure: "Não foi possível mostrar. Tente de novo."
-- **`PhotoField`.** Native file input behind a button "Escolher foto" / "Trocar foto", plus "Remover". Help: "JPG, PNG ou WebP, até 10 MB." (depends on Q12). States: "Enviando… {N}%" with `progress`, done, failed: "O envio falhou. Tente de novo.", wrong type: "Este arquivo não é uma imagem JPG, PNG ou WebP.", too large: "A foto passa de 10 MB. Escolha outra." The upload saves on its own. Private variant: no preview until "Ver foto". An expired signed URL is requested again, silently, once.
+- **`PhotoField`.** Native file input behind a button "Escolher foto" / "Trocar foto", plus "Remover". Help: "JPG, PNG ou WebP, até 10 MB.". States: "Enviando… {N}%" with `progress`, done, failed: "O envio falhou. Tente de novo.", wrong type: "Este arquivo não é uma imagem JPG, PNG ou WebP." (HEIC included: it is off at launch), too large: "A foto passa de 10 MB. Escolha outra." The upload saves on its own. Private variant: no preview until "Ver foto". An expired signed URL is requested again, silently, once.
 - **`TagField`.** Input plus "Adicionar"; Enter also adds, without submitting the form. Each tag is a list item with a remove button, "Remover {tag}". Repeated tag: "{tag} já está na lista." Additions and removals are announced politely; after a removal, focus goes to the input.
 - **`StepList`.** `<nav aria-label="Etapas do perfil">` with an `<ol>`; the open step has `aria-current="step"`.
 

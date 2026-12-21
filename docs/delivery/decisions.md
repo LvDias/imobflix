@@ -13,6 +13,11 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **E-mail through Resend**, behind the e-mail gateway, with Mailpit/fake in dev.
 - **Support e-mail is a config value**, filled by Luan before deploy.
 
+- **Only an "Ativo" CRECI unlocks publishing**; Suspenso, Cancelado and Estagiário do not. Maestro (reversible). Decree 81.871/78 requires a regular registration to advertise, and the brief already takes listings down when the CRECI lapses.
+
+- **Phase 1 config defaults set by the PO** (reversible, in config): 5 refused documents per person/day; 20 invitation e-mails per workspace/day; second sign-in step valid 10 min; a wrong current password counts as a failed sign-in; the R$ 20/day ceiling uses a configured unit price in Baileys mode too; auditing starts at workspace creation. Maestro accepted.
+- **Parallel worktrees use one Postgres per worktree** (`#[sqlx::test]` database names collide across worktrees on one server); only one `make dev` at a time (fixed container names).
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21

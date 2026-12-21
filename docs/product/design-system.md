@@ -183,7 +183,32 @@ Every interactive element shows `focus-visible:outline-2 focus-visible:outline-o
 
 `npx shadcn@latest add button card table skeleton badge sheet sonner`
 
-Nothing else until a screen needs it. Not installed on purpose: `sidebar` (heavy; the shell nav is a plain list, see `screens/app-shell.md`), `pagination` (our pattern is two buttons and a label, below), `dialog`, form parts.
+Nothing else until a screen needs it (Phase 1 additions below). Not installed on purpose: `sidebar` (heavy; the shell nav is a plain list, see `screens/app-shell.md`), `pagination` (our pattern is two buttons and a label, below), `dialog`.
+
+## shadcn components for Phase 1
+
+`npx shadcn@latest add field input label checkbox radio-group native-select textarea alert alert-dialog`
+
+`native-select` and not `select`: the phone's own picker is better for short lists such as the 27 states. No new color token.
+
+## Own components for Phase 1
+
+The linked spec holds the full behavior.
+
+| Component | Use | Spec |
+|---|---|---|
+| `PasswordField` | password with show/hide; live rules when new | `screens/access-shared.md` |
+| `PhoneField` | Brazilian mobile, fixed +55 | `screens/access-shared.md` |
+| `CodeField` | 6-digit code in one input | `screens/access-shared.md` |
+| `ResendButton` | resend with countdown | `screens/access-shared.md` |
+| `ConfirmDialog` | destructive confirmation, on `alert-dialog` | `screens/access-shared.md` |
+| `VisibilityBadge` | "Público" / "Privado", icon and text | `screens/access-shared.md` |
+| `SensitiveField` | masked value with reveal and replace | `screens/broker-profile.md` |
+| `PhotoField` | image upload, public or private | `screens/broker-profile.md` |
+| `TagField` | free list of tags | `screens/broker-profile.md` |
+| `StepList` | steps with status | `screens/broker-profile.md` |
+
+A component used by more than one feature lives in `components/shared`; the others stay in their feature.
 
 ## Shared patterns (`components/shared`)
 

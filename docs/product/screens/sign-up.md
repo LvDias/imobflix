@@ -1,6 +1,6 @@
 # Sign-up (`/cadastro`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 1, 2, 7, 10, 12 to 15.
+Uses `access-shared.md`. Criteria 1, 2, 7, 10, 12 to 15.
 
 ## Purpose
 
@@ -15,13 +15,13 @@ Collect the minimum to create a login. Everything else comes later, in the profi
 |---|---|---|---|
 | `name` | "Nome completo" | `autocomplete="name"` | "Informe seu nome." |
 | `email` | "E-mail" | `type="email"`, `autocomplete="email"`, no autocapitalize | "Informe um e-mail válido, como nome@exemplo.com." |
-| `phone` | "Celular com DDD" | `PhoneField`; help: "Enviaremos um código por WhatsApp." | "Informe um celular do Brasil com DDD." |
+| `phone` | "Celular com DDD" | `PhoneField`; help: "Use um número com WhatsApp. O código chega por lá." | "Informe um celular do Brasil com DDD." |
 | `password` | "Senha" | `PasswordField`, `autocomplete="new-password"` | below |
-| `terms` | "Li e aceito os Termos de uso e a Política de privacidade." | checkbox, starts unchecked (depends on Q9) | "Para continuar, aceite os termos." |
+| `terms` | "Li e aceito os Termos de uso e a Política de privacidade." | checkbox, starts unchecked | "Para continuar, aceite os termos." |
 
-- Password errors (depends on Q2): "Use de 10 a 128 caracteres." / "Esta senha é muito comum. Escolha outra."
+- Password rules, live, and their errors: `access-shared.md`.
 - Disposable e-mail (422): "Não aceitamos e-mails temporários. Use outro endereço."
-- The two terms links open in a new tab, so the form is not lost; each accessible name ends with "(abre em nova aba)". They are separate from the checkbox label's click area: tapping a link does not tick the box.
+- The links go to `/termos` and `/privacidade` (`legal-pages.md`). They open in a new tab, so the form is not lost; each accessible name ends with "(abre em nova aba)". They are separate from the checkbox label's click area: tapping a link does not tick the box.
 - Button: "Continuar" / "Enviando…"
 - Below: "Já tem cadastro? **Entrar**" → `/entrar`.
 
@@ -41,4 +41,4 @@ Access layout, one column at every width. The checkbox row is at least 44 px tal
 
 ## Keyboard and screen readers
 
-Tab order: brand → fields in order ("Mostrar senha" after the password) → checkbox → terms links → "Continuar" → "Entrar". The password rule is linked to the input by `aria-describedby`.
+Tab order: brand → fields in order ("Mostrar senha" after the password) → checkbox → terms links → "Continuar" → "Entrar". The password rules are linked to the input by `aria-describedby`.

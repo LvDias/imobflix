@@ -1,8 +1,12 @@
 # Phase 1 shared patterns
 
-**Status: DRAFT**, like every Phase 1 spec here. Phase 1 has no GO yet. "(depends on Qn)" means the text follows the PO recommendation for question n of `../phase-1.md` and may change with Luan's answer.
+Decisions behind these specs: `../../delivery/decisions.md`, "Phase 1 GO". They win over `../phase-1.md` where the two differ.
 
 The other Phase 1 specs only describe what differs from this file.
+
+## Voice
+
+Speak to the individual broker, who usually works alone: "você", "seus clientes", "seu perfil". Do not assume an agency, a manager or a team. Helpers (assistant, finance) are presented as optional.
 
 ## Vocabulary (pt-BR)
 
@@ -48,35 +52,39 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 
 A 429 shows in the form alert. The main button stays enabled (the server decides), and the values stay.
 
-**Never reveal existence.** No screen says, by text, layout, timing cue or next step, that an e-mail, phone or document is already registered. The one exception is after the person proves the phone is theirs (depends on Q3).
+**Never reveal existence.** No screen says, by text, layout, timing cue or next step, that an e-mail, phone or document is already registered. The one exception is after the person proves the phone is theirs.
+
+## Support contact
+
+Where a text says "Fale com o suporte", the word "suporte" is a `mailto:` link to the support e-mail read from configuration, in one place, never written in a screen. While the value is empty, the sentence shows as plain text, with no broken link.
 
 ## New components
 
 | Component | Behavior |
 |---|---|
-| `PasswordField` | Input plus a button inside it, "Mostrar senha" / "Ocultar senha" (`aria-pressed` not used; the name changes). 44 px target. Goes back to hidden on submit. New passwords show the rule below: "De 10 a 128 caracteres. Evite senhas comuns." (depends on Q2) |
+| `PasswordField` | Input plus a button inside it, "Mostrar senha" / "Ocultar senha" (`aria-pressed` not used; the name changes). 44 px target. Goes back to hidden on submit. For a new password it also shows the live rules, below |
 | `PhoneField` | Fixed "+55" prefix, `type="tel"`, `inputmode="tel"`, `autocomplete="tel-national"`, formats as `(00) 00000-0000`. Accepts a pasted number with +55, spaces or symbols. The label includes "celular com DDD". |
 | `CodeField` | **One** input, not six boxes: `inputmode="numeric"`, `tabular-nums text-lg tracking-widest`. Strips anything that is not a digit, then limits to 6, so pasting "123 456" works. Never submits by itself: a mistyped code would spend an attempt. |
 | `ResendButton` | While waiting: "Reenviar em 0:42", `aria-disabled` (keeps focus). The visible countdown is `aria-hidden`; the accessible name is "Reenviar código, disponível em instantes". When it ends, a polite live region says once "Você já pode pedir um novo código.". |
 | `ConfirmDialog` | shadcn `alert-dialog`. Focus starts on "Cancelar". Destructive button names the action ("Remover membro"), never "OK". Esc cancels. Focus returns to the trigger, or to the section heading if the trigger is gone. |
 | `VisibilityBadge` | `Badge` with icon and text: `Globe` "Público" or `Lock` "Privado". |
 
+**Live password rules** (sign-up, reset and change). A `<ul>` under the field, visible from the start, updated on each keystroke:
+
+- "Pelo menos 10 caracteres"
+- "Pelo menos um caractere especial, como ! @ # ?"
+
+A pending rule has the `Circle` icon in `text-muted-foreground`; a met one has `CircleCheck` in `text-success`. Each item also carries hidden text, "pendente" or "cumprida", so color and icon are not the only cue. The list is linked by `aria-describedby`; typing announces nothing, except once, politely, "A senha atende às regras." when both are met. An unmet rule turns into an error only on submit.
+
+A special character is anything that is not a letter, a digit or a space; accented letters are letters. Backend and frontend must use this same definition. The 128 limit and common passwords have no live item, only an error:
+
+| Error | Text |
+|---|---|
+| Too short | "Use pelo menos 10 caracteres." |
+| Too long | "Use no máximo 128 caracteres." |
+| No special character | "Inclua pelo menos um caractere especial, como ! @ # ?" |
+| Common password (from the API) | "Esta senha é muito comum. Escolha outra." |
+
 **Countdowns** come from the server's answer, not from a value written in the frontend, and survive a reload.
 
-shadcn to add: `field input label checkbox radio-group native-select textarea alert alert-dialog`. No new color token.
-
-## Configurações list in Phase 1
-
-Replaces the one-link list described in `app-shell.md`. Same row style. A row the role cannot open is not rendered.
-
-| Row | Description | Who sees it |
-|---|---|---|
-| Perfil | "Seus dados profissionais." or "Faltam {N} itens para publicar imóveis." | everyone |
-| Segurança | "Senha, verificação em duas etapas e sessões." | everyone |
-| Membros | "Quem participa da conta e o que pode fazer." | everyone (depends on Q7) |
-| Plano e uso | "Seu plano e o uso deste mês." | Titular, Administrador (depends on Q7) |
-| Auditoria | as in `app-shell.md` | Titular, Administrador (depends on Q7) |
-
-Below the list, separated by a border: the signed-in person's name and the button "Sair" (`variant="outline"`, icon `LogOut`). It signs out with no confirmation and goes to `/entrar`. If it fails: toast "Não foi possível sair. Tente de novo.", and the person stays signed in.
-
-If the profile summary fails to load, the Perfil row keeps its default description. Each settings page has the back link "← Configurações", as in `audit-list.md`.
+The Configurações list, with "Sair", is in `app-shell.md`. Each settings page has the back link "← Configurações", as in `audit-list.md`.
