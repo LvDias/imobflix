@@ -4,7 +4,10 @@ mod healthcheck;
 mod http;
 
 use std::error::Error;
+use std::net::SocketAddr;
+use std::sync::Arc;
 
+use auth::{AuthContext, InMemoryEmailGateway, InMemoryWhatsAppGateway};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -44,13 +47,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
-    axum::serve(listener, http::router(pool, config.dev_actor)).await?;
+    let auth = AuthContext::new(
+        pool.clone(),
+        config.auth,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let router = http::router(pool, auth, config.dev_actor);
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     shared_kernel::migrate(pool).await?;
     audit::migrate(pool).await?;
+    auth::migrate(pool).await?;
     billing::migrate(pool).await
 }
 

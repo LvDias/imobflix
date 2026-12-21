@@ -1,5 +1,6 @@
 use std::env;
 
+use auth::{AuthConfig, AuthKeys, AuthLimits};
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;
 
@@ -8,6 +9,7 @@ pub struct Config {
     pub addr: String,
     pub development: bool,
     pub dev_actor: Option<Actor>,
+    pub auth: AuthConfig,
 }
 
 impl Config {
@@ -29,6 +31,11 @@ impl Config {
             addr: addr_from_env(),
             development,
             dev_actor,
+            auth: AuthConfig {
+                keys: auth_keys()?,
+                limits: AuthLimits::default(),
+                trusted_proxies: trusted_proxies(&env::var("TRUSTED_PROXIES").unwrap_or_default())?,
+            },
         })
     }
 }
@@ -39,6 +46,29 @@ fn is_development(app_env: Option<&str>) -> bool {
 
 pub fn addr_from_env() -> String {
     env::var("APP_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string())
+}
+
+fn auth_keys() -> Result<AuthKeys, String> {
+    AuthKeys::from_hex(
+        &env::var("AUTH_HMAC_KEY").unwrap_or_default(),
+        &env::var("AUTH_ENCRYPTION_KEY").unwrap_or_default(),
+    )
+    .ok_or_else(|| {
+        "AUTH_HMAC_KEY and AUTH_ENCRYPTION_KEY must be 64 hexadecimal digits each".to_string()
+    })
+}
+
+fn trusted_proxies(value: &str) -> Result<Vec<auth::IpNet>, String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|network| !network.is_empty())
+        .map(|network| {
+            network
+                .parse()
+                .map_err(|_| "TRUSTED_PROXIES must be networks like 172.18.0.0/16".to_string())
+        })
+        .collect()
 }
 
 fn uuid_var(name: &str) -> Result<Uuid, String> {
@@ -64,5 +94,12 @@ mod tests {
         ] {
             assert!(!is_development(app_env), "{app_env:?}");
         }
+    }
+
+    #[test]
+    fn trusted_proxies_is_a_list_of_networks_and_empty_by_default() {
+        assert_eq!(trusted_proxies("").unwrap(), vec![]);
+        assert_eq!(trusted_proxies("172.16.0.0/12, fd00::/8").unwrap().len(), 2);
+        assert!(trusted_proxies("172.16.0.0/12, caddy").is_err());
     }
 }

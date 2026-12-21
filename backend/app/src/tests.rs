@@ -1,3 +1,8 @@
+use std::sync::Arc;
+
+use auth::{
+    AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway, InMemoryWhatsAppGateway,
+};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
@@ -18,6 +23,21 @@ fn dev_actor(workspace_id: Uuid) -> Actor {
         vec!["audit:read".into(), "billing:read".into()],
         Channel::Web,
     )
+}
+
+fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
+    let key = "01".repeat(32);
+    let auth = AuthContext::new(
+        pool.clone(),
+        AuthConfig {
+            keys: AuthKeys::from_hex(&key, &key).unwrap(),
+            limits: AuthLimits::default(),
+            trusted_proxies: Vec::new(),
+        },
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    http::router(pool, auth, dev_actor)
 }
 
 fn unreachable_pool() -> PgPool {
@@ -41,7 +61,7 @@ async fn get(router: Router, uri: &str) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn audit_records_return_401_outside_development() {
-    let (status, body) = get(http::router(unreachable_pool(), None), "/api/audit-records").await;
+    let (status, body) = get(router(unreachable_pool(), None), "/api/audit-records").await;
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["error"]["code"], "unauthorized");
@@ -49,7 +69,7 @@ async fn audit_records_return_401_outside_development() {
 
 #[tokio::test]
 async fn per_page_above_100_returns_422_on_per_page() {
-    let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+    let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
 
     let (status, body) = get(router, "/api/audit-records?per_page=101").await;
 
@@ -65,7 +85,7 @@ async fn malformed_query_returns_422_on_the_offending_field() {
         ("entity=property&entity_id=nope", json!("entity_id")),
         ("page=1&page=2", Value::Null),
     ] {
-        let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+        let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
 
         let (status, body) = get(router, &format!("/api/audit-records?{query}")).await;
 
@@ -84,7 +104,7 @@ async fn malformed_query_returns_422_on_the_offending_field() {
 
 #[tokio::test]
 async fn entity_above_64_chars_returns_422_on_entity() {
-    let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+    let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
 
     let (status, body) = get(
         router,
@@ -127,7 +147,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
             .uri(uri)
             .body(Body::empty())
             .unwrap();
-        let response = http::router(unreachable_pool(), None)
+        let response = router(unreachable_pool(), None)
             .oneshot(request)
             .await
             .unwrap();
@@ -202,7 +222,7 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
     assert_eq!(stored, 1);
 
     let (status, body) = get(
-        http::router(pool.clone(), Some(dev_actor(workspace_id))),
+        router(pool.clone(), Some(dev_actor(workspace_id))),
         "/api/audit-records",
     )
     .await;
@@ -216,13 +236,13 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
 
     let id = body["data"][0]["id"].as_str().unwrap();
     let (status, _) = get(
-        http::router(pool.clone(), Some(dev_actor(workspace_id))),
+        router(pool.clone(), Some(dev_actor(workspace_id))),
         &format!("/api/audit-records/{id}"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = get(
-        http::router(pool, Some(dev_actor(Uuid::now_v7()))),
+        router(pool, Some(dev_actor(Uuid::now_v7()))),
         &format!("/api/audit-records/{id}"),
     )
     .await;
@@ -231,7 +251,7 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
 
 #[sqlx::test(migrations = false)]
 async fn health_checks_the_database(pool: PgPool) {
-    let (status, body) = get(http::router(pool, None), "/api/health").await;
+    let (status, body) = get(router(pool, None), "/api/health").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
@@ -240,7 +260,7 @@ async fn health_checks_the_database(pool: PgPool) {
 #[tokio::test]
 async fn audit_record_by_id_returns_401_outside_development() {
     let (status, body) = get(
-        http::router(unreachable_pool(), None),
+        router(unreachable_pool(), None),
         &format!("/api/audit-records/{}", Uuid::now_v7()),
     )
     .await;
@@ -439,7 +459,7 @@ async fn retry_delay_doubles_up_to_one_hour(pool: PgPool) {
 async fn healthcheck_passes_only_when_the_api_answers_200(pool: PgPool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
-    let router = http::router(pool.clone(), None);
+    let router = router(pool.clone(), None);
     let server = tokio::spawn(async move { axum::serve(listener, router).await });
     let check = |addr: String| async move {
         tokio::task::spawn_blocking(move || healthcheck::run(&addr))
@@ -470,7 +490,7 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
     let other_workspace_id = Uuid::now_v7();
     let subscription = async |workspace_id| {
         let (status, body) = get(
-            http::router(pool.clone(), Some(dev_actor(workspace_id))),
+            router(pool.clone(), Some(dev_actor(workspace_id))),
             "/api/subscription",
         )
         .await;
@@ -547,7 +567,7 @@ async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: 
 
     for (workspace_id, count) in [(workspace_id, 1), (Uuid::now_v7(), 0)] {
         let (status, body) = get(
-            http::router(pool.clone(), Some(dev_actor(workspace_id))),
+            router(pool.clone(), Some(dev_actor(workspace_id))),
             "/api/subscription",
         )
         .await;
@@ -559,7 +579,7 @@ async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: 
 
 #[tokio::test]
 async fn subscription_returns_401_outside_development_and_403_without_billing_read() {
-    let (status, body) = get(http::router(unreachable_pool(), None), "/api/subscription").await;
+    let (status, body) = get(router(unreachable_pool(), None), "/api/subscription").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["error"]["code"], "unauthorized");
 
@@ -570,7 +590,7 @@ async fn subscription_returns_401_outside_development_and_403_without_billing_re
         Channel::Web,
     );
     let (status, body) = get(
-        http::router(unreachable_pool(), Some(reader)),
+        router(unreachable_pool(), Some(reader)),
         "/api/subscription",
     )
     .await;

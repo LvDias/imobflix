@@ -59,6 +59,9 @@ services:
       APP_ADDR: 0.0.0.0:8080
       DEV_WORKSPACE_ID: ${DEV_WORKSPACE_ID:?}
       DEV_USER_ID: ${DEV_USER_ID:?}
+      AUTH_HMAC_KEY: ${AUTH_HMAC_KEY:?}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"

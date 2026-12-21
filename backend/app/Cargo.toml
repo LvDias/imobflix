@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 shared_kernel.workspace = true
 audit.workspace = true
+auth.workspace = true
 billing.workspace = true
 axum.workspace = true
 serde.workspace = true
