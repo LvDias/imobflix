@@ -4,6 +4,15 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 ## 2026-12-21
 
+- **Compose puts Caddy in front of web and api** (`/api/*` → api, everything else → web, web runs the production build). Maestro. Mirrors the same-origin production layout; the Next dev rewrite stays only for `pnpm dev` on the host.
+- **API image gets an `app healthcheck` subcommand** instead of mounting busybox into the distroless image (an experimental Compose feature). Maestro.
+- **RustFS console must be disabled explicitly** (`RUSTFS_CONSOLE_ENABLE=false`). Verified by Andaime on 1.0.7: the console is on by default, contrary to the CLI help. Production uses the same setting.
+- **`time` instead of `chrono`, `aws-sdk-s3` instead of `object_store`.** backend-dev. `cargo deny` flags chrono as unmaintained (RUSTSEC-2026-0543) and `object_store` depends on it; now no crate in the tree uses chrono.
+- **Each module keeps its own sqlx migrations table** (`<schema>._sqlx_migrations`). backend-dev. Keeps migration ownership per module.
+- **Dev actor is a middleware** (`inject_dev_actor`, only when `APP_ENV=development`); handlers extract `Actor` or return 401. backend-dev. Phase 1 replaces only that layer.
+- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Dead-lettered events have no requeue or alert yet; revisit when business modules publish events. Forja, verified by Ferrugem.
+- **`serde_path_to_error` as a direct backend dependency:** reads the failing field from axum's query rejection so 422 points at it; it was already in the lockfile through axum. Forja.
+- **Host ports are configurable in `.env`** (`POSTGRES_PORT`, `RUSTFS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`) because the host is shared with other projects.
 - **No `party` crate for now.** Luan. `customers` and `referrals` own their own person entities; create it only when a concrete need appears.
 - **Phase 0 example module is `audit`** (record and list audit entries). Luan. It is real, every phase uses it, and nothing gets thrown away.
 - **Same-origin deployment: the web app serves the API under `/api`** through one reverse proxy. Luan. Auth cookies stay `SameSite=Lax` with no CORS. The real domain is chosen at deploy time.

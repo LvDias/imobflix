@@ -1,0 +1,54 @@
+# Sign-in (`/entrar`, `/entrar/verificacao`)
+
+**DRAFT.** Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
+
+## Password step (`/entrar`)
+
+- `h1`: "Entrar"
+- "E-mail": `type="email"`, `autocomplete="username"`.
+- "Senha": `PasswordField`, `autocomplete="current-password"`, no password rule.
+- Link after the password: "Esqueci minha senha" → `/recuperar-senha`.
+- Button: "Entrar" / "Entrando…"
+- Below: "Ainda não tem cadastro? **Fazer cadastro**".
+
+### States
+
+- **Notice above the form** when arriving from another flow: session ended (shared copy); password reset: "Senha alterada. Entre com a nova senha."
+- **401:** form alert "E-mail ou senha incorretos." The same text for a wrong password, an unknown e-mail and an e-mail not yet confirmed. The password is cleared and focus goes to it.
+- **Help for whoever stopped halfway**, shown under the alert on every 401: "Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail." It reveals nothing, because it always appears.
+- **429:** shared copy, the same for any e-mail (depends on Q1).
+- **Success, by priority:** phone still to confirm → `/cadastro/verificacao`; two-step on → `/entrar/verificacao`; no workspace → `/criar-conta`, or `/convite` if the person came from it; otherwise the page they wanted, or `/`.
+- The return address (`?voltar=`) accepts only an internal path; anything else goes to `/`.
+- **Already signed in:** redirect to `/`.
+
+## Second step (`/entrar/verificacao`)
+
+- `h1`: "Verificação em duas etapas"
+- Text: "Digite o código de 6 dígitos do seu aplicativo autenticador."
+- `CodeField`, label "Código do aplicativo", `autocomplete="one-time-code"`.
+- Button: "Confirmar" / "Confirmando…"
+- Button-link: "Usar um código de recuperação". Link: "Voltar para o início do acesso" → `/entrar`.
+
+**Recovery code**, same page:
+
+- Text: "Digite um dos códigos que você guardou ao ativar a verificação. Cada um funciona uma vez."
+- Text input, label "Código de recuperação", `autocomplete="off"`, `autocapitalize="none"`, `spellcheck="false"`. Case, spaces and hyphens are ignored.
+- Button-link: "Usar o aplicativo autenticador".
+- Help: "Perdeu o celular e os códigos? Fale com o suporte." (depends on Q10)
+
+### States
+
+- **Wrong code:** "Código incorreto. Confira e tente de novo." An app code already used gets the same text plus "Espere o próximo código do aplicativo."; this second sentence always appears for app codes.
+- **Recovery code wrong or used:** "Código incorreto ou já usado."
+- **429** (depends on Q1): shared copy. It counts app and recovery codes together, so switching does not help.
+- **Password step expired or page opened directly:** go to `/entrar` with "Entre de novo para continuar."
+- **Signed in with a recovery code:** toast "Você usou um código de recuperação. Restam {N}." With 0 left: "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros."
+
+## Layout
+
+Access layout, one column at every width, both steps.
+
+## Keyboard and screen readers
+
+- Tab order: brand → e-mail → password → "Mostrar senha" → "Esqueci minha senha" → "Entrar" → "Fazer cadastro".
+- Switching between app and recovery code moves focus to the new field, whose label and text are announced.

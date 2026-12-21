@@ -1,0 +1,68 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::{Actor, Channel, OutboxEvent, UseCaseError};
+
+pub const AUDIT_RECORDED: &str = "audit.recorded";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    pub actor_id: Uuid,
+    pub channel: Channel,
+    pub action: String,
+    pub entity: String,
+    pub entity_id: Uuid,
+    pub changes: Value,
+}
+
+impl AuditEntry {
+    pub fn new(actor: &Actor, action: &str, entity: &str, entity_id: Uuid, changes: Value) -> Self {
+        Self {
+            actor_id: actor.user_id(),
+            channel: actor.channel(),
+            action: action.to_string(),
+            entity: entity.to_string(),
+            entity_id,
+            changes,
+        }
+    }
+
+    pub fn into_event(self, workspace_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+        let payload = serde_json::to_value(self)
+            .map_err(|error| UseCaseError::Internal(error.to_string()))?;
+        Ok(OutboxEvent::new(workspace_id, AUDIT_RECORDED, payload))
+    }
+
+    pub fn from_event(event: &OutboxEvent) -> Result<Self, UseCaseError> {
+        serde_json::from_value(event.payload.clone()).map_err(|error| {
+            UseCaseError::Internal(format!(
+                "invalid {AUDIT_RECORDED} payload: {:?}",
+                error.classify()
+            ))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_through_an_outbox_event() {
+        let workspace_id = Uuid::now_v7();
+        let actor = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Mcp);
+        let entry = AuditEntry::new(
+            &actor,
+            "update",
+            "property",
+            Uuid::now_v7(),
+            serde_json::json!({ "title": ["A", "B"] }),
+        );
+        let event = entry.clone().into_event(workspace_id).unwrap();
+        assert_eq!(event.event_type, AUDIT_RECORDED);
+        assert_eq!(event.workspace_id, workspace_id);
+        assert_eq!(event.payload["channel"], "mcp");
+        assert_eq!(AuditEntry::from_event(&event).unwrap(), entry);
+    }
+}

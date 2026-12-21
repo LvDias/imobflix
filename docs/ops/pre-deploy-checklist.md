@@ -1,0 +1,14 @@
+# Pre-deploy checklist
+
+Items that must be done before the first production deploy. From security reviews; remove an item only when it is done and verified.
+
+- [ ] Production env sets `APP_ENV=production` explicitly; the dev actor middleware is removed with Phase 1 auth (security-qa Phase 0, finding 1).
+- [ ] Separate Postgres role for migrations; the app role has `REVOKE UPDATE, DELETE ON audit.records` (finding 6).
+- [ ] RustFS: `RUSTFS_CONSOLE_ENABLE=false`, non-default credentials, private bucket with public access block, daily off-site backup.
+- [ ] Request timeout, body size limit and security headers (CSP, HSTS, nosniff) at the proxy.
+- [ ] Transactional e-mail provider chosen with Luan's GO; SPF, DKIM and DMARC set.
+- [ ] CSP with per-request nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`) once Phase 1 makes pages dynamic; nonce passed to the theme provider; `upgrade-insecure-requests`; `Strict-Transport-Security: max-age=31536000; includeSubDomains`; bucket origin in `img-src`/`connect-src` when signed URLs are shown; `/api/*` gets `default-src 'none'; frame-ancestors 'none'` (security-qa Phase 0 part 2, finding 1).
+- [ ] Every production image pinned by digest (node, postgres, rustfs, caddy, mailpit if used) (finding 2).
+- [ ] Production Compose: only Caddy publishes ports; api and web run with `no-new-privileges`, `cap_drop: [ALL]`, `read_only` (finding 4).
+- [ ] Review compression of `/api/*` responses for BREACH once CSRF tokens or secrets appear in responses (finding 5).
+- [ ] Sensitive values (CPF, RG, bank data) are masked before they enter audit `changes` (finding 6, applies from Phase 1).

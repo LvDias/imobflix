@@ -1,0 +1,16 @@
+FROM node:24.21.0-trixie-slim AS build
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack enable && corepack install && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+FROM node:24.21.0-trixie-slim
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+WORKDIR /app
+COPY --from=build --chown=node:node /src/.next/standalone ./
+COPY --from=build --chown=node:node /src/.next/static ./.next/static
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]

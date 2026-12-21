@@ -1,0 +1,443 @@
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode};
+use serde_json::{Value, json};
+use shared_kernel::{Actor, AuditEntry, Channel, outbox};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use tower::ServiceExt;
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+use crate::{dispatcher, healthcheck, http, migrate};
+
+fn dev_actor(workspace_id: Uuid) -> Actor {
+    Actor::new(
+        Uuid::now_v7(),
+        workspace_id,
+        vec!["audit:read".into()],
+        Channel::Web,
+    )
+}
+
+fn unreachable_pool() -> PgPool {
+    PgPoolOptions::new()
+        .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+        .unwrap()
+}
+
+async fn get(router: Router, uri: &str) -> (StatusCode, Value) {
+    let response = router
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn audit_records_return_401_outside_development() {
+    let (status, body) = get(http::router(unreachable_pool(), None), "/api/audit-records").await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
+}
+
+#[tokio::test]
+async fn per_page_above_100_returns_422_on_per_page() {
+    let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+
+    let (status, body) = get(router, "/api/audit-records?per_page=101").await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["field"], "per_page");
+}
+
+#[tokio::test]
+async fn malformed_query_returns_422_on_the_offending_field() {
+    for (query, field) in [
+        ("page=-1", json!("page")),
+        ("per_page=abc", json!("per_page")),
+        ("entity=property&entity_id=nope", json!("entity_id")),
+        ("page=1&page=2", Value::Null),
+    ] {
+        let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+
+        let (status, body) = get(router, &format!("/api/audit-records?{query}")).await;
+
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");
+        assert_eq!(
+            body,
+            json!({ "error": {
+                "code": "validation_error",
+                "message": "Parâmetros de consulta inválidos.",
+                "field": field,
+            } }),
+            "{query}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn entity_above_64_chars_returns_422_on_entity() {
+    let router = http::router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+
+    let (status, body) = get(
+        router,
+        &format!("/api/audit-records?entity={}", "a".repeat(65)),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["field"], "entity");
+}
+
+#[tokio::test]
+async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
+    for (method, uri, status, code, message) in [
+        ("GET", "/nope", 404, "not_found", "Registro não encontrado."),
+        (
+            "GET",
+            "/api/nope",
+            404,
+            "not_found",
+            "Registro não encontrado.",
+        ),
+        (
+            "POST",
+            "/api/audit-records",
+            405,
+            "method_not_allowed",
+            "Operação não permitida neste endereço.",
+        ),
+        (
+            "DELETE",
+            "/api/health",
+            405,
+            "method_not_allowed",
+            "Operação não permitida neste endereço.",
+        ),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .unwrap();
+        let response = http::router(unreachable_pool(), None)
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status().as_u16(), status, "{method} {uri}");
+        if status == 405 {
+            assert_eq!(response.headers()["allow"], "GET,HEAD", "{method} {uri}");
+        }
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap(),
+            json!({ "error": { "code": code, "message": message, "field": null } }),
+            "{method} {uri}"
+        );
+    }
+}
+
+#[test]
+fn openapi_documents_every_route() {
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    for path in [
+        "/api/health",
+        "/api/audit-records",
+        "/api/audit-records/{id}",
+    ] {
+        assert!(doc["paths"].get(path).is_some(), "missing {path}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+    let event = AuditEntry::new(
+        &writer,
+        "create",
+        "property",
+        Uuid::now_v7(),
+        json!({ "title": "Casa" }),
+    )
+    .into_event(workspace_id)
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    outbox::publish(&mut tx, &event).await.unwrap();
+    tx.commit().await.unwrap();
+    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        1
+    );
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        0
+    );
+    sqlx::query("UPDATE kernel.outbox SET processed_at = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        1
+    );
+
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE event_id = $1")
+        .bind(event.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1);
+
+    let (status, body) = get(
+        http::router(pool.clone(), Some(dev_actor(workspace_id))),
+        "/api/audit-records",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["meta"],
+        json!({ "page": 1, "per_page": 20, "total": 1 })
+    );
+    assert_eq!(body["data"][0]["actor_id"], json!(writer.user_id()));
+    assert_eq!(body["data"][0]["channel"], "web");
+
+    let id = body["data"][0]["id"].as_str().unwrap();
+    let (status, _) = get(
+        http::router(pool.clone(), Some(dev_actor(workspace_id))),
+        &format!("/api/audit-records/{id}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = get(
+        http::router(pool, Some(dev_actor(Uuid::now_v7()))),
+        &format!("/api/audit-records/{id}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = false)]
+async fn health_checks_the_database(pool: PgPool) {
+    let (status, body) = get(http::router(pool, None), "/api/health").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "ok");
+}
+
+#[tokio::test]
+async fn audit_record_by_id_returns_401_outside_development() {
+    let (status, body) = get(
+        http::router(unreachable_pool(), None),
+        &format!("/api/audit-records/{}", Uuid::now_v7()),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
+}
+
+#[sqlx::test(migrations = false)]
+async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let broken = outbox::OutboxEvent::new(workspace_id, "audit.recorded", json!({ "bad": true }));
+    let unknown = outbox::OutboxEvent::new(workspace_id, "nobody.listens", json!({}));
+    let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+    let good = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
+        .into_event(workspace_id)
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for event in [&broken, &unknown, &good] {
+        outbox::publish(&mut tx, event).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        1
+    );
+
+    let pending: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM kernel.outbox WHERE processed_at IS NULL ORDER BY occurred_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pending, vec![broken.id, unknown.id]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+    let event = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
+        .into_event(workspace_id)
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    outbox::publish(&mut tx, &event).await.unwrap();
+    tx.commit().await.unwrap();
+    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+
+    let mut other_worker = pool.begin().await.unwrap();
+    assert_eq!(
+        outbox::lock_pending(&mut other_worker, 50)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        0
+    );
+    other_worker.rollback().await.unwrap();
+
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        1
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+    let mut tx = pool.begin().await.unwrap();
+    for _ in 0..60 {
+        for event_type in ["audit.recorded", "nobody.listens"] {
+            let poison = outbox::OutboxEvent::new(workspace_id, event_type, json!({ "bad": true }));
+            outbox::publish(&mut tx, &poison).await.unwrap();
+        }
+    }
+    let good = AuditEntry::new(&writer, "create", "property", Uuid::now_v7(), json!({}))
+        .into_event(workspace_id)
+        .unwrap();
+    outbox::publish(&mut tx, &good).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE kernel.outbox SET next_attempt_at = now() - interval '1 minute' WHERE id <> $1",
+    )
+    .bind(good.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+
+    let mut delivered = Vec::new();
+    for _ in 0..3 {
+        delivered.push(dispatcher::dispatch_once(&pool, &consumer).await.unwrap());
+    }
+
+    assert_eq!(delivered, vec![0, 0, 1]);
+    let backed_off: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE processed_at IS NULL AND failed_at IS NULL \
+         AND attempts >= 1 AND last_error IS NOT NULL AND next_attempt_at > occurred_at",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(backed_off, 120);
+}
+
+#[sqlx::test(migrations = false)]
+async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let poison = outbox::OutboxEvent::new(Uuid::now_v7(), "nobody.listens", json!({}));
+    let mut tx = pool.begin().await.unwrap();
+    outbox::publish(&mut tx, &poison).await.unwrap();
+    tx.commit().await.unwrap();
+    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+
+    for attempt in 1..=outbox::MAX_ATTEMPTS + 1 {
+        sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+            0
+        );
+        let state: (i32, bool, Option<String>) = sqlx::query_as(
+            "SELECT attempts, failed_at IS NOT NULL, last_error FROM kernel.outbox WHERE processed_at IS NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            state,
+            (
+                attempt.min(outbox::MAX_ATTEMPTS),
+                attempt >= outbox::MAX_ATTEMPTS,
+                Some("internal error: no consumer for nobody.listens".into())
+            )
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn retry_delay_doubles_up_to_one_hour(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let event = outbox::OutboxEvent::new(Uuid::now_v7(), "nobody.listens", json!({}));
+    let mut tx = pool.begin().await.unwrap();
+    outbox::publish(&mut tx, &event).await.unwrap();
+
+    let mut delays = Vec::new();
+    for _ in 0..13 {
+        outbox::mark_failed_attempt(&mut tx, event.id, "boom")
+            .await
+            .unwrap();
+        let delay: i64 = sqlx::query_scalar(
+            "SELECT extract(epoch FROM next_attempt_at - now())::bigint FROM kernel.outbox",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        delays.push(delay);
+    }
+
+    assert_eq!(
+        delays,
+        vec![2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 3600, 3600]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn healthcheck_passes_only_when_the_api_answers_200(pool: PgPool) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let router = http::router(pool.clone(), None);
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let check = |addr: String| async move {
+        tokio::task::spawn_blocking(move || healthcheck::run(&addr))
+            .await
+            .unwrap()
+    };
+
+    assert!(check(addr.clone()).await.is_ok());
+
+    pool.close().await;
+    assert_eq!(
+        check(addr.clone()).await.unwrap_err().to_string(),
+        "unhealthy: HTTP/1.1 500"
+    );
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    assert!(check(addr).await.is_err());
+    assert!(check("0.0.0.0".into()).await.is_err());
+}

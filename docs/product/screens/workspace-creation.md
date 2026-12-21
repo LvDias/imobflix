@@ -1,0 +1,43 @@
+# Workspace creation (`/criar-conta`)
+
+**DRAFT.** Uses `access-shared.md`. Criteria 39 to 41, 53.
+
+## Purpose
+
+Open the workspace of a verified person. It is where they land until they have one.
+
+## Content
+
+- `h1`: "Criar sua conta"
+- Text: "A conta reúne seus clientes, imóveis e finanças. Você poderá convidar outras pessoas depois."
+
+| Field | Label | Notes |
+|---|---|---|
+| `name` | "Nome da conta" | help: "Pode ser seu nome profissional ou o da imobiliária." Error: "Informe um nome para a conta." |
+| document type | radio group "Titular da conta": "Pessoa física (CPF)" / "Pessoa jurídica (CNPJ)" | starts on CPF |
+| `document` | "CPF" or "CNPJ" | below |
+
+- **CPF:** `inputmode="numeric"`, formats as `000.000.000-00`. Error: "CPF inválido. Confira os números."
+- **CNPJ:** regular text keyboard, because the new format has letters **[confirmar with Receita Federal]**; converts to upper case, formats as `00.000.000/0000-00`. Error: "CNPJ inválido. Confira os caracteres."
+- The type is a choice, not guessed, so CPF users get the numeric keypad.
+- Why we ask, right under the field: "Usamos o documento para identificar o titular e evitar contas repetidas. Ele é privado e não aparece nos anúncios."
+- Button: "Criar conta" / "Criando…"
+- Below, separated by a border: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você." and the button "Sair".
+
+## Layout
+
+- **360 px:** one column; the two radios stacked, 44 px rows.
+- **≥ md:** radios side by side.
+
+## States
+
+- **Loading:** none; static form.
+- **Document already has a workspace** (depends on Q11): on the field, "Não foi possível usar este documento. Fale com o suporte." It does not say why.
+- **429** (depends on Q11): shared copy.
+- **Network or 5xx:** shared copy. If the first attempt did go through, trying again leads into the workspace created, not to an error.
+- **Already has a workspace:** redirect to `/`.
+- **Success:** `/configuracoes/perfil?etapa=identificacao`, with the toast "Conta criada. Agora complete seu perfil." The profile offers "Fazer depois".
+
+## Keyboard and screen readers
+
+Radios in a `<fieldset>` with `<legend>`, moved with the arrow keys. Changing the type clears the document and its error, and keeps focus on the radio. The reason text is linked to the field by `aria-describedby`.

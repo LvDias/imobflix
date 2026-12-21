@@ -1,0 +1,44 @@
+# Local development
+
+Needs Docker with Compose. `make check` also needs the Rust toolchain, `cargo-deny` and `pnpm`.
+
+## Run
+
+```
+cp .env.example .env
+make dev
+```
+
+`make dev` returns when every service is healthy. It builds the API and web images and starts everything (the first build takes a few minutes).
+
+Open `http://localhost:3000`. Caddy (`deploy/Caddyfile`) answers there: `/api/*` goes to the API and everything else to the web app, the same layout as production. Check it with `curl http://localhost:3000/api/health`.
+
+The web container runs the production build, so it does not reload on code changes: run `make dev` again to rebuild. For hot reload, keep the stack up and run `pnpm install` once, then `pnpm dev --port 3001` in `frontend/`; Next sends `/api/*` to `API_URL` (default `http://localhost:8080`).
+
+RustFS creates the private bucket `imobflix-private` on startup from `deploy/rustfs/bootstrap`. Its console is off.
+
+## Ports
+
+All bind to `127.0.0.1`. If another project uses one, change the variable in `.env`.
+
+| Service | Default | Variable |
+|---|---|---|
+| Caddy (web and `/api`) | 3000 | `WEB_PORT` |
+| API | 8080 | `API_PORT` |
+| Postgres | 5432 | `POSTGRES_PORT` |
+| RustFS (S3) | 9000 | `RUSTFS_PORT` |
+| Mailpit SMTP | 1025 | `MAILPIT_SMTP_PORT` |
+| Mailpit UI | 8025 | `MAILPIT_UI_PORT` |
+
+## Check
+
+The backend tests use the Postgres in `DATABASE_URL`, so run `make dev` first. `make check` runs the backend checks, then the frontend ones. `make -j2 check` runs both at the same time. A missing `backend/Cargo.toml` or `frontend/package.json` is skipped with a message.
+
+`make e2e` builds the web app, starts its standalone server and runs the Playwright tests against it. It needs no backend or `make dev`: the tests mock the API. It uses port 3200; for another one, run `make e2e E2E_PORT=3300`. It rebuilds `frontend/.next`, so do not run it while another server is using that folder.
+
+## Stop and reset
+
+- `make down` stops the containers and keeps the data.
+- `make clean` **deletes the local database and files** (volumes `imobflix-postgres-data` and `imobflix-rustfs-data`) and `backend/target`. Run `make dev` to start again from empty.
+
+Postgres reads its user, password and database name only when the volume is empty. After changing them in `.env`, run `make clean`.
