@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use auth::{
-    AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway, InMemoryWhatsAppGateway,
+    AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
+    InMemoryWhatsAppGateway,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -31,6 +32,7 @@ fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
         pool.clone(),
         AuthConfig {
             keys: AuthKeys::from_hex(&key, &key).unwrap(),
+            access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
             limits: AuthLimits::default(),
             trusted_proxies: Vec::new(),
             evolution_webhook_key: None,
@@ -146,6 +148,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
         let request = Request::builder()
             .method(method)
             .uri(uri)
+            .header("sec-fetch-site", "same-origin")
             .body(Body::empty())
             .unwrap();
         let response = router(unreachable_pool(), None)
@@ -174,6 +177,12 @@ fn openapi_documents_every_route() {
         "/api/audit-records",
         "/api/audit-records/{id}",
         "/api/subscription",
+        "/api/sign-in",
+        "/api/sign-out",
+        "/api/me",
+        "/api/sessions",
+        "/api/sessions/refresh",
+        "/api/sessions/{id}",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

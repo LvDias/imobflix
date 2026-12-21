@@ -10,7 +10,7 @@ use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::context::{AuthConfig, AuthContext};
 use crate::enterprise::value_objects::{Email, Password, Phone, Role};
-use crate::infra::crypto::{AuthKeys, AwsLcSecrets};
+use crate::infra::crypto::{AccessTokenKeys, AuthKeys, AwsLcSecrets};
 
 fn keys() -> AuthKeys {
     AuthKeys::from_hex(&"01".repeat(32), &"02".repeat(32)).unwrap()
@@ -23,6 +23,7 @@ pub fn secrets() -> Arc<dyn Secrets> {
 pub fn context(pool: PgPool) -> AuthContext {
     let config = AuthConfig {
         keys: keys(),
+        access_token_keys: AccessTokenKeys::from_hex(&"03".repeat(32), None).unwrap(),
         limits: AuthLimits::default(),
         trusted_proxies: Vec::new(),
         evolution_webhook_key: None,

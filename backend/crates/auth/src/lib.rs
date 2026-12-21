@@ -16,11 +16,11 @@ pub use application::gateways::{
 pub use application::limits::AuthLimits;
 pub use context::{AuthConfig, AuthContext};
 pub use enterprise::value_objects::{LimitWindow, Phone, RateLimit};
-pub use infra::crypto::AuthKeys;
+pub use infra::crypto::{AccessTokenKeys, AuthKeys};
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };
-pub use infra::http::{ApiDoc, router};
+pub use infra::http::{ApiDoc, protect, router};
 pub use ipnet::IpNet;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

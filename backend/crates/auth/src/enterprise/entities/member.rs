@@ -55,21 +55,23 @@ impl Member {
         self.data.finance_granted
     }
 
-    pub fn actor(&self, channel: Channel) -> Actor {
+    pub fn permissions(&self) -> Vec<String> {
         let granted = self.data.finance_granted.then_some("finance:access");
-        let permissions = self
-            .data
+        self.data
             .role
             .permissions()
             .iter()
             .copied()
             .chain(granted)
             .map(str::to_string)
-            .collect();
+            .collect()
+    }
+
+    pub fn actor(&self, channel: Channel) -> Actor {
         Actor::new(
             self.data.user_id,
             self.data.workspace_id,
-            permissions,
+            self.permissions(),
             channel,
         )
     }

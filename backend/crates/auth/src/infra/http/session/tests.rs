@@ -1,0 +1,616 @@
+use std::net::SocketAddr;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
+use axum::http::{Request, request};
+use serde_json::{Value, json};
+use shared_kernel::Actor;
+use sqlx::PgPool;
+use time::Duration;
+use tokio::task::JoinSet;
+use tower::ServiceExt;
+
+use super::*;
+use crate::enterprise::value_objects::Role;
+use crate::infra::http::{protect, router as auth_router};
+use crate::test_support::{
+    context, insert_member, insert_unverified_user, insert_user, insert_workspace, secrets,
+};
+
+const PASSWORD: &str = "senhalonga1!";
+const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+
+#[derive(Clone)]
+struct Browser {
+    router: Router,
+    cookies: Vec<(String, String)>,
+    ip: [u8; 4],
+}
+
+struct Reply {
+    status: u16,
+    body: Value,
+    set_cookies: Vec<String>,
+    retry_after: bool,
+}
+
+impl Browser {
+    fn new(pool: &PgPool) -> Self {
+        let context = context(pool.clone());
+        let business = Router::new().route(
+            "/business",
+            get(async |actor: Actor| actor.require("audit:read").map(|()| "ok")),
+        );
+        Self {
+            router: protect(auth_router(context.clone()).merge(business), &context),
+            cookies: Vec::new(),
+            ip: [192, 0, 2, 1],
+        }
+    }
+
+    fn cookie(&self, name: &str) -> Option<&str> {
+        self.cookies
+            .iter()
+            .find(|(key, _)| key.strip_prefix("__Host-") == Some(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    async fn send(&mut self, request: request::Builder, body: Option<Value>) -> Reply {
+        let cookies: Vec<String> = self
+            .cookies
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let mut request = request
+            .header(header::USER_AGENT, CHROME)
+            .header(header::COOKIE, cookies.join("; "));
+        if body.is_some() {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+        }
+        let mut request = request
+            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from((self.ip, 4000))));
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let retry_after = response.headers().contains_key(header::RETRY_AFTER);
+        let set_cookies: Vec<String> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|value| value.to_str().unwrap().to_string())
+            .collect();
+        for cookie in &set_cookies {
+            let (name, value) = cookie.split(';').next().unwrap().split_once('=').unwrap();
+            self.cookies.retain(|(key, _)| key != name);
+            if !value.is_empty() {
+                self.cookies.push((name.to_string(), value.to_string()));
+            }
+        }
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        Reply {
+            status,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            set_cookies,
+            retry_after,
+        }
+    }
+
+    async fn get(&mut self, uri: &str) -> Reply {
+        self.send(Request::get(uri), None).await
+    }
+
+    async fn write(&mut self, method: &str, uri: &str, body: Option<Value>) -> Reply {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("sec-fetch-site", "same-origin");
+        self.send(request, body).await
+    }
+
+    async fn sign_in(&mut self, email: &str, password: &str) -> Reply {
+        let body = json!({ "email": email, "password": password });
+        self.write("POST", "/sign-in", Some(body)).await
+    }
+
+    async fn refresh(&mut self) -> Reply {
+        self.write("POST", "/sessions/refresh", None).await
+    }
+}
+
+async fn signed_in(pool: &PgPool, email: &str) -> Browser {
+    let mut browser = Browser::new(pool);
+    assert_eq!(browser.sign_in(email, PASSWORD).await.status, 200);
+    browser
+}
+
+async fn database(pool: &PgPool) -> Uuid {
+    shared_kernel::migrate(pool).await.unwrap();
+    insert_user(pool, "ana@example.com", "62900000001").await
+}
+
+async fn execute(pool: &PgPool, sql: &'static str) {
+    sqlx::query(sql).execute(pool).await.unwrap();
+}
+
+async fn audit_payloads(pool: &PgPool) -> Vec<(Uuid, Value)> {
+    sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY occurred_at, id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPool) {
+    let ana = database(&pool).await;
+    let mut browser = Browser::new(&pool);
+
+    let reply = browser.sign_in(" Ana@Example.com", PASSWORD).await;
+
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.body, json!({ "data": { "status": "signed_in" } }));
+    assert_eq!(reply.set_cookies.len(), 2);
+    for (cookie, max_age) in reply.set_cookies.iter().zip(["900", "2592000"]) {
+        assert!(cookie.starts_with("__Host-"), "{cookie}");
+        assert!(
+            cookie.ends_with(&format!(
+                "; Path=/; Max-Age={max_age}; HttpOnly; Secure; SameSite=Lax"
+            )),
+            "{cookie}"
+        );
+    }
+    let me = browser.get("/me").await;
+    assert_eq!(
+        me.body,
+        json!({ "data": {
+            "id": ana,
+            "name": "Pessoa Inventada",
+            "email": "ana@example.com",
+            "phone": "+5562900000001",
+            "workspace": null,
+        } })
+    );
+    let refresh = browser.cookie("refresh").unwrap();
+    let stored: Vec<String> = sqlx::query_scalar("SELECT token_hash FROM auth.refresh_tokens")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_ne!(stored[0], refresh);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn wrong_password_unknown_unverified_and_too_long_return_the_same_401(pool: PgPool) {
+    database(&pool).await;
+    insert_unverified_user(&pool, "bia@example.com", "62900000002").await;
+    let mut browser = Browser::new(&pool);
+    let too_long = "é".repeat(129);
+
+    let mut replies = Vec::new();
+    for (email, password) in [
+        ("ana@example.com", "outrasenha1!"),
+        ("ninguem@example.com", PASSWORD),
+        ("bia@example.com", PASSWORD),
+        ("ana@example.com", too_long.as_str()),
+        ("ana@example.com", ""),
+    ] {
+        let reply = browser.sign_in(email, password).await;
+        assert!(reply.set_cookies.is_empty(), "{email}");
+        replies.push((reply.status, reply.body));
+    }
+
+    assert_eq!(replies[0].0, 401);
+    assert!(replies.iter().all(|reply| *reply == replies[0]));
+    let invalid = browser.sign_in("ana", PASSWORD).await;
+    assert_eq!(invalid.status, 422);
+    assert_eq!(invalid.body["error"]["field"], "email");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_phone_still_to_verify_gets_the_sign_up_cookie_and_no_session(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let id = insert_unverified_user(&pool, "bia@example.com", "62900000002").await;
+    execute(&pool, "UPDATE auth.users SET email_verified_at = now()").await;
+    let mut browser = Browser::new(&pool);
+
+    let reply = browser.sign_in("bia@example.com", PASSWORD).await;
+
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.body["data"]["status"], "verification_required");
+    assert_eq!(reply.set_cookies.len(), 1);
+    let token = browser.cookie("sign_up").unwrap();
+    let user = pending_flow::SIGN_UP.read(secrets().as_ref(), token, clock::now());
+    assert_eq!(user.unwrap(), id);
+    assert_eq!(browser.get("/me").await.status, 401);
+    let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn twenty_parallel_failures_never_pass_the_limit_for_known_or_unknown_emails(pool: PgPool) {
+    database(&pool).await;
+    for email in ["ana@example.com", "ninguem@example.com"] {
+        let mut attempts = JoinSet::new();
+        for _ in 0..20 {
+            let mut browser = Browser::new(&pool);
+            attempts.spawn(async move { browser.sign_in(email, "errada1!errada").await });
+        }
+        let replies = attempts.join_all().await;
+        let count = |status| {
+            replies
+                .iter()
+                .filter(|reply| reply.status == status)
+                .count()
+        };
+
+        assert_eq!((count(401), count(429)), (5, 15), "{email}");
+        assert!(replies.iter().all(|r| r.retry_after == (r.status == 429)));
+    }
+    let mut browser = Browser::new(&pool);
+    assert_eq!(
+        browser.sign_in("ana@example.com", PASSWORD).await.status,
+        429
+    );
+    browser.ip = [192, 0, 2, 2];
+    assert_eq!(
+        browser.sign_in("ana@example.com", PASSWORD).await.status,
+        200
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn successful_sign_ins_do_not_count_and_too_long_passwords_do(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = Browser::new(&pool);
+    for _ in 0..6 {
+        assert_eq!(
+            browser.sign_in("ana@example.com", PASSWORD).await.status,
+            200
+        );
+    }
+    let too_long = "a".repeat(129);
+    for _ in 0..5 {
+        assert_eq!(
+            browser.sign_in("ana@example.com", &too_long).await.status,
+            401
+        );
+    }
+    assert_eq!(
+        browser.sign_in("ana@example.com", PASSWORD).await.status,
+        429
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn reusing_a_replaced_refresh_token_ends_the_whole_family(pool: PgPool) {
+    database(&pool).await;
+    let mut victim = signed_in(&pool, "ana@example.com").await;
+    let mut thief = victim.clone();
+    let mut other_device = signed_in(&pool, "ana@example.com").await;
+    assert_eq!(victim.refresh().await.status, 204);
+    assert_ne!(victim.cookie("refresh"), thief.cookie("refresh"));
+    execute(
+        &pool,
+        "UPDATE auth.refresh_tokens SET replaced_at = replaced_at - interval '10 seconds'",
+    )
+    .await;
+
+    let stolen = thief.refresh().await;
+
+    assert_eq!(stolen.status, 401);
+    assert!(stolen.set_cookies.iter().all(|c| c.contains("Max-Age=0")));
+    assert_eq!(victim.get("/me").await.status, 401);
+    assert_eq!(victim.refresh().await.status, 401);
+    assert_eq!(other_device.get("/me").await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn tabs_refreshing_at_the_same_time_stay_signed_in(pool: PgPool) {
+    database(&pool).await;
+    let browser = signed_in(&pool, "ana@example.com").await;
+    let mut tabs = JoinSet::new();
+    for _ in 0..8 {
+        let mut tab = browser.clone();
+        tabs.spawn(async move {
+            let reply = tab.refresh().await;
+            (reply.status, reply.set_cookies.len(), tab)
+        });
+    }
+    let replies = tabs.join_all().await;
+
+    assert!(replies.iter().all(|(status, _, _)| *status == 204));
+    let rotated: Vec<_> = replies.iter().filter(|(_, count, _)| *count == 2).collect();
+    assert_eq!(rotated.len(), 1);
+    let mut winner = rotated[0].2.clone();
+    assert_eq!(winner.refresh().await.status, 204);
+    assert_eq!(winner.get("/me").await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn missing_or_unknown_refresh_tokens_return_401(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = Browser::new(&pool);
+    assert_eq!(browser.refresh().await.status, 401);
+    browser.cookies = vec![("__Host-refresh".into(), "desconhecido".into())];
+    assert_eq!(browser.refresh().await.status, 401);
+    assert!(browser.cookies.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_session_ends_after_30_days_without_use_and_each_refresh_renews_it(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    execute(
+        &pool,
+        "UPDATE auth.sessions SET last_used_at = now() - interval '29 days 23 hours'",
+    )
+    .await;
+    assert_eq!(browser.refresh().await.status, 204);
+    let last_used_at: OffsetDateTime = sqlx::query_scalar("SELECT last_used_at FROM auth.sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(clock::now() - last_used_at < Duration::MINUTE);
+
+    execute(
+        &pool,
+        "UPDATE auth.sessions SET last_used_at = last_used_at - interval '30 days'",
+    )
+    .await;
+    assert_eq!(browser.get("/me").await.status, 401);
+    assert_eq!(browser.refresh().await.status, 401);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn writes_without_csrf_protection_return_403_and_change_nothing(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let session_id = browser.get("/sessions").await.body["data"][0]["id"].clone();
+    let one = format!("/sessions/{}", session_id.as_str().unwrap());
+    let credentials = json!({ "email": "ana@example.com", "password": PASSWORD });
+    let refresh = browser.cookie("refresh").unwrap().to_string();
+
+    for (method, uri, body) in [
+        ("POST", "/sign-in", Some(credentials)),
+        ("POST", "/sessions/refresh", None),
+        ("POST", "/sign-out", None),
+        ("DELETE", "/sessions", None),
+        ("DELETE", one.as_str(), None),
+    ] {
+        for site in [None, Some("cross-site"), Some("same-site")] {
+            let mut request = Request::builder().method(method).uri(uri);
+            if let Some(site) = site {
+                request = request.header("sec-fetch-site", site);
+            }
+            let reply = browser.send(request, body.clone()).await;
+            assert_eq!(reply.status, 403, "{method} {uri} {site:?}");
+            assert!(reply.set_cookies.is_empty());
+        }
+    }
+
+    assert_eq!(browser.get("/sessions").await.body["meta"]["total"], 1);
+    assert_eq!(browser.cookie("refresh"), Some(refresh.as_str()));
+    let replaced: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth.refresh_tokens WHERE replaced_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(replaced, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn lists_the_own_sessions_with_the_current_one_first(pool: PgPool) {
+    database(&pool).await;
+    let mut first = signed_in(&pool, "ana@example.com").await;
+    let mut second = signed_in(&pool, "ana@example.com").await;
+    signed_in(&pool, "ana@example.com").await;
+
+    let reply = first.get("/sessions").await;
+
+    assert_eq!(
+        reply.body["meta"],
+        json!({ "page": 1, "per_page": 20, "total": 3 })
+    );
+    let sessions = reply.body["data"].as_array().unwrap();
+    assert_eq!(sessions[0]["current"], true);
+    assert_eq!(sessions[0]["device"], "Chrome no Windows");
+    assert_eq!(sessions[0]["mobile"], false);
+    assert_eq!(sessions[1]["current"], false);
+    assert!(sessions[1]["last_used_at"].as_str() > sessions[2]["last_used_at"].as_str());
+    let page = second.get("/sessions?per_page=1&page=2").await;
+    assert_eq!(page.body["data"].as_array().unwrap().len(), 1);
+    assert_eq!(page.body["data"][0]["current"], false);
+    assert_eq!(second.get("/sessions?per_page=101").await.status, 422);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_ended_session_stops_on_the_next_request(pool: PgPool) {
+    database(&pool).await;
+    let mut phone = signed_in(&pool, "ana@example.com").await;
+    let mut laptop = signed_in(&pool, "ana@example.com").await;
+    let phone_id = phone.get("/sessions").await.body["data"][0]["id"].clone();
+    let uri = format!("/sessions/{}", phone_id.as_str().unwrap());
+
+    let ended = laptop.write("DELETE", &uri, None).await;
+
+    assert_eq!(ended.status, 200);
+    assert_eq!(ended.body["data"]["id"], phone_id);
+    assert!(ended.set_cookies.is_empty());
+    assert_eq!(phone.get("/me").await.status, 401);
+    assert_eq!(phone.refresh().await.status, 401);
+    assert_eq!(laptop.write("DELETE", &uri, None).await.status, 404);
+    assert_eq!(laptop.get("/me").await.status, 200);
+
+    let laptop_id = laptop.get("/sessions").await.body["data"][0]["id"].clone();
+    let uri = format!("/sessions/{}", laptop_id.as_str().unwrap());
+    assert_eq!(laptop.write("DELETE", &uri, None).await.status, 200);
+    assert!(laptop.cookies.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn ending_all_includes_the_current_one_and_spares_other_users(pool: PgPool) {
+    database(&pool).await;
+    insert_user(&pool, "bia@example.com", "62900000002").await;
+    let mut bia = signed_in(&pool, "bia@example.com").await;
+    let mut phone = signed_in(&pool, "ana@example.com").await;
+    let mut laptop = signed_in(&pool, "ana@example.com").await;
+    let mut kept_cookies = laptop.clone();
+
+    assert_eq!(laptop.write("DELETE", "/sessions", None).await.status, 204);
+
+    assert!(laptop.cookies.is_empty());
+    assert_eq!(kept_cookies.get("/me").await.status, 401);
+    assert_eq!(kept_cookies.refresh().await.status, 401);
+    assert_eq!(phone.get("/me").await.status, 401);
+    assert_eq!(bia.get("/me").await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn signing_out_ends_the_current_session_only(pool: PgPool) {
+    database(&pool).await;
+    let mut phone = signed_in(&pool, "ana@example.com").await;
+    let mut laptop = signed_in(&pool, "ana@example.com").await;
+    let mut copied = laptop.clone();
+
+    assert_eq!(laptop.write("POST", "/sign-out", None).await.status, 204);
+
+    assert!(laptop.cookies.is_empty());
+    assert_eq!(copied.get("/me").await.status, 401);
+    assert_eq!(copied.write("POST", "/sign-out", None).await.status, 401);
+    assert_eq!(phone.get("/me").await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn nobody_sees_or_ends_the_session_of_another_user_of_the_same_workspace(pool: PgPool) {
+    let ana = database(&pool).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let workspace = insert_workspace(&pool, "52998224725").await;
+    insert_member(&pool, workspace, ana, Role::Owner).await;
+    insert_member(&pool, workspace, bia, Role::Assistant).await;
+    let mut owner = signed_in(&pool, "ana@example.com").await;
+    let mut assistant = signed_in(&pool, "bia@example.com").await;
+    let id = assistant.get("/sessions").await.body["data"][0]["id"].clone();
+    let events = audit_payloads(&pool).await.len();
+
+    let refused = owner
+        .write(
+            "DELETE",
+            &format!("/sessions/{}", id.as_str().unwrap()),
+            None,
+        )
+        .await;
+
+    assert_eq!(refused.status, 404);
+    assert_eq!(audit_payloads(&pool).await.len(), events);
+    let listed = owner.get("/sessions").await.body;
+    assert_eq!(listed["meta"]["total"], 1);
+    assert_ne!(listed["data"][0]["id"], id);
+    assert_eq!(assistant.get("/me").await.status, 200);
+    assert_eq!(
+        owner.write("DELETE", "/sessions/nope", None).await.status,
+        404
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_actor_follows_the_current_membership_on_every_request(pool: PgPool) {
+    let ana = database(&pool).await;
+    let mut browser = Browser::new(&pool);
+    assert_eq!(browser.get("/business").await.status, 401);
+    browser.sign_in("ana@example.com", PASSWORD).await;
+    let without_workspace = browser.get("/business").await;
+    assert_eq!(without_workspace.status, 403);
+    assert_eq!(
+        without_workspace.body["error"]["code"],
+        "workspace_required"
+    );
+
+    let workspace = insert_workspace(&pool, "52998224725").await;
+    insert_member(&pool, workspace, ana, Role::Admin).await;
+    assert_eq!(browser.get("/business").await.status, 200);
+    let me = browser.get("/me").await.body;
+    assert_eq!(me["data"]["workspace"]["id"], json!(workspace));
+    assert_eq!(me["data"]["workspace"]["role"], "admin");
+    assert!(
+        me["data"]["workspace"]["permissions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("audit:read"))
+    );
+
+    execute(&pool, "UPDATE auth.members SET role = 'assistant'").await;
+    let demoted = browser.get("/business").await;
+    assert_eq!(demoted.body["error"]["code"], "forbidden");
+
+    execute(&pool, "UPDATE auth.members SET deleted_at = now()").await;
+    let removed = browser.get("/business").await;
+    assert_eq!(removed.body["error"]["code"], "workspace_required");
+
+    execute(&pool, "UPDATE auth.users SET deleted_at = now()").await;
+    assert_eq!(browser.get("/business").await.status, 401);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn session_changes_inside_a_workspace_are_audited_without_tokens(pool: PgPool) {
+    let ana = database(&pool).await;
+    signed_in(&pool, "ana@example.com").await;
+    assert!(audit_payloads(&pool).await.is_empty());
+    let workspace = insert_workspace(&pool, "52998224725").await;
+    insert_member(&pool, workspace, ana, Role::Owner).await;
+
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let secrets = browser.cookies.clone();
+    browser.write("POST", "/sign-out", None).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let mut thief = browser.clone();
+    browser.refresh().await;
+    execute(
+        &pool,
+        "UPDATE auth.refresh_tokens SET replaced_at = replaced_at - interval '10 seconds'",
+    )
+    .await;
+    thief.refresh().await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    browser.write("DELETE", "/sessions", None).await;
+
+    let events = audit_payloads(&pool).await;
+    let summary: Vec<(&str, &str, &Value)> = events
+        .iter()
+        .map(|(_, event)| {
+            (
+                event["action"].as_str().unwrap(),
+                event["channel"].as_str().unwrap(),
+                &event["changes"],
+            )
+        })
+        .collect();
+    let device = json!({ "device": "Chrome no Windows" });
+    assert_eq!(
+        summary,
+        [
+            ("created", "web", &device),
+            ("deleted", "web", &json!({})),
+            ("created", "web", &device),
+            (
+                "deleted",
+                "system",
+                &json!({ "reason": "refresh_token_reused" })
+            ),
+            ("created", "web", &device),
+            ("deleted", "web", &json!({ "scope": "all" })),
+        ]
+    );
+    for (event_workspace, event) in &events {
+        assert_eq!(*event_workspace, workspace);
+        assert_eq!(event["actor_id"], json!(ana));
+        assert_eq!(event["entity"], "session");
+        let text = event.to_string();
+        assert!(secrets.iter().all(|(_, value)| !text.contains(value)));
+    }
+}

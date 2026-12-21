@@ -37,6 +37,14 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Resend is retried up to 3 times with the same idempotency key. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
   - Delivery statuses are logged, not stored: no screen shows them and they never verify a phone. The log has a hash of the Meta message id, because the id itself contains the phone number.
   - `cargo deny` checks only the Linux and macOS targets we build. It keeps the CDLA-licensed certificate bundle, used by `reqwest` on other systems, out of the policy.
+- **Sessions (A2), all reversible.** backend-dev.
+  - CSRF: a write is accepted only with `Sec-Fetch-Site: same-origin` or, when the browser does not send it, with an `Origin` whose host equals `Host`. With neither, 403. No token to fetch or send, so the frontend does nothing.
+  - Access tokens are signed with Ed25519. `AUTH_JWT_KEY` is a 32-byte seed in hexadecimal and the `kid` comes from the public key. `AUTH_JWT_PREVIOUS_KEY` is set only during a rotation (`docs/ops/access-token-keys.md`).
+  - A refresh token replaced less than 10 seconds ago gets a new access cookie, but no refresh cookie: that is how two tabs refresh at once. After that, reusing it ends the whole session. The cost: a token stolen and used inside those 10 seconds yields one access token of at most 15 minutes, still tied to a session the user can end.
+  - "Last use" is the last refresh, so it lags real use by up to 15 minutes.
+  - Session changes are audited when the person has a workspace (`session`, `created`/`deleted`); refreshes are not.
+  - Only the device name ("Chrome no Windows") is stored, never the raw user agent or the IP.
+  - New dependency `jsonwebtoken` (with the `aws-lc-rs` backend already in use), instead of writing JWT parsing by hand.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

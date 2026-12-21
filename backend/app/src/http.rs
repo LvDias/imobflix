@@ -27,8 +27,9 @@ pub fn router(pool: PgPool, auth: AuthContext, dev_actor: Option<Actor>) -> Rout
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth))
-        .merge(billing::router(pool))
+        .merge(auth::router(auth.clone()))
+        .merge(billing::router(pool));
+    let api = auth::protect(api, &auth)
         .layer(middleware::from_fn_with_state(dev_actor, inject_dev_actor));
     Router::new()
         .nest("/api", api)

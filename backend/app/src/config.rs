@@ -1,14 +1,15 @@
 use std::env;
 
-use auth::{AuthConfig, AuthKeys, AuthLimits};
+use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits};
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;
 
 use crate::gateways::{Gateways, gateways};
 
-const EXAMPLE_KEYS: [&str; 2] = [
+const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
 ];
 
 pub struct Config {
@@ -22,6 +23,14 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
+        let key = |name| env::var(name).unwrap_or_default().to_ascii_lowercase();
+        let [hmac, encryption, signing, previous] = [
+            "AUTH_HMAC_KEY",
+            "AUTH_ENCRYPTION_KEY",
+            "AUTH_JWT_KEY",
+            "AUTH_JWT_PREVIOUS_KEY",
+        ]
+        .map(key);
         let development = is_development(env::var("APP_ENV").ok().as_deref());
         let dev_actor = if development {
             Some(Actor::new(
@@ -43,9 +52,11 @@ impl Config {
             development,
             dev_actor,
             auth: AuthConfig {
-                keys: auth_keys(
-                    &env::var("AUTH_HMAC_KEY").unwrap_or_default(),
-                    &env::var("AUTH_ENCRYPTION_KEY").unwrap_or_default(),
+                keys: auth_keys(&hmac, &encryption, development)?,
+                access_token_keys: access_token_keys(
+                    &signing,
+                    &previous,
+                    [&hmac, &encryption],
                     development,
                 )?,
                 limits: AuthLimits::default(),
@@ -76,6 +87,29 @@ fn auth_keys(hmac: &str, encryption: &str, development: bool) -> Result<AuthKeys
     }
     AuthKeys::from_hex(&hmac, &encryption).ok_or_else(|| {
         "AUTH_HMAC_KEY and AUTH_ENCRYPTION_KEY must be 64 hexadecimal digits each".to_string()
+    })
+}
+
+fn access_token_keys(
+    signing: &str,
+    previous: &str,
+    others: [&str; 2],
+    development: bool,
+) -> Result<AccessTokenKeys, String> {
+    if !development
+        && [signing, previous]
+            .iter()
+            .any(|key| EXAMPLE_KEYS.contains(key))
+    {
+        return Err("the keys of .env.example are only for APP_ENV=development".to_string());
+    }
+    if signing == previous || others.contains(&signing) || others.contains(&previous) {
+        return Err("AUTH_JWT_KEY must be different from every other AUTH_* key".to_string());
+    }
+    let previous = Some(previous).filter(|key| !key.is_empty());
+    AccessTokenKeys::from_hex(signing, previous).ok_or_else(|| {
+        "AUTH_JWT_KEY, and AUTH_JWT_PREVIOUS_KEY when set, must be 64 hexadecimal digits"
+            .to_string()
     })
 }
 
@@ -127,7 +161,7 @@ mod tests {
     #[test]
     fn the_example_keys_are_refused_outside_development() {
         let own = "0f".repeat(32);
-        let [hmac, encryption] = EXAMPLE_KEYS;
+        let [hmac, encryption, _] = EXAMPLE_KEYS;
         let env_example = include_str!("../../../.env.example");
         assert!(env_example.contains(&format!("AUTH_HMAC_KEY={hmac}\n")));
         assert!(env_example.contains(&format!("AUTH_ENCRYPTION_KEY={encryption}\n")));
@@ -143,6 +177,33 @@ mod tests {
         ] {
             assert!(auth_keys(hmac, encryption, false).is_err());
         }
+    }
+
+    #[test]
+    fn the_signing_key_is_required_and_never_shared_or_an_example() {
+        let [own, old] = ["0f".repeat(32), "f0".repeat(32)];
+        let [hmac, encryption, example] = EXAMPLE_KEYS;
+        let others = [hmac, encryption];
+        let env_example = include_str!("../../../.env.example");
+        assert!(env_example.contains(&format!("AUTH_JWT_KEY={example}\n")));
+
+        assert!(access_token_keys(example, "", others, true).is_ok());
+        for development in [true, false] {
+            assert!(access_token_keys(&own, "", others, development).is_ok());
+            assert!(access_token_keys(&own, &old, others, development).is_ok());
+            for (signing, previous) in [
+                ("", ""),
+                ("0f", ""),
+                (own.as_str(), "0f"),
+                (own.as_str(), own.as_str()),
+                (hmac, ""),
+                (own.as_str(), encryption),
+            ] {
+                assert!(access_token_keys(signing, previous, others, development).is_err());
+            }
+        }
+        assert!(access_token_keys(example, "", others, false).is_err());
+        assert!(access_token_keys(&own, example, others, false).is_err());
     }
 
     #[test]
