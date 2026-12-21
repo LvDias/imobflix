@@ -7,6 +7,7 @@ pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 pub struct ImageFile {
     bytes: Vec<u8>,
     extension: &'static str,
+    content_type: &'static str,
 }
 
 impl ImageFile {
@@ -14,9 +15,9 @@ impl ImageFile {
         if bytes.len() > MAX_IMAGE_BYTES {
             return Err(Self::too_large(file));
         }
-        let extension = match bytes.as_slice() {
-            [0xFF, 0xD8, 0xFF, ..] => "jpg",
-            [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', ..] => "png",
+        let (extension, content_type) = match bytes.as_slice() {
+            [0xFF, 0xD8, 0xFF, ..] => ("jpg", "image/jpeg"),
+            [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', ..] => ("png", "image/png"),
             [
                 b'R',
                 b'I',
@@ -31,7 +32,7 @@ impl ImageFile {
                 b'B',
                 b'P',
                 ..,
-            ] => "webp",
+            ] => ("webp", "image/webp"),
             _ => {
                 return Err(UseCaseError::validation(
                     file.as_str(),
@@ -39,7 +40,11 @@ impl ImageFile {
                 ));
             }
         };
-        Ok(Self { bytes, extension })
+        Ok(Self {
+            bytes,
+            extension,
+            content_type,
+        })
     }
 
     pub fn too_large(file: ProfileFile) -> UseCaseError {
@@ -48,6 +53,10 @@ impl ImageFile {
 
     pub fn extension(&self) -> &'static str {
         self.extension
+    }
+
+    pub fn content_type(&self) -> &'static str {
+        self.content_type
     }
 
     pub fn into_bytes(self) -> Vec<u8> {
@@ -64,13 +73,14 @@ mod tests {
 
     #[test]
     fn the_type_comes_from_the_content() {
-        for (bytes, extension) in [
-            (JPG, "jpg"),
-            (b"\x89PNG\r\n\x1a\n\0\0", "png"),
-            (b"RIFF\x24\0\0\0WEBPVP8 ", "webp"),
+        for (bytes, extension, content_type) in [
+            (JPG, "jpg", "image/jpeg"),
+            (b"\x89PNG\r\n\x1a\n\0\0", "png", "image/png"),
+            (b"RIFF\x24\0\0\0WEBPVP8 ", "webp", "image/webp"),
         ] {
             let image = ImageFile::parse(ProfileFile::Photo, bytes.to_vec()).unwrap();
             assert_eq!(image.extension(), extension);
+            assert_eq!(image.content_type(), content_type);
         }
         for bytes in [
             HEIC,

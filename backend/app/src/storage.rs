@@ -32,8 +32,16 @@ impl PublicUrlStorage {
 
 #[async_trait]
 impl Storage for PublicUrlStorage {
-    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError> {
-        self.internal.put(workspace_id, key, bytes).await
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        self.internal
+            .put(workspace_id, key, bytes, content_type)
+            .await
     }
 
     async fn presigned_get(

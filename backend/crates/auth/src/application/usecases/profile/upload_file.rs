@@ -52,8 +52,14 @@ impl UploadProfileFileUseCase {
             ),
         };
 
+        let content_type = image.content_type();
         self.storage
-            .put(stored.workspace_id, &stored.key, image.into_bytes())
+            .put(
+                stored.workspace_id,
+                &stored.key,
+                image.into_bytes(),
+                content_type,
+            )
             .await?;
         let replaced = self
             .profile_repository
@@ -86,7 +92,7 @@ mod tests {
 
     #[async_trait]
     impl Storage for KeysStorage {
-        async fn put(&self, _: Uuid, key: &str, _: Vec<u8>) -> Result<(), UseCaseError> {
+        async fn put(&self, _: Uuid, key: &str, _: Vec<u8>, _: &str) -> Result<(), UseCaseError> {
             self.0.lock().unwrap().push(key.into());
             Ok(())
         }
@@ -130,6 +136,13 @@ mod tests {
         assert_eq!(
             fixture.storage.get(first.workspace_id, &first.key),
             Some(JPG.to_vec())
+        );
+        assert_eq!(
+            fixture
+                .storage
+                .content_type(first.workspace_id, &first.key)
+                .as_deref(),
+            Some("image/jpeg")
         );
         assert_eq!(
             fixture.last_audit()["changes"],
