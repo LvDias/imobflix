@@ -4,6 +4,7 @@ const apiUrl = process.env.API_URL ?? "http://localhost:8080";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  pageExtensions: process.env.E2E_FIXTURES ? ["e2e.tsx", "tsx", "ts"] : ["tsx", "ts"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
