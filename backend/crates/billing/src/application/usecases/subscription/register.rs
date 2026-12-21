@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use serde_json::json;
-use shared_kernel::{Actor, AuditEntry, UseCaseError};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError};
 use time::OffsetDateTime;
 
 use crate::application::repositories::traits::SubscriptionRepository;
@@ -41,10 +40,9 @@ impl RegisterSubscriptionUseCase {
             "create",
             "subscription",
             subscription.id(),
-            json!({
-                "plan_id": subscription.plan_id(),
-                "status": subscription.status().as_str(),
-            }),
+            AuditChanges::new()
+                .value("plan_id", subscription.plan_id().to_string())
+                .value("status", subscription.status().as_str()),
         )
         .into_event(actor.workspace_id())?;
 
@@ -59,6 +57,7 @@ impl RegisterSubscriptionUseCase {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use shared_kernel::{AUDIT_RECORDED, clock};
     use uuid::Uuid;
 
