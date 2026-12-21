@@ -120,6 +120,37 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
+    async fn a_refusal_rolls_back_every_limit_of_the_attempt(pool: PgPool) {
+        let limiter = limiter(&pool);
+        let now = clock::now();
+        let one_per_day = RateLimit::daily("one_per_day", 1);
+        let _ = limiter
+            .reserve(&[(one_per_day, "192.0.2.1")], now)
+            .await
+            .unwrap();
+
+        for _ in 0..3 {
+            let refused = limiter
+                .reserve(
+                    &[(PER_EMAIL, "ana@example.com"), (one_per_day, "192.0.2.1")],
+                    now,
+                )
+                .await;
+            assert!(matches!(
+                refused.err(),
+                Some(UseCaseError::DailyLimitReached { .. })
+            ));
+        }
+
+        let stored: Vec<(String, i32)> =
+            sqlx::query_as("SELECT scope, cardinality(hits) FROM auth.rate_limits ORDER BY scope")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, vec![("one_per_day".to_string(), 1)]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
     async fn release_gives_back_one_slot_even_between_equal_times(pool: PgPool) {
         let limiter = limiter(&pool);
         let now = clock::now();
