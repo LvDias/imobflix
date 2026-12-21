@@ -14,7 +14,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use crate::{dispatcher, healthcheck, http, migrate};
+use crate::{dispatcher, gateways, healthcheck, http, migrate};
 
 fn dev_actor(workspace_id: Uuid) -> Actor {
     Actor::new(
@@ -596,4 +596,10 @@ async fn subscription_returns_401_outside_development_and_403_without_billing_re
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"]["code"], "forbidden");
+}
+
+#[test]
+fn in_memory_gateways_stop_the_startup_outside_development() {
+    assert!(gateways(true).is_ok());
+    assert!(gateways(false).is_err());
 }

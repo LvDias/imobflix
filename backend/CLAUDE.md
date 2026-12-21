@@ -30,11 +30,11 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 - **Tables** (`auth.*`): `users` (an unfinished sign-up is a row without `email_verified_at`/`phone_verified_at`; only verified channels are unique), `workspaces`, `members`, `rate_limits`. New columns and tables come in the area's own migration.
 - **`AuthContext`** carries the pool, configuration, `Secrets`, `PasswordHasher`, `RateLimiter` and gateways. An area adds `infra/http/<area>/` with `router(&AuthContext) -> Router` and an `ApiDoc`, and one line each in `infra/http/mod.rs`; the `merge` goes before `.layer`, or the route gets no `ClientIp`.
 - **Value objects** validate and return 422 on a fixed `field`: `Email` (`email`), `Phone` (`phone`), `Password` (`password`), `Document` (`document`), `Role` (`role`). Their `Debug` hides the value.
-- **`Secrets`**: `generate_code`, `generate_token`, `hash`/`verify` (HMAC with a purpose; include the code's id in the value of a 6-digit code), `encrypt`/`decrypt` (AES-256-GCM; the context names field and owner, such as `totp:<user id>`).
+- **`Secrets`**: `generate_code`, `generate_token`, `hash`/`verify` (HMAC; `HashPurpose::{Code, Token, Flow, Limit}` keeps the domains apart; include the code's id in the value of a 6-digit code), `encrypt`/`decrypt` (AES-256-GCM, first byte is the key version; the context names field and owner, such as `totp:<user id>`).
 - **`PasswordHasher::verify(password, None)`** costs the same as a real check; call it for an unknown e-mail.
 - **`RateLimiter`**: `reserve` several `AuthLimits` before the attempt, all or none; `release` if the attempt must not count (successful sign-in, refused send). Subjects are stored as HMAC. For IP limits use `ClientIp::limit_subject()`.
 - **Who is calling**: the session middleware inserts `SignedInUser` and, if there is a member, `Member::actor(channel)`. `Actor` in a handler answers 401 when signed out and 403 `workspace_required` without a workspace. Both are plain request extensions in tests.
-- **Cookies**: `infra/http/cookies.rs`. `pending_flow::SIGN_UP` signs the sign-up in progress, issued by sign-up and by sign-in.
+- **Cookies**: `infra/http/cookies.rs`, which adds and requires the `__Host-` prefix; pass the name without it. `pending_flow::SIGN_UP` signs the sign-up in progress, issued by sign-up and by sign-in.
 - **JSON bodies**: take `Result<Json<T>, JsonRejection>` and use `?`; give text fields `#[serde(default)]`, so a missing one fails in its value object with the right `field`.
 - **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`.
 
