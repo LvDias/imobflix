@@ -7,7 +7,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | Path | What |
 |---|---|
 | `Cargo.toml` | workspace, shared dependency versions, lints (`unsafe_code` forbidden, `unwrap_used`/`expect_used`/`disallowed_methods` denied) |
-| `clippy.toml` | allows `unwrap`/`expect` in tests only; disallows `OffsetDateTime::now_utc` outside `shared_kernel::clock`, tests included |
+| `clippy.toml` | allows `unwrap`/`expect` in tests only; disallows `OffsetDateTime::now_utc`, `UtcDateTime::now` and `SystemTime::now` outside `shared_kernel::clock`, tests included |
 | `deny.toml` | `cargo deny` policy: advisories, permissive licenses, duplicate versions warn |
 | `Dockerfile` | multi-stage build, base images pinned by digest, distroless non-root runtime (build context: `backend/`). Dependencies are cached by building stub sources first, no BuildKit needed; a new crate needs its manifest `COPY` and stub there |
 | `app/` | binary: config from env, Axum router under `/api`, dev actor layer, outbox dispatcher, migrations on startup, OpenAPI |
