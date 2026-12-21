@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useQueryState } from "nuqs";
-import { ArrowLeft, ScrollText } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Delayed } from "@/components/shared/delayed";
@@ -11,6 +10,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { ApiError } from "@/lib/api/client";
 import { auditPerPage, useAuditRecords } from "../api/use-audit-records";
 import { AuditList } from "./audit-list";
@@ -44,15 +44,7 @@ export function AuditPage() {
       <PageHeader
         title="Auditoria"
         description="Histórico de alterações feitas na conta, por quem e por qual canal."
-        before={
-          <Link
-            href="/configuracoes"
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary hover:underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Configurações
-          </Link>
-        }
+        before={<SettingsBackLink />}
       />
       <section className="space-y-4">
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
