@@ -4,6 +4,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable && corepack install && pnpm install --frozen-lockfile
 COPY . .
+ARG NEXT_PUBLIC_SUPPORT_EMAIL=
 RUN pnpm build
 
 FROM node:24.21.0-trixie-slim

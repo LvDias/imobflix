@@ -1,9 +1,9 @@
 "use client";
 
-import { ErrorState } from "@/components/shared/error-state";
-import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState } from "./error-state";
+import { PageHeader } from "./page-header";
 
-export default function Error({ retry }: { error: unknown; retry: () => void }) {
+export function RouteError({ retry }: { error: unknown; retry: () => void }) {
   return (
     <div className="space-y-6">
       <PageHeader title="Algo deu errado" />
