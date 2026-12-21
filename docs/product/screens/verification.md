@@ -1,6 +1,6 @@
 # Verification (`/cadastro/verificacao`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 3 to 9, 11, 12, 14, 17.
+Uses `access-shared.md`. Criteria 3 to 9, 11, 12, 14, 17. The phone code goes only by WhatsApp; there is no SMS option.
 
 ## Purpose
 
@@ -15,13 +15,14 @@ Confirm e-mail and phone, with one code each, on the same step. Each channel is 
 | | E-mail | Celular |
 |---|---|---|
 | `h2` | "E-mail" | "Celular" |
-| Text | "Código enviado para {e-mail}." | "Código enviado por WhatsApp para {celular}." or "Código enviado por SMS para {celular}." |
+| Text | "Código enviado para {e-mail}." | "Código enviado por WhatsApp para {celular}." |
 | Field label | "Código do e-mail" | "Código do celular" |
 | `autocomplete` | `off` | `one-time-code` (only here, so the phone's suggestion does not land in the e-mail field) |
 | Main button | "Confirmar e-mail" | "Confirmar celular" |
-| Secondary | "Reenviar código" | "Reenviar por WhatsApp" and "Receber por SMS" |
+| Secondary | "Reenviar código" | "Reenviar código" and "Usar outro número" |
 
-- Help, always visible to everyone: "Não recebeu? Confira o spam e se os dados estão certos. Se você já tem cadastro, **entre** ou **recupere sua senha**."
+- Help in the phone section, always visible: "O número precisa ter WhatsApp."
+- Help below both, always visible to everyone: "Não recebeu? Confira o spam e se os dados estão certos. Se você já tem cadastro, **entre** ou **recupere sua senha**."
 - Link at the end: "Corrigir meus dados" → `/cadastro` with name, e-mail and phone filled in and the password empty. Submitting there starts the step again.
 
 ## Layout
@@ -38,16 +39,16 @@ Confirm e-mail and phone, with one code each, on the same step. Each channel is 
 | Confirmed | Field and buttons give way to `CircleCheck` in `text-success` + "E-mail confirmado" / "Celular confirmado" |
 | Wrong code | On the field: "Código incorreto. Confira e tente de novo." |
 | Expired code | On the field: "Este código expirou. Peça um novo." |
-| Too many wrong attempts (depends on Q1) | On the field: "Código bloqueado por excesso de tentativas. Peça um novo." |
+| Too many wrong attempts | On the field: "Código bloqueado por excesso de tentativas. Peça um novo." |
 | Resent | Field cleared; polite message: "Novo código enviado. O anterior não vale mais." |
-| WhatsApp failed, SMS sent instead | "Não conseguimos enviar por WhatsApp. Enviamos por SMS para {celular}." |
-| Both failed (502) | "Não conseguimos enviar o código agora. Tente de novo em alguns minutos." Buttons available again |
-| Daily sends used up (429) (depends on Q1) | "Você atingiu o limite de códigos de hoje. Tente de novo amanhã." Sending buttons hidden; a code already received can still be typed |
-| Daily spending ceiling (depends on Q4) | "O envio de códigos está indisponível no momento. Tente de novo mais tarde." |
-| Phone belongs to another login, **only after the right code** (depends on Q3) | Alert in the section: "Este celular já está em uso em outro cadastro." with "Entrar" and "Usar outro número" |
+| Send failed (502) | E-mail: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos." Phone: "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo." "Reenviar código" available again |
+| Daily sends used up (429) | "Você atingiu o limite de códigos de hoje. Tente de novo amanhã." Sending buttons hidden; a code already received can still be typed |
+| Daily spending ceiling | "O envio de códigos está indisponível no momento. Tente de novo mais tarde." |
+| Phone belongs to another login, **only after the right code** | Alert in the section: "Este celular já está em uso em outro cadastro." with "Entrar" and "Usar outro número" |
 
-- WhatsApp and SMS share one timer, 60 s between sends (depends on Q1), because both count as the phone channel.
-- "Usar outro número" swaps the section for a `PhoneField` with "Enviar código" and "Cancelar". The confirmed e-mail stays confirmed.
+- Each channel has its own timer, 60 s between sends.
+- An accepted send is not proof of delivery, so the page never says the message arrived.
+- "Usar outro número" is available in every state before the phone is confirmed, since a number without WhatsApp has no other way out. It swaps the section for a `PhoneField` with "Enviar código" and "Cancelar". The confirmed e-mail stays confirmed.
 - **Expired, wrong and blocked must behave the same for an e-mail that already has a login** (whose owner got a notice instead of a code). Otherwise the difference reveals it.
 
 ## Page states

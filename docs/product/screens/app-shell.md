@@ -15,7 +15,7 @@ Frame every signed-in page: navigation to the eight areas, the brand, and the ma
 | Afiliados | `/afiliados` | `Handshake` | placeholder |
 | Publicações | `/publicacoes` | `Megaphone` | placeholder |
 | Financeiro | `/financeiro` | `Wallet` | placeholder |
-| Configurações | `/configuracoes` | `Settings` | list with one link: Auditoria |
+| Configurações | `/configuracoes` | `Settings` | list, below |
 
 The list lives in one array in `components/shared` and feeds both the sidebar and the mobile bar. Brand name comes from `lib/brand.ts`.
 
@@ -58,7 +58,19 @@ Every placeholder route renders the page header (title = nav label) and the shar
 
 ## Configurações (`/configuracoes`)
 
-Page header "Configurações". A card list with one entry: link "Auditoria" (`ScrollText` icon), description "Histórico de alterações feitas na conta, por quem e por qual canal." The whole row is the link, 56 px tall, chevron on the right.
+Page header "Configurações". A card list; the whole row is the link, at least 56 px tall, icon on the left, chevron on the right. A row the role cannot open is not rendered.
+
+| Row | Icon | Route | Description | Who sees it |
+|---|---|---|---|---|
+| Perfil | `UserRound` | `/configuracoes/perfil` | "Seus dados profissionais." or "Faltam {N} itens para publicar imóveis." ("Falta 1 item…") | everyone |
+| Segurança | `ShieldCheck` | `/configuracoes/seguranca` | "Senha, verificação em duas etapas e sessões." | everyone |
+| Plano e uso | `Gauge` | `/configuracoes/plano` | "Seu plano e o uso deste mês." | Titular, Administrador |
+| Membros | `Users` | `/configuracoes/membros` | "Quem ajuda você e o que cada pessoa pode fazer." | everyone |
+| Auditoria | `ScrollText` | `/configuracoes/auditoria` | "Histórico de alterações feitas na conta, por quem e por qual canal." | Titular, Administrador |
+
+If the profile summary fails to load, the Perfil row keeps "Seus dados profissionais."
+
+**Sair**, last on the page, after a border: the signed-in person's name and the button "Sair" (`variant="outline"`, icon `LogOut`, 44 px, full width at 360 px). A `<button>`, not a link. No confirmation; "Saindo…", then `/entrar`. If it fails: toast "Não foi possível sair. Tente de novo.", and the person stays signed in.
 
 ## States
 

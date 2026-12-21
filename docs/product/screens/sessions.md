@@ -1,6 +1,6 @@
 # Active sessions (section of `/configuracoes/seguranca`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 26 to 28, 58.
+Uses `access-shared.md`. Criteria 26 to 28, 58.
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Show where the login is open and let the person end any of it.
 
 ## Content
 
-- `h2`: "Sessões ativas", `id="sessoes"`. Text: "Aparelhos em que seu acesso está aberto. Uma sessão sem uso termina em 30 dias." (depends on Q5)
+- `h2`: "Sessões ativas", `id="sessoes"`. Text: "Aparelhos em que seu acesso está aberto. Uma sessão sem uso termina em 30 dias."
 - `<ul>`, current session first, then most recent use.
 
 | Part | Display |

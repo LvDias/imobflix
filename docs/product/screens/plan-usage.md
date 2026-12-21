@@ -1,6 +1,6 @@
 # Plan and usage (`/configuracoes/plano`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 53 to 56. Titular and Administrador only (depends on Q7).
+Uses `access-shared.md`. Criteria 53 to 56. Titular and Administrador only.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Show the plan and the measured usage. Nothing here sells, prices or changes a pl
 
 - Back link "← Configurações". `h1`: "Plano e uso".
 - **Card "Seu plano":** plan name from the API ("Gratuito"; never written in the frontend) and "Sem limite de uso.", shown only when the API returns no limits.
-- **Card "Uso em dezembro de 2026":** calendar month in `America/Sao_Paulo` (depends on Q13). A `<dl>` with two measures:
+- **Card "Uso em dezembro de 2026":** calendar month in `America/Sao_Paulo`. A `<dl>` with two measures:
 
 | Label | Value | Text |
 |---|---|---|

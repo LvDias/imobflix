@@ -1,6 +1,6 @@
 # Password recovery (`/recuperar-senha`, `/redefinir-senha`)
 
-**DRAFT.** Uses `access-shared.md`. Criteria 14, 15, 31, 32. The method, a single-use link valid for 30 minutes, depends on Q6.
+Uses `access-shared.md`. Criteria 14, 15, 31, 32. Method: a single-use link valid for 30 minutes.
 
 ## Request (`/recuperar-senha`)
 
@@ -16,13 +16,13 @@
 - "Não chegou? Confira o spam." and the `ResendButton` "Enviar de novo".
 - Link: "Usar outro e-mail" returns to the form.
 
-States: invalid e-mail (same text as sign-up); 429 with the shared copy, identical for known and unknown e-mails (depends on Q1); network error. No phone option, on purpose.
+States: invalid e-mail (same text as sign-up); 429 with the shared copy, identical for known and unknown e-mails; network error. No phone option, on purpose.
 
 ## New password (`/redefinir-senha`)
 
 - `h1`: "Criar nova senha"
 - Text: "Ao salvar, você sairá de todos os aparelhos."
-- Field "Nova senha": `PasswordField`, `autocomplete="new-password"`, same rule and errors as sign-up (depends on Q2).
+- Field "Nova senha": `PasswordField`, `autocomplete="new-password"`, live rules and errors from `access-shared.md`.
 - Button: "Salvar nova senha" / "Salvando…"
 
 ### States
