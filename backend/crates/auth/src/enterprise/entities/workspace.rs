@@ -1,6 +1,6 @@
 use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
-use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::Document;
@@ -29,11 +29,12 @@ impl Workspace {
         if name.chars().count() > MAX_NAME_LENGTH {
             return refuse("Use no máximo 80 caracteres.");
         }
-        if name
-            .chars()
-            .any(|c| c.general_category_group() == GeneralCategoryGroup::Other)
-        {
+        if name.chars().any(is_unprintable) {
             return refuse("O nome tem um caractere que não pode ser usado.");
+        }
+        let lower = name.to_lowercase();
+        if ["://", "www.", "@"].iter().any(|part| lower.contains(part)) {
+            return refuse("O nome não pode ter links nem e-mails.");
         }
         Ok(Self {
             id: Uuid::now_v7(),
@@ -74,6 +75,14 @@ impl Workspace {
     }
 }
 
+fn is_unprintable(character: char) -> bool {
+    character.general_category_group() == GeneralCategoryGroup::Other
+        || matches!(
+            character.general_category(),
+            GeneralCategory::LineSeparator | GeneralCategory::ParagraphSeparator
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use shared_kernel::clock;
@@ -88,7 +97,18 @@ mod tests {
 
         assert_eq!(new("  Ana Imóveis ").unwrap().name(), "Ana Imóveis");
         assert!(new(&"á".repeat(80)).is_ok());
-        for name in ["", "  ", &"a".repeat(81), "Ana\r\nBcc: x", "Ana\u{202e}x"] {
+        for name in [
+            "",
+            "  ",
+            &"a".repeat(81),
+            "Ana\r\nBcc: x",
+            "Ana\u{202e}x",
+            "Ana\u{2028}x",
+            "Ana\u{2029}x",
+            "Atualize em HTTPS://golpe.example",
+            "Acesse WWW.golpe.example",
+            "ana@example.com",
+        ] {
             let error = new(name).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("name"), "{name:?}");
         }

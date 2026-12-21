@@ -52,7 +52,8 @@ async fn send_invitation(
                 "Você foi convidado para participar da conta \"{name}\" no Imobflix, no papel de {role}.\n\n\
                  Para ver o convite, abra o link:\n{web_url}/convite#token={token}\n\n\
                  O convite vale por 7 dias e só funciona com este e-mail. \
-                 Se você não esperava por ele, ignore esta mensagem.\n"
+                 Se você não esperava por ele, ignore esta mensagem. \
+                 O Imobflix nunca pede sua senha ou código por e-mail.\n"
             ),
         })
         .await

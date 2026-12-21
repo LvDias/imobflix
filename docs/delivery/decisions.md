@@ -61,6 +61,8 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The daily limit of refused documents counts documents already in use. A document with wrong check digits reveals nothing and does not count.
   - A refused invitation e-mail keeps no invitation and does not count in the limit. On a resend the invitation stays, but the old link is already dead.
   - An expired invitation stays in the list until resent or cancelled.
+  - A workspace name goes into invitation e-mails, so it accepts no links, e-mail addresses or line separators (security-qa A3 #1).
+  - Known limit: the role of whoever acts is read just before the write, so two admins who remove each other at the same instant both leave. The owner is never affected (security-qa A3 #2).
   - `WEB_URL` (required) is the origin used in e-mail links; https only outside development. Maestro approved.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
