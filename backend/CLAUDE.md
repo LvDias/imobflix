@@ -39,6 +39,7 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 - **Cookies**: `infra/http/cookies.rs`, which adds and requires the `__Host-` prefix; pass the name without it. `pending_flow::SIGN_UP` signs the sign-up in progress, issued by sign-up and by sign-in.
 - **JSON bodies**: take `Result<Json<T>, JsonRejection>` and use `?`; give text fields `#[serde(default)]`, so a missing one fails in its value object with the right `field`.
 - **Tests through `app`**: a write needs the header `sec-fetch-site: same-origin`; the same goes for `curl`.
+- **Sign-up** (`usecases/sign_up`): `CodeDelivery` holds limits, codes, sending and the WhatsApp spending ceiling; `auth.verification_codes` has one current code per user and channel. Any new flow that sends phone codes goes through the same `PhoneCodeBudget` limit.
 - **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`.
 
 ## Commands (from `backend/`)
