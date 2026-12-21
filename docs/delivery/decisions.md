@@ -4,6 +4,7 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 ## 2026-12-21
 
+- **The Maestro merges PRs without asking** once CI is green and the required reviews approved. Luan. Deploy still needs Luan's GO.
 - **Compose puts Caddy in front of web and api** (`/api/*` → api, everything else → web, web runs the production build). Maestro. Mirrors the same-origin production layout; the Next dev rewrite stays only for `pnpm dev` on the host.
 - **API image gets an `app healthcheck` subcommand** instead of mounting busybox into the distroless image (an experimental Compose feature). Maestro.
 - **RustFS console must be disabled explicitly** (`RUSTFS_CONSOLE_ENABLE=false`). Verified by Andaime on 1.0.7: the console is on by default, contrary to the CLI help. Production uses the same setting.
