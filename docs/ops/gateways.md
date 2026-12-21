@@ -30,7 +30,7 @@ In Compose, e-mails and WhatsApp codes both land in Mailpit (`http://127.0.0.1:8
 
 1. **Resend:** add the domain in the São Paulo region, then set SPF, DKIM and DMARC. The free plan stops at 100 e-mails a day.
 2. **Evolution:** run `v2.3.8` pinned by the digest in section 1.1, with its own database and the variables of section 1.2. Keep it on the private network. For `baileys`, also turn message storage off (section 1.7): the plain code goes in the text.
-3. **Instance:** create it with the body of section 1.4. The webhook `url` is `http://<api>:8080/api/webhooks/evolution`, on the private network, and `headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
+3. **Instance:** create it with the body of section 1.4. The webhook `url` is `http://<api>:8080/api/webhooks/evolution`, on the private network, and `headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`. The public proxy must answer 404 for `/api/webhooks/*`. If Evolution is not on the same private network, `EVOLUTION_URL` must be https: the key travels in a header.
 4. **`cloud_api`:** create the template `verification_code` in `pt_BR` directly with Meta (section 1.5) and wait for its approval.
 5. **`baileys`:** scan the QR code with a dedicated number that can be lost. Meta can ban it.
 
