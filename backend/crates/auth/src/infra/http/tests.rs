@@ -608,3 +608,130 @@ async fn twenty_five_simultaneous_invitations_send_at_most_twenty_emails(pool: P
     assert_eq!(limited, 5);
     assert_eq!(api.email_gateway.sent().len(), 20);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn accepting_and_creating_a_workspace_at_once_leave_one_membership(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    let documents = [
+        "39053344705",
+        "12345678062",
+        "98765432029",
+        "24681357090",
+        "13579246070",
+    ];
+    for (round, document) in (0u8..).zip(documents) {
+        let nova = insert_user(
+            &pool,
+            &format!("nova{round}@example.com"),
+            &format!("6290000002{round}"),
+        )
+        .await;
+        api.invite(owner_b, &format!("nova{round}@example.com"), "broker")
+            .await;
+        let (token, _) = api.open_last_invitation(None).await;
+        let cookie = format!("__Host-invitation={token}");
+
+        let accept = {
+            let api = api.clone();
+            async move {
+                let path = "/opened-invitation/accept";
+                api.call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+                    .await
+            }
+        };
+        let create = {
+            let api = api.clone();
+            async move { api.create_workspace(nova, document).await }
+        };
+        let mut statuses: Vec<u16> = all([
+            Box::pin(accept) as std::pin::Pin<Box<dyn Future<Output = Reply> + Send>>,
+            Box::pin(create),
+        ])
+        .await
+        .iter()
+        .map(|reply| reply.status.as_u16())
+        .collect();
+        statuses.sort_unstable();
+
+        assert!(
+            matches!(statuses.as_slice(), [200, 409] | [201, 404] | [201, 409]),
+            "{statuses:?}"
+        );
+        let memberships = api
+            .count("SELECT count(*) FROM auth.members WHERE deleted_at IS NULL")
+            .await;
+        assert_eq!(memberships, 4 + i64::from(round) + 1);
+        let orphans = api
+            .count(
+                "SELECT count(*) FROM auth.workspaces w WHERE NOT EXISTS \
+                 (SELECT 1 FROM auth.members m WHERE m.workspace_id = w.id)",
+            )
+            .await;
+        assert_eq!(orphans, 0);
+        sqlx::query("DELETE FROM auth.rate_limits")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_admin_cannot_hand_out_finance_or_touch_the_owner_over_http(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let members = api.get("/members", owner_b).await.body;
+    let id_of = |role: &str| {
+        members["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|member| member["role"] == role)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (owner_id, admin_id) = (id_of("owner"), id_of("admin"));
+    let events = api.count("SELECT count(*) FROM kernel.outbox").await;
+
+    let finance_invite = api.invite(admin_b, "nova@example.com", "finance").await;
+    assert_eq!(finance_invite.status, StatusCode::FORBIDDEN);
+    let owner_invite = api.invite(admin_b, "nova@example.com", "owner").await;
+    assert_eq!(owner_invite.error().0, 422);
+    for (path, body) in [
+        (
+            format!("/members/{broker_b_member}"),
+            json!({ "role": "finance" }),
+        ),
+        (
+            format!("/members/{broker_b_member}"),
+            json!({ "role": "broker", "finance_granted": true }),
+        ),
+        (format!("/members/{owner_id}"), json!({ "role": "admin" })),
+        (format!("/members/{admin_id}"), json!({ "role": "broker" })),
+    ] {
+        let reply = api
+            .call(Method::PATCH, &path, Some(admin_b), None, body)
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    for path in [
+        format!("/members/{owner_id}"),
+        format!("/members/{admin_id}"),
+    ] {
+        let reply = api
+            .call(Method::DELETE, &path, Some(admin_b), None, Value::Null)
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    assert_eq!(
+        api.count("SELECT count(*) FROM kernel.outbox").await,
+        events
+    );
+    assert_eq!(api.count("SELECT count(*) FROM auth.invitations").await, 0);
+}
