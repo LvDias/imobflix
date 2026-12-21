@@ -37,7 +37,9 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
 
       data = active;
-      await page.getByRole("button", { name: "Atualizar" }).click();
+      await page.getByRole("button", { name: "Atualizar" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("heading", { name: "Seu plano" })).toBeFocused();
       await expect(page.getByRole("heading", { name: "Uso em dezembro de 2026" })).toBeVisible();
       await expectAccessible(page, width);
 

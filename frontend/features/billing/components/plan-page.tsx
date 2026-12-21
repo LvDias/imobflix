@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,7 +31,16 @@ export function PlanPage() {
 
 function PlanContent() {
   const { data, error, isFetching, refetch } = useSubscription();
-  const reload = () => void refetch();
+  const reloaded = useRef(false);
+  const reload = () => {
+    reloaded.current = true;
+    void refetch();
+  };
+  const restoreFocus = (heading: HTMLHeadingElement | null) => {
+    if (!heading || !reloaded.current) return;
+    reloaded.current = false;
+    if (document.activeElement === document.body) heading.focus();
+  };
 
   if (error) return <QueryError error={error} retrying={isFetching} onRetry={reload} />;
   if (!data) return <PlanSkeleton />;
@@ -55,17 +65,19 @@ function PlanContent() {
   }
   return (
     <>
-      <PlanCard plan={data.plan} />
+      <PlanCard plan={data.plan} headingRef={restoreFocus} />
       <UsageCard usage={data.usage} />
     </>
   );
 }
 
-function PlanCard({ plan }: { plan: Plan }) {
+function PlanCard({ plan, headingRef }: { plan: Plan; headingRef: React.Ref<HTMLHeadingElement> }) {
   const unlimited = plan.published_properties_limit == null && plan.received_leads_limit == null;
   return (
     <Card className="gap-2 p-4">
-      <h2 className="text-base font-semibold">Seu plano</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+        Seu plano
+      </h2>
       <p className="text-2xl font-semibold">{plan.name}</p>
       {unlimited && <p className="text-sm text-muted-foreground">Sem limite de uso.</p>}
     </Card>

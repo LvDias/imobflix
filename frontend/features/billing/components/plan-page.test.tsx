@@ -101,6 +101,17 @@ describe("PlanPage", () => {
     expect(calls).toBe(2);
   });
 
+  it("keeps keyboard focus in the page when Atualizar loads the plan", async () => {
+    let calls = 0;
+    server.use(http.get(url, () => respond(++calls === 1 ? preparing : active)));
+    renderPage();
+    (await screen.findByRole("button", { name: "Atualizar" })).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText("Plano Exemplo")).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.tagName).toMatch(/^H[12]$/);
+  });
+
   it("shows a retryable error on 5xx and recovers", async () => {
     let calls = 0;
     server.use(http.get(url, () => (++calls === 1 ? fail(500) : respond(active))));
@@ -109,6 +120,7 @@ describe("PlanPage", () => {
     expect(within(alert).getByText("Não foi possível carregar seu plano.")).toBeInTheDocument();
     await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("Plano Exemplo")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Seu plano" })).toHaveFocus();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
