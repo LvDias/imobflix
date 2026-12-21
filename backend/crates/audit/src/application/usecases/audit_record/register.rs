@@ -66,7 +66,7 @@ mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryAuditRecordRepository;
     use crate::application::repositories::traits::AuditRecordFilter;
-    use shared_kernel::PageRequest;
+    use shared_kernel::{PageRequest, clock};
 
     fn system(workspace_id: Uuid) -> Actor {
         Actor::new(
@@ -86,7 +86,7 @@ mod tests {
             entity: "property".into(),
             entity_id: Uuid::now_v7(),
             changes: serde_json::json!({}),
-            occurred_at: OffsetDateTime::now_utc(),
+            occurred_at: clock::now(),
         }
     }
 

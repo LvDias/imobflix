@@ -1,4 +1,5 @@
 pub mod actor;
+pub mod audit_changes;
 pub mod audit_entry;
 pub mod channel;
 pub mod clock;
@@ -8,6 +9,7 @@ pub mod pagination;
 pub mod storage;
 
 pub use actor::Actor;
+pub use audit_changes::AuditChanges;
 pub use audit_entry::{AUDIT_RECORDED, AuditEntry};
 pub use channel::Channel;
 pub use error::{ErrorBody, ErrorDetail, UseCaseError};

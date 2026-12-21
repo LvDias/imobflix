@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{Actor, Channel, OutboxEvent, UseCaseError};
+use crate::{Actor, AuditChanges, Channel, OutboxEvent, UseCaseError};
 
 pub const AUDIT_RECORDED: &str = "audit.recorded";
 
@@ -13,19 +13,29 @@ pub struct AuditEntry {
     pub action: String,
     pub entity: String,
     pub entity_id: Uuid,
-    pub changes: Value,
+    changes: Value,
 }
 
 impl AuditEntry {
-    pub fn new(actor: &Actor, action: &str, entity: &str, entity_id: Uuid, changes: Value) -> Self {
+    pub fn new(
+        actor: &Actor,
+        action: &str,
+        entity: &str,
+        entity_id: Uuid,
+        changes: AuditChanges,
+    ) -> Self {
         Self {
             actor_id: actor.user_id(),
             channel: actor.channel(),
             action: action.to_string(),
             entity: entity.to_string(),
             entity_id,
-            changes,
+            changes: changes.into(),
         }
+    }
+
+    pub fn changes(&self) -> &Value {
+        &self.changes
     }
 
     pub fn into_event(self, workspace_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
@@ -57,7 +67,7 @@ mod tests {
             "update",
             "property",
             Uuid::now_v7(),
-            serde_json::json!({ "title": ["A", "B"] }),
+            AuditChanges::new().value("title", vec!["A", "B"]),
         );
         let event = entry.clone().into_event(workspace_id).unwrap();
         assert_eq!(event.event_type, AUDIT_RECORDED);

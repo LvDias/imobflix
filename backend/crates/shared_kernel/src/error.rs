@@ -2,9 +2,10 @@ use std::error::Error;
 
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use time::Duration;
 use utoipa::ToSchema;
 
 #[derive(Debug, thiserror::Error)]
@@ -14,10 +15,18 @@ pub enum UseCaseError {
         field: Option<String>,
         message: String,
     },
+    #[error("code invalid")]
+    CodeInvalid,
+    #[error("code expired")]
+    CodeExpired,
+    #[error("code blocked")]
+    CodeBlocked,
     #[error("unauthorized")]
     Unauthorized,
     #[error("forbidden")]
     Forbidden,
+    #[error("workspace required")]
+    WorkspaceRequired,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("method not allowed")]
@@ -25,7 +34,11 @@ pub enum UseCaseError {
     #[error("conflict: {0}")]
     Conflict(String),
     #[error("rate limited")]
-    RateLimited,
+    RateLimited { retry_after: Duration },
+    #[error("daily limit reached")]
+    DailyLimitReached { retry_after: Duration },
+    #[error("sending unavailable")]
+    SendingUnavailable { retry_after: Duration },
     #[error("external service failed: {0}")]
     ExternalService(String),
     #[error("internal error: {0}")]
@@ -54,15 +67,32 @@ impl UseCaseError {
 
     pub fn status(&self) -> StatusCode {
         match self {
-            UseCaseError::Validation { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            UseCaseError::Validation { .. }
+            | UseCaseError::CodeInvalid
+            | UseCaseError::CodeExpired
+            | UseCaseError::CodeBlocked => StatusCode::UNPROCESSABLE_ENTITY,
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
-            UseCaseError::Forbidden => StatusCode::FORBIDDEN,
+            UseCaseError::Forbidden | UseCaseError::WorkspaceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             UseCaseError::Conflict(_) => StatusCode::CONFLICT,
-            UseCaseError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            UseCaseError::RateLimited { .. }
+            | UseCaseError::DailyLimitReached { .. }
+            | UseCaseError::SendingUnavailable { .. } => StatusCode::TOO_MANY_REQUESTS,
             UseCaseError::ExternalService(_) => StatusCode::BAD_GATEWAY,
             UseCaseError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    pub fn retry_after_seconds(&self) -> Option<i64> {
+        match self {
+            UseCaseError::RateLimited { retry_after }
+            | UseCaseError::DailyLimitReached { retry_after }
+            | UseCaseError::SendingUnavailable { retry_after } => {
+                let round_up = i64::from(retry_after.subsec_nanoseconds() > 0);
+                Some(retry_after.whole_seconds().saturating_add(round_up).max(1))
+            }
+            _ => None,
         }
     }
 
@@ -71,12 +101,32 @@ impl UseCaseError {
             UseCaseError::Validation { field, message } => {
                 ("validation_error", message.clone(), field.clone())
             }
+            UseCaseError::CodeInvalid => (
+                "code_invalid",
+                "Código incorreto. Confira e tente de novo.".into(),
+                Some("code".into()),
+            ),
+            UseCaseError::CodeExpired => (
+                "code_expired",
+                "Este código expirou. Peça um novo.".into(),
+                Some("code".into()),
+            ),
+            UseCaseError::CodeBlocked => (
+                "code_blocked",
+                "Código bloqueado por excesso de tentativas. Peça um novo.".into(),
+                Some("code".into()),
+            ),
             UseCaseError::Unauthorized => {
                 ("unauthorized", "Faça login para continuar.".into(), None)
             }
             UseCaseError::Forbidden => (
                 "forbidden",
                 "Você não tem permissão para esta ação.".into(),
+                None,
+            ),
+            UseCaseError::WorkspaceRequired => (
+                "workspace_required",
+                "Crie sua conta para continuar.".into(),
                 None,
             ),
             UseCaseError::NotFound(_) => ("not_found", "Registro não encontrado.".into(), None),
@@ -90,9 +140,19 @@ impl UseCaseError {
                 "O registro foi alterado ou já existe. Atualize e tente novamente.".into(),
                 None,
             ),
-            UseCaseError::RateLimited => (
+            UseCaseError::RateLimited { .. } => (
                 "rate_limited",
-                "Limite atingido. Aguarde um pouco e tente novamente.".into(),
+                "Muitas tentativas. Aguarde um pouco e tente de novo.".into(),
+                None,
+            ),
+            UseCaseError::DailyLimitReached { .. } => (
+                "daily_limit_reached",
+                "Você atingiu o limite de hoje. Tente de novo amanhã.".into(),
+                None,
+            ),
+            UseCaseError::SendingUnavailable { .. } => (
+                "sending_unavailable",
+                "O envio de códigos está indisponível no momento. Tente de novo mais tarde.".into(),
                 None,
             ),
             UseCaseError::ExternalService(_) => (
@@ -142,7 +202,10 @@ impl IntoResponse for UseCaseError {
         if let UseCaseError::Internal(detail) | UseCaseError::ExternalService(detail) = &self {
             tracing::error!(error = %detail, "request failed");
         }
-        (self.status(), Json(self.body())).into_response()
+        let retry_after = self
+            .retry_after_seconds()
+            .map(|seconds| [(header::RETRY_AFTER, seconds.to_string())]);
+        (self.status(), retry_after, Json(self.body())).into_response()
     }
 }
 
@@ -172,6 +235,12 @@ mod tests {
                 "Você não tem permissão para esta ação.",
             ),
             (
+                UseCaseError::WorkspaceRequired,
+                403,
+                "workspace_required",
+                "Crie sua conta para continuar.",
+            ),
+            (
                 UseCaseError::NotFound("audit_record"),
                 404,
                 "not_found",
@@ -190,10 +259,28 @@ mod tests {
                 "O registro foi alterado ou já existe. Atualize e tente novamente.",
             ),
             (
-                UseCaseError::RateLimited,
+                UseCaseError::RateLimited {
+                    retry_after: Duration::SECOND,
+                },
                 429,
                 "rate_limited",
-                "Limite atingido. Aguarde um pouco e tente novamente.",
+                "Muitas tentativas. Aguarde um pouco e tente de novo.",
+            ),
+            (
+                UseCaseError::DailyLimitReached {
+                    retry_after: Duration::SECOND,
+                },
+                429,
+                "daily_limit_reached",
+                "Você atingiu o limite de hoje. Tente de novo amanhã.",
+            ),
+            (
+                UseCaseError::SendingUnavailable {
+                    retry_after: Duration::SECOND,
+                },
+                429,
+                "sending_unavailable",
+                "O envio de códigos está indisponível no momento. Tente de novo mais tarde.",
             ),
             (
                 UseCaseError::ExternalService("s3 down".into()),
@@ -229,6 +316,55 @@ mod tests {
         let internal = UseCaseError::Internal("password=secret".into()).body();
         assert!(!internal.error.message.contains("secret"));
         assert_eq!(internal.error.field, None);
+    }
+
+    #[test]
+    fn unusable_codes_return_422_on_the_code_field_with_distinct_codes() {
+        for (error, code, message) in [
+            (
+                UseCaseError::CodeInvalid,
+                "code_invalid",
+                "Código incorreto. Confira e tente de novo.",
+            ),
+            (
+                UseCaseError::CodeExpired,
+                "code_expired",
+                "Este código expirou. Peça um novo.",
+            ),
+            (
+                UseCaseError::CodeBlocked,
+                "code_blocked",
+                "Código bloqueado por excesso de tentativas. Peça um novo.",
+            ),
+        ] {
+            assert_eq!(error.status().as_u16(), 422);
+            assert_eq!(
+                serde_json::to_value(error.body()).unwrap(),
+                serde_json::json!({ "error": { "code": code, "message": message, "field": "code" } })
+            );
+        }
+    }
+
+    #[test]
+    fn every_429_carries_retry_after_in_whole_seconds_rounded_up() {
+        for (retry_after, expected) in [
+            (Duration::seconds(60), "60"),
+            (Duration::milliseconds(1_001), "2"),
+            (Duration::ZERO, "1"),
+            (Duration::seconds(-5), "1"),
+        ] {
+            for error in [
+                UseCaseError::RateLimited { retry_after },
+                UseCaseError::DailyLimitReached { retry_after },
+                UseCaseError::SendingUnavailable { retry_after },
+            ] {
+                let response = error.into_response();
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+                assert_eq!(response.headers()[header::RETRY_AFTER], expected);
+            }
+        }
+        let other = UseCaseError::Forbidden.into_response();
+        assert!(!other.headers().contains_key(header::RETRY_AFTER));
     }
 
     #[test]

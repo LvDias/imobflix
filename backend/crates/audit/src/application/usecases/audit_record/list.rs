@@ -61,14 +61,15 @@ mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryAuditRecordRepository;
     use crate::application::usecases::audit_record::test_support::{data, nobody, reader};
-    use time::{Duration, OffsetDateTime};
+    use shared_kernel::clock;
+    use time::Duration;
     use uuid::Uuid;
 
     #[tokio::test]
     async fn lists_newest_first_filtered_and_paginated_within_the_workspace() {
         let repository = Arc::new(InMemoryAuditRecordRepository::default());
         let workspace_id = Uuid::now_v7();
-        let now = OffsetDateTime::now_utc();
+        let now = clock::now();
         let older =
             AuditRecord::new(data(workspace_id, "property", now - Duration::minutes(5))).unwrap();
         let newer = AuditRecord::new(data(workspace_id, "property", now)).unwrap();
@@ -110,10 +111,8 @@ mod tests {
     async fn filters_by_entity_id() {
         let repository = Arc::new(InMemoryAuditRecordRepository::default());
         let workspace_id = Uuid::now_v7();
-        let target =
-            AuditRecord::new(data(workspace_id, "property", OffsetDateTime::now_utc())).unwrap();
-        let other =
-            AuditRecord::new(data(workspace_id, "property", OffsetDateTime::now_utc())).unwrap();
+        let target = AuditRecord::new(data(workspace_id, "property", clock::now())).unwrap();
+        let other = AuditRecord::new(data(workspace_id, "property", clock::now())).unwrap();
         repository.insert(&target).await.unwrap();
         repository.insert(&other).await.unwrap();
         let use_case = ListAuditRecordsUseCase::new(repository);

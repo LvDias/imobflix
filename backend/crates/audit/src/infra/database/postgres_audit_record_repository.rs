@@ -152,6 +152,7 @@ mod tests {
         ListAuditRecordsRequest, ListAuditRecordsUseCase,
     };
     use crate::application::usecases::audit_record::test_support::{data, reader};
+    use shared_kernel::clock;
     use time::Duration;
 
     #[sqlx::test(migrations = "./migrations")]
@@ -159,10 +160,8 @@ mod tests {
         let repository = Arc::new(PostgresAuditRecordRepository::new(pool));
         let workspace_a = Uuid::now_v7();
         let workspace_b = Uuid::now_v7();
-        let record_a =
-            AuditRecord::new(data(workspace_a, "property", OffsetDateTime::now_utc())).unwrap();
-        let record_b =
-            AuditRecord::new(data(workspace_b, "property", OffsetDateTime::now_utc())).unwrap();
+        let record_a = AuditRecord::new(data(workspace_a, "property", clock::now())).unwrap();
+        let record_b = AuditRecord::new(data(workspace_b, "property", clock::now())).unwrap();
         repository.insert(&record_a).await.unwrap();
         repository.insert(&record_b).await.unwrap();
         let get = GetAuditRecordUseCase::new(repository.clone());
@@ -196,7 +195,7 @@ mod tests {
     async fn insert_is_idempotent_per_event_and_list_orders_newest_first(pool: PgPool) {
         let repository = PostgresAuditRecordRepository::new(pool);
         let workspace_id = Uuid::now_v7();
-        let now = OffsetDateTime::now_utc();
+        let now = clock::now();
         let older =
             AuditRecord::new(data(workspace_id, "property", now - Duration::minutes(1))).unwrap();
         let newer = AuditRecord::new(data(workspace_id, "customer", now)).unwrap();

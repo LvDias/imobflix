@@ -11,14 +11,20 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Error | HTTP |
 |---|---|
 | Invalid field or broken business rule | 422 |
+| Verification code that cannot be used, `field: "code"` (`code_invalid`, `code_expired`, `code_blocked`) | 422 |
 | Not logged in | 401 |
 | No permission | 403 |
+| Signed in, but without a workspace yet (`workspace_required`) | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version | 409 |
-| Limit reached | 429 |
+| Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
 | External service failed | 502 |
+
+Every 429 variant takes `retry_after` (`time::Duration`) and the response carries `Retry-After` in whole seconds, rounded up, never below 1.
 
 Internal errors return 500 with a generic message; details go to `tracing`, never to the client, and never with personal data.
 
 Event consumers and repositories never put payload or column values into a `UseCaseError` message: those strings reach logs and `kernel.outbox.last_error`. Use the entity name or a fixed code.
+
+Audit `changes` are built with `shared_kernel::AuditChanges`: `value` for ordinary fields, `masked` for CPF, CNPJ, bank data and Pix keys, `changed` for other private profile fields. Passwords, codes, tokens and secrets are left out entirely.
