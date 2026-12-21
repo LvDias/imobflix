@@ -558,14 +558,22 @@ async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: 
 }
 
 #[tokio::test]
-async fn subscription_requires_a_session_and_billing_read() {
-    let without_permission = Actor::new(Uuid::now_v7(), Uuid::now_v7(), vec![], Channel::Web);
-    for (actor, expected) in [
-        (None, StatusCode::UNAUTHORIZED),
-        (Some(without_permission), StatusCode::FORBIDDEN),
-    ] {
-        let (status, _) = get(http::router(unreachable_pool(), actor), "/api/subscription").await;
+async fn subscription_returns_401_outside_development_and_403_without_billing_read() {
+    let (status, body) = get(http::router(unreachable_pool(), None), "/api/subscription").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
 
-        assert_eq!(status, expected);
-    }
+    let reader = Actor::new(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        vec!["audit:read".into()],
+        Channel::Web,
+    );
+    let (status, body) = get(
+        http::router(unreachable_pool(), Some(reader)),
+        "/api/subscription",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
 }

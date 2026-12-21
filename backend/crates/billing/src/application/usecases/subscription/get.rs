@@ -8,13 +8,13 @@ use crate::application::repositories::traits::{
 use crate::enterprise::entities::{Plan, Subscription};
 use crate::enterprise::value_objects::UsagePeriod;
 
-pub struct GetSubscriptionRequest;
-
 pub struct SubscriptionOverview {
     pub subscription: Option<(Subscription, Plan)>,
     pub period: UsagePeriod,
     pub usage: UsageTotals,
 }
+
+pub struct GetSubscriptionRequest;
 
 pub struct GetSubscriptionResponse {
     pub data: SubscriptionOverview,
