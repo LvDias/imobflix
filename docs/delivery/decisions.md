@@ -27,7 +27,8 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - IPv6 clients are limited by their /64 network.
   - `AUTH_HMAC_KEY` and `AUTH_ENCRYPTION_KEY` (64 hexadecimal digits) are required in every environment.
   - The common-password list keeps only entries that pass the other rules, plus about 40 Brazilian ones added by hand.
-  - The Sao Paulo business date uses a fixed UTC-3 offset: Brazil has had no daylight saving since 2019.
+  - `shortcut:` the Sao Paulo business date (`shared_kernel::clock`) uses a fixed UTC-3 offset, since Brazil has had no daylight saving since 2019. If it comes back, use a time zone database.
+  - The API believes `X-Forwarded-For` only from `TRUSTED_PROXIES`. In Compose that is Caddy alone, at a fixed address; production must also list only its proxy.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

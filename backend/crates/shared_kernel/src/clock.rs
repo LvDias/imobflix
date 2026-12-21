@@ -1,6 +1,5 @@
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 
-// shortcut: fixed UTC-3, Brazil has had no daylight saving since 2019; use a time zone database if it comes back
 const SAO_PAULO: UtcOffset = match UtcOffset::from_hms(-3, 0, 0) {
     Ok(offset) => offset,
     Err(_) => panic!("invalid offset"),
