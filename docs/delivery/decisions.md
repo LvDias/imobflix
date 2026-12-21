@@ -2,9 +2,22 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-21 — Phase 1 GO
+
+Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 question list (PO Q1–Q13, design a–i, research), except:
+
+- **Password requires at least one special character**, on top of 10–128 chars and refusing common passwords.
+- **Target user is the individual broker**, not agencies. Roles stay, for the team that works behind a broker (assistant, finance); copy and priorities focus on the owner.
+- **WhatsApp through Evolution API**, supporting both of its modes, chosen by configuration: the official Cloud API (template message) and Baileys (plain text, unofficial; the number can be banned by Meta). Behind the WhatsApp gateway, with a fake for dev and tests.
+- **No SMS for now.** The SMS gateway trait stays with a fake only; the user retries WhatsApp.
+- **E-mail through Resend**, behind the e-mail gateway, with Mailpit/fake in dev.
+- **Support e-mail is a config value**, filled by Luan before deploy.
+
+Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
+
 ## 2026-12-21
 
-- **The Maestro merges PRs without asking** once CI is green and the required reviews approved. Luan. Deploy still needs Luan's GO.
+- **The Maestro merges PRs without asking** once CI is green and the required reviews approved. Luan. Luan deploys manually; agents never deploy and keep `docs/ops/` ready for him.
 - **Compose puts Caddy in front of web and api** (`/api/*` → api, everything else → web, web runs the production build). Maestro. Mirrors the same-origin production layout; the Next dev rewrite stays only for `pnpm dev` on the host.
 - **API image gets an `app healthcheck` subcommand** instead of mounting busybox into the distroless image (an experimental Compose feature). Maestro.
 - **RustFS console must be disabled explicitly** (`RUSTFS_CONSOLE_ENABLE=false`). Verified by Andaime on 1.0.7: the console is on by default, contrary to the CLI help. Production uses the same setting.
