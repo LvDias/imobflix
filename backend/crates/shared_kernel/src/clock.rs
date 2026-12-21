@@ -1,5 +1,6 @@
 use time::OffsetDateTime;
 
+#[allow(clippy::disallowed_methods)]
 pub fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc().truncate_to_microsecond()
 }

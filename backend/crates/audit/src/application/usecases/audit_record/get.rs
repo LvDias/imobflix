@@ -49,12 +49,11 @@ mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryAuditRecordRepository;
     use crate::application::usecases::audit_record::test_support::{data, nobody, reader};
-    use time::OffsetDateTime;
+    use shared_kernel::clock;
 
     async fn seeded(workspace_id: Uuid) -> (GetAuditRecordUseCase, AuditRecord) {
         let repository = Arc::new(InMemoryAuditRecordRepository::default());
-        let record =
-            AuditRecord::new(data(workspace_id, "property", OffsetDateTime::now_utc())).unwrap();
+        let record = AuditRecord::new(data(workspace_id, "property", clock::now())).unwrap();
         repository.insert(&record).await.unwrap();
         (GetAuditRecordUseCase::new(repository), record)
     }

@@ -1,2 +1,5 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+disallowed-methods = [
+    { path = "time::OffsetDateTime::now_utc", reason = "use shared_kernel::clock::now, which matches TIMESTAMPTZ precision" },
+]

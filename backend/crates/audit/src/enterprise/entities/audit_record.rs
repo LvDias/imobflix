@@ -87,6 +87,7 @@ impl AuditRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared_kernel::clock;
 
     fn data(action: &str, entity: &str) -> AuditRecordData {
         AuditRecordData {
@@ -98,7 +99,7 @@ mod tests {
             entity: entity.into(),
             entity_id: Uuid::now_v7(),
             changes: Value::Null,
-            occurred_at: OffsetDateTime::now_utc(),
+            occurred_at: clock::now(),
         }
     }
 
