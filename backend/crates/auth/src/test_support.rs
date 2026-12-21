@@ -25,6 +25,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         keys: keys(),
         limits: AuthLimits::default(),
         trusted_proxies: Vec::new(),
+        evolution_webhook_key: None,
     };
     let mut context = AuthContext::new(
         pool,

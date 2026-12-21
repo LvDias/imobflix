@@ -15,6 +15,7 @@ pub struct AuthConfig {
     pub keys: AuthKeys,
     pub limits: AuthLimits,
     pub trusted_proxies: Vec<IpNet>,
+    pub evolution_webhook_key: Option<String>,
 }
 
 #[derive(Clone)]

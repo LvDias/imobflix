@@ -31,6 +31,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - `shortcut:` the Sao Paulo business date (`shared_kernel::clock`) uses a fixed UTC-3 offset, since Brazil has had no daylight saving since 2019. If it comes back, use a time zone database.
   - The API believes `X-Forwarded-For` only from `TRUSTED_PROXIES`. In Compose that is Caddy alone, at a fixed address; production must also list only its proxy.
 
+- **Gateways (G1), all reversible.** backend-dev.
+  - `EMAIL_GATEWAY` and `WHATSAPP_GATEWAY` choose the implementation. Outside development only `resend`, `cloud_api` and `baileys` start.
+  - Development sends through Mailpit's HTTP API, not SMTP, so no SMTP library is needed.
+  - Resend is retried up to 3 times with the same idempotency key. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
+  - Delivery statuses are logged, not stored: no screen shows them and they never verify a phone. The log has a hash of the Meta message id, because the id itself contains the phone number.
+  - `cargo deny` checks only the Linux and macOS targets we build. It keeps the CDLA-licensed certificate bundle, used by `reqwest` on other systems, out of the policy.
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21
