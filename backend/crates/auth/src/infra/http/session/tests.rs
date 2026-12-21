@@ -482,7 +482,7 @@ async fn signing_out_ends_the_current_session_only(pool: PgPool) {
 
     assert!(laptop.cookies.is_empty());
     assert_eq!(copied.get("/me").await.status, 401);
-    assert_eq!(copied.write("POST", "/sign-out", None).await.status, 401);
+    assert_eq!(copied.write("POST", "/sign-out", None).await.status, 204);
     assert_eq!(phone.get("/me").await.status, 200);
 }
 
@@ -612,5 +612,114 @@ async fn session_changes_inside_a_workspace_are_audited_without_tokens(pool: PgP
         assert_eq!(event["entity"], "session");
         let text = event.to_string();
         assert!(secrets.iter().all(|(_, value)| !text.contains(value)));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn failures_from_many_addresses_stop_at_20_per_email_in_any_spelling(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    insert_user(&pool, "anasilva@gmail.com", "62900000001").await;
+    let mut browser = Browser::new(&pool);
+    for (known, unknown) in [
+        ("anasilva@gmail.com", "ninguem@gmail.com"),
+        ("Ana.Silva+x@gmail.com", "nin.guem+x@gmail.com"),
+    ] {
+        for host in 0..10 {
+            browser.ip = [198, 51, 100, host];
+            for email in [known, unknown] {
+                assert_eq!(browser.sign_in(email, "errada1!errada").await.status, 401);
+            }
+        }
+    }
+    browser.ip = [203, 0, 113, 1];
+    for email in ["anasilva@gmail.com", "ninguem@gmail.com"] {
+        let refused = browser.sign_in(email, PASSWORD).await;
+        assert_eq!(refused.status, 429, "{email}");
+        assert!(refused.retry_after);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn failures_with_many_emails_stop_at_30_per_ip(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = Browser::new(&pool);
+    for number in 0..30 {
+        let email = format!("pessoa{number}@example.com");
+        assert_eq!(browser.sign_in(&email, PASSWORD).await.status, 401);
+    }
+    assert_eq!(
+        browser.sign_in("ana@example.com", PASSWORD).await.status,
+        429
+    );
+    browser.ip = [192, 0, 2, 2];
+    assert_eq!(
+        browser.sign_in("ana@example.com", PASSWORD).await.status,
+        200
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_expired_or_foreign_access_token_of_a_live_session_returns_401(pool: PgPool) {
+    let user_id = database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let session_id = browser.get("/sessions").await.body["data"][0]["id"].clone();
+    let user = SignedInUser {
+        user_id,
+        session_id: serde_json::from_value(session_id).unwrap(),
+    };
+    let keys = context(pool.clone()).config.access_token_keys;
+    let foreign = AccessTokenKeys::from_hex(&"04".repeat(32), None).unwrap();
+    let now = clock::now();
+    for (token, status) in [
+        (keys.issue(user, now).unwrap(), 200),
+        (keys.issue(user, now - Duration::minutes(15)).unwrap(), 401),
+        (foreign.issue(user, now).unwrap(), 401),
+    ] {
+        browser.cookies = vec![("__Host-access".into(), token)];
+        assert_eq!(browser.get("/me").await.status, status);
+        assert_eq!(browser.get("/business").await.status == 401, status == 401);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn signing_out_works_after_the_access_token_expired(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let mut copied = browser.clone();
+    browser.cookies.retain(|(name, _)| name != "__Host-access");
+
+    assert_eq!(browser.write("POST", "/sign-out", None).await.status, 204);
+
+    assert!(browser.cookies.is_empty());
+    assert_eq!(copied.get("/me").await.status, 401);
+    assert_eq!(copied.refresh().await.status, 401);
+    let again = browser.write("POST", "/sign-out", None).await;
+    assert_eq!((again.status, again.set_cookies.len()), (204, 2));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_deleted_user_cannot_refresh(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    execute(&pool, "UPDATE auth.users SET deleted_at = now()").await;
+
+    assert_eq!(browser.refresh().await.status, 401);
+    assert!(browser.cookies.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn only_the_provider_webhook_accepts_writes_without_csrf_protection(pool: PgPool) {
+    let api = Router::new()
+        .route("/webhooks/evolution", post(async || "received"))
+        .route("/webhooks/other", post(async || "received"));
+    let router = Router::new().nest("/api", protect(api, &context(pool)));
+
+    for (uri, status) in [
+        ("/api/webhooks/evolution", 200),
+        ("/api/webhooks/other", 403),
+    ] {
+        let request = Request::post(uri).body(Body::empty()).unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status().as_u16(), status, "{uri}");
     }
 }

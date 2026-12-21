@@ -40,7 +40,9 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Sessions (A2), all reversible.** backend-dev.
   - CSRF: a write is accepted only with `Sec-Fetch-Site: same-origin` or, when the browser does not send it, with an `Origin` whose host equals `Host`. With neither, 403. No token to fetch or send, so the frontend does nothing.
   - Access tokens are signed with Ed25519. `AUTH_JWT_KEY` is a 32-byte seed in hexadecimal and the `kid` comes from the public key. `AUTH_JWT_PREVIOUS_KEY` is set only during a rotation (`docs/ops/access-token-keys.md`).
-  - A refresh token replaced less than 10 seconds ago gets a new access cookie, but no refresh cookie: that is how two tabs refresh at once. After that, reusing it ends the whole session. The cost: a token stolen and used inside those 10 seconds yields one access token of at most 15 minutes, still tied to a session the user can end.
+  - A refresh token replaced less than 10 seconds ago gets a new access cookie, but no refresh cookie: that is how two tabs refresh at once. After that, reusing it ends the whole session. The cost: a token stolen and used inside those 10 seconds yields one access token of at most 15 minutes, still tied to a session the user can end. If the answer to a refresh is lost on the network, the browser keeps the old token and the next refresh signs that session out, audited as reuse.
+  - `POST /api/webhooks/evolution` is the only write outside the CSRF check: a server calls it, with its own JWT.
+  - Sign-out accepts the access or the refresh cookie and always clears both, so it works after the access token expires.
   - "Last use" is the last refresh, so it lags real use by up to 15 minutes.
   - Session changes are audited when the person has a workspace (`session`, `created`/`deleted`); refreshes are not.
   - Only the device name ("Chrome no Windows") is stored, never the raw user agent or the IP.

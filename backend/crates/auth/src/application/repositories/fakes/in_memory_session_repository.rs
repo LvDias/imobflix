@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -88,6 +88,22 @@ impl SessionRepository for InMemorySessionRepository {
                 Rotation::Rotated(session)
             }
         })
+    }
+
+    async fn find_by_refresh_token(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<SignedInUser>, UseCaseError> {
+        let stored = self.stored.lock().unwrap();
+        let id = stored.tokens.get(token_hash).map(|(id, _)| *id);
+        Ok(stored
+            .active
+            .iter()
+            .find(|session| Some(session.id()) == id)
+            .map(|session| SignedInUser {
+                user_id: session.user_id(),
+                session_id: session.id(),
+            }))
     }
 
     async fn is_active(

@@ -103,6 +103,9 @@ fn access_token_keys(
     {
         return Err("the keys of .env.example are only for APP_ENV=development".to_string());
     }
+    if signing.is_empty() {
+        return Err("AUTH_JWT_KEY is required".to_string());
+    }
     if signing == previous || others.contains(&signing) || others.contains(&previous) {
         return Err("AUTH_JWT_KEY must be different from every other AUTH_* key".to_string());
     }

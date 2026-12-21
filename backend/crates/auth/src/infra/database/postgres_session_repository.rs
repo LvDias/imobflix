@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError, outbox};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -98,7 +98,9 @@ impl SessionRepository for PostgresSessionRepository {
         let session: Option<Session> = sqlx::query_as::<_, SessionRow>(
             "SELECT id, user_id, device, mobile, last_used_at FROM auth.sessions \
              WHERE id = (SELECT session_id FROM auth.refresh_tokens WHERE token_hash = $1) \
-             AND ended_at IS NULL AND last_used_at > $2 FOR UPDATE",
+             AND ended_at IS NULL AND last_used_at > $2 AND EXISTS \
+             (SELECT 1 FROM auth.users u WHERE u.id = sessions.user_id AND u.deleted_at IS NULL) \
+             FOR UPDATE",
         )
         .bind(presented_hash)
         .bind(Session::idle_cutoff(now))
@@ -138,6 +140,23 @@ impl SessionRepository for PostgresSessionRepository {
             .await?;
         tx.commit().await?;
         Ok(Rotation::Rotated(session))
+    }
+
+    async fn find_by_refresh_token(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<SignedInUser>, UseCaseError> {
+        let found: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT s.user_id, s.id FROM auth.refresh_tokens t \
+             JOIN auth.sessions s ON s.id = t.session_id WHERE t.token_hash = $1",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.map(|(user_id, session_id)| SignedInUser {
+            user_id,
+            session_id,
+        }))
     }
 
     async fn is_active(

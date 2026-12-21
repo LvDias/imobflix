@@ -484,17 +484,7 @@
         "operationId": "signOut",
         "responses": {
           "204": {
-            "description": "Current session ended and cookies cleared"
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
+            "description": "Session of the access or refresh cookie ended, if any; cookies always cleared"
           },
           "403": {
             "description": "Not from the same origin",

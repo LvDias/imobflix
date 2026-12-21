@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse, Response};
 use axum::routing::{delete, get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{ErrorBody, PageMeta, PageRequest, SignedInUser, UseCaseError, clock};
 use time::OffsetDateTime;
@@ -24,6 +24,7 @@ use crate::application::usecases::session::refresh::{
     RefreshSessionRequest, RefreshSessionUseCase,
 };
 use crate::application::usecases::session::sign_in::{SignInOutcome, SignInRequest, SignInUseCase};
+use crate::application::usecases::session::sign_out::{SignOutRequest, SignOutUseCase};
 use crate::context::AuthContext;
 use crate::enterprise::entities::Session;
 use crate::infra::crypto::AccessTokenKeys;
@@ -56,6 +57,7 @@ struct SessionState {
     get_current_user: Arc<GetCurrentUserUseCase>,
     list: Arc<ListSessionsUseCase>,
     end: Arc<EndSessionUseCase>,
+    sign_out: Arc<SignOutUseCase>,
     end_all: Arc<EndAllSessionsUseCase>,
     secrets: Arc<dyn Secrets>,
     keys: AccessTokenKeys,
@@ -83,6 +85,11 @@ pub fn router(context: &AuthContext) -> Router {
         end: Arc::new(EndSessionUseCase::new(
             sessions.clone(),
             memberships.clone(),
+        )),
+        sign_out: Arc::new(SignOutUseCase::new(
+            sessions.clone(),
+            memberships.clone(),
+            context.secrets.clone(),
         )),
         end_all: Arc::new(EndAllSessionsUseCase::new(sessions, memberships)),
         secrets: context.secrets.clone(),
@@ -310,24 +317,23 @@ async fn refresh_session(
     tag = "session",
     operation_id = "signOut",
     responses(
-        (status = 204, description = "Current session ended and cookies cleared"),
-        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 204, description = "Session of the access or refresh cookie ended, if any; cookies always cleared"),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
     )
 )]
 async fn sign_out(
     State(state): State<SessionState>,
-    user: SignedInUser,
+    user: Option<Extension<SignedInUser>>,
+    headers: HeaderMap,
 ) -> Result<Response, UseCaseError> {
-    let request = EndSessionRequest {
-        id: user.session_id,
-    };
-    match state.end.handle(&user, request).await {
-        Ok(_) | Err(UseCaseError::NotFound(_)) => {
-            Ok((clear_session_cookies()?, StatusCode::NO_CONTENT).into_response())
-        }
-        Err(error) => Err(error),
-    }
+    state
+        .sign_out
+        .handle(SignOutRequest {
+            user: user.map(|Extension(user)| user),
+            refresh_token: read_cookie(&headers, REFRESH_COOKIE).map(str::to_string),
+        })
+        .await?;
+    Ok((clear_session_cookies()?, StatusCode::NO_CONTENT).into_response())
 }
 
 #[utoipa::path(

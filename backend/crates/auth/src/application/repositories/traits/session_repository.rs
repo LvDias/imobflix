@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -29,6 +29,11 @@ pub trait SessionRepository: Send + Sync {
         next_hash: &str,
         now: OffsetDateTime,
     ) -> Result<Rotation, UseCaseError>;
+
+    async fn find_by_refresh_token(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<SignedInUser>, UseCaseError>;
 
     async fn is_active(
         &self,

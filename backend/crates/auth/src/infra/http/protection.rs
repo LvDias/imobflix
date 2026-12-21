@@ -14,6 +14,7 @@ use crate::infra::database::{PostgresMembershipRepository, PostgresSessionReposi
 use crate::infra::http::cookies::read_cookie;
 use crate::infra::http::session_cookies::ACCESS_COOKIE;
 
+const PROVIDER_WEBHOOK: &str = "/webhooks/evolution";
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 
 #[derive(Clone)]
@@ -63,7 +64,10 @@ async fn authenticate(
 }
 
 async fn refuse_cross_site_writes(request: Request, next: Next) -> Result<Response, UseCaseError> {
-    if request.method().is_safe() || is_same_origin(request.headers()) {
+    if request.method().is_safe()
+        || request.uri().path() == PROVIDER_WEBHOOK
+        || is_same_origin(request.headers())
+    {
         return Ok(next.run(request).await);
     }
     Err(UseCaseError::Forbidden)

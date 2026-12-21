@@ -679,21 +679,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current session ended and cookies cleared */
+            /** @description Session of the access or refresh cookie ended, if any; cookies always cleared */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
             };
             /** @description Not from the same origin */
             403: {
