@@ -2,7 +2,7 @@ use shared_kernel::UseCaseError;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::ports::Secrets;
+use crate::application::ports::{HashPurpose, Secrets};
 
 #[derive(Debug, Clone, Copy)]
 pub struct PendingFlow {
@@ -22,7 +22,7 @@ impl PendingFlow {
             user_id.simple(),
             (now + self.lifetime).unix_timestamp()
         );
-        let signature = secrets.hash(self.cookie, &claim);
+        let signature = secrets.hash(HashPurpose::Flow(self.cookie), &claim);
         format!("{claim}.{signature}")
     }
 
@@ -43,7 +43,7 @@ impl PendingFlow {
         now: OffsetDateTime,
     ) -> Option<Uuid> {
         let (claim, signature) = token.rsplit_once('.')?;
-        if !secrets.verify(self.cookie, claim, signature) {
+        if !secrets.verify(HashPurpose::Flow(self.cookie), claim, signature) {
             return None;
         }
         let (user_id, expires_at) = claim.split_once('.')?;

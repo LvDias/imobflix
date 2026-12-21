@@ -74,6 +74,9 @@ impl PasswordHasher for Argon2PasswordHasher {
         password: &str,
         stored_hash: Option<&str>,
     ) -> Result<bool, UseCaseError> {
+        if password.chars().count() > Password::MAX_CHARS {
+            return Ok(false);
+        }
         let password = password.to_string();
         let stored_hash = stored_hash.map(str::to_string);
         self.run(move || match stored_hash {
@@ -87,6 +90,17 @@ impl PasswordHasher for Argon2PasswordHasher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn passwords_above_128_characters_never_reach_argon2() {
+        let hasher = Argon2PasswordHasher::default();
+        hasher.slots.close();
+        let too_long = "é".repeat(129);
+
+        assert!(!hasher.verify(&too_long, None).await.unwrap());
+        assert!(!hasher.verify(&too_long, Some("any")).await.unwrap());
+        assert!(hasher.verify(&too_long[2..], None).await.is_err());
+    }
 
     #[tokio::test]
     async fn stores_argon2id_with_a_salt_per_password_and_verifies_it() {

@@ -3,9 +3,10 @@ use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::{hmac, rand};
 use shared_kernel::UseCaseError;
 
-use crate::application::ports::Secrets;
+use crate::application::ports::{HashPurpose, Secrets};
 
 const KEY_LENGTH: usize = 32;
+const KEY_VERSION: u8 = 1;
 const CODES: u32 = 1_000_000;
 
 #[derive(Clone)]
@@ -56,15 +57,23 @@ impl Secrets for AwsLcSecrets {
         Ok(to_hex(&random::<32>()?))
     }
 
-    fn hash(&self, purpose: &str, value: &str) -> String {
+    fn hash(&self, purpose: HashPurpose<'_>, value: &str) -> String {
+        let (domain, name) = match purpose {
+            HashPurpose::Code(name) => ("code", name),
+            HashPurpose::Token(name) => ("token", name),
+            HashPurpose::Flow(name) => ("flow", name),
+            HashPurpose::Limit(name) => ("limit", name),
+        };
         let mut context = hmac::Context::with_key(&self.hmac);
-        context.update(purpose.as_bytes());
+        context.update(domain.as_bytes());
+        context.update(b":");
+        context.update(name.as_bytes());
         context.update(&[0]);
         context.update(value.as_bytes());
         to_hex(context.sign().as_ref())
     }
 
-    fn verify(&self, purpose: &str, value: &str, stored_hash: &str) -> bool {
+    fn verify(&self, purpose: HashPurpose<'_>, value: &str, stored_hash: &str) -> bool {
         let hash = self.hash(purpose, value);
         verify_slices_are_equal(hash.as_bytes(), stored_hash.as_bytes()).is_ok()
     }
@@ -75,13 +84,14 @@ impl Secrets for AwsLcSecrets {
             .encryption_key()?
             .seal_in_place_append_tag(Aad::from(context.as_bytes()), &mut sealed)
             .map_err(|_| UseCaseError::Internal("encryption failed".into()))?;
-        Ok([nonce.as_ref().as_slice(), &sealed].concat())
+        Ok([&[KEY_VERSION], nonce.as_ref().as_slice(), &sealed].concat())
     }
 
     fn decrypt(&self, context: &str, ciphertext: &[u8]) -> Result<String, UseCaseError> {
         let failed = || UseCaseError::Internal("decryption failed".into());
         let (nonce, sealed) = ciphertext
-            .split_first_chunk::<NONCE_LEN>()
+            .strip_prefix(&[KEY_VERSION])
+            .and_then(<[u8]>::split_first_chunk::<NONCE_LEN>)
             .ok_or_else(failed)?;
         let mut sealed = sealed.to_vec();
         let plaintext = self
@@ -148,16 +158,55 @@ mod tests {
         });
         let expected = hmac::sign(
             &hmac::Key::new(hmac::HMAC_SHA256, b"Jefe"),
-            b"code\x00123456",
+            b"code:email\x00123456",
         );
-        let hash = known.hash("code", "123456");
+        let hash = known.hash(HashPurpose::Code("email"), "123456");
 
         assert_eq!(hash, to_hex(expected.as_ref()));
-        assert!(known.verify("code", "123456", &hash));
-        assert!(!known.verify("code", "123457", &hash));
-        assert!(!known.verify("token", "123456", &hash));
-        assert!(!known.verify("code", "123456", ""));
-        assert_ne!(secrets("01", "01").hash("code", "123456"), hash);
+        assert!(known.verify(HashPurpose::Code("email"), "123456", &hash));
+        assert!(!known.verify(HashPurpose::Code("email"), "123457", &hash));
+        assert!(!known.verify(HashPurpose::Code("phone"), "123456", &hash));
+        assert!(!known.verify(HashPurpose::Code("email"), "123456", ""));
+        assert_ne!(
+            secrets("01", "01").hash(HashPurpose::Code("email"), "123456"),
+            hash
+        );
+    }
+
+    #[test]
+    fn the_same_name_and_value_never_match_across_domains() {
+        let secrets = secrets("01", "02");
+        let purposes = [
+            HashPurpose::Code("sign_up"),
+            HashPurpose::Token("sign_up"),
+            HashPurpose::Flow("sign_up"),
+            HashPurpose::Limit("sign_up"),
+        ];
+        for hashed in purposes {
+            let hash = secrets.hash(hashed, "123456");
+            for checked in purposes {
+                assert_eq!(
+                    secrets.verify(checked, "123456", &hash),
+                    checked == hashed,
+                    "{hashed:?} {checked:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ciphertext_starts_with_the_key_version_and_unknown_versions_are_refused() {
+        let secrets = secrets("01", "02");
+        let mut sealed = secrets.encrypt("totp:user-1", "segredo").unwrap();
+        assert_eq!(sealed[0], 1);
+        assert_eq!(sealed.len(), 1 + NONCE_LEN + "segredo".len() + 16);
+
+        for version in [0, 2, 255] {
+            sealed[0] = version;
+            assert!(secrets.decrypt("totp:user-1", &sealed).is_err());
+        }
+        assert!(secrets.decrypt("totp:user-1", &sealed[1..]).is_err());
+        assert!(secrets.decrypt("totp:user-1", &[]).is_err());
     }
 
     #[test]

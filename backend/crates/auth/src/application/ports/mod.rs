@@ -4,4 +4,4 @@ mod password_hasher;
 mod secrets;
 
 pub use password_hasher::PasswordHasher;
-pub use secrets::Secrets;
+pub use secrets::{HashPurpose, Secrets};

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 
-use crate::application::ports::Secrets;
+use crate::application::ports::{HashPurpose, Secrets};
 use crate::application::repositories::traits::{LimitHit, RateLimitRepository};
 use crate::enterprise::value_objects::RateLimit;
 
@@ -35,7 +35,7 @@ impl RateLimiter {
             .iter()
             .map(|(limit, subject)| LimitHit {
                 limit: *limit,
-                subject_hash: self.secrets.hash(limit.scope, subject),
+                subject_hash: self.secrets.hash(HashPurpose::Limit(limit.scope), subject),
             })
             .collect();
         hits.sort_by(|a, b| {

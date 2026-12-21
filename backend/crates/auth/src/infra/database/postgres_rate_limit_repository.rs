@@ -77,6 +77,7 @@ mod tests {
     use tokio::task::JoinSet;
 
     use super::*;
+    use crate::application::ports::HashPurpose;
     use crate::application::rate_limiter::RateLimiter;
     use crate::enterprise::value_objects::RateLimit;
     use crate::test_support::secrets;
@@ -177,6 +178,9 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(stored, secrets().hash("per_email", "ana@example.com"));
+        assert_eq!(
+            stored,
+            secrets().hash(HashPurpose::Limit("per_email"), "ana@example.com")
+        );
     }
 }

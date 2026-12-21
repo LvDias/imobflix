@@ -6,7 +6,6 @@ use shared_kernel::UseCaseError;
 use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 
 const MIN_CHARS: usize = 10;
-const MAX_CHARS: usize = 128;
 
 static COMMON_PASSWORDS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
     include_str!("../../../data/common-passwords.txt")
@@ -18,11 +17,13 @@ static COMMON_PASSWORDS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
 pub struct Password(String);
 
 impl Password {
+    pub const MAX_CHARS: usize = 128;
+
     pub fn new(value: String) -> Result<Self, UseCaseError> {
         let chars = value.chars().count();
         let problem = if chars < MIN_CHARS {
             Some("Use pelo menos 10 caracteres.")
-        } else if chars > MAX_CHARS {
+        } else if chars > Self::MAX_CHARS {
             Some("Use no máximo 128 caracteres.")
         } else if !value.chars().any(is_special) {
             Some("Inclua pelo menos um caractere especial, como ! @ # ?")
