@@ -188,6 +188,46 @@
           }
         }
       }
+    },
+    "/api/subscription": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "operationId": "getSubscription",
+        "responses": {
+          "200": {
+            "description": "Plan and usage of the current month; status is preparing and plan is null until the subscription exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -337,6 +377,96 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "PlanDto": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "published_properties_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "received_leads_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "SubscriptionDto": {
+        "type": "object",
+        "required": [
+          "status",
+          "usage"
+        ],
+        "properties": {
+          "plan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionStatusDto"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageDto"
+          }
+        }
+      },
+      "SubscriptionResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionDto"
+          }
+        }
+      },
+      "SubscriptionStatusDto": {
+        "type": "string",
+        "enum": [
+          "preparing",
+          "active"
+        ]
+      },
+      "UsageDto": {
+        "type": "object",
+        "required": [
+          "period",
+          "published_properties",
+          "received_leads"
+        ],
+        "properties": {
+          "period": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "published_properties": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_leads": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       }

@@ -15,7 +15,7 @@ fn dev_actor(workspace_id: Uuid) -> Actor {
     Actor::new(
         Uuid::now_v7(),
         workspace_id,
-        vec!["audit:read".into()],
+        vec!["audit:read".into(), "billing:read".into()],
         Channel::Web,
     )
 }
@@ -152,6 +152,7 @@ fn openapi_documents_every_route() {
         "/api/health",
         "/api/audit-records",
         "/api/audit-records/{id}",
+        "/api/subscription",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -174,14 +175,14 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &event).await.unwrap();
     tx.commit().await.unwrap();
-    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+    let consumers = dispatcher::Consumers::new(&pool);
 
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         1
     );
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         0
     );
     sqlx::query("UPDATE kernel.outbox SET processed_at = NULL")
@@ -189,7 +190,7 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
         .await
         .unwrap();
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         1
     );
 
@@ -269,10 +270,10 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
         outbox::publish(&mut tx, event).await.unwrap();
     }
     tx.commit().await.unwrap();
-    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+    let consumers = dispatcher::Consumers::new(&pool);
 
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         1
     );
 
@@ -302,7 +303,7 @@ async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &event).await.unwrap();
     tx.commit().await.unwrap();
-    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+    let consumers = dispatcher::Consumers::new(&pool);
 
     let mut other_worker = pool.begin().await.unwrap();
     assert_eq!(
@@ -313,13 +314,13 @@ async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
         1
     );
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         0
     );
     other_worker.rollback().await.unwrap();
 
     assert_eq!(
-        dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
         1
     );
 }
@@ -354,11 +355,11 @@ async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events
     .execute(&pool)
     .await
     .unwrap();
-    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+    let consumers = dispatcher::Consumers::new(&pool);
 
     let mut delivered = Vec::new();
     for _ in 0..3 {
-        delivered.push(dispatcher::dispatch_once(&pool, &consumer).await.unwrap());
+        delivered.push(dispatcher::dispatch_once(&pool, &consumers).await.unwrap());
     }
 
     assert_eq!(delivered, vec![0, 0, 1]);
@@ -379,7 +380,7 @@ async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: Pg
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &poison).await.unwrap();
     tx.commit().await.unwrap();
-    let consumer = audit::AuditRecordedConsumer::new(pool.clone());
+    let consumers = dispatcher::Consumers::new(&pool);
 
     for attempt in 1..=outbox::MAX_ATTEMPTS + 1 {
         sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now()")
@@ -387,7 +388,7 @@ async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: Pg
             .await
             .unwrap();
         assert_eq!(
-            dispatcher::dispatch_once(&pool, &consumer).await.unwrap(),
+            dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
             0
         );
         let state: (i32, bool, Option<String>) = sqlx::query_as(
@@ -458,4 +459,121 @@ async fn healthcheck_passes_only_when_the_api_answers_200(pool: PgPool) {
     assert!(server.await.unwrap_err().is_cancelled());
     assert!(check(addr).await.is_err());
     assert!(check("0.0.0.0".into()).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
+async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_becomes_ready(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let other_workspace_id = Uuid::now_v7();
+    let subscription = async |workspace_id| {
+        let (status, body) = get(
+            http::router(pool.clone(), Some(dev_actor(workspace_id))),
+            "/api/subscription",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        body["data"].clone()
+    };
+    let preparing = subscription(workspace_id).await;
+    assert_eq!(preparing["status"], "preparing");
+    assert_eq!(preparing["plan"], Value::Null);
+    assert_eq!(preparing["usage"]["published_properties"], 0);
+
+    let event = outbox::OutboxEvent::new(workspace_id, "workspace.created", json!({}));
+    let mut tx = pool.begin().await.unwrap();
+    outbox::publish(&mut tx, &event).await.unwrap();
+    tx.commit().await.unwrap();
+    let consumers = dispatcher::Consumers::new(&pool);
+    dispatcher::dispatch_once(&pool, &consumers).await.unwrap();
+    sqlx::query("UPDATE kernel.outbox SET processed_at = NULL WHERE id = $1")
+        .bind(event.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let stored: Vec<Uuid> = sqlx::query_scalar("SELECT workspace_id FROM billing.subscriptions")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, vec![workspace_id]);
+    let audited: Vec<(Uuid, String, String, String)> =
+        sqlx::query_as("SELECT workspace_id, channel, action, entity FROM audit.records")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        audited,
+        vec![(
+            workspace_id,
+            "system".into(),
+            "create".into(),
+            "subscription".into()
+        )]
+    );
+
+    let ready = subscription(workspace_id).await;
+    assert_eq!(ready["status"], "active");
+    assert!(ready["plan"]["name"].is_string());
+    assert_eq!(ready["plan"]["published_properties_limit"], Value::Null);
+    assert_eq!(ready["plan"]["received_leads_limit"], Value::Null);
+    assert_eq!(ready["plan"].as_object().unwrap().len(), 3);
+    assert_eq!(
+        subscription(other_workspace_id).await["status"],
+        "preparing"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let consumer = billing::UsageConsumer::new(pool.clone());
+    let published = outbox::OutboxEvent::new(workspace_id, "invented.published", json!({}));
+    let lead = outbox::OutboxEvent::new(workspace_id, "invented.lead", json!({}));
+    for _ in 0..2 {
+        consumer
+            .handle(&published, billing::UsageMetric::PublishedProperties)
+            .await
+            .unwrap();
+        consumer
+            .handle(&lead, billing::UsageMetric::ReceivedLeads)
+            .await
+            .unwrap();
+    }
+
+    for (workspace_id, count) in [(workspace_id, 1), (Uuid::now_v7(), 0)] {
+        let (status, body) = get(
+            http::router(pool.clone(), Some(dev_actor(workspace_id))),
+            "/api/subscription",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["data"]["usage"]["published_properties"], count);
+        assert_eq!(body["data"]["usage"]["received_leads"], count);
+    }
+}
+
+#[tokio::test]
+async fn subscription_returns_401_outside_development_and_403_without_billing_read() {
+    let (status, body) = get(http::router(unreachable_pool(), None), "/api/subscription").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
+
+    let reader = Actor::new(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        vec!["audit:read".into()],
+        Channel::Web,
+    );
+    let (status, body) = get(
+        http::router(unreachable_pool(), Some(reader)),
+        "/api/subscription",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
 }

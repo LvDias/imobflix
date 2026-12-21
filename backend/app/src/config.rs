@@ -17,7 +17,7 @@ impl Config {
             Some(Actor::new(
                 uuid_var("DEV_USER_ID")?,
                 uuid_var("DEV_WORKSPACE_ID")?,
-                vec!["audit:read".to_string()],
+                vec!["audit:read".to_string(), "billing:read".to_string()],
                 Channel::Web,
             ))
         } else {
