@@ -1805,7 +1805,7 @@
         },
         "responses": {
           "200": {
-            "description": "Plain value, or a signed URL valid for 15 minutes for creci_card; writes an audit record",
+            "description": "Plain value, or a signed URL valid for 2 minutes for creci_card; writes an audit record",
             "content": {
               "application/json": {
                 "schema": {
@@ -1825,7 +1825,7 @@
             }
           },
           "403": {
-            "description": "No workspace yet",
+            "description": "No workspace yet, or not the web channel",
             "content": {
               "application/json": {
                 "schema": {

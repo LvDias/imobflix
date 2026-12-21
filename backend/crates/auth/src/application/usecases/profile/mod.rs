@@ -5,12 +5,15 @@ pub mod update_step;
 pub mod upload_file;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shared_kernel::{Actor, AuditChanges, AuditEntry, OutboxEvent, Storage, UseCaseError};
 
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{Profile, StoredFile};
 use crate::enterprise::value_objects::ProfileFile;
+
+const PHOTO_URL_LIFETIME: Duration = Duration::from_secs(15 * 60);
 
 pub struct ProfileView {
     pub profile: Profile,
@@ -34,19 +37,21 @@ async fn view(
 ) -> Result<ProfileView, UseCaseError> {
     let profile = find(repository, actor).await?;
     let photo_url = match profile.file(ProfileFile::Photo) {
-        Some(photo) => Some(signed_url(storage, photo).await?),
+        Some(photo) => Some(signed_url(storage, photo, PHOTO_URL_LIFETIME).await?),
         None => None,
     };
     Ok(ProfileView { profile, photo_url })
 }
 
-async fn signed_url(storage: &Arc<dyn Storage>, file: &StoredFile) -> Result<String, UseCaseError> {
+async fn signed_url(
+    storage: &Arc<dyn Storage>,
+    file: &StoredFile,
+    lifetime: Duration,
+) -> Result<String, UseCaseError> {
     storage
-        .presigned_get(file.workspace_id, &file.key, URL_LIFETIME)
+        .presigned_get(file.workspace_id, &file.key, lifetime)
         .await
 }
-
-const URL_LIFETIME: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 async fn discard(storage: &Arc<dyn Storage>, file: Option<StoredFile>) {
     let Some(file) = file else { return };

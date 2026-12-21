@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use shared_kernel::UseCaseError;
 
 const MAX_LIST_ITEMS: usize = 50;
@@ -56,19 +58,18 @@ pub fn code(field: &str, value: Option<String>, max: usize, message: &str) -> Te
 }
 
 pub fn list(field: &str, values: Vec<String>) -> Result<Vec<String>, UseCaseError> {
-    let mut kept: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut kept = Vec::new();
     for value in values {
         let Some(value) = line(field, Some(value), MAX_LIST_ITEM_LENGTH)? else {
             continue;
         };
-        if !kept
-            .iter()
-            .any(|other| other.to_lowercase() == value.to_lowercase())
-        {
+        if seen.insert(value.to_lowercase()) {
             kept.push(value);
+            kept = at_most(field, kept, MAX_LIST_ITEMS)?;
         }
     }
-    at_most(field, kept, MAX_LIST_ITEMS)
+    Ok(kept)
 }
 
 pub fn at_most<T>(field: &str, items: Vec<T>, max: usize) -> Result<Vec<T>, UseCaseError> {
@@ -229,6 +230,14 @@ mod tests {
         assert_eq!(list("cities", many(50)).unwrap().len(), 50);
         assert!(list("cities", many(51)).is_err());
         assert!(list("cities", vec!["a".repeat(61)]).is_err());
+    }
+
+    #[test]
+    fn a_huge_list_is_answered_without_comparing_every_pair() {
+        let distinct = (0..100_000).map(|n| format!("Cidade {n}")).collect();
+        assert!(list("cities", distinct).is_err());
+        let repeated = vec!["Goiânia".to_string(); 100_000];
+        assert_eq!(list("cities", repeated).unwrap(), ["Goiânia"]);
     }
 
     #[test]

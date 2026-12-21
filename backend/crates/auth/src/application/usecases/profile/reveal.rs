@@ -1,10 +1,13 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use shared_kernel::{Actor, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditChanges, Channel, Storage, UseCaseError};
 
 use super::{audit, find, signed_url};
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::value_objects::{ProfileFile, SensitiveField};
+
+const CARD_URL_LIFETIME: Duration = Duration::from_secs(2 * 60);
 
 pub struct RevealProfileFieldRequest {
     pub field: SensitiveField,
@@ -32,6 +35,9 @@ impl RevealProfileFieldUseCase {
         actor: &Actor,
         request: RevealProfileFieldRequest,
     ) -> Result<RevealProfileFieldResponse, UseCaseError> {
+        if actor.channel() != Channel::Web {
+            return Err(UseCaseError::Forbidden);
+        }
         let profile = find(&self.profile_repository, actor).await?;
         let bank = profile.bank_details();
         let value = match request.field {
@@ -48,7 +54,7 @@ impl RevealProfileFieldUseCase {
                 .map(|account_type| account_type.as_str().to_string()),
             SensitiveField::PixKey => bank.pix_key.as_ref().map(|key| key.value().to_string()),
             SensitiveField::CreciCard => match profile.file(ProfileFile::CreciCard) {
-                Some(card) => Some(signed_url(&self.storage, card).await?),
+                Some(card) => Some(signed_url(&self.storage, card, CARD_URL_LIFETIME).await?),
                 None => None,
             },
         }
@@ -110,6 +116,32 @@ mod tests {
                 .unwrap();
 
         assert_eq!(error.status().as_u16(), 500);
+    }
+
+    #[tokio::test]
+    async fn only_the_web_channel_reveals_values() {
+        let fixture = fixture();
+        let actor = Actor::new(
+            fixture.actor.user_id(),
+            fixture.actor.workspace_id(),
+            vec![],
+            Channel::Mcp,
+        );
+
+        let error =
+            RevealProfileFieldUseCase::new(fixture.repository.clone(), fixture.storage.clone())
+                .handle(
+                    &actor,
+                    RevealProfileFieldRequest {
+                        field: SensitiveField::Document,
+                    },
+                )
+                .await
+                .err()
+                .unwrap();
+
+        assert_eq!(error.status().as_u16(), 403);
+        assert_eq!(fixture.audit_count(), 0);
     }
 
     #[tokio::test]

@@ -93,7 +93,8 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Broker profile (A4), all reversible.** backend-dev.
   - A step is "Completa" when it has what a broker is expected to have, not every field. Identificação: names, document and photo. CRECI: one that counts to publish, plus the card photo. Contato: the address. Atuação: cities and specialties. Apresentação: text, languages and experience. Dados bancários: the full account or a Pix key.
   - Each step has its own version; the photo and the CRECI card save on their own and do not cause a 409.
-  - Opening the CRECI card photo also writes an audit record, like revealing the document or bank data.
+  - Opening the CRECI card photo also writes an audit record, like revealing the document or bank data. Its link lasts 2 minutes; the profile photo link, 15.
+  - Values are revealed only through the web channel, never MCP or the extension.
   - Limits: 120 characters in short fields, 2,000 in long texts, 20 in the CRECI, branch and account numbers and in the name of a social network, 50 tags of 60 characters, 5 extra phones, 10 social links.
   - Signed URLs use `S3_PUBLIC_ENDPOINT`; without it, `S3_ENDPOINT`.
 

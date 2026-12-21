@@ -203,9 +203,9 @@ step_handler!(
     operation_id = "revealProfileField",
     request_body = RevealBody,
     responses(
-        (status = 200, description = "Plain value, or a signed URL valid for 15 minutes for creci_card; writes an audit record", body = RevealResponse),
+        (status = 200, description = "Plain value, or a signed URL valid for 2 minutes for creci_card; writes an audit record", body = RevealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No workspace yet", body = ErrorBody),
+        (status = 403, description = "No workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "The field is empty", body = ErrorBody),
         (status = 422, description = "Unknown field", body = ErrorBody),
     )

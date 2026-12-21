@@ -289,7 +289,7 @@ async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool
     let (status, body) = ana.reveal("creci_card").await;
     assert_eq!(status, 200);
     let url = body["data"]["value"].as_str().unwrap();
-    assert!(url.contains("creci_card-") && url.contains("expires_in=900"));
+    assert!(url.contains("creci_card-") && url.contains("expires_in=120"));
 
     let audits: Vec<(Uuid, Value)> =
         sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY id")
