@@ -14,3 +14,6 @@ Items that must be done before the first production deploy. From security review
 - [ ] Sensitive values (CPF, RG, bank data) are masked before they enter audit `changes` (finding 6, applies from Phase 1).
 - [ ] Legal basis for the international transfer to Resend (US storage, 30-day content retention, no ANPD standard clauses) confirmed by a lawyer (LGPD art. 33) before real users.
 - [ ] Evolution API configured per docs/product/research/phase-1-evolution-resend.md section 1.2 (own API key, no instance key in webhooks, reduced logs, current Graph version, message storage off); Baileys mode only with a number that can be lost.
+- [ ] `AUTH_HMAC_KEY` and `AUTH_ENCRYPTION_KEY` generated with `openssl rand -hex 32`, different from each other and from `.env.example`, stored outside the repo (security-qa A0 #2).
+- [ ] `TRUSTED_PROXIES` lists only the production proxy, and that proxy replaces (does not append to) `X-Forwarded-For`.
+- [ ] Real e-mail and WhatsApp gateways configured; the API refuses in-memory gateways outside development (security-qa A0 #1).
