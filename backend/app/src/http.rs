@@ -12,7 +12,7 @@ use utoipa::{OpenApi, ToSchema};
 #[openapi(
     info(title = "Imobflix API"),
     paths(health),
-    nest((path = "/api", api = audit::ApiDoc))
+    nest((path = "/api", api = audit::ApiDoc), (path = "/api", api = billing::ApiDoc))
 )]
 pub struct ApiDoc;
 
@@ -21,7 +21,8 @@ pub fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
-        .merge(audit::router(pool))
+        .merge(audit::router(pool.clone()))
+        .merge(billing::router(pool))
         .layer(middleware::from_fn_with_state(dev_actor, inject_dev_actor));
     Router::new()
         .nest("/api", api)

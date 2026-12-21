@@ -39,7 +39,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     tokio::spawn(dispatcher::run(
         pool.clone(),
-        audit::AuditRecordedConsumer::new(pool.clone()),
+        dispatcher::Consumers::new(&pool),
     ));
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
@@ -50,7 +50,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     shared_kernel::migrate(pool).await?;
-    audit::migrate(pool).await
+    audit::migrate(pool).await?;
+    billing::migrate(pool).await
 }
 
 #[cfg(test)]
