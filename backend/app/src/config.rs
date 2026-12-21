@@ -82,7 +82,7 @@ impl Config {
 fn storage() -> Result<StorageConfig, String> {
     let endpoint = required("S3_ENDPOINT")?;
     Ok(StorageConfig {
-        public_endpoint: env::var("S3_PUBLIC_ENDPOINT").unwrap_or_else(|_| endpoint.clone()),
+        public_endpoint: required("S3_PUBLIC_ENDPOINT").unwrap_or_else(|_| endpoint.clone()),
         internal: S3Config {
             endpoint,
             region: required("S3_REGION")?,

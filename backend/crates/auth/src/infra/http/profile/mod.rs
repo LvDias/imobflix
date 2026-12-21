@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Json, Router, middleware};
@@ -228,6 +228,14 @@ async fn reveal_field(
     }))
 }
 
+fn unreadable_file(file: ProfileFile, rejection: &BytesRejection) -> UseCaseError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ImageFile::too_large(file)
+    } else {
+        UseCaseError::validation(file.as_str(), "O envio falhou. Tente de novo.")
+    }
+}
+
 macro_rules! file_handlers {
     ($file:expr, $path:literal, $upload:ident, $upload_id:literal, $remove:ident, $remove_id:literal) => {
         #[utoipa::path(
@@ -249,7 +257,7 @@ macro_rules! file_handlers {
             actor: Actor,
             bytes: Result<Bytes, BytesRejection>,
         ) -> ProfileResult {
-            let bytes = bytes.map_err(|_| ImageFile::too_large($file))?;
+            let bytes = bytes.map_err(|rejection| unreadable_file($file, &rejection))?;
             let request = UploadProfileFileRequest {
                 file: $file,
                 bytes: bytes.into(),

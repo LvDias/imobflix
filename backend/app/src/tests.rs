@@ -719,3 +719,101 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
     .unwrap();
     assert_eq!(changes["holder_document"], "•••••••••25");
 }
+
+#[sqlx::test(migrations = false)]
+async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let actor = dev_actor(workspace_id);
+    sqlx::query(
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, created_at, updated_at) \
+         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', 'x', now(), now())",
+    )
+    .bind(actor.user_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let router = router(pool.clone(), Some(actor));
+    for (method, path, body) in [
+        (
+            "PUT",
+            "/api/profile/identification",
+            json!({ "version": 0, "full_name": "Nome Reservado",
+                    "document": { "type": "cpf", "value": "529.982.247-25" } }),
+        ),
+        (
+            "PUT",
+            "/api/profile/contact",
+            json!({ "version": 0, "zip_code": "74987-654", "street": "Rua Reservada",
+                    "phones": ["62 3211-2233"], "website": "reservado.example.com",
+                    "social_links": [{ "network": "Rede", "address": "@reservada" }] }),
+        ),
+        (
+            "PUT",
+            "/api/profile/presentation",
+            json!({ "version": 0, "experience": "Vivência reservada" }),
+        ),
+        (
+            "PUT",
+            "/api/profile/bank-details",
+            json!({ "version": 0, "bank_name": "Banco Inventado", "bank_branch": "4321",
+                    "bank_account": "98765432-1", "bank_account_type": "savings",
+                    "pix_key": { "type": "email", "value": "pix-reservado@example.com" } }),
+        ),
+        (
+            "POST",
+            "/api/profile/reveals",
+            json!({ "field": "document" }),
+        ),
+        (
+            "POST",
+            "/api/profile/reveals",
+            json!({ "field": "pix_key" }),
+        ),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+    }
+
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let records: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.records")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(records, 6);
+    let stored: String = sqlx::query_scalar(
+        "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
+         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for original in [
+        "Nome Reservado",
+        "52998224725",
+        "529.982.247-25",
+        "74987654",
+        "Rua Reservada",
+        "32112233",
+        "reservado.example",
+        "@reservada",
+        "Vivência",
+        "Banco Inventado",
+        "4321",
+        "98765432",
+        "savings",
+        "pix-reservado",
+    ] {
+        assert!(!stored.contains(original), "{original}");
+    }
+    assert_eq!(stored.matches("•••••••••25").count(), 2, "{stored}");
+}
