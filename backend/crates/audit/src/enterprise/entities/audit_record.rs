@@ -32,7 +32,10 @@ impl AuditRecord {
         }
         Ok(Self {
             id: Uuid::now_v7(),
-            data,
+            data: AuditRecordData {
+                occurred_at: data.occurred_at.truncate_to_microsecond(),
+                ..data
+            },
         })
     }
 
@@ -106,6 +109,17 @@ mod tests {
         assert_eq!(error.body().error.field.as_deref(), Some("action"));
         let error = AuditRecord::new(data("create", "")).unwrap_err();
         assert_eq!(error.body().error.field.as_deref(), Some("entity"));
+    }
+
+    #[test]
+    fn new_drops_sub_microsecond_digits_of_occurred_at() {
+        let at = |nanos| OffsetDateTime::from_unix_timestamp_nanos(nanos).unwrap();
+        let record = AuditRecord::new(AuditRecordData {
+            occurred_at: at(1_798_000_000_844_756_354),
+            ..data("create", "property")
+        })
+        .unwrap();
+        assert_eq!(record.occurred_at(), at(1_798_000_000_844_756_000));
     }
 
     #[test]

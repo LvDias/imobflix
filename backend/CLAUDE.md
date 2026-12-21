@@ -11,7 +11,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `deny.toml` | `cargo deny` policy: advisories, permissive licenses, duplicate versions warn |
 | `Dockerfile` | multi-stage build, base images pinned by digest, distroless non-root runtime (build context: `backend/`). Dependencies are cached by building stub sources first, no BuildKit needed; a new crate needs its manifest `COPY` and stub there |
 | `app/` | binary: config from env, Axum router under `/api`, dev actor layer, outbox dispatcher, migrations on startup, OpenAPI |
-| `crates/shared_kernel/` | `Actor`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`), `AuditEntry`, `Storage` (S3 + in-memory) |
+| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `Actor`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`), `AuditEntry`, `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
 
 A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app` runs them in order at startup.

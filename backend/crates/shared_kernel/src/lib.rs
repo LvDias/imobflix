@@ -1,6 +1,7 @@
 pub mod actor;
 pub mod audit_entry;
 pub mod channel;
+pub mod clock;
 pub mod error;
 pub mod outbox;
 pub mod pagination;

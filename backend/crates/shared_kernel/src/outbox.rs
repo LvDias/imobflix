@@ -3,7 +3,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::UseCaseError;
+use crate::{UseCaseError, clock};
 
 pub const MAX_ATTEMPTS: i32 = 15;
 
@@ -23,7 +23,7 @@ impl OutboxEvent {
             workspace_id,
             event_type: event_type.to_string(),
             payload,
-            occurred_at: OffsetDateTime::now_utc(),
+            occurred_at: clock::now(),
         }
     }
 }
