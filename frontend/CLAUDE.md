@@ -4,16 +4,20 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 
 | Path | What |
 |---|---|
-| `app/` | routes only |
+| `app/` | routes only, in groups: `(app)` with the shell, `(access)` for signed-out forms, `(legal)` |
 | `features/<module>/{api,components}` | feature code; never import another feature |
 | `components/ui` | shadcn components (only those listed in the design system) |
-| `components/shared` | app shell, nav items, page header, empty/error states, pagination |
+| `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields and dialogs, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
 | `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |
 
 Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` (starts its own dev server on `E2E_PORT`, default 3100), `pnpm gen:api` (after `openapi.json` changes).
+
+`page.e2e.tsx` files are routes only when `E2E_FIXTURES` is set at build time (`make e2e` and CI do it). `/componentes` shows the shared components for axe and keyboard tests.
+
+`NEXT_PUBLIC_SUPPORT_EMAIL` is read at build time (a build argument in the `Dockerfile`), only by `components/shared/support-contact.tsx`. While empty, "suporte" is plain text.
 
 In development `/api/*` is rewritten to `API_URL` (default `http://localhost:8080`).
 

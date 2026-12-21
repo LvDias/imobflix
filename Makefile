@@ -39,7 +39,7 @@ openapi:
 	pnpm run --if-present gen:api
 
 e2e:
-	cd frontend && pnpm build && pnpm exec playwright install chromium
+	cd frontend && E2E_FIXTURES=1 pnpm build && pnpm exec playwright install chromium
 	$(MAKE) e2e-run
 
 e2e-run:

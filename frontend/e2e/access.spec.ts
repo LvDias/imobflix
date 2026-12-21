@@ -1,0 +1,100 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+  await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+async function expectAccessible(page: Page, width: number) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const path of ["/termos", "/privacidade"]) {
+      test(`${path} has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+        await open(page, path, width, colorScheme);
+        await expectAccessible(page, width);
+      });
+    }
+
+    test(`shared components have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await open(page, "/componentes", width, colorScheme);
+      await expectAccessible(page, width);
+
+      await page.getByLabel("Senha", { exact: true }).fill("senhalonga1");
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByLabel("Senha", { exact: true })).toHaveAttribute("aria-invalid", "true");
+      await page.getByRole("button", { name: "Simular envio" }).click();
+      await page.getByRole("button", { name: "Reenviar código" }).click();
+      await expect(page.getByText(/^Reenviar em 0:/)).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Remover da conta" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("legal pages show no app navigation, link to each other and set their titles", async ({ page }) => {
+  await open(page, "/termos", 1280);
+  await expect(page).toHaveTitle(`Termos de uso · ${brandName}`);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByRole("banner")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: brandName })).toHaveAttribute("href", "/entrar");
+  await page.getByRole("link", { name: "Política de privacidade" }).click();
+  await expect(page).toHaveTitle(`Política de privacidade · ${brandName}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeFocused();
+});
+
+test("access layout has no card at 360px and a max-w-md card 64px from the top at 1280px", async ({ page }) => {
+  await open(page, "/componentes", 360);
+  const main = page.getByRole("main");
+  await expect(main).toHaveCSS("border-top-width", "0px");
+  expect((await main.boundingBox())?.width).toBe(360);
+  expect((await page.getByRole("button", { name: "Continuar" }).boundingBox())?.height).toBe(44);
+
+  await open(page, "/componentes", 1280);
+  await expect(main).toHaveCSS("border-top-width", "1px");
+  expect(await main.boundingBox()).toMatchObject({ x: 416, y: 64, width: 448 });
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});
+
+test("fields and dialog work with the keyboard at 360px", async ({ page }) => {
+  await open(page, "/componentes", 360);
+  await page.getByLabel("Celular com DDD").pressSequentially("11912345678");
+  await expect(page.getByLabel("Celular com DDD")).toHaveValue("(11) 91234-5678");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Senha", { exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Mostrar senha" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Mostrar senha" })).toHaveCSS("outline-style", "solid");
+
+  await page.getByRole("button", { name: "Remover da conta" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.getByRole("heading", { level: 2, name: "Ações" })).toBeFocused();
+});
+
+test("Configurações shows every row to the owner and a full-width Sair at 360px", async ({ page }) => {
+  await open(page, "/configuracoes", 360);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link")).toHaveCount(5);
+  const box = await main.getByRole("button", { name: "Sair" }).boundingBox();
+  expect(box).toMatchObject({ height: 44, width: 328 });
+  await main.getByRole("button", { name: "Sair" }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+});
