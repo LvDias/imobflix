@@ -1,5 +1,6 @@
 pub mod client_ip;
 pub mod cookies;
+mod evolution_webhook;
 
 use axum::{Router, middleware};
 use utoipa::OpenApi;
@@ -11,8 +12,10 @@ use crate::context::AuthContext;
 pub struct ApiDoc;
 
 pub fn router(context: AuthContext) -> Router {
-    Router::new().layer(middleware::from_fn_with_state(
-        context,
-        client_ip::resolve_client_ip,
-    ))
+    Router::new()
+        .merge(evolution_webhook::router(&context))
+        .layer(middleware::from_fn_with_state(
+            context,
+            client_ip::resolve_client_ip,
+        ))
 }

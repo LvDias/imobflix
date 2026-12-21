@@ -4,6 +4,8 @@ use auth::{AuthConfig, AuthKeys, AuthLimits};
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;
 
+use crate::gateways::{Gateways, gateways};
+
 const EXAMPLE_KEYS: [&str; 2] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
@@ -15,6 +17,7 @@ pub struct Config {
     pub development: bool,
     pub dev_actor: Option<Actor>,
     pub auth: AuthConfig,
+    pub gateways: Gateways,
 }
 
 impl Config {
@@ -30,6 +33,9 @@ impl Config {
         } else {
             None
         };
+        let gateways = gateways(development, |name| {
+            env::var(name).ok().filter(|value| !value.is_empty())
+        })?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
                 .map_err(|_| "DATABASE_URL is required".to_string())?,
@@ -44,7 +50,9 @@ impl Config {
                 )?,
                 limits: AuthLimits::default(),
                 trusted_proxies: trusted_proxies(&env::var("TRUSTED_PROXIES").unwrap_or_default())?,
+                evolution_webhook_key: gateways.evolution_webhook_key.clone(),
             },
+            gateways,
         })
     }
 }

@@ -62,6 +62,9 @@ services:
       AUTH_HMAC_KEY: ${AUTH_HMAC_KEY:?}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?}
       TRUSTED_PROXIES: 10.231.77.10/32
+      EMAIL_GATEWAY: mailpit
+      WHATSAPP_GATEWAY: mailpit
+      MAILPIT_URL: http://mailpit:8025
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
@@ -76,6 +79,8 @@ services:
     container_name: imobflix-web
     build:
       context: ../frontend
+      args:
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

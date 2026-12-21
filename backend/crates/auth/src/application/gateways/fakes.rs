@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 
-use super::{EmailGateway, EmailMessage, SmsGateway, WhatsAppGateway};
+use super::{EmailGateway, EmailMessage, SmsGateway, WHATSAPP_REFUSED, WhatsAppGateway};
 use crate::enterprise::value_objects::Phone;
 
 struct Outbox<T> {
@@ -74,7 +74,7 @@ impl InMemoryWhatsAppGateway {
 impl WhatsAppGateway for InMemoryWhatsAppGateway {
     async fn send_code(&self, phone: &Phone, code: &str) -> Result<(), UseCaseError> {
         let message = (phone.as_e164().to_string(), code.to_string());
-        deliver(&self.outbox, message, "whatsapp_refused")
+        deliver(&self.outbox, message, WHATSAPP_REFUSED)
     }
 }
 

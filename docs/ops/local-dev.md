@@ -15,6 +15,8 @@ Open `http://localhost:3000`. Caddy (`deploy/Caddyfile`) answers there: `/api/*`
 
 The web container runs the production build, so it does not reload on code changes: run `make dev` again to rebuild. For hot reload, keep the stack up and run `pnpm install` once, then `pnpm dev --port 3001` in `frontend/`; Next sends `/api/*` to `API_URL` (default `http://localhost:8080`).
 
+E-mails and WhatsApp codes land in Mailpit, at `http://localhost:8025` (see `gateways.md`).
+
 RustFS creates the private bucket `imobflix-private` on startup from `deploy/rustfs/bootstrap`. Its console is off.
 
 ## Ports
