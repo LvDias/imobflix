@@ -67,6 +67,9 @@ services:
       EMAIL_GATEWAY: mailpit
       WHATSAPP_GATEWAY: mailpit
       MAILPIT_URL: http://mailpit:8025
+      PHONE_CODE_DAILY_CEILING_CENTS: ${PHONE_CODE_DAILY_CEILING_CENTS:-2000}
+      PHONE_CODE_PRICE_MILLS: ${PHONE_CODE_PRICE_MILLS:-35}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"

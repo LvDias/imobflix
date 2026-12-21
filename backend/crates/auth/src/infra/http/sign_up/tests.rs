@@ -1,0 +1,538 @@
+use std::net::SocketAddr;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
+use axum::http::Request;
+use serde_json::{Value, json};
+use shared_kernel::Channel;
+use sqlx::PgPool;
+use tokio::task::JoinSet;
+use tower::ServiceExt;
+
+use super::*;
+use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
+use crate::enterprise::value_objects::RateLimit;
+use crate::infra::http::router as auth_router;
+use crate::test_support::{code_in, context, insert_user};
+
+struct Api {
+    router: Router,
+    pool: PgPool,
+    email: Arc<InMemoryEmailGateway>,
+    whatsapp: Arc<InMemoryWhatsAppGateway>,
+}
+
+struct Reply {
+    status: u16,
+    body: Value,
+    cookie: Option<String>,
+    has_retry_after: bool,
+}
+
+impl Api {
+    fn new(pool: &PgPool) -> Self {
+        Self::with(pool, |_| {})
+    }
+
+    fn without_interval(pool: &PgPool) -> Self {
+        Self::with(pool, |context| {
+            context.config.limits.code_interval_per_address =
+                RateLimit::rolling("code_interval_per_address", 1, Duration::ZERO);
+        })
+    }
+
+    fn with(pool: &PgPool, adjust: impl FnOnce(&mut AuthContext)) -> Self {
+        let email = Arc::new(InMemoryEmailGateway::default());
+        let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+        let mut context = context(pool.clone());
+        context.email_gateway = email.clone();
+        context.whatsapp_gateway = whatsapp.clone();
+        adjust(&mut context);
+        Self {
+            router: auth_router(context),
+            pool: pool.clone(),
+            email,
+            whatsapp,
+        }
+    }
+
+    async fn call(&self, method: &str, path: &str, cookie: &str, body: Value) -> Reply {
+        send(self.router.clone(), method, path, cookie, body).await
+    }
+
+    async fn sign_up(&self, email: &str, phone: &str) -> Reply {
+        self.call("POST", "/sign-ups", "", sign_up_body(email, phone))
+            .await
+    }
+
+    async fn confirm(&self, channel: &str, cookie: &str, code: &str) -> Reply {
+        let path = format!("/sign-ups/current/{channel}/confirm");
+        self.call("POST", &path, cookie, json!({ "code": code }))
+            .await
+    }
+
+    async fn resend(&self, channel: &str, cookie: &str) -> Reply {
+        let path = format!("/sign-ups/current/{channel}/codes");
+        self.call("POST", &path, cookie, Value::Null).await
+    }
+
+    fn email_code(&self) -> String {
+        code_in(&self.email.sent().pop().unwrap().text)
+    }
+
+    fn phone_code(&self) -> String {
+        self.whatsapp.sent().pop().unwrap().1
+    }
+
+    async fn execute(&self, sql: &'static str) {
+        sqlx::query(sql).execute(&self.pool).await.unwrap();
+    }
+}
+
+async fn send(router: Router, method: &str, path: &str, cookie: &str, body: Value) -> Reply {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 4000))));
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    Reply {
+        status,
+        body: serde_json::from_slice(&bytes).unwrap(),
+        cookie: headers
+            .get(header::SET_COOKIE)
+            .map(|value| value.to_str().unwrap().to_string()),
+        has_retry_after: headers.contains_key(header::RETRY_AFTER),
+    }
+}
+
+fn sign_up_body(email: &str, phone: &str) -> Value {
+    json!({
+        "name": "Pessoa Inventada",
+        "email": email,
+        "phone": phone,
+        "password": "senhalonga1!",
+        "terms": true
+    })
+}
+
+fn cookie_of(reply: &Reply) -> String {
+    let cookie = reply.cookie.as_deref().unwrap();
+    cookie.split(';').next().unwrap().to_string()
+}
+
+fn wrong(code: &str) -> String {
+    let first = if code.starts_with('0') { '1' } else { '0' };
+    format!("{first}{}", &code[1..])
+}
+
+fn without_times(mut body: Value) -> Value {
+    for channel in ["email", "phone"] {
+        for field in ["code_expires_at", "resend_available_at"] {
+            if let Some(time) = body.pointer_mut(&format!("/data/{channel}/{field}")) {
+                *time = json!(!time.is_null());
+            }
+        }
+    }
+    body
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_whole_sign_up_works_over_http(pool: PgPool) {
+    let api = Api::new(&pool);
+    let created = api.sign_up("Ana@Example.com", "(62) 90000-0000").await;
+    let cookie = cookie_of(&created);
+
+    assert_eq!(created.status, 201);
+    assert!(cookie.starts_with("__Host-sign_up="));
+    let attributes = created.cookie.as_deref().unwrap();
+    assert!(attributes.ends_with("HttpOnly; Secure; SameSite=Lax"));
+    let token = cookie.split_once('=').unwrap().1;
+    assert!(!created.body.to_string().contains(token));
+
+    let half = api.confirm("email", &cookie, &api.email_code()).await;
+    assert_eq!(half.status, 200);
+    assert!(half.cookie.is_none());
+    let resumed = api
+        .call("GET", "/sign-ups/current", &cookie, Value::Null)
+        .await;
+    assert_eq!(resumed.body, half.body);
+    assert_eq!(resumed.body["data"]["email"]["state"], "confirmed");
+    assert_eq!(resumed.body["data"]["phone"]["state"], "code_sent");
+    assert_eq!(resumed.body["data"]["phone"]["address"], "+5562900000000");
+
+    let done = api.confirm("phone", &cookie, &api.phone_code()).await;
+    assert_eq!(done.body["data"]["completed"], true);
+    assert!(
+        done.cookie
+            .unwrap()
+            .starts_with("__Host-sign_up=; Path=/; Max-Age=0")
+    );
+    let finished = api
+        .call("GET", "/sign-ups/current", &cookie, Value::Null)
+        .await;
+    assert_eq!(finished.status, 401);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn routes_need_a_valid_sign_up_cookie_and_a_known_channel(pool: PgPool) {
+    let api = Api::new(&pool);
+    let cookie = cookie_of(&api.sign_up("ana@example.com", "62900000000").await);
+    for bad in ["", "__Host-sign_up=forged", &format!("{cookie}0")] {
+        for (method, path) in [
+            ("GET", "/sign-ups/current"),
+            ("POST", "/sign-ups/current/email/codes"),
+            ("POST", "/sign-ups/current/email/confirm"),
+            ("PUT", "/sign-ups/current/phone"),
+        ] {
+            let reply = api.call(method, path, bad, json!({})).await;
+            assert_eq!(reply.status, 401, "{method} {path}");
+        }
+    }
+    assert_eq!(api.resend("sms", &cookie).await.status, 404);
+    assert_eq!(api.confirm("sms", &cookie, "123456").await.status, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_missing_field_returns_422_on_itself(pool: PgPool) {
+    let api = Api::new(&pool);
+    for field in ["name", "email", "phone", "password", "terms"] {
+        let mut body = sign_up_body("ana@example.com", "62900000000");
+        body.as_object_mut().unwrap().remove(field);
+        let reply = api.call("POST", "/sign-ups", "", body).await;
+        assert_eq!(reply.status, 422);
+        assert_eq!(reply.body["error"]["field"], field);
+    }
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_email_with_a_login_behaves_exactly_like_a_new_one(pool: PgPool) {
+    insert_user(&pool, "ana.silva@gmail.com", "62900000001").await;
+    let api = Api::without_interval(&pool);
+    let mut flows = Vec::new();
+    for (email, phone, has_login) in [
+        ("AnaSilva+x@gmail.com", "62900000002", true),
+        ("BiaSouza+x@gmail.com", "62900000003", false),
+    ] {
+        let mut replies = vec![api.sign_up(email, phone).await];
+        let cookie = cookie_of(&replies[0]);
+        let message = api.email.sent().pop().unwrap();
+        assert_eq!(message.text.contains("já tem cadastro"), has_login);
+        assert_eq!(message.to, email);
+
+        let typed = if has_login {
+            "000000".to_string()
+        } else {
+            wrong(&api.email_code())
+        };
+        for _ in 0..6 {
+            replies.push(api.confirm("email", &cookie, &typed).await);
+        }
+        replies.push(
+            api.call("GET", "/sign-ups/current", &cookie, Value::Null)
+                .await,
+        );
+        replies.push(api.resend("email", &cookie).await);
+        api.execute("UPDATE auth.verification_codes SET expires_at = now() - interval '1 minute' WHERE channel = 'email' AND expires_at IS NOT NULL")
+            .await;
+        replies.push(api.confirm("email", &cookie, &typed).await);
+        replies.push(
+            api.call("GET", "/sign-ups/current", &cookie, Value::Null)
+                .await,
+        );
+        api.email.refuse(true);
+        replies.push(api.resend("email", &cookie).await);
+        replies.push(
+            api.call("GET", "/sign-ups/current", &cookie, Value::Null)
+                .await,
+        );
+        api.email.refuse(false);
+        for _ in 0..4 {
+            replies.push(api.resend("email", &cookie).await);
+        }
+        replies.push(
+            api.call("GET", "/sign-ups/current", &cookie, Value::Null)
+                .await,
+        );
+        replies.push(api.confirm("phone", &cookie, &api.phone_code()).await);
+        replies.push(
+            api.call("GET", "/sign-ups/current", &cookie, Value::Null)
+                .await,
+        );
+        let comparable: Vec<_> = replies
+            .into_iter()
+            .map(|reply| {
+                let body = without_times(reply.body)
+                    .to_string()
+                    .replace(email, "EMAIL")
+                    .replace(&phone[2..], "PHONE");
+                (
+                    reply.status,
+                    body,
+                    reply.cookie.is_some(),
+                    reply.has_retry_after,
+                )
+            })
+            .collect();
+        flows.push(comparable);
+    }
+    let statuses: Vec<u16> = flows[0].iter().map(|(status, ..)| *status).collect();
+    assert_eq!(
+        statuses,
+        [
+            201, 422, 422, 422, 422, 422, 422, 200, 200, 422, 200, 502, 200, 200, 200, 200, 429,
+            200, 200, 200
+        ]
+    );
+    assert_eq!(flows[0], flows[1]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn even_the_right_guess_never_confirms_an_email_that_has_a_login(pool: PgPool) {
+    insert_user(&pool, "ana@example.com", "62900000001").await;
+    let api = Api::new(&pool);
+    let cookie = cookie_of(&api.sign_up("ana@example.com", "62900000002").await);
+    let (id, user_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT id, user_id FROM auth.verification_codes WHERE channel = 'email'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let hash = crate::test_support::secrets().hash(
+        crate::application::ports::HashPurpose::Code("sign_up_email"),
+        &format!("{id}:ana@example.com:123456"),
+    );
+    sqlx::query("UPDATE auth.verification_codes SET code_hash = $1 WHERE id = $2")
+        .bind(hash)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let reply = api.confirm("email", &cookie, "123456").await;
+
+    assert_eq!(reply.body["error"]["code"], "code_invalid");
+    let verified: bool =
+        sqlx::query_scalar("SELECT email_verified_at IS NOT NULL FROM auth.users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!verified);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_unfinished_sign_up_reserves_neither_email_nor_phone(pool: PgPool) {
+    let api = Api::without_interval(&pool);
+    let abandoned = cookie_of(&api.sign_up("typo@example.com", "62900000000").await);
+    let confirmed = api.confirm("phone", &abandoned, &api.phone_code()).await;
+    assert_eq!(confirmed.status, 200);
+
+    let cookie = cookie_of(&api.sign_up("ana@example.com", "62900000000").await);
+    api.confirm("email", &cookie, &api.email_code()).await;
+    let done = api.confirm("phone", &cookie, &api.phone_code()).await;
+
+    assert_eq!(done.body["data"]["completed"], true);
+    let released = api
+        .call("GET", "/sign-ups/current", &abandoned, Value::Null)
+        .await;
+    assert_eq!(released.body["data"]["phone"]["state"], "in_use");
+
+    let resent = api.resend("phone", &abandoned).await;
+    assert_eq!(resent.status, 200);
+    let refused = api.confirm("phone", &abandoned, &api.phone_code()).await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(refused.body["error"]["field"], "phone");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn twenty_simultaneous_attempts_never_exceed_the_limit_or_reuse_a_code(pool: PgPool) {
+    let api = Api::new(&pool);
+    let cookie = cookie_of(&api.sign_up("ana@example.com", "62900000000").await);
+    let burst = async |channel: &'static str, code: String| {
+        let mut attempts = JoinSet::new();
+        for _ in 0..20 {
+            let (router, cookie, code) = (api.router.clone(), cookie.clone(), code.clone());
+            attempts.spawn(async move {
+                let path = format!("/sign-ups/current/{channel}/confirm");
+                send(router, "POST", &path, &cookie, json!({ "code": code })).await
+            });
+        }
+        attempts.join_all().await
+    };
+
+    let right = burst("email", api.email_code()).await;
+    let wrong = burst("phone", wrong(&api.phone_code())).await;
+
+    assert_eq!(right.iter().filter(|reply| reply.status == 200).count(), 1);
+    let invalid = |reply: &&Reply| reply.body["error"]["code"] == "code_invalid";
+    assert_eq!(wrong.iter().filter(invalid).count(), 4);
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempts FROM auth.verification_codes WHERE channel = 'phone'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(attempts, 5);
+    let still_dead = api.confirm("phone", &cookie, &api.phone_code()).await;
+    assert_eq!(still_dead.body["error"]["code"], "code_blocked");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn simultaneous_sends_never_exceed_the_spending_ceiling(pool: PgPool) {
+    let api = Api::with(&pool, |context| {
+        context.config.phone_code_budget.daily_ceiling_cents = 300;
+        context.config.phone_code_budget.unit_price_mills = 1_000.try_into().unwrap();
+        context.config.phone_code_budget.alert_email = Some("alerta@example.com".into());
+        context.config.limits.sign_ups_per_ip = RateLimit::daily("sign_ups_per_ip", 100);
+        context.config.limits.codes_per_ip = RateLimit::daily("codes_per_ip", 100);
+    });
+    let mut sign_ups = JoinSet::new();
+    for index in 0..20 {
+        let router = api.router.clone();
+        sign_ups.spawn(async move {
+            let body = sign_up_body(
+                &format!("ana{index}@example.com"),
+                &format!("629000000{index:02}"),
+            );
+            send(router, "POST", "/sign-ups", "", body).await.status
+        });
+    }
+
+    assert_eq!(sign_ups.join_all().await, vec![201; 20]);
+    assert_eq!(api.whatsapp.sent().len(), 3);
+    let alerts = api
+        .email
+        .sent()
+        .iter()
+        .filter(|message| message.to == "alerta@example.com")
+        .count();
+    assert_eq!(alerts, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn plain_codes_and_passwords_are_in_no_table(pool: PgPool) {
+    let api = Api::new(&pool);
+    let created = api.sign_up("ana@example.com", "62900000000").await;
+    let codes = [api.email_code(), api.phone_code()];
+    let stored: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT c.code_hash, u.password_hash, u.terms_version \
+         FROM auth.verification_codes c JOIN auth.users u ON u.id = c.user_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(stored.len(), 2);
+    for (code_hash, _, terms_version) in &stored {
+        assert_eq!(code_hash.len(), 64);
+        assert_eq!(terms_version.as_deref(), Some("0.1"));
+        for code in &codes {
+            assert_ne!(code_hash, code);
+        }
+    }
+    for code in codes {
+        for field in ["email", "phone"] {
+            let channel = &created.body["data"][field];
+            assert!(channel.get("code").is_none());
+            assert_ne!(channel["address"], json!(code));
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn marketing_consent_is_optional_dated_and_revocable(pool: PgPool) {
+    let api = Api::new(&pool);
+    let mut body = sign_up_body("ana@example.com", "62900000000");
+    body["marketing_consent"] = json!(true);
+    api.call("POST", "/sign-ups", "", body).await;
+    api.sign_up("bia@example.com", "62900000001").await;
+    let users: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "SELECT id, marketing_consented_at IS NOT NULL, terms_accepted_at IS NOT NULL \
+         FROM auth.users ORDER BY email",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(users[0].1 && !users[1].1);
+    assert!(users.iter().all(|(_, _, accepted)| *accepted));
+
+    let path = "/marketing-consent";
+    assert_eq!(api.call("GET", path, "", Value::Null).await.status, 401);
+    let signed_in = |index: usize| {
+        api.router.clone().layer(Extension(SignedInUser {
+            user_id: users[index].0,
+            session_id: Uuid::now_v7(),
+        }))
+    };
+    let granted = send(signed_in(0), "GET", path, "", Value::Null).await;
+    assert_eq!(granted.body["data"]["granted"], true);
+    assert_eq!(granted.body["data"]["version"], "0.1");
+    assert!(granted.body["data"]["granted_at"].is_string());
+
+    let revoked = send(signed_in(0), "PUT", path, "", json!({ "granted": false })).await;
+    assert_eq!(
+        revoked.body,
+        json!({ "data": { "granted": false, "version": null, "granted_at": null } })
+    );
+    let kept: bool = sqlx::query_scalar(
+        "SELECT marketing_consented_at < marketing_revoked_at FROM auth.users WHERE id = $1",
+    )
+    .bind(users[0].0)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(kept);
+    let given = send(signed_in(1), "PUT", path, "", json!({ "granted": true })).await;
+    assert_eq!(given.body["data"]["granted"], true);
+    let missing = send(signed_in(1), "PUT", path, "", json!({})).await;
+    assert_eq!(missing.status, 422);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn revoking_inside_a_workspace_is_audited_only_in_that_workspace(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let user_id = insert_user(&pool, "ana@example.com", "62900000000").await;
+    let workspace_id = Uuid::now_v7();
+    let api = Api::new(&pool);
+    let router = api
+        .router
+        .clone()
+        .layer(Extension(Actor::new(
+            user_id,
+            workspace_id,
+            vec![],
+            Channel::Web,
+        )))
+        .layer(Extension(SignedInUser {
+            user_id,
+            session_id: Uuid::now_v7(),
+        }));
+    for granted in [true, true, false] {
+        let body = json!({ "granted": granted });
+        let reply = send(router.clone(), "PUT", "/marketing-consent", "", body).await;
+        assert_eq!(reply.status, 200);
+    }
+
+    let audited: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT workspace_id, payload->'changes'->'marketing_consent' FROM kernel.outbox ORDER BY occurred_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        audited,
+        [(workspace_id, json!(true)), (workspace_id, json!(false))]
+    );
+}

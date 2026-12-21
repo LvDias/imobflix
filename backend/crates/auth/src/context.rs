@@ -5,6 +5,7 @@ use sqlx::PgPool;
 
 use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::limits::AuthLimits;
+use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::session_starter::SessionStarter;
@@ -20,6 +21,7 @@ pub struct AuthConfig {
     pub limits: AuthLimits,
     pub trusted_proxies: Vec<IpNet>,
     pub evolution_webhook_key: Option<String>,
+    pub phone_code_budget: PhoneCodeBudget,
 }
 
 #[derive(Clone)]
