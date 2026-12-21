@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
@@ -11,7 +12,9 @@ use super::confirm::{ConfirmChannelRequest, ConfirmChannelUseCase};
 use super::register::{RegisterSignUpRequest, RegisterSignUpResponse, RegisterSignUpUseCase};
 use super::resend_code::{ResendCodeRequest, ResendCodeUseCase};
 use super::verification::load_verification;
-use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
+use crate::application::gateways::{
+    InMemoryEmailGateway, InMemoryWhatsAppGateway, WHATSAPP_OUTCOME_UNKNOWN, WhatsAppGateway,
+};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::fakes::FakePasswordHasher;
@@ -19,13 +22,28 @@ use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::fakes::{
     InMemoryRateLimitRepository, InMemorySignUpRepository,
 };
-use crate::enterprise::value_objects::{ContactChannel, RateLimit};
+use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
 use crate::test_support::{code_in, secrets};
 
 pub struct Scenario {
     pub delivery: Arc<CodeDelivery>,
     pub email: Arc<InMemoryEmailGateway>,
     pub whatsapp: Arc<InMemoryWhatsAppGateway>,
+}
+
+#[derive(Default)]
+pub struct UnansweredWhatsAppGateway {
+    pub delivered: InMemoryWhatsAppGateway,
+}
+
+#[async_trait]
+impl WhatsAppGateway for UnansweredWhatsAppGateway {
+    async fn send_code(&self, phone: &Phone, code: &str) -> Result<(), UseCaseError> {
+        self.delivered.send_code(phone, code).await?;
+        Err(UseCaseError::ExternalService(
+            WHATSAPP_OUTCOME_UNKNOWN.into(),
+        ))
+    }
 }
 
 pub fn request() -> RegisterSignUpRequest {

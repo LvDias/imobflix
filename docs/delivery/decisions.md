@@ -51,7 +51,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Every sign-up creates its own `auth.users` row, also when the e-mail already has a login: that row's e-mail code is never sent (the owner gets a notice) and cannot confirm it even if guessed.
   - A phone is held only by a finished sign-up. A sign-up whose e-mail was never confirmed loses its confirmed phone to whoever proves the same number later, so an abandoned attempt never locks a number.
   - A code's hash covers the code id, the address and the digits. The fifth wrong attempt already answers `code_blocked`.
-  - A send refused by the provider gives back the address limits, the 60 s interval and the spending, but still counts for the 30 codes per IP per day, so the provider cannot be hammered.
+  - A send refused by the provider gives back the address limits, the 60 s interval and the spending, but still counts for the 30 codes per IP per day, so the provider cannot be hammered. A WhatsApp send with an unknown outcome (timeout) counts as sent: the code works, the 60 s hold and it enters the ceiling.
   - The spending ceiling is `PHONE_CODE_DAILY_CEILING_CENTS` over `PHONE_CODE_PRICE_MILLS` (thousandths of a real, because one message costs R$ 0.035). The alert goes to `ALERT_EMAIL` on the first refused send of the day; outside development the API refuses to start without a valid one.
   - The accepted terms and marketing versions are constants in `auth` (`0.1`); a test compares the terms version with `frontend/lib/legal.ts`.
 

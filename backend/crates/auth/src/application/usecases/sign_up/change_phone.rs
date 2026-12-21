@@ -41,7 +41,7 @@ impl ChangeSignUpPhoneUseCase {
         }
         let now = clock::now();
         let address = ContactAddress::Phone(phone.clone());
-        let [reservation] = delivery
+        let reservations = delivery
             .admit(
                 &[delivery.limits.codes_per_ip],
                 &request.ip,
@@ -49,14 +49,20 @@ impl ChangeSignUpPhoneUseCase {
                 now,
             )
             .await?;
-        let issued = delivery.issue(user.id(), &address)?;
-        let is_replaced = delivery
-            .sign_up_repository
-            .replace_phone(&phone, &issued.code, now)
-            .await?;
-        if !is_replaced {
-            return Err(already_confirmed());
+        let replaced = async {
+            let issued = delivery.issue(user.id(), &address)?;
+            let is_replaced = delivery
+                .sign_up_repository
+                .replace_phone(&phone, &issued.code, now)
+                .await?;
+            if is_replaced {
+                Ok(issued)
+            } else {
+                Err(already_confirmed())
+            }
         }
+        .await;
+        let (issued, [reservation]) = delivery.release_on_error(reservations, replaced).await?;
         delivery.send(issued, &address, reservation, now).await?;
         Ok(ChangeSignUpPhoneResponse {
             data: load_verification(

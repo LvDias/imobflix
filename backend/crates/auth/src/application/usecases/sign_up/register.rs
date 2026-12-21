@@ -58,7 +58,7 @@ impl RegisterSignUpUseCase {
         let email = ContactAddress::Email(sign_up.email().clone());
         let phone = ContactAddress::Phone(sign_up.phone().clone());
         let limits = &delivery.limits;
-        let [email_reservation, phone_reservation] = delivery
+        let reservations = delivery
             .admit(
                 &[
                     limits.sign_ups_per_ip,
@@ -71,17 +71,23 @@ impl RegisterSignUpUseCase {
             )
             .await?;
 
-        let password_hash = self.password_hasher.hash(&password).await?;
-        let email_code = delivery.issue(sign_up.id(), &email)?;
-        let phone_code = delivery.issue(sign_up.id(), &phone)?;
-        delivery
-            .sign_up_repository
-            .create(
-                &sign_up,
-                &password_hash,
-                &[&email_code.code, &phone_code.code],
-            )
-            .await?;
+        let created = async {
+            let password_hash = self.password_hasher.hash(&password).await?;
+            let email_code = delivery.issue(sign_up.id(), &email)?;
+            let phone_code = delivery.issue(sign_up.id(), &phone)?;
+            delivery
+                .sign_up_repository
+                .create(
+                    &sign_up,
+                    &password_hash,
+                    &[&email_code.code, &phone_code.code],
+                )
+                .await?;
+            Ok((email_code, phone_code))
+        }
+        .await;
+        let ((email_code, phone_code), [email_reservation, phone_reservation]) =
+            delivery.release_on_error(reservations, created).await?;
 
         for (code, address, reservation) in [
             (email_code, &email, email_reservation),

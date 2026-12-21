@@ -47,7 +47,7 @@ impl ResendCodeUseCase {
                 now,
             )
             .await;
-        let [reservation] = match admitted {
+        let reservations = match admitted {
             Ok(reservations) => reservations,
             Err(refusal) => {
                 delivery
@@ -56,11 +56,16 @@ impl ResendCodeUseCase {
                 return Err(refusal);
             }
         };
-        let issued = delivery.issue(user.id(), &address)?;
-        delivery
-            .sign_up_repository
-            .replace_code(&issued.code, now)
-            .await?;
+        let replaced = async {
+            let issued = delivery.issue(user.id(), &address)?;
+            delivery
+                .sign_up_repository
+                .replace_code(&issued.code, now)
+                .await?;
+            Ok(issued)
+        }
+        .await;
+        let (issued, [reservation]) = delivery.release_on_error(reservations, replaced).await?;
         delivery.send(issued, &address, reservation, now).await?;
         Ok(ResendCodeResponse {
             data: load_verification(
@@ -84,7 +89,9 @@ mod tests {
     use super::*;
     use crate::application::usecases::sign_up::ChannelState;
     use crate::application::usecases::sign_up::register::RegisterSignUpRequest;
-    use crate::application::usecases::sign_up::scenario::{Scenario, request};
+    use crate::application::usecases::sign_up::scenario::{
+        Scenario, UnansweredWhatsAppGateway, request,
+    };
     use crate::enterprise::entities::ResendBlock;
     use crate::enterprise::value_objects::{Email, RateLimit};
 
@@ -202,6 +209,62 @@ mod tests {
         scenario.whatsapp.refuse(false);
 
         assert!(scenario.resend(user_id, "phone").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_send_with_unknown_outcome_counts_as_sent_and_its_code_works() {
+        let whatsapp = Arc::new(UnansweredWhatsAppGateway::default());
+        let scenario = Scenario::with(|delivery| {
+            delivery.whatsapp_gateway = whatsapp.clone();
+            delivery.budget.daily_ceiling_cents = 100;
+            delivery.budget.unit_price_mills = NonZeroU32::new(1_000).unwrap();
+        });
+        let first = scenario.register(request()).await.unwrap();
+        assert_eq!(first.data.phone.state, ChannelState::CodeSent);
+        assert!(matches!(
+            scenario.resend(first.user_id, "phone").await.err(),
+            Some(UseCaseError::RateLimited { .. })
+        ));
+
+        let second = scenario
+            .register(RegisterSignUpRequest {
+                email: "bia@example.com".into(),
+                phone: "62900000001".into(),
+                ..request()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            second.data.phone.resend_block,
+            Some(ResendBlock::SendingUnavailable)
+        );
+
+        let sent = whatsapp.delivered.sent();
+        assert_eq!(sent.len(), 1);
+        let confirmed = scenario.confirm(first.user_id, "phone", &sent[0].1).await;
+        assert_eq!(confirmed.unwrap().phone.state, ChannelState::Confirmed);
+    }
+
+    #[tokio::test]
+    async fn a_failure_before_sending_gives_the_address_limits_back() {
+        let scenario = Scenario::new();
+        let delivery = &scenario.delivery;
+        let address = ContactAddress::Email(Email::parse("ana@example.com").unwrap());
+        let admit = async || {
+            delivery
+                .admit(&[], "192.0.2.1", [&address], clock::now())
+                .await
+        };
+        let failed: Result<(), _> = Err(UseCaseError::Internal("db down".into()));
+
+        let error = delivery
+            .release_on_error(admit().await.unwrap(), failed)
+            .await
+            .err();
+
+        assert!(matches!(error, Some(UseCaseError::Internal(_))));
+        assert!(admit().await.is_ok());
+        assert!(admit().await.is_err());
     }
 
     #[tokio::test]

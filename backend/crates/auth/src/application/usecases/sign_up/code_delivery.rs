@@ -4,7 +4,9 @@ use shared_kernel::{UseCaseError, clock};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::gateways::{EmailGateway, EmailMessage, WhatsAppGateway};
+use crate::application::gateways::{
+    EmailGateway, EmailMessage, WHATSAPP_OUTCOME_UNKNOWN, WhatsAppGateway,
+};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{HashPurpose, Secrets};
@@ -74,6 +76,23 @@ impl CodeDelivery {
         admitted
             .try_into()
             .map_err(|_| UseCaseError::Internal("a reservation is missing".into()))
+    }
+
+    pub async fn release_on_error<T, const ADDRESSES: usize>(
+        &self,
+        reservations: [Reservation; ADDRESSES],
+        result: Result<T, UseCaseError>,
+    ) -> Result<(T, [Reservation; ADDRESSES]), UseCaseError> {
+        let error = match result {
+            Ok(value) => return Ok((value, reservations)),
+            Err(error) => error,
+        };
+        for reservation in reservations {
+            if self.rate_limiter.release(reservation).await.is_err() {
+                tracing::error!("a code reservation was not released");
+            }
+        }
+        Err(error)
     }
 
     pub fn issue(
@@ -197,11 +216,17 @@ impl CodeDelivery {
             }
             Err(error) => return Err(error),
         };
-        let sent = self.whatsapp_gateway.send_code(phone, code).await;
-        if sent.is_err() {
-            self.rate_limiter.release(spending).await?;
+        match self.whatsapp_gateway.send_code(phone, code).await {
+            Err(UseCaseError::ExternalService(detail)) if detail == WHATSAPP_OUTCOME_UNKNOWN => {
+                tracing::warn!(error = %detail, "a phone code may have been sent");
+                Ok(())
+            }
+            Err(failure) => {
+                self.rate_limiter.release(spending).await?;
+                Err(failure)
+            }
+            Ok(()) => Ok(()),
         }
-        sent
     }
 
     async fn alert_ceiling_reached(&self, now: OffsetDateTime) {
