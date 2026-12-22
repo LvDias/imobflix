@@ -11,6 +11,7 @@ const refuse = (route: Route, status: number, field: string | null = null, messa
 async function expectAccessible(page: Page, width: number) {
   const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

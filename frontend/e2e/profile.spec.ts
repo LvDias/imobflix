@@ -1,0 +1,310 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import type { Profile } from "../features/profile/api/use-profile";
+import { newProfile, savedProfile } from "../features/profile/components/test-support";
+import { brandName } from "../lib/brand";
+import { expect, owner, test } from "./test";
+
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+const bucket = "https://bucket.exemplo.com";
+const slugs = ["identificacao", "creci", "contato", "atuacao", "apresentacao", "dados-bancarios"];
+
+async function mockProfile(page: Page, profile: Profile) {
+  const api = { profile, saves: [] as { path: string; body: unknown }[], reveals: [] as string[] };
+  await page.route("**/api/profile", (route) => route.fulfill({ json: { data: api.profile } }));
+  await page.route(/\/api\/profile\/[a-z-]+$/, (route) => {
+    api.saves.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    return route.fulfill({ json: { data: api.profile } });
+  });
+  await page.route("**/api/profile/reveals", (route) => {
+    const { field } = route.request().postDataJSON();
+    api.reveals.push(field);
+    const value = field === "creci_card" ? `${bucket}/carteira?${api.reveals.length}` : "52998224725";
+    return route.fulfill({ json: { data: { value } } });
+  });
+  await page.route(`${bucket}/**`, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
+  return api;
+}
+
+async function expectAccessible(page: Page, width: number) {
+  const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+const stepHeading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
+const withPhoto = (url: string | null): Profile => ({
+  ...savedProfile,
+  public: { ...savedProfile.public, photo_url: url },
+});
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`profile steps have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      const api = await mockProfile(page, savedProfile);
+      for (const slug of slugs) {
+        await page.goto(`/configuracoes/perfil?etapa=${slug}`);
+        await expect(page.getByRole("button", { name: /^Salvar e/ })).toBeVisible();
+        await expectAccessible(page, width);
+      }
+      api.profile = newProfile;
+      await page.goto("/configuracoes/perfil?etapa=dados-bancarios");
+      await page.getByLabel("Tipo de chave Pix").selectOption("CPF");
+      await page.getByLabel("Chave Pix", { exact: true }).fill("111");
+      await page.getByRole("button", { name: "Salvar e concluir" }).click();
+      await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`profile dialogs, lists and errors have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await mockProfile(page, newProfile);
+      await page.goto("/configuracoes/perfil");
+      await expect(page).toHaveTitle(`Perfil · ${brandName}`);
+      await expect(page.getByText("Faltam 4 itens para publicar imóveis")).toBeVisible();
+      if (width === 360) await page.getByRole("button", { name: "Ver etapas" }).click();
+      await expect(page.getByRole("navigation", { name: "Etapas do perfil" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Alterar CPF" }).click();
+      await page.getByRole("link", { name: "Fazer depois" }).click();
+      await expect(page.getByRole("alertdialog", { name: "Sair sem salvar?" })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Continuar editando" }).click();
+
+      await page.route("**/api/profile/identification", (route) =>
+        route.fulfill({ status: 409, json: { error: { code: "conflict", field: null, message: "Conflito" } } }),
+      );
+      await page.getByRole("button", { name: "Salvar e continuar" }).click();
+      await expect(page.getByRole("button", { name: "Recarregar" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Cancelar" }).click();
+      await page.route("**/api/profile", (route) => route.fulfill({ status: 500, json: {} }));
+      await page.goto("/configuracoes/perfil");
+      await expect(page.getByText("Não foi possível carregar seu perfil.")).toBeVisible({ timeout: 15_000 });
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("Configurações says what is missing and leads to the profile, step by step, by keyboard", async ({ page }) => {
+  const api = await mockProfile(page, newProfile);
+  await page.goto("/configuracoes");
+  await page.getByRole("link", { name: /Faltam 4 itens para publicar imóveis\./ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeFocused();
+  await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
+
+  await page.getByRole("link", { name: "Área de atuação" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/configuracoes/perfil?etapa=atuacao");
+  const cities = page.getByRole("textbox", { name: "Cidades" });
+  await expect(cities).toBeFocused();
+  await page.keyboard.type("Campinas");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("list", { name: "Cidades" }).getByText("Campinas", { exact: true })).toBeVisible();
+  expect(api.saves).toEqual([]);
+
+  await page.getByRole("button", { name: "Salvar e continuar" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(stepHeading(page, "Etapa 5 de 6: Apresentação")).toBeFocused();
+  await expect(page.getByText("Etapa salva.")).toBeVisible();
+  expect(api.saves).toEqual([
+    {
+      path: "/api/profile/service-area",
+      body: { version: 0, cities: ["Campinas"], neighborhoods: [], specialties: [] },
+    },
+  ]);
+
+  await expect(page).toHaveURL("/configuracoes/perfil?etapa=apresentacao");
+  await page.goBack();
+  await expect(stepHeading(page, "Etapa 4 de 6: Atuação")).toBeFocused();
+  await page.goto("/configuracoes/perfil?etapa=dados-bancarios");
+  await page.getByRole("button", { name: "Salvar e concluir" }).click();
+  await expect(page).toHaveURL("/configuracoes");
+  await expect(page.getByText("Perfil salvo.")).toBeVisible();
+});
+
+test("unsaved changes hold every way out until the person decides", async ({ page }) => {
+  await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=identificacao");
+  await page.getByRole("link", { name: /^CRECI/ }).click();
+  await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
+  const role = page.getByRole("textbox", { name: "Cargo" });
+  await role.fill("Gerente");
+  const dialog = page.getByRole("alertdialog", { name: "Sair sem salvar?" });
+  const stay = page.getByRole("button", { name: "Continuar editando" });
+
+  const clients = page.getByRole("link", { name: "Clientes", exact: true });
+  await clients.click();
+  await expect(stay).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(clients).toBeFocused();
+
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await stay.click();
+  await expect(page).toHaveURL("/configuracoes/perfil?etapa=creci");
+  await expect(role).toHaveValue("Gerente");
+
+  let asked = "";
+  page.once("dialog", async (native) => {
+    asked = native.type();
+    await native.dismiss();
+  });
+  await page.evaluate(() => setTimeout(() => window.location.reload()));
+  await expect.poll(() => asked).toBe("beforeunload");
+  await expect(role).toHaveValue("Gerente");
+
+  await clients.click();
+  await page.getByRole("button", { name: "Sair sem salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeFocused();
+  await page.goBack();
+  await expect(role).toHaveValue("Corretora");
+});
+
+test("on the phone, the menu closes and the page is left only after the answer", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=creci");
+  await page.getByRole("textbox", { name: "Cargo" }).fill("Gerente");
+  await page.getByRole("button", { name: "Mais" }).click();
+  await page.getByRole("link", { name: "Financeiro" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Sair sem salvar?" })).toBeVisible();
+  await page.getByRole("button", { name: "Continuar editando" }).click();
+  await expect(page.getByRole("dialog", { name: "Mais opções" })).toBeHidden();
+  await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
+  await page.getByRole("button", { name: "Mais" }).click();
+  await page.getByRole("link", { name: "Financeiro" }).click();
+  await page.getByRole("button", { name: "Sair sem salvar" }).click();
+  await expect(page).toHaveURL("/financeiro");
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+test("a revealed value is gone after leaving the page and coming back", async ({ page }) => {
+  const api = await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=identificacao");
+  await page.getByRole("button", { name: "Mostrar CPF" }).click();
+  await expect(page.getByText("529.982.247-25")).toBeVisible();
+  await page.getByRole("link", { name: "Clientes", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeVisible();
+  await expect(page.getByText("529.982.247-25")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Mostrar CPF" })).toBeVisible();
+  await expect(page.getByText("529.982.247-25")).toHaveCount(0);
+  expect(api.reveals).toEqual(["document"]);
+  const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+  expect(stored).not.toContain("52998224725");
+});
+
+test("a photo goes as raw bytes with progress, saves by itself and can be removed", async ({ page }) => {
+  const api = await mockProfile(page, withPhoto(null));
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let sent: { type: string | undefined; bytes: Buffer | null } | undefined;
+  await page.route("**/api/profile/photo", async (route) => {
+    const request = route.request();
+    if (request.method() === "DELETE") {
+      api.profile = withPhoto(null);
+    } else {
+      sent = { type: request.headers()["content-type"], bytes: request.postDataBuffer() };
+      await held;
+      api.profile = withPhoto(`${bucket}/foto?1`);
+    }
+    return route.fulfill({ json: { data: api.profile } });
+  });
+  await page.goto("/configuracoes/perfil?etapa=identificacao");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Escolher foto" }).click();
+  await (await chooser).setFiles({ name: "foto.png", mimeType: "image/png", buffer: pixel });
+  await expect(page.getByRole("progressbar", { name: "Envio: Foto de perfil" })).toBeVisible();
+  await expect(page.getByText(/^Enviando… \d+%$/)).toBeVisible();
+  release();
+  await expect(page.getByText("Foto salva.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Sua foto de perfil" })).toBeVisible();
+  expect(sent?.type).toBe("application/octet-stream");
+  expect(sent?.bytes?.equals(pixel)).toBe(true);
+  expect(api.saves).toEqual([]);
+
+  await page.getByRole("button", { name: "Remover Foto de perfil" }).click();
+  await expect(page.getByText("Foto removida.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Escolher foto" })).toBeFocused();
+});
+
+test("a refused or failed upload says why and allows another try", async ({ page }) => {
+  await mockProfile(page, withPhoto(null));
+  const wrongType = "Este arquivo não é uma imagem JPG, PNG ou WebP.";
+  let fail = () => ({ status: 422, code: "validation_error", field: "photo", message: wrongType });
+  await page.route("**/api/profile/photo", (route) => {
+    const { status, ...error } = fail();
+    return route.fulfill({ status, json: { error } });
+  });
+  await page.goto("/configuracoes/perfil?etapa=identificacao");
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from("texto") });
+  await expect(page.getByText(wrongType)).toBeVisible();
+  fail = () => ({ status: 502, code: "external_service_error", field: "photo", message: "Falhou" });
+  await input.setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: pixel });
+  await expect(page.getByText("O envio falhou. Tente de novo.")).toBeVisible();
+  await expect(page.getByText(wrongType)).toBeHidden();
+});
+
+test("a failed photo address is renewed once; the audited card waits for a click", async ({ page }) => {
+  const api = await mockProfile(page, withPhoto(`${bucket}/foto?0`));
+  let reads = 0;
+  await page.route("**/api/profile", (route) =>
+    route.fulfill({ json: { data: withPhoto(`${bucket}/foto?${reads++}`) } }),
+  );
+  await page.route(`${bucket}/**`, (route) => route.fulfill({ status: 403 }));
+  await page.goto("/configuracoes/perfil?etapa=identificacao");
+  await expect(page.getByRole("img", { name: "Sua foto de perfil" })).toHaveAttribute("src", /\?1$/);
+  await page.waitForTimeout(500);
+  expect(reads).toBe(2);
+
+  await page.getByRole("link", { name: /^CRECI/ }).click();
+  expect(api.reveals).toEqual([]);
+  await page.getByRole("button", { name: "Ver foto", exact: true }).click();
+  await expect(page.getByText("Não foi possível mostrar. Tente de novo.")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(api.reveals).toEqual(["creci_card"]);
+});
+
+test("a write is not sent when another person signed in on this browser", async ({ page, context }) => {
+  const api = await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=creci");
+  await page.getByRole("textbox", { name: "Cargo" }).fill("Gerente");
+  const bia = { ...owner, id: "0193e0a0-0000-7000-8000-000000000003", name: "Bia Exemplo" };
+  await context.route("**/api/me", (route) => route.fulfill({ json: { data: bia } }));
+  await page.getByRole("button", { name: "Salvar e continuar" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+  expect(api.saves).toEqual([]);
+});
+
+test("no field can be typed in before the page can keep it", async ({ page }) => {
+  await mockProfile(page, newProfile);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/configuracoes/perfil", { waitUntil: "commit" });
+  await expect(page.locator("input:enabled, select:enabled, textarea:enabled")).toHaveCount(0);
+  release();
+  await page.getByRole("textbox", { name: "Nome profissional" }).fill("Ana");
+  await expect(page.getByRole("textbox", { name: "Nome profissional" })).toHaveValue("Ana");
+});

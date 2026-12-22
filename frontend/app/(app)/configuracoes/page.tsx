@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { SettingsPage } from "@/components/shared/settings-page";
+import { SettingsWithProfile } from "@/features/profile/components/settings-with-profile";
 
 export const metadata: Metadata = { title: "Configurações" };
 
 export default function Page() {
-  return <SettingsPage />;
+  return <SettingsWithProfile />;
 }
