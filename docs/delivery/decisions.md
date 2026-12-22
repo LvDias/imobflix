@@ -139,6 +139,14 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Cleanups run at startup and every 6 hours inside the API process. Several processes may run them together.
   - At most 30 revealed profile values per person and hour.
   - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.
+- **Security screen (F4), all reversible.** frontend-dev.
+  - The QR code is drawn by `qrcode.react`, as an SVG inside the page. It has no dependencies of its own and makes no request; a QR encoder is too much code to write and maintain by hand.
+  - Opening another form closes the open one and drops what was typed. While a form is being sent, or while the recovery codes are on screen, the other buttons of the page are disabled so the codes cannot be lost.
+  - While the recovery codes are on screen, a link of the site loads a full page, so the browser asks before leaving. The browser's Back does not ask: the codes stay in the tab's memory and are there on return.
+  - Leaving the page closes every form and forgets the password and the key.
+  - If the answer that turns two-step verification on is lost, the page checks the status and says that the codes did not arrive, and how to get new ones.
+  - After an e-mail or phone change, the card offers "Encerrar todas as sessões", since the other sessions stay open.
+  - An error on the last step of a phone change (number in use) or a change no longer open goes back to the first step, with the password empty.
 
 - **Web and ops integration (I1b), all reversible.** devops.
   - Every page renders on request, with nothing prebuilt: a static page cannot carry a nonce. The cost: a click made before the page's prefetch ends can wait for one more round trip to the server. `style-src` keeps `'unsafe-inline'`, which components need for inline styles.
