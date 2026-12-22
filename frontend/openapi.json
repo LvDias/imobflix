@@ -4210,6 +4210,713 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/charges": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listCharges",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every charge of the book, the next due first and the ended ones last. totals.late has the active charges and totals.late_deactivated the others; ended ones are in neither. responsibles are the people who open the book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "registerCharge",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterChargeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The client makes action_id; repeating it gives the same charge and creates nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Something chosen was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/charges/{id}": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "getCharge",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The charge and its last 5 payments, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeWithPaymentsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "updateCharge",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChargeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. paid_until does not go behind a recorded payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused: the charge has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/charges/{id}/activation": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "setChargeActive",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetChargeActiveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Deactivated or active again. Deactivated, it gives no notice and keeps adding late payments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused: the charge has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/charges/{id}/end": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "endCharge",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndChargeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ended today, for good",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused: the charge has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/charges/{id}/payments": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "payCharge",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayChargeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/charges/{id}/payments/{payment_id}": {
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "undoChargePayment",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The expense was removed and the charge went back one cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Already undone, or not a charge of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: not the last payment, the expense is in a paid invoice or paired with another book, or the due day or paid_until changed after it. conflict: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/entries": {
       "get": {
         "tags": [
@@ -5481,6 +6188,78 @@
           },
           "422": {
             "description": "Invalid year or month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/charge-notices": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listChargeNotices",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active charges with notices on that are due or late, the oldest first, from every book this person opens. meta.total is the count beside the menu item; books has the count of each book, zero included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargeNoticeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
@@ -10363,6 +11142,388 @@
           }
         }
       },
+      "ChargeDto": {
+        "type": "object",
+        "description": "Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner",
+        "required": [
+          "id",
+          "book_id",
+          "version",
+          "name",
+          "payment_method",
+          "amount",
+          "frequency",
+          "due_day",
+          "notice_day",
+          "category",
+          "is_active",
+          "notify",
+          "status",
+          "late_count",
+          "late_total"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChargeReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/ChargeReferenceDto"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/ChargeFrequencyDto"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "late_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "late_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "next_notice_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notice_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "paid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethodDto"
+          },
+          "responsible": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChargeReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChargeStatusDto"
+          },
+          "subcategory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChargeReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChargeFrequencyDto": {
+        "type": "string",
+        "enum": [
+          "monthly",
+          "yearly"
+        ]
+      },
+      "ChargeLateTotalDto": {
+        "type": "object",
+        "required": [
+          "amount",
+          "charges"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "charges": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ChargeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "totals",
+          "responsibles"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeDto"
+            }
+          },
+          "responsibles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeResponsibleDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ChargeTotalsDto"
+          }
+        }
+      },
+      "ChargeNoticeCountDto": {
+        "type": "object",
+        "required": [
+          "book",
+          "count"
+        ],
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/ChargeReferenceDto"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ChargeNoticeDto": {
+        "type": "object",
+        "required": [
+          "book",
+          "charge"
+        ],
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/ChargeReferenceDto"
+          },
+          "charge": {
+            "$ref": "#/components/schemas/ChargeDto"
+          }
+        }
+      },
+      "ChargeNoticeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "books"
+        ],
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeNoticeCountDto"
+            }
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeNoticeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "ChargePaymentDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "due_date",
+          "date",
+          "amount",
+          "entry_id",
+          "entry_status"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry_status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ChargeReferenceDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ChargeResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ChargeDto"
+          }
+        }
+      },
+      "ChargeResponsibleDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_current_user"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_current_user": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ChargeStatusDto": {
+        "type": "string",
+        "enum": [
+          "up_to_date",
+          "due",
+          "late",
+          "ended"
+        ]
+      },
+      "ChargeTotalsDto": {
+        "type": "object",
+        "required": [
+          "late",
+          "late_deactivated"
+        ],
+        "properties": {
+          "late": {
+            "$ref": "#/components/schemas/ChargeLateTotalDto"
+          },
+          "late_deactivated": {
+            "$ref": "#/components/schemas/ChargeLateTotalDto"
+          }
+        }
+      },
+      "ChargeWithPaymentsResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "payments"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ChargeDto"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargePaymentDto"
+            }
+          }
+        }
+      },
       "ChecklistCountDto": {
         "type": "object",
         "required": [
@@ -11606,6 +12767,18 @@
           "cpf",
           "cnpj"
         ]
+      },
+      "EndChargeBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "EntriesResponse": {
         "type": "object",
@@ -12856,6 +14029,31 @@
           "seller"
         ]
       },
+      "PayChargeBody": {
+        "type": "object",
+        "description": "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense",
+        "required": [
+          "due_date",
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "PaymentMethodDto": {
         "type": "string",
         "enum": [
@@ -13512,6 +14710,104 @@
           }
         }
       },
+      "RegisterChargeBody": {
+        "type": "object",
+        "description": "amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on",
+        "required": [
+          "action_id",
+          "name",
+          "payment_method",
+          "amount",
+          "frequency",
+          "due_day",
+          "notice_day",
+          "category",
+          "responsible",
+          "notify"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/ChargeFrequencyDto"
+          },
+          "month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "notice_day": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "paid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethodDto"
+          },
+          "responsible": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "RegisterChecklistItemBody": {
         "type": "object",
         "description": "position starts at 1; without it, or past the end, the item goes last. To undo a removal, send the text, done and position it had",
@@ -14128,6 +15424,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SessionDto"
+          }
+        }
+      },
+      "SetChargeActiveBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "is_active"
+        ],
+        "properties": {
+          "is_active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -15180,6 +16492,101 @@
                 "type": "null"
               }
             ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateChargeBody": {
+        "type": "object",
+        "description": "The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at",
+        "required": [
+          "version",
+          "name",
+          "payment_method",
+          "card",
+          "amount",
+          "frequency",
+          "month",
+          "due_day",
+          "notice_day",
+          "category",
+          "subcategory",
+          "responsible",
+          "notify",
+          "paid_until"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/ChargeFrequencyDto"
+          },
+          "month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "notice_day": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "paid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethodDto"
+          },
+          "responsible": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "version": {
             "type": "integer",

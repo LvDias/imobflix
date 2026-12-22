@@ -598,6 +598,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCharges"];
+        put?: never;
+        post: operations["registerCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/charges/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCharge"];
+        put: operations["updateCharge"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/charges/{id}/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setChargeActive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/charges/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/charges/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/charges/{id}/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["undoChargePayment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/entries": {
         parameters: {
             query?: never;
@@ -718,6 +814,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getFinanceSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/charge-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listChargeNotices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1740,6 +1852,109 @@ export interface components {
             resend_block?: components["schemas"]["ResendBlockDto"] | null;
             state: components["schemas"]["ChannelStateDto"];
         };
+        /** @description Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner */
+        ChargeDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            book_id: string;
+            card?: components["schemas"]["ChargeReferenceDto"] | null;
+            category: components["schemas"]["ChargeReferenceDto"];
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ended_on?: string | null;
+            external_reference?: string | null;
+            frequency: components["schemas"]["ChargeFrequencyDto"];
+            /** Format: uuid */
+            id: string;
+            is_active: boolean;
+            /** Format: int32 */
+            late_count: number;
+            /** Format: int64 */
+            late_total: number;
+            /** Format: int32 */
+            month?: number | null;
+            name: string;
+            /** Format: date */
+            next_due_date?: string | null;
+            /** Format: date */
+            next_notice_date?: string | null;
+            /** Format: int32 */
+            notice_day: number;
+            notify: boolean;
+            /** Format: date */
+            paid_until?: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            responsible?: components["schemas"]["ChargeReferenceDto"] | null;
+            status: components["schemas"]["ChargeStatusDto"];
+            subcategory?: components["schemas"]["ChargeReferenceDto"] | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        ChargeFrequencyDto: "monthly" | "yearly";
+        ChargeLateTotalDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: int32 */
+            charges: number;
+        };
+        ChargeListResponse: {
+            data: components["schemas"]["ChargeDto"][];
+            responsibles: components["schemas"]["ChargeResponsibleDto"][];
+            totals: components["schemas"]["ChargeTotalsDto"];
+        };
+        ChargeNoticeCountDto: {
+            book: components["schemas"]["ChargeReferenceDto"];
+            count: number;
+        };
+        ChargeNoticeDto: {
+            book: components["schemas"]["ChargeReferenceDto"];
+            charge: components["schemas"]["ChargeDto"];
+        };
+        ChargeNoticeListResponse: {
+            books: components["schemas"]["ChargeNoticeCountDto"][];
+            data: components["schemas"]["ChargeNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ChargePaymentDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: uuid */
+            entry_id: string;
+            entry_status: components["schemas"]["EntryStatusDto"];
+            /** Format: uuid */
+            id: string;
+        };
+        ChargeReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ChargeResponse: {
+            data: components["schemas"]["ChargeDto"];
+        };
+        ChargeResponsibleDto: {
+            /** Format: uuid */
+            id: string;
+            is_current_user: boolean;
+            name: string;
+        };
+        /** @enum {string} */
+        ChargeStatusDto: "up_to_date" | "due" | "late" | "ended";
+        ChargeTotalsDto: {
+            late: components["schemas"]["ChargeLateTotalDto"];
+            late_deactivated: components["schemas"]["ChargeLateTotalDto"];
+        };
+        ChargeWithPaymentsResponse: {
+            data: components["schemas"]["ChargeDto"];
+            payments: components["schemas"]["ChargePaymentDto"][];
+        };
         ChecklistCountDto: {
             /** Format: int64 */
             done: number;
@@ -2052,6 +2267,10 @@ export interface components {
         DocumentKindDto: "identity" | "cpf" | "proof_of_address" | "proof_of_income" | "marital_status" | "contract" | "other";
         /** @enum {string} */
         DocumentTypeDto: "cpf" | "cnpj";
+        EndChargeBody: {
+            /** Format: int32 */
+            version: number;
+        };
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
@@ -2390,6 +2609,15 @@ export interface components {
         };
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
+        /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense */
+        PayChargeBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: date */
+            due_date: string;
+        };
         /** @enum {string} */
         PaymentMethodDto: "pix" | "boleto" | "transfer" | "credit_card" | "debit_card" | "cash" | "other";
         PendingContactChangeDto: {
@@ -2542,6 +2770,34 @@ export interface components {
             group: components["schemas"]["EntryGroupDto"];
             name: string;
             risk?: components["schemas"]["RiskDto"] | null;
+        };
+        /** @description amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on */
+        RegisterChargeBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            card?: string | null;
+            /** Format: uuid */
+            category: string;
+            /** Format: int64 */
+            due_day: number;
+            external_reference?: string | null;
+            frequency: components["schemas"]["ChargeFrequencyDto"];
+            /** Format: int32 */
+            month?: number | null;
+            name: string;
+            /** Format: int64 */
+            notice_day: number;
+            notify: boolean;
+            /** Format: date */
+            paid_until?: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            /** Format: uuid */
+            responsible: string;
+            /** Format: uuid */
+            subcategory?: string | null;
         };
         /** @description position starts at 1; without it, or past the end, the item goes last. To undo a removal, send the text, done and position it had */
         RegisterChecklistItemBody: {
@@ -2697,6 +2953,11 @@ export interface components {
         };
         SessionResponseBody: {
             data: components["schemas"]["SessionDto"];
+        };
+        SetChargeActiveBody: {
+            is_active: boolean;
+            /** Format: int32 */
+            version: number;
         };
         SetOpeningBalanceBody: {
             /** Format: int64 */
@@ -2970,6 +3231,33 @@ export interface components {
             group: components["schemas"]["EntryGroupDto"];
             name: string;
             risk?: components["schemas"]["RiskDto"] | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at */
+        UpdateChargeBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            card: string | null;
+            /** Format: uuid */
+            category: string;
+            /** Format: int64 */
+            due_day: number;
+            frequency: components["schemas"]["ChargeFrequencyDto"];
+            /** Format: int32 */
+            month: number | null;
+            name: string;
+            /** Format: int64 */
+            notice_day: number;
+            notify: boolean;
+            /** Format: date */
+            paid_until: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            /** Format: uuid */
+            responsible: string;
+            /** Format: uuid */
+            subcategory: string | null;
             /** Format: int32 */
             version: number;
         };
@@ -6236,6 +6524,524 @@ export interface operations {
             };
         };
     };
+    listCharges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every charge of the book, the next due first and the ended ones last. totals.late has the active charges and totals.late_deactivated the others; ended ones are in neither. responsibles are the people who open the book */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterChargeBody"];
+            };
+        };
+        responses: {
+            /** @description The client makes action_id; repeating it gives the same charge and creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Something chosen was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The charge and its last 5 payments, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeWithPaymentsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChargeBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. paid_until does not go behind a recorded payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused: the charge has ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setChargeActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetChargeActiveBody"];
+            };
+        };
+        responses: {
+            /** @description Deactivated or active again. Deactivated, it gives no notice and keeps adding late payments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused: the charge has ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    endCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndChargeBody"];
+            };
+        };
+        responses: {
+            /** @description Ended today, for good */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused: the charge has ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    payCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayChargeBody"];
+            };
+        };
+        responses: {
+            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoChargePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The expense was removed and the charge went back one cycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already undone, or not a charge of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: not the last payment, the expense is in a paid invoice or paired with another book, or the due day or paid_until changed after it. conflict: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listEntries: {
         parameters: {
             query?: {
@@ -7089,6 +7895,56 @@ export interface operations {
                 };
             };
             /** @description Invalid year or month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listChargeNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active charges with notices on that are due or late, the oldest first, from every book this person opens. meta.total is the count beside the menu item; books has the count of each book, zero included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
             422: {
                 headers: {
                     [name: string]: unknown;
