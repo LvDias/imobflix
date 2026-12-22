@@ -300,6 +300,17 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
 - A charge is ended and never removed. Its book then cannot be removed either.
 
+### Charges screen (3W5), all reversible. frontend-dev.
+
+- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it has no link.
+- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início shows only its title.
+- While the form of a charge has unsaved changes, the actions on it (pay, undo, deactivate, end) give way to a sentence asking to save or cancel first: each of them closes the sheet and would drop what was typed.
+- When this due date was already paid by someone else, the payment sheet keeps the due date it was opened with and shows the last payments. A second click asks for the same due date and is refused again.
+- A category, subcategory or card that was removed, and a person who lost the book, come empty in the form with the reason, because the API does not take them back.
+- There is no address for one entry, so a payment links to Lançamentos of its month, searching for the name of the charge.
+- "Ver as faturas" appears on a refused undo when the charge has a card and the expense is settled: the API has one code for every refusal.
+- When editing, an empty "Pago até" says that the count starts on the day of registration, which is what the API does.
+
 ### Debts, assets and net worth (3B8), all reversible. backend-dev.
 
 - The expense of a loan installment has the form of payment "Outro", because the sheet does not ask for it, and the description "Carro (13/48)".

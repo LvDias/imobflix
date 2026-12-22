@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entryGroups, formatShare } from "@/features/finance/shared/amounts";
 import { financeKey, type Book } from "@/features/finance/shared/api/use-books";
-import { allBooks, chargeCountKey, commissionCountKey } from "@/features/finance/shared/api/use-counts";
+import { commissionCountKey } from "@/features/finance/shared/api/use-counts";
 import { FinanceBlock, keepWithinBook } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
@@ -35,9 +35,6 @@ export function FinanceGallery() {
   const client = useQueryClient();
 
   useEffect(() => {
-    client.setQueryData(chargeCountKey(allBooks), 4);
-    client.setQueryData(chargeCountKey("empresa"), 3);
-    client.setQueryData(chargeCountKey("pessoal"), 1);
     client.setQueryData(commissionCountKey, 1);
   }, [client]);
 

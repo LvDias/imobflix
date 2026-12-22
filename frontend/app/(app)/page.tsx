@@ -5,12 +5,14 @@ import {
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
+import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 
 export const metadata: Metadata = { title: "Início" };
 
 const entries: HomeEntry[] = [
   { id: "today", permission: "customer:read", block: <TodayBlock /> },
+  { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
 ];

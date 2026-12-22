@@ -25,7 +25,9 @@ export function HomePage({ entries, start }: { entries: HomeEntry[]; start: Reac
         <div className="min-w-0">{first.block}</div>
         <div className="min-w-0 space-y-6">
           {others.map(({ id, block }) => (
-            <div key={id}>{block}</div>
+            <div key={id} className="empty:hidden">
+              {block}
+            </div>
           ))}
         </div>
       </div>

@@ -22,7 +22,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useActionId } from "../../shared/components/use-action-id";
 import { createBook, startingCategories } from "../api/books";
 import { newBookSchema } from "../schemas/settings";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 type Kind = Book["kind"];
 

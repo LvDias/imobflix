@@ -15,7 +15,7 @@ import { removeAccount, saveAccount } from "../api/records";
 import { accountSchema } from "../schemas/settings";
 import { removalOf } from "./removal";
 import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "./rows";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 export const lastDigitsHelp = (what: string) =>
   `Só os 4 últimos, para você reconhecer ${what}. Nunca pedimos o número inteiro.`;

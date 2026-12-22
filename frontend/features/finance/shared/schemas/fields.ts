@@ -45,3 +45,17 @@ export const textSchema = (max: number) =>
 export const nameSchema = textSchema(60).min(1, requiredField);
 
 export const dateSchema = z.string().min(1, requiredField).refine((date) => !date || isValidDate(date), invalidDate);
+
+export const choiceSchema = <Id extends string>() =>
+  z.custom<Id | "">().transform((value, context) => {
+    if (value) return value as Id;
+    context.addIssue({ code: "custom", message: requiredField });
+    return z.NEVER;
+  });
+
+export const billingDaySchema = z
+  .string()
+  .trim()
+  .min(1, requiredField)
+  .refine((day) => !day || (/^\d{1,2}$/.test(day) && Number(day) >= 1 && Number(day) <= 31), "Informe um dia de 1 a 31.")
+  .transform(Number);
