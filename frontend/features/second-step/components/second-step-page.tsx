@@ -43,7 +43,10 @@ const subscribeNever = () => () => {};
 
 function recoveryNotice(left: number) {
   if (left === 0) {
-    return "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.";
+    return {
+      warning:
+        "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+    };
   }
   return `Você usou um código de recuperação. ${left === 1 ? "Resta" : "Restam"} ${left}.`;
 }

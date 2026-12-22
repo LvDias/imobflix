@@ -5,7 +5,7 @@ Uses `access-shared.md`. Criteria 30, 33 to 38. Active sessions are the last sec
 ## Page
 
 - Back link "← Configurações". `h1`: "Segurança".
-- Sections, each a `Card` with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Sessões ativas".
+- Sections, each a `Card` with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Sessões ativas".
 - Each action opens **inside its card**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it.
 - **360 px:** one column, full-width buttons. **≥ md:** `max-w-2xl`, buttons at natural width.
 
@@ -51,6 +51,10 @@ Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key
 **On:** `ShieldCheck` "Ativada" · "Restam {N} de 10 códigos de recuperação". With 3 or fewer, in `text-warning` with an icon: "Restam poucos códigos. Para gerar outros, desative e ative de novo." Button "Desativar".
 
 **Turning off:** "Senha atual" and "Código do aplicativo", with "Usar um código de recuperação". Text: "Sua conta ficará protegida só pela senha." Destructive button "Desativar verificação". Wrong password or code: "Senha ou código incorretos." Success: toast "Verificação em duas etapas desativada."
+
+## Novidades e ofertas
+
+Criterion 78. Checkbox "Receber novidades e ofertas do {brand}", saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; an outdated text (422) shows the API message.
 
 ## States
 

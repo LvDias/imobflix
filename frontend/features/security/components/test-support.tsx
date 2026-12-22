@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
+import type { MarketingConsent } from "../api/use-marketing-consent";
 import type { Session } from "../api/use-sessions";
 import type { TwoFactor } from "../api/use-two-factor";
 import { SecurityPage } from "./security-page";
@@ -41,13 +42,15 @@ export const fail = (
 export const wrongPassword = () => fail(422, "validation_error", "current_password", "Senha incorreta.");
 
 export function mockSecurity() {
-  const state: { sessions: Session[]; twoFactor: TwoFactor } = {
+  const state: { sessions: Session[]; twoFactor: TwoFactor; marketing: MarketingConsent } = {
     sessions: [current, phone, unknown],
     twoFactor: { enabled: false, recovery_codes_left: 0 },
+    marketing: { granted: false, version: null, granted_at: null },
   };
   const handlers = [
     http.get("*/api/me", () => ok(ana)),
     http.get("*/api/two-factor", () => ok(state.twoFactor)),
+    http.get("*/api/marketing-consent", () => ok(state.marketing)),
     http.get("*/api/sessions", ({ request }) =>
       HttpResponse.json({
         data: state.sessions,

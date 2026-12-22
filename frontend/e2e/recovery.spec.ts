@@ -144,6 +144,28 @@ test("the password leads to the second step, and a recovery code to the wanted p
   await expect(page.getByText("Você usou um código de recuperação. Restam 9.")).toBeVisible();
 });
 
+test("the warning about the last recovery code stays until the person closes it", async ({ page, context }) => {
+  await mockAccess(context, { recoveryCodesLeft: 0 });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/entrar?voltar=%2Fclientes");
+  await page.getByLabel("E-mail").fill(owner.email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Usar um código de recuperação" }).click();
+  await page.getByRole("textbox", { name: "Código de recuperação" }).fill("a1b2-c3d4-e5f6");
+  await page.keyboard.press("Enter");
+  const warning = page.getByText(/^Você usou seu último código de recuperação\./);
+  await expect(warning).toBeVisible();
+  await page.waitForTimeout(6_000);
+  await expect(warning).toBeVisible();
+  await expectAccessible(page, 360, "light");
+  const close = page.getByRole("button", { name: "Fechar" });
+  expect((await close.boundingBox())?.height).toBe(44);
+  await close.click();
+  await expect(warning).toHaveCount(0);
+});
+
 test("an invitation survives the sign-in with a second step", async ({ page, context }) => {
   await mockAccess(context);
   await context.route("**/api/opened-invitation", (route) =>

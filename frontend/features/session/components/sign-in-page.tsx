@@ -37,6 +37,7 @@ export function SignInPage() {
     defaultValues: { email: "", password: "" },
   });
   const password = useWatch({ control, name: "password" });
+  const refusedEmail = error instanceof ApiError && error.detail?.field === "email";
   const alreadySignedIn = signedIn && !isFetching && isIdle;
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export function SignInPage() {
       </Suspense>
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !formState.errors.email && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !refusedEmail && <FormAlert>{failureText(error)}</FormAlert>}
           <FormField label="E-mail" error={formState.errors.email?.message}>
             {(field) => (
               <Input

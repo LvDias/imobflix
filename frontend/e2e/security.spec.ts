@@ -47,6 +47,12 @@ async function mockSecurity(context: BrowserContext) {
     api.twoFactor = { enabled: true, recovery_codes_left: 10 };
     return route.fulfill({ json: { data: { recovery_codes: recoveryCodes } } });
   });
+  await context.route("**/api/marketing-consent", (route) => {
+    const body = route.request().postDataJSON();
+    return route.fulfill({
+      json: { data: body ? { ...body, granted_at: "2026-12-22T15:00:00Z" } : { granted: false } },
+    });
+  });
   await context.route("**/api/contact-changes/*", (route) => refuse(route, 502, "external_service_error"));
   return api;
 }
@@ -94,6 +100,11 @@ for (const width of [360, 1280]) {
       await expect(page).toHaveTitle(`Segurança · ${brandName}`);
       await expect(page.getByText("Página 1 de 3 · 45 registros")).toBeVisible();
       await expect(page.getByText(/^Restam poucos códigos/)).toBeVisible();
+      const consent = page.getByRole("checkbox", { name: "Receber novidades e ofertas do Imobflix" });
+      await consent.focus();
+      await page.keyboard.press("Space");
+      await expect(page.getByText(/^Autorizado em 22\/12\/2026\./)).toBeVisible();
+      await expect(consent).toBeFocused();
       await expectAccessible(page, width);
 
       await button(page, "Alterar senha").click();
@@ -106,6 +117,7 @@ for (const width of [360, 1280]) {
       await page.getByLabel("Senha atual").fill("senha");
       await page.keyboard.press("Enter");
       await expect(page.getByLabel("Código do celular")).toBeFocused();
+      await expect(page.locator("form").getByRole("status")).toHaveCount(2);
       await expect(page.getByText(/^Não conseguimos enviar pelo WhatsApp/)).toBeVisible();
       await expectAccessible(page, width);
 
@@ -202,7 +214,7 @@ test("the recovery codes can be saved to a file, and leaving before confirming a
   await expect.poll(() => questions).toEqual(["beforeunload"]);
   await expect(page.getByText(recoveryCodes[0])).toBeVisible();
 
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /^Guardei os códigos/ }).check();
   await button(page, "Concluir").click();
   await expect(heading(page, "Verificação em duas etapas")).toBeFocused();
   await expect(page.getByText(recoveryCodes[0])).toHaveCount(0);

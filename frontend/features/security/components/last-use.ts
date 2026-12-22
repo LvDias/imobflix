@@ -5,6 +5,8 @@ const dayFormat = new Intl.DateTimeFormat("pt-BR", {
   year: "numeric",
 });
 
+export const formatDay = (iso: string) => dayFormat.format(Date.parse(iso));
+
 const hour = 3_600_000;
 
 export function lastUse(iso: string, now = Date.now()) {

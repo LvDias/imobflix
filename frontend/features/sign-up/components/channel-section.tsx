@@ -174,7 +174,7 @@ export function ChannelSection({
           />
         </>
       )}
-      <div role="status" className="text-sm empty:hidden">
+      <div role="status" className="text-sm empty:sr-only">
         {confirmed ? (
           <p className="flex items-center gap-1.5">
             <CircleCheck className="size-5 text-success" aria-hidden />

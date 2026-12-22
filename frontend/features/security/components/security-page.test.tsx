@@ -28,9 +28,14 @@ describe("loading and errors", () => {
     server.use(
       http.get("*/api/sessions", () => delay("infinite")),
       http.get("*/api/two-factor", () => delay("infinite")),
+      http.get("*/api/marketing-consent", () => delay("infinite")),
     );
     renderPage();
-    for (const text of ["Carregando sessões…", "Carregando verificação em duas etapas…"]) {
+    for (const text of [
+      "Carregando sessões…",
+      "Carregando verificação em duas etapas…",
+      "Carregando sua escolha…",
+    ]) {
       expect((await screen.findByText(text)).closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
     }
   });

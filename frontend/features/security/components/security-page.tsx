@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { securityFormKey } from "../api/use-security";
 import { ContactCard } from "./contact-card";
+import { MarketingCard } from "./marketing-card";
 import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
@@ -36,6 +37,7 @@ function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: st
       <ContactCard forms={forms} />
       <PasswordCard forms={forms} />
       <TwoFactorCard forms={forms} codes={codes} onCodes={onCodes} />
+      <MarketingCard />
       <SessionsCard locked={forms.locked} />
     </>
   );

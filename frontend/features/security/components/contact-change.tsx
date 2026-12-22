@@ -254,7 +254,7 @@ function CodeForm({
       <FormField label={copy[channel].code} error={formState.errors.code?.message}>
         {(field) => <CodeField {...field} {...register("code")} autoComplete={copy[channel].autoComplete} />}
       </FormField>
-      <p role="status" className="text-sm empty:hidden">
+      <p role="status" className="text-sm empty:sr-only">
         {resend.isPending && "Enviando código…"}
         {resend.isSuccess && "Novo código enviado. O anterior não vale mais."}
       </p>

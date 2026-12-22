@@ -43,7 +43,7 @@ export function ContactCard({ forms }: { forms: Forms }) {
         onStart={() => setChanged(null)}
         onChanged={() => setChanged("phone")}
       />
-      <p role="status" className="text-sm empty:hidden">
+      <p role="status" className="text-sm empty:sr-only">
         {changed && noticeTexts[changed]}
       </p>
       {changed && (
