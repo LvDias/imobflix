@@ -1,0 +1,341 @@
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
+use axum::http::{Request, header};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tokio::task::JoinSet;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::*;
+use crate::application::gateways::InMemoryEmailGateway;
+use crate::enterprise::value_objects::Role;
+use crate::infra::http::{protect, router as auth_router};
+use crate::test_support::{
+    context, insert_member, insert_unverified_user, insert_user, insert_workspace,
+};
+
+const OLD: &str = "senhalonga1!";
+const NEW: &str = "outrasenha2?";
+
+#[derive(Clone)]
+struct Client {
+    router: Router,
+    emails: Arc<InMemoryEmailGateway>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Reply {
+    status: u16,
+    body: Value,
+    cookies: String,
+}
+
+impl Client {
+    fn new(pool: &PgPool) -> Self {
+        let emails = Arc::new(InMemoryEmailGateway::default());
+        let mut context = context(pool.clone());
+        context.email_gateway = emails.clone();
+        Self {
+            router: protect(auth_router(context.clone()), &context),
+            emails,
+        }
+    }
+
+    async fn send(&self, method: &str, uri: &str, cookies: &str, site: &str, body: Value) -> Reply {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("sec-fetch-site", site)
+            .header(header::COOKIE, cookies)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let peer = SocketAddr::from(([192, 0, 2, 1], 4000));
+        request.extensions_mut().insert(ConnectInfo(peer));
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let cookies: Vec<String> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|cookie| cookie.to_str().unwrap().split(';').next().unwrap().into())
+            .collect();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        Reply {
+            status,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            cookies: cookies.join("; "),
+        }
+    }
+
+    async fn sign_in(&self, password: &str) -> Reply {
+        let body = json!({ "email": "ana@example.com", "password": password });
+        self.send("POST", "/sign-in", "", "same-origin", body).await
+    }
+
+    async fn is_signed_in(&self, cookies: &str) -> bool {
+        let me = self.send("GET", "/me", cookies, "same-origin", Value::Null);
+        me.await.status == 200
+    }
+
+    async fn change(&self, cookies: &str, current: &str, new: &str) -> Reply {
+        let body = json!({ "current_password": current, "password": new });
+        self.send("PUT", "/password", cookies, "same-origin", body)
+            .await
+    }
+
+    async fn request_recovery(&self, email: &str) -> Reply {
+        let body = json!({ "email": email });
+        self.send("POST", "/password-recoveries", "", "same-origin", body)
+            .await
+    }
+
+    async fn recovery_token(&self) -> String {
+        let already_sent = self.emails.sent().len();
+        assert_eq!(self.request_recovery("ana@example.com").await.status, 204);
+        for _ in 0..500 {
+            if let Some(message) = self.emails.sent().get(already_sent) {
+                let (_, rest) = message.text.split_once("#token=").unwrap();
+                return rest.lines().next().unwrap().to_string();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the link was not sent");
+    }
+
+    async fn reset(&self, token: &str, password: &str) -> Reply {
+        let body = json!({ "token": token, "password": password });
+        self.send("POST", "/password-resets", "", "same-origin", body)
+            .await
+    }
+}
+
+async fn database(pool: &PgPool) -> Uuid {
+    shared_kernel::migrate(pool).await.unwrap();
+    insert_user(pool, "ana@example.com", "62900000001").await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn changing_ends_the_other_sessions_and_pending_links_and_keeps_the_current(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let laptop = client.sign_in(OLD).await.cookies;
+    let phone = client.sign_in(OLD).await.cookies;
+    let token = client.recovery_token().await;
+
+    let changed = client.change(&laptop, OLD, NEW).await;
+
+    assert_eq!((changed.status, changed.cookies.as_str()), (204, ""));
+    assert!(client.is_signed_in(&laptop).await);
+    assert!(!client.is_signed_in(&phone).await);
+    let refresh = |cookies: String| {
+        let client = client.clone();
+        async move {
+            let uri = "/sessions/refresh";
+            let reply = client.send("POST", uri, &cookies, "same-origin", Value::Null);
+            reply.await.status
+        }
+    };
+    assert_eq!(refresh(phone).await, 401);
+    assert_eq!(refresh(laptop).await, 204);
+    assert_eq!(client.sign_in(OLD).await.status, 401);
+    assert_eq!(client.sign_in(NEW).await.status, 200);
+    assert_eq!(client.reset(&token, "terceirasenha3#").await.status, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_wrong_current_password_counts_as_a_failed_sign_in_and_keeps_the_session(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let other = client.sign_in(OLD).await.cookies;
+
+    for _ in 0..5 {
+        let refused = client.change(&session, "errada1!errada", NEW).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(refused.body["error"]["field"], "current_password");
+        assert_eq!(refused.body["error"]["message"], "Senha incorreta.");
+    }
+
+    assert_eq!(client.change(&session, OLD, NEW).await.status, 429);
+    assert_eq!(client.sign_in(OLD).await.status, 429);
+    assert!(client.is_signed_in(&session).await && client.is_signed_in(&other).await);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn parallel_wrong_passwords_never_pass_the_limit(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let mut attempts = JoinSet::new();
+    for _ in 0..20 {
+        let (client, session) = (client.clone(), session.clone());
+        attempts.spawn(async move { client.change(&session, "errada1!errada", NEW).await.status });
+    }
+    let statuses = attempts.join_all().await;
+
+    assert_eq!(statuses.iter().filter(|status| **status == 422).count(), 5);
+    assert_eq!(statuses.iter().filter(|status| **status == 429).count(), 15);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_reset_ends_every_session_and_does_not_sign_in(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let token = client.recovery_token().await;
+    let stored: String = sqlx::query_scalar("SELECT r::text FROM auth.password_recoveries r")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains(&token));
+
+    let weak = client.reset(&token, "fraca").await;
+    assert_eq!(weak.status, 422);
+    assert_eq!(weak.body["error"]["field"], "password");
+    assert!(client.is_signed_in(&session).await);
+    let reset = client.reset(&token, NEW).await;
+
+    assert_eq!((reset.status, reset.cookies.as_str()), (204, ""));
+    assert!(!client.is_signed_in(&session).await);
+    assert_eq!(client.sign_in(OLD).await.status, 401);
+    assert_eq!(client.sign_in(NEW).await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn expired_used_replaced_and_invalid_links_return_one_single_error(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let replaced = client.recovery_token().await;
+    let used = client.recovery_token().await;
+    let mut replies = vec![client.reset(&replaced, NEW).await];
+    assert_eq!(client.reset(&used, NEW).await.status, 204);
+    let expired = client.recovery_token().await;
+    sqlx::query(
+        "UPDATE auth.password_recoveries SET expires_at = expires_at - interval '30 minutes'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for token in [used.as_str(), expired.as_str(), "desconhecido", ""] {
+        replies.push(client.reset(token, "terceirasenha3#").await);
+    }
+
+    assert_eq!(replies[0].status, 404);
+    for reply in &replies {
+        assert_eq!(*reply, replies[0]);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn one_link_is_never_used_twice_in_parallel(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let token = client.recovery_token().await;
+    let mut attempts = JoinSet::new();
+    for index in 0..20 {
+        let (client, token) = (client.clone(), token.clone());
+        attempts.spawn(async move {
+            let password = format!("outrasenha{index}?");
+            client.reset(&token, &password).await.status
+        });
+    }
+    let statuses = attempts.join_all().await;
+
+    assert_eq!(statuses.iter().filter(|status| **status == 204).count(), 1);
+    assert_eq!(statuses.iter().filter(|status| **status == 404).count(), 19);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn known_unknown_and_unverified_emails_get_the_same_answers_and_limit(pool: PgPool) {
+    database(&pool).await;
+    insert_unverified_user(&pool, "bia@example.com", "62900000002").await;
+    let client = Client::new(&pool);
+    client.emails.refuse(true);
+    let mut per_email = Vec::new();
+    for email in ["ana@example.com", "ninguem@example.com", "bia@example.com"] {
+        let mut requests = JoinSet::new();
+        for _ in 0..20 {
+            let client = client.clone();
+            requests.spawn(async move { client.request_recovery(email).await });
+        }
+        let replies = requests.join_all().await;
+        let mut distinct: Vec<Reply> = Vec::new();
+        let accepted = replies.iter().filter(|reply| reply.status == 204).count();
+        assert_eq!(accepted, 3, "{email}");
+        for reply in replies {
+            if !distinct.contains(&reply) {
+                distinct.push(reply);
+            }
+        }
+        distinct.sort_by_key(|reply| reply.status);
+        per_email.push(distinct);
+    }
+
+    assert_eq!(per_email[0].len(), 2);
+    assert_eq!(per_email[0][1].body["error"]["code"], "rate_limited");
+    assert!(per_email.iter().all(|replies| *replies == per_email[0]));
+    let invalid = client.request_recovery("ana").await;
+    assert_eq!(invalid.status, 422);
+    assert_eq!(invalid.body["error"]["field"], "email");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn writes_need_the_same_origin_and_changing_needs_a_session(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let token = client.recovery_token().await;
+    let body = json!({
+        "email": "ana@example.com", "token": token, "current_password": OLD, "password": NEW,
+    });
+
+    for (method, uri) in [
+        ("PUT", "/password"),
+        ("POST", "/password-recoveries"),
+        ("POST", "/password-resets"),
+    ] {
+        let refused = client.send(method, uri, &session, "cross-site", body.clone());
+        assert_eq!(refused.await.status, 403, "{uri}");
+    }
+
+    assert_eq!(client.change("", OLD, NEW).await.status, 401);
+    assert_eq!(client.sign_in(OLD).await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn changes_inside_a_workspace_are_audited_without_secrets(pool: PgPool) {
+    let ana = database(&pool).await;
+    let workspace = insert_workspace(&pool, "52998224725").await;
+    insert_member(&pool, workspace, ana, Role::Owner).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    client.change(&session, "errada1!errada", NEW).await;
+    client.change(&session, OLD, NEW).await;
+    let token = client.recovery_token().await;
+    client.reset(&token, "terceirasenha3#").await;
+
+    let events: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT workspace_id, payload FROM kernel.outbox \
+         WHERE payload->>'entity' = 'user' ORDER BY occurred_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(events.len(), 2);
+    for ((event_workspace, event), reason) in events.iter().zip(["change", "recovery"]) {
+        assert_eq!(*event_workspace, workspace);
+        assert_eq!(event["actor_id"], json!(ana));
+        assert_eq!(event["entity_id"], json!(ana));
+        assert_eq!(event["action"], "updated");
+        assert_eq!(
+            event["changes"],
+            json!({ "password": { "changed": true }, "reason": reason })
+        );
+    }
+}

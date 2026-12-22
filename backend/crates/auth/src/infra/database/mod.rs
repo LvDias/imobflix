@@ -1,6 +1,7 @@
 mod postgres_invitation_repository;
 mod postgres_member_repository;
 mod postgres_membership_repository;
+mod postgres_password_repository;
 mod postgres_rate_limit_repository;
 mod postgres_session_repository;
 mod postgres_sign_up_repository;
@@ -10,6 +11,7 @@ mod postgres_workspace_repository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
 pub use postgres_member_repository::PostgresMemberRepository;
 pub use postgres_membership_repository::PostgresMembershipRepository;
+pub use postgres_password_repository::PostgresPasswordRepository;
 pub use postgres_rate_limit_repository::PostgresRateLimitRepository;
 pub use postgres_session_repository::PostgresSessionRepository;
 pub use postgres_sign_up_repository::PostgresSignUpRepository;

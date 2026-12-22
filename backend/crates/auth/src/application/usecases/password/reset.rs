@@ -1,0 +1,112 @@
+use std::sync::Arc;
+
+use shared_kernel::{UseCaseError, clock};
+
+use super::{RECOVERY_TOKEN, password_event};
+use crate::application::ports::{PasswordHasher, Secrets};
+use crate::application::repositories::traits::{
+    MembershipRepository, NewPassword, PasswordRepository,
+};
+use crate::enterprise::value_objects::Password;
+
+const INVALID_LINK: UseCaseError = UseCaseError::NotFound("password recovery");
+
+pub struct ResetPasswordRequest {
+    pub token: String,
+    pub password: String,
+}
+
+pub struct ResetPasswordUseCase {
+    pub membership_repository: Arc<dyn MembershipRepository>,
+    pub password_repository: Arc<dyn PasswordRepository>,
+    pub password_hasher: Arc<dyn PasswordHasher>,
+    pub secrets: Arc<dyn Secrets>,
+}
+
+impl ResetPasswordUseCase {
+    pub async fn handle(&self, request: ResetPasswordRequest) -> Result<(), UseCaseError> {
+        let token_hash = self.secrets.hash(RECOVERY_TOKEN, &request.token);
+        let user_id = self
+            .password_repository
+            .find_recovering_user(&token_hash, clock::now())
+            .await?
+            .ok_or(INVALID_LINK)?;
+        let password = Password::new(request.password)?;
+        let password_hash = self.password_hasher.hash(&password).await?;
+        let event =
+            password_event(self.membership_repository.as_ref(), user_id, "recovery").await?;
+        let was_reset = self
+            .password_repository
+            .reset(
+                &NewPassword {
+                    user_id,
+                    password_hash: &password_hash,
+                    event: event.as_ref(),
+                    now: clock::now(),
+                },
+                &token_hash,
+            )
+            .await?;
+        if !was_reset {
+            return Err(INVALID_LINK);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::Duration;
+
+    use super::*;
+    use crate::application::ports::fakes::FakePasswordHasher;
+    use crate::application::repositories::fakes::{
+        InMemoryMembershipRepository, InMemoryPasswordRepository, ReplacedPassword,
+    };
+    use crate::enterprise::entities::PasswordRecovery;
+    use crate::test_support::{secrets, verified_user};
+
+    #[tokio::test]
+    async fn a_link_works_once_survives_a_weak_password_and_expires() {
+        let passwords = Arc::new(InMemoryPasswordRepository::default());
+        let use_case = ResetPasswordUseCase {
+            membership_repository: Arc::new(InMemoryMembershipRepository {
+                members: Vec::new(),
+            }),
+            password_repository: passwords.clone(),
+            password_hasher: Arc::new(FakePasswordHasher),
+            secrets: secrets(),
+        };
+        let user = verified_user("ana@example.com");
+        let save = async |token: &str, age: Duration| {
+            let hash = secrets().hash(RECOVERY_TOKEN, token);
+            let recovery = PasswordRecovery::new(&user, hash, clock::now() - age);
+            passwords.save_recovery(&recovery).await.unwrap();
+        };
+        let reset = async |token: &str, password: &str| {
+            let request = ResetPasswordRequest {
+                token: token.into(),
+                password: password.into(),
+            };
+            let result = use_case.handle(request).await;
+            result.map_err(|error| error.status().as_u16())
+        };
+
+        save("expired", PasswordRecovery::LIFETIME).await;
+        assert_eq!(reset("expired", "outrasenha2?").await, Err(404));
+        save("good", PasswordRecovery::LIFETIME - Duration::MINUTE).await;
+        assert_eq!(reset("other", "fraca").await, Err(404));
+        assert_eq!(reset("good", "fraca").await, Err(422));
+        assert_eq!(reset("good", "outrasenha2?").await, Ok(()));
+        assert_eq!(reset("good", "outrasenha3?").await, Err(404));
+
+        assert_eq!(
+            passwords.stored().replaced,
+            [ReplacedPassword {
+                user_id: user.id(),
+                password_hash: "fake:outrasenha2?".into(),
+                kept_session_id: None,
+            }]
+        );
+    }
+}

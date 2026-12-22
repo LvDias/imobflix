@@ -16,4 +16,5 @@ Items that must be done before the first production deploy. From security review
 - [ ] Evolution API configured per docs/product/research/phase-1-evolution-resend.md section 1.2 (own API key, no instance key in webhooks, reduced logs, current Graph version, message storage off); Baileys mode only with a number that can be lost.
 - [ ] `AUTH_HMAC_KEY` and `AUTH_ENCRYPTION_KEY` generated with `openssl rand -hex 32`, different from each other and from `.env.example`, stored outside the repo (security-qa A0 #2).
 - [ ] `TRUSTED_PROXIES` lists only the production proxy, and that proxy replaces (does not append to) `X-Forwarded-For`.
+- [ ] `WEB_URL` is the public https address of the site, without a final slash: links in e-mails use it.
 - [ ] Real e-mail and WhatsApp gateways configured; the API refuses in-memory gateways outside development (security-qa A0 #1).

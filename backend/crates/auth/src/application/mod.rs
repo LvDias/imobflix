@@ -1,3 +1,4 @@
+pub mod current_password;
 pub mod gateways;
 pub mod limits;
 pub mod pending_flow;

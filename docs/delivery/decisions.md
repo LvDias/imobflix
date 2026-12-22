@@ -65,6 +65,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Known limit: the role of whoever acts is read just before the write, so two admins who remove each other at the same instant both leave. The owner is never affected (security-qa A3 #2).
   - `WEB_URL` (required) is the origin used in e-mail links; https only outside development. Maestro approved.
 
+- **Password change and recovery (A6), all reversible.** backend-dev.
+  - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
+  - A failed send still counts in the limit of 3 per hour; otherwise known and unknown e-mails would be limited differently.
+  - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
+  - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
+  - An expired, used, replaced or invalid link returns the same 404.
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21
