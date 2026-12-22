@@ -121,6 +121,7 @@ test("a missing token says that the link is not valid and leads to a new request
   await expect(heading(page, "Este link não vale mais")).toBeVisible();
   await page.getByRole("link", { name: "Pedir novo link" }).click();
   await expect(heading(page, "Recuperar senha")).toBeFocused();
+  await expect(page).toHaveTitle(`Recuperar senha · ${brandName}`);
 });
 
 test("leaving the reset page forgets the token and the typed password", async ({ page, context }) => {
@@ -151,6 +152,21 @@ test("the password leads to the second step, and a recovery code to the wanted p
   await expect(page).toHaveURL("/clientes");
   await expect(heading(page, "Clientes")).toBeVisible();
   await expect(page.getByText("Você usou um código de recuperação. Restam 9.")).toBeVisible();
+});
+
+test("an invitation survives the sign-in with a second step", async ({ page, context }) => {
+  await mockAccess(context);
+  await context.route("**/api/opened-invitation", (route) =>
+    route.fulfill({ json: { data: { workspace_name: "Imóveis Exemplo", role: "assistant", viewer: "recipient" } } }),
+  );
+  await page.goto("/entrar?voltar=/convite");
+  await page.getByLabel("E-mail").fill(owner.email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Código do aplicativo" }).fill("123456");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/convite");
+  await expect(heading(page, "Convite para Imóveis Exemplo")).toBeVisible();
 });
 
 test("without a pending password step, or once it ends, the second step goes back to the sign-in", async ({

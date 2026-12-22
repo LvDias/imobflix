@@ -92,6 +92,9 @@ describe("SecondStepPage", () => {
     ).toBeInTheDocument();
     expect(appCode()).toHaveFocus();
     expect(appCode()).toHaveAttribute("aria-invalid", "true");
+    await userEvent.clear(appCode());
+    await userEvent.type(appCode(), "222222");
+    expect(appCode()).toHaveAttribute("aria-invalid", "false");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await useRecoveryCode();
@@ -100,10 +103,21 @@ describe("SecondStepPage", () => {
     await userEvent.type(recoveryCode(), "a1b2-c3d4-e5f6");
     await confirm();
     expect(await screen.findByText("Código incorreto ou já usado.")).toBeInTheDocument();
+    await userEvent.type(recoveryCode(), "x");
+    expect(recoveryCode()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Usar o aplicativo autenticador" }));
     expect(appCode()).toHaveFocus();
-    expect(screen.queryByText("Código incorreto ou já usado.")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Código de recuperação")).not.toBeInTheDocument();
+  });
+
+  it("ignores a second submit while the first is on its way", async () => {
+    const bodies = mockSecondStep(signedIn);
+    renderPage();
+    await userEvent.type(appCode(), "123456{Enter}{Enter}");
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(bodies).toHaveLength(1);
   });
 
   it("refuses an incomplete or empty code without spending an attempt", async () => {

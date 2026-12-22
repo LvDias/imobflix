@@ -93,6 +93,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - "Enviar de novo" has no countdown, because the API sends no waiting time for recovery; the 3 per hour limit answers with the shared 429 text.
   - `/entrar/verificacao` checks on the server only that the second-step cookie exists. Whether it is still valid is known when the code is sent; then the person goes back to `/entrar`, keeping the page they wanted.
   - An incomplete app code is refused on the screen, so it does not spend an attempt. With one recovery code left the notice says "Resta 1.".
+  - The tab title stays that of the route when a form gives way to a message ("Confira seu e-mail", "Este link não vale mais"), as on `/convite`: Next writes the route title after the page loads. The new `h1` gets the focus and is announced.
 
 - **Password change and recovery (A6), all reversible.** backend-dev.
   - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.

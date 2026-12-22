@@ -69,6 +69,8 @@ function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid:
   });
   const password = useWatch({ control, name: "password" });
 
+  const refusedPassword = error instanceof ApiError && error.detail?.field === "password";
+
   const submit = handleSubmit(async (values) => {
     if (isPending || isSuccess) return;
     try {
@@ -86,7 +88,7 @@ function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid:
   return (
     <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!token} className="space-y-6">
-        {error && !formState.errors.password && <FormAlert>{failureText(error)}</FormAlert>}
+        {error && !refusedPassword && <FormAlert>{failureText(error)}</FormAlert>}
         <FormField label="Nova senha" error={formState.errors.password?.message}>
           {(field) => (
             <PasswordField

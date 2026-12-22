@@ -86,6 +86,8 @@ describe("ResetPage", () => {
   });
 
   it.each([
+    ["{Enter}", "Preencha este campo."],
+    [`${"a".repeat(128)}!`, "Use no máximo 128 caracteres."],
     ["curta!", "Use pelo menos 10 caracteres."],
     ["senhalonga12", "Inclua pelo menos um caractere especial, como ! @ # ?"],
   ])("refuses the password %s without calling the API", async (value, text) => {
@@ -97,12 +99,23 @@ describe("ResetPage", () => {
     expect(bodies).toEqual([]);
   });
 
+  it("ignores a second submit while the first is on its way", async () => {
+    const bodies = mockResets();
+    renderPage();
+    await waitFor(() => expect(password()).toBeEnabled());
+    await userEvent.type(password(), "senhalonga1!{Enter}{Enter}");
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(bodies).toHaveLength(1);
+  });
+
   it("keeps the link usable after a 422", async () => {
     const bodies = mockResets(() => fail(422, "password", "Esta senha é muito comum. Escolha outra."));
     renderPage();
     await save("password123!");
     expect(await screen.findByText("Esta senha é muito comum. Escolha outra.")).toBeInTheDocument();
     expect(password()).toHaveFocus();
+    await userEvent.type(password(), "x");
+    expect(password()).toHaveAttribute("aria-invalid", "false");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await save();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalled());

@@ -71,12 +71,22 @@ describe("RequestPage", () => {
     expect(bodies).toEqual([]);
   });
 
+  it("ignores a second submit while the first is on its way", async () => {
+    const bodies = mockRequests();
+    renderPage();
+    await userEvent.type(email(), "ana@exemplo.com{Enter}{Enter}");
+    expect(await screen.findByRole("heading", { name: "Confira seu e-mail" })).toBeInTheDocument();
+    expect(bodies).toHaveLength(1);
+  });
+
   it("puts a 422 on the e-mail field", async () => {
     mockRequests(() => fail(422, "email", "Texto da API"));
     renderPage();
     await request();
     await waitFor(() => expect(email()).toHaveAccessibleDescription("Texto da API"));
     expect(email()).toHaveFocus();
+    await userEvent.type(email(), ".br");
+    expect(email()).not.toHaveAccessibleDescription();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

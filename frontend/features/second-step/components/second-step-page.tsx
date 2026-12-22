@@ -59,6 +59,7 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
     defaultValues: { code: "" },
   });
   const ended = error instanceof ApiError && error.status === 401;
+  const refusedCode = error instanceof ApiError && error.detail?.field === "code";
   const busy = isPending || isSuccess || ended;
 
   const submit = handleSubmit(async ({ code }) => {
@@ -94,7 +95,7 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
       </div>
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !ended && !formState.errors.code && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !ended && !refusedCode && <FormAlert>{failureText(error)}</FormAlert>}
           <FormField label={label} error={formState.errors.code?.message}>
             {({ "aria-describedby": describedBy, ...field }) => {
               const props = {

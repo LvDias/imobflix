@@ -41,6 +41,8 @@ function RequestForm({ onSent }: { onSent: (email: string) => void }) {
     defaultValues: { email: "" },
   });
 
+  const refusedEmail = error instanceof ApiError && error.detail?.field === "email";
+
   const submit = handleSubmit(({ email }) => {
     if (isPending) return;
     mutate(email, {
@@ -61,7 +63,7 @@ function RequestForm({ onSent }: { onSent: (email: string) => void }) {
       />
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !formState.errors.email && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !refusedEmail && <FormAlert>{failureText(error)}</FormAlert>}
           <FormField label="E-mail" error={formState.errors.email?.message}>
             {(field) => (
               <Input
@@ -112,7 +114,7 @@ function RequestSent({ email, onChangeEmail }: { email: string; onChangeEmail: (
         >
           {isPending ? "Enviando…" : "Enviar de novo"}
         </Button>
-        <p role="status" className="text-sm empty:hidden">
+        <p role="status" className="text-sm empty:sr-only">
           {isSuccess && "Pedido enviado."}
         </p>
       </div>
