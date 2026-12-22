@@ -77,7 +77,9 @@ export function StoppedDealsBlock() {
           <li key={deal.id} tabIndex={-1} className="space-y-1 py-3 text-sm">
             <p className="text-base font-semibold wrap-anywhere md:text-sm">{deal.customer.name}</p>
             <p>
-              <DealLink deal={deal} />
+              <DealLink
+                deal={{ id: deal.id, property_title: deal.property_title || `Negócio de ${deal.customer.name}` }}
+              />
             </p>
             <p className="flex flex-wrap gap-x-3">
               <span className="text-muted-foreground wrap-anywhere">{stages.data?.get(deal.stage_id)}</span>

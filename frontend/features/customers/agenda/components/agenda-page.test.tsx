@@ -157,6 +157,32 @@ describe("AgendaPage", () => {
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
   });
 
+  it.each([
+    ["the heading of Hoje, which stays", [followUp("hoje", 0), followUp("amanha", 1)], "heading", "Hoje (0)"],
+    ["the list, when it was the last one of all", [followUp("hoje", 0)], "region", "Follow-ups"],
+  ])("moves the focus from the only one of today to %s", async (_, items, role, name) => {
+    rows = items;
+    serveFollowUps(() => rows);
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("hoje", 0) });
+      }),
+    );
+    open();
+    await group("Hoje (1)");
+    await press("Remover: Ação hoje");
+    await press("Remover");
+    await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it("offers a new one, not to clear filters, when nobody has any", async () => {
+    serveFollowUps(() => rows);
+    open("?responsavel=todos");
+    expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).not.toBeInTheDocument();
+  });
+
   it("reloads when someone else already completed it", async () => {
     rows = [followUp("ontem", -1)];
     serveFollowUps(() => rows);

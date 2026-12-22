@@ -55,6 +55,14 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("names the customer in the link of a deal without a property", async () => {
+    server.use(
+      http.get("*/api/deals", ({ request }) => pageOf(request, [{ ...stoppedDeal("0", 9), property_title: null }])),
+    );
+    open();
+    expect(await screen.findByRole("link", { name: "Negócio de Cliente 0" })).toHaveAttribute("href", "/negocios/0");
+  });
+
   it("shows more stopped deals and moves the focus to the first new one", async () => {
     open();
     const stopped = await screen.findByRole("region", { name: "Negócios parados (7)" });

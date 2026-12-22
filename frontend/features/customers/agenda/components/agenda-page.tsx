@@ -130,7 +130,7 @@ function Agenda({ managesOthers }: { managesOthers: boolean }) {
             <FollowUpsView
               untilToday={untilToday}
               next={next}
-              mine={person === mine}
+              filtered={person !== mine && person !== everyone}
               unassigned={person === unassigned}
               onShowMine={() => {
                 choose(mine);

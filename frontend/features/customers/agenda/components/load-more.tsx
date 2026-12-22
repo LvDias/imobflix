@@ -32,7 +32,7 @@ export function LoadMore({
   return (
     <Button
       variant="outline"
-      className="h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto"
+      className="h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto md:self-start"
       aria-disabled={isFetchingNextPage}
       onClick={isFetchingNextPage ? undefined : () => void load()}
     >

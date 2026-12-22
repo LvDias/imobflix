@@ -17,13 +17,13 @@ import { LoadMore } from "./load-more";
 export function FollowUpsView({
   untilToday,
   next,
-  mine,
+  filtered,
   unassigned,
   onShowMine,
 }: {
   untilToday: ReturnType<typeof useFollowUpsUntilToday>;
   next: ReturnType<typeof useNextFollowUps>;
-  mine: boolean;
+  filtered: boolean;
   unassigned: boolean;
   onShowMine: () => void;
 }) {
@@ -49,7 +49,7 @@ export function FollowUpsView({
           Não foi possível atualizar sua agenda.
         </LoadFailure>
       )}
-      {loaded && loaded.due.length + loaded.next.total === 0 && <NoFollowUps mine={mine} onShowMine={onShowMine} />}
+      {loaded && loaded.due.length + loaded.next.total === 0 && <NoFollowUps filtered={filtered} onShowMine={onShowMine} />}
       {loaded && loaded.due.length + loaded.next.total > 0 && (
         <>
           {unassigned && (
@@ -60,6 +60,7 @@ export function FollowUpsView({
             title="Hoje"
             items={loaded.due.filter((followUp) => !isLate(followUp))}
             empty="Nada para hoje."
+            staysWhenEmpty={loaded.due.length + loaded.next.total > 1}
             viewRef={viewRef}
             handOver={unassigned}
           />
@@ -77,8 +78,8 @@ export function FollowUpsView({
   );
 }
 
-function NoFollowUps({ mine, onShowMine }: { mine: boolean; onShowMine: () => void }) {
-  if (mine) {
+function NoFollowUps({ filtered, onShowMine }: { filtered: boolean; onShowMine: () => void }) {
+  if (!filtered) {
     return (
       <EmptyState
         icon={CalendarCheck}
@@ -107,6 +108,7 @@ function Group({
   items,
   total = items.length,
   empty,
+  staysWhenEmpty = false,
   query,
   viewRef,
   handOver,
@@ -115,6 +117,7 @@ function Group({
   items: FollowUp[];
   total?: number;
   empty?: string;
+  staysWhenEmpty?: boolean;
   query?: React.ComponentProps<typeof LoadMore>["query"];
   viewRef: React.RefObject<HTMLElement | null>;
   handOver: boolean;
@@ -135,7 +138,7 @@ function Group({
             <FollowUpItem
               key={followUp.id}
               followUp={followUp}
-              headingRef={items.length > 1 ? headingRef : viewRef}
+              headingRef={items.length > 1 || staysWhenEmpty ? headingRef : viewRef}
               handOver={handOver}
             />
           ))}
