@@ -15,12 +15,12 @@ Show what the person or company owns, minus what it owes, today.
 | Line | Sign | Link |
 |---|---|---|
 | "Bens" | + | the list below |
-| "Investimentos acumulados" | + | entries of the Investimento group |
+| "Investimentos acumulados" | + | entries of the Investimento and Resgate groups (`grupo=investimento,resgate&situacao=efetivado&mes=todos`). The list shows one year at a time, so its totals are not promised to match this line |
 | "Dívidas de cartão" | − | `/financeiro/dividas` |
 | "Empréstimos" | − | `/financeiro/dividas` |
 | **"Patrimônio líquido"** | | bold, top border |
 
-   Help: "Os investimentos somam o que foi efetivado até hoje neste livro. Rendimentos e resgates não entram. Faturas de cartão em aberto também não." Negative: minus and `text-destructive`, with "Suas dívidas são maiores que seus bens e investimentos."
+   Help: "Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos não entram. Faturas de cartão em aberto também não." The accumulated of each risk never goes below zero, before the risks are added up (criterion 95). Negative: minus and `text-destructive`, with "Suas dívidas são maiores que seus bens e investimentos."
 2. **`h2` "Bens"**, button "Novo bem". List, highest value first: name, type, value, "Avaliado em 10/12/2026". ≥ md: table.
 
 **Sheet:** "Nome do bem", "Tipo" (Imóvel, Veículo, Equipamento, Outro), "Valor estimado", "Data da avaliação", "Observação (opcional)". Help on the value: "Quanto você acha que vale hoje." If the asset has a loan: "Cadastre o financiamento em Dívidas. Aqui entra o valor cheio do bem." "Excluir bem": `ConfirmDialog` "Excluir o bem?", "Ele sai do patrimônio. Os lançamentos não mudam.", "Excluir bem".

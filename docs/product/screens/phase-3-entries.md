@@ -17,7 +17,7 @@ Record money in seconds on the phone, and find any entry later.
 | Filter | URL | Control |
 |---|---|---|
 | "Buscar" | `busca` | search in description and note; applied on Enter or 400 ms after typing |
-| "Grupo" | `grupo` | select: the five groups and "Receitas e gastos" (`receita,gasto`) |
+| "Grupo" | `grupo` | select: the six groups and "Receitas e gastos" (`receita,gasto`) |
 | "Categoria" | `categoria` | select with `<optgroup>` per group |
 | "Subcategoria" | `subcategoria` | select; appears once a category is chosen |
 | "Forma" | `forma` | select |
@@ -30,7 +30,7 @@ Record money in seconds on the phone, and find any entry later.
 
 ### Totals of the filter
 
-Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
 
 ### List
 
@@ -47,7 +47,7 @@ Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs 
 
 | Field | Label | Behavior |
 |---|---|---|
-| type | radio group "Tipo": Gasto, Receita, Investimento, Aporte, Retirada | starts on Gasto. Compact options that wrap, 44 px. Only narrows the category list: the category carries the group |
+| type | radio group "Tipo": Gasto, Receita, Investimento, Resgate, Aporte, Retirada | starts on Gasto. Compact options that wrap, 44 px. Only narrows the category list: the category carries the group |
 | `amount` | "Valor" | `MoneyField`, `text-lg` |
 | `description` | "Descrição" | |
 | `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |

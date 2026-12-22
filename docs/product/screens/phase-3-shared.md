@@ -34,7 +34,7 @@ On every route except `/financeiro/ajustes` and `/financeiro/comissoes`, which h
 
 1. `h1` with the page name. `<title>`: "{Página} · Financeiro · {brand}".
 2. **Book picker (`BookPicker`):** native select labelled "Livro", options "{nome} · Empresa (PJ)" or "{nome} · Pessoal (PF)". With a single book it is plain text, not a disabled select. Changing it updates `?livro=` and drops the filters that belong to the old book (category, account, card, page). Without `?livro=`, the first book in the API's order opens and the address is completed with `replace`.
-3. **Period (`PeriodPicker`)**, where the page has one: buttons "Mês anterior" / "Próximo mês" (icons, 44 px) around two native selects, "Mês" and "Ano". Year-only pages have only the year part. In Lançamentos the month select also has "Ano todo" (`mes=todos`). In the URL: `?ano=2026&mes=12`; default is the current month in `America/Sao_Paulo`; an invalid value falls back to it with `replace`. A link "Ir para hoje" shows only outside the current period.
+3. **Period (`PeriodPicker`)**, where the page has one: buttons "Mês anterior" / "Próximo mês" (icons, 44 px) around two native selects, "Mês" and "Ano". Year-only pages have only the year part, and the buttons are "Ano anterior" / "Próximo ano", as they also are with "Ano todo" chosen. In Lançamentos the month select also has "Ano todo" (`mes=todos`). In the URL: `?ano=2026&mes=12`; default is the current month in `America/Sao_Paulo`; an invalid value falls back to it with `replace`. A link "Ir para hoje" shows only outside the current period.
 
 Changing book or period keeps focus on the control and announces "Mostrando {mês} de {ano}, livro {nome}." once the data arrives. Every link inside the area carries `livro`, `ano` and `mes`.
 
@@ -52,11 +52,12 @@ Changing book or period keeps focus on the control and announces "Mostrando {mê
 - "Mais" is a button (`aria-haspopup="dialog"`, accessible name "Mais em Financeiro") that opens a `Sheet`: from the bottom on the phone, from the right from md. Rows of 48 px, icon and label. When the open page is inside it, "Mais" gets the active look.
 - Counters, as text after the label: "Avisos (3)" for charges in Avisar or Atrasado in the open book; "Comissões (1)" for those to review plus pending issues. Zero shows no counter. The accessible name says "Avisos, 3 para ver".
 - Avisos counts only active charges with notices on (criterion 49). The same number, for all books, goes beside "Financeiro" in the app navigation.
-- "Conciliação" is rendered only when the person sees at least one PJ book.
+- "Conciliação" is rendered only when the person sees at least one PJ book. "Comissões" too, and also for the Titular without one, who may have commissions waiting for a book (criterion 83).
+- Icons in "Mais": Fluxo de caixa `ChartLine`, Cartões `CreditCard`, Metas `Target`, Dívidas `Banknote`, Patrimônio `Landmark`, Conciliação `Scale`, Comissões `Percent`, Importar extrato `FileUp`, Ajustes `Settings2`. `Landmark` is never used for a bank account.
 
 ## Money
 
-- **Display (`Money`).** `R$ 1.234,56`, `tabular-nums`, `whitespace-nowrap`, right aligned in columns. Zero is `R$ 0,00`, never a dash. A negative number uses the real minus before the symbol, `−R$ 1.234,56`, and screen readers hear "menos R$ 1.234,56".
+- **Display (`Money`).** `R$ 1.234,56`, `tabular-nums`, `whitespace-nowrap`, right aligned in columns. Zero is `R$ 0,00`, never a dash. A negative number uses the real minus before the symbol, `−R$ 1.234,56`, and screen readers hear "menos R$ 1.234,56". The plus of an entry follows the same form, with no space: `+R$ 1.500,00`, heard as "mais R$ 1.500,00".
 - **Direction of an entry** is always sign plus group name plus icon:
 
 | Group | Sign | Icon |
@@ -64,6 +65,7 @@ Changing book or period keeps focus on the control and announces "Mostrando {mê
 | Receita | + | `ArrowDownLeft` |
 | Gasto | − | `ArrowUpRight` |
 | Investimento | − | `ChartNoAxesColumnIncreasing` |
+| Resgate | + | `Undo2` |
 | Aporte | + | `HandCoins` |
 | Retirada | − | `LogOut` |
 
