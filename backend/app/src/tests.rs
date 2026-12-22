@@ -1354,7 +1354,9 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
         "SELECT oid::regclass::text FROM pg_class \
          WHERE relkind IN ('r', 'p') AND relname <> '_sqlx_migrations' \
          AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
-         AND NOT has_table_privilege('imobflix_app', oid, 'SELECT')",
+         AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
+         AND has_table_privilege('imobflix_app', oid, 'SELECT') \
+         AND (has_table_privilege('imobflix_app', oid, 'INSERT') OR oid = 'billing.plans'::regclass))",
     )
     .fetch_all(&app)
     .await

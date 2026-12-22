@@ -126,12 +126,12 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 1. Read the PRs since the last deploy for new variables and migrations.
 2. Back up (section 8).
-3. Press **Deploy**. The site is unavailable for a moment while the containers change.
+3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `migrate` or `rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
 4. Repeat checks 1 to 4.
 
 ## 7. Go back
 
-Choose the previous commit as the Git ref and press **Deploy**. Migrations are not undone: if the previous version does not start on the new schema, restore the backup from before the update, which **loses what was written since**.
+Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
 
 ## 8. Backup
 
@@ -152,7 +152,7 @@ Limit: the API itself delivers the audit, so whoever controls the API container 
 `deploy/postgres/roles.sh` creates the last two. It may run again at any time.
 
 - **New database:** nothing to do. Postgres runs it when the volume is empty.
-- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**; `migrate` fails, because Postgres does not know them yet. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
+- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
 
   ```
   docker exec <postgres container> /docker-entrypoint-initdb.d/roles.sh

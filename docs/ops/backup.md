@@ -4,6 +4,8 @@ For Luan. The commands run on the server. `<project>` is the Compose project Eas
 
 The two backups go together: the database holds the file names, the bucket holds the files. Take them one right after the other, the database first.
 
+Evolution's database and files are **not** in this backup. If the server is lost, create the WhatsApp instance again (`deploy.md`, section 3); in `baileys` mode, scan the QR code again.
+
 ## Back up (daily)
 
 ```
