@@ -1,0 +1,107 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
+import { failureText } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormField } from "@/components/shared/form-field";
+import { PageHeader } from "@/components/shared/page-header";
+import { PasswordField } from "@/components/shared/password-field";
+import { passwordError } from "@/components/shared/password-rules";
+import { SubmitButton } from "@/components/shared/submit-button";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+import { replaceDocument, signInPath } from "@/lib/session";
+import { useResetPassword } from "../api/use-recovery";
+
+const schema = z.object({
+  password: z.string().superRefine((password, context) => {
+    const message = passwordError(password);
+    if (message) context.addIssue({ code: "custom", message });
+  }),
+});
+
+function takeTokenFromUrl() {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+  if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  return token || null;
+}
+
+export function ResetPage() {
+  const [token, setToken] = useState<string | null>();
+
+  useEffect(() => {
+    const takeToken = () => setToken(takeTokenFromUrl());
+    const afterRouterStarts = setTimeout(takeToken);
+    window.addEventListener("hashchange", takeToken);
+    return () => {
+      clearTimeout(afterRouterStarts);
+      window.removeEventListener("hashchange", takeToken);
+    };
+  }, []);
+
+  if (token === null) {
+    return (
+      <div key="invalid" className="space-y-6">
+        <PageHeader title="Este link não vale mais" description="Ele pode ter expirado ou já ter sido usado." />
+        <Button asChild className="h-11 w-full">
+          <Link href="/recuperar-senha">Pedir novo link</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div key="form" className="space-y-6">
+      <PageHeader title="Criar nova senha" description="Ao salvar, você sairá de todos os aparelhos." />
+      <ResetForm key={token} token={token} onInvalid={() => setToken((current) => (current === token ? null : current))} />
+    </div>
+  );
+}
+
+function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid: () => void }) {
+  const { mutateAsync, isPending, isSuccess, error } = useResetPassword();
+  const { control, formState, handleSubmit, register, setError } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { password: "" },
+  });
+  const password = useWatch({ control, name: "password" });
+
+  const submit = handleSubmit(async (values) => {
+    if (isPending || isSuccess) return;
+    try {
+      await mutateAsync({ token, password: values.password });
+      replaceDocument(signInPath({ notice: "senha-alterada" }));
+    } catch (failure) {
+      if (!(failure instanceof ApiError)) return;
+      if (failure.status === 404) onInvalid();
+      if (failure.detail?.field === "password") {
+        setError("password", { message: failure.detail.message }, { shouldFocus: true });
+      }
+    }
+  });
+
+  return (
+    <form noValidate method="post" onSubmit={submit}>
+      <fieldset disabled={!token} className="space-y-6">
+        {error && !formState.errors.password && <FormAlert>{failureText(error)}</FormAlert>}
+        <FormField label="Nova senha" error={formState.errors.password?.message}>
+          {(field) => (
+            <PasswordField
+              {...field}
+              {...register("password")}
+              value={password}
+              showRules
+              autoComplete="new-password"
+            />
+          )}
+        </FormField>
+        <SubmitButton pending={isPending || isSuccess} pendingLabel="Salvando…">
+          Salvar nova senha
+        </SubmitButton>
+      </fieldset>
+    </form>
+  );
+}

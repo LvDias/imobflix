@@ -65,6 +65,16 @@ describe("SignInPage", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/cadastro/verificacao"));
   });
 
+  it.each(["", "?voltar=%2Fclientes%3Fpage%3D2"])(
+    "goes to the second step from /entrar%s and keeps the return page",
+    async (search) => {
+      server.use(signIn(() => HttpResponse.json({ data: { status: "second_step_required" } })));
+      renderPage(search);
+      await fillAndSubmit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/entrar/verificacao${search}`));
+    },
+  );
+
   it("asks for empty fields without calling the API and focuses the first one", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));

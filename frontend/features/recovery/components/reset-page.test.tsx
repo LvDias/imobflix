@@ -1,0 +1,124 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { replaceDocument } from "@/lib/session";
+import { server } from "@/test/server";
+import { ResetPage } from "./reset-page";
+
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
+  replaceDocument: vi.fn(),
+}));
+
+const fail = (status: number, field: string | null = null, message = "Erro", headers = {}) =>
+  HttpResponse.json({ error: { code: status === 429 ? "rate_limited" : "error", message, field } }, { status, headers });
+const noContent = () => new HttpResponse(null, { status: 204 });
+
+function mockResets(...answers: (() => Response)[]) {
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/password-resets", async ({ request }) => {
+      bodies.push(await request.json());
+      return (answers[bodies.length - 1] ?? noContent)();
+    }),
+  );
+  return bodies;
+}
+
+function renderPage(hash = "#token=abc") {
+  window.history.replaceState(null, "", `/redefinir-senha${hash}`);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ResetPage />
+    </QueryClientProvider>,
+  );
+}
+
+const password = () => screen.getByLabelText("Nova senha");
+const invalid = () => screen.findByRole("heading", { level: 1, name: "Este link não vale mais" });
+
+async function save(value = "senhalonga1!") {
+  await waitFor(() => expect(password()).toBeEnabled());
+  await userEvent.clear(password());
+  await userEvent.type(password(), value);
+  await userEvent.click(screen.getByRole("button", { name: "Salvar nova senha" }));
+}
+
+afterEach(() => vi.mocked(replaceDocument).mockReset());
+
+describe("ResetPage", () => {
+  it("takes the token out of the address at once and sends it only on save", async () => {
+    const bodies = mockResets();
+    renderPage();
+    await waitFor(() => expect(password()).toBeEnabled());
+    expect(window.location.href).toBe("http://localhost:3000/redefinir-senha");
+    expect(password()).toHaveAttribute("autocomplete", "new-password");
+    expect(password().closest("form")).toHaveAttribute("method", "post");
+    expect(bodies).toEqual([]);
+    await save();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=senha-alterada"));
+    expect(bodies).toEqual([{ token: "abc", password: "senhalonga1!" }]);
+    expect(screen.getByRole("button", { name: "Salvando…" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.each(["", "#token=", "#outro=abc"])("with the fragment '%s' says that the link is not valid", async (hash) => {
+    renderPage(hash);
+    expect(await invalid()).toBeInTheDocument();
+    expect(screen.getByText("Ele pode ter expirado ou já ter sido usado.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("href", "/recuperar-senha");
+    expect(screen.queryByLabelText("Nova senha")).not.toBeInTheDocument();
+  });
+
+  it("on 404 gives way to the same message, and a new link in the same tab opens the form again", async () => {
+    const bodies = mockResets(() => fail(404));
+    renderPage();
+    await save();
+    expect(await invalid()).toBeInTheDocument();
+    window.history.replaceState(null, "", "/redefinir-senha#token=novo");
+    fireEvent(window, new Event("hashchange"));
+    await save();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(bodies[1]).toEqual({ token: "novo", password: "senhalonga1!" });
+    expect(window.location.hash).toBe("");
+  });
+
+  it.each([
+    ["curta!", "Use pelo menos 10 caracteres."],
+    ["senhalonga12", "Inclua pelo menos um caractere especial, como ! @ # ?"],
+  ])("refuses the password %s without calling the API", async (value, text) => {
+    const bodies = mockResets();
+    renderPage();
+    await save(value);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(password()).toHaveFocus();
+    expect(bodies).toEqual([]);
+  });
+
+  it("keeps the link usable after a 422", async () => {
+    const bodies = mockResets(() => fail(422, "password", "Esta senha é muito comum. Escolha outra."));
+    renderPage();
+    await save("password123!");
+    expect(await screen.findByText("Esta senha é muito comum. Escolha outra.")).toBeInTheDocument();
+    expect(password()).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(bodies[1]).toEqual({ token: "abc", password: "senhalonga1!" });
+  });
+
+  it.each([
+    ["429", () => fail(429, null, "Erro", { "Retry-After": "60" }), "Muitas tentativas. Tente de novo em 1 minuto."],
+    ["5xx", () => fail(500), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+  ])("on a %s says why and keeps the password", async (_name, answer, text) => {
+    mockResets(answer);
+    renderPage();
+    await save();
+    expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
+    expect(password()).toHaveValue("senhalonga1!");
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+});
