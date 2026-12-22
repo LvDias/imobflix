@@ -9,12 +9,12 @@ import { CheckboxList } from "./checkbox-list";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 
-type MemberPickerProps = { legend: string; error?: string } & (
+type MemberPickerProps = { legend: string; error?: string; ref?: React.RefCallback<HTMLElement> } & (
   | { several: true; value: string[]; onChange: (memberIds: string[]) => void }
   | { several?: false; value: string; onChange: (memberId: string) => void }
 );
 
-export function MemberPicker({ legend, error, ...choice }: MemberPickerProps) {
+export function MemberPicker({ legend, error, ref, ...choice }: MemberPickerProps) {
   const groupRef = useRef<HTMLFieldSetElement>(null);
   const { data: members, isFetching, isLoadingError, refetch } = useAllMembers();
   const options = members?.map(({ id, name, is_current_user }) => ({
@@ -25,6 +25,7 @@ export function MemberPicker({ legend, error, ...choice }: MemberPickerProps) {
   if (options && !choice.several) {
     return (
       <RadioField
+        ref={ref}
         legend={legend}
         error={error}
         options={options.map(({ id, label }) => ({ value: id, label }))}
@@ -35,7 +36,14 @@ export function MemberPicker({ legend, error, ...choice }: MemberPickerProps) {
     );
   }
   return (
-    <FieldSet ref={groupRef} tabIndex={-1} className="gap-2">
+    <FieldSet
+      ref={(node) => {
+        groupRef.current = node;
+        ref?.(node);
+      }}
+      tabIndex={-1}
+      className="gap-2"
+    >
       <FieldLegend variant="label" className="mb-1">
         {legend}
       </FieldLegend>

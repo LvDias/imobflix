@@ -27,7 +27,7 @@ export type FollowUpSource = {
   update: (id: string, values: FollowUpValues) => Promise<unknown>;
   complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
-  reload: () => void;
+  reload: () => Promise<unknown>;
 };
 
 type Step =
@@ -73,9 +73,9 @@ export function FollowUpProvider({
     setOpen(false);
   }
 
-  function reportGone() {
+  async function reportGone() {
     toast.error("Este follow-up já foi concluído ou removido.");
-    source.reload();
+    await source.reload().catch(() => {});
   }
 
   async function remove({ id }: FollowUp) {
@@ -84,7 +84,7 @@ export function FollowUpProvider({
       toast.success("Follow-up removido.");
     } catch (error) {
       if (!isGone(error)) throw error;
-      reportGone();
+      await reportGone();
     }
   }
 
@@ -126,8 +126,8 @@ export function FollowUpProvider({
                 else close();
               });
             }}
-            onGone={() => {
-              reportGone();
+            onGone={async () => {
+              await reportGone();
               finish(step, close);
             }}
           />
@@ -143,8 +143,8 @@ export function FollowUpProvider({
             }}
             onGone={
               step.kind === "edit"
-                ? () => {
-                    reportGone();
+                ? async () => {
+                    await reportGone();
                     finish(step, close);
                   }
                 : undefined

@@ -57,7 +57,7 @@ describe("ActivitySheet", () => {
     await save();
     expect(await screen.findByText("Use uma data que já passou.")).toBeInTheDocument();
     expect(screen.getByText("Escreva a anotação.")).toBeInTheDocument();
-    const time = screen.getByLabelText("Hora");
+    const time = screen.getByLabelText("Horário");
     Object.defineProperty(time, "validity", { value: { badInput: true }, configurable: true });
     fireEvent.blur(time);
     await save();

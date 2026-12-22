@@ -8,11 +8,12 @@ import { FormField } from "@/components/shared/form-field";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { Input } from "@/components/ui/input";
 import { profileLabels, type ContactProfile } from "./contact-profiles";
+import { useCanSeeDocuments } from "./identity-fields";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 
 export type FoundContact = { id: string; name: string; whatsapp: string; profiles: ContactProfile[] };
-export type ContactQuery = { text: string } | { document: string };
+export type ContactQuery = { text: string } | { document: string } | { documentOrWhatsapp: string };
 export type SearchContacts = (query: ContactQuery, signal: AbortSignal) => Promise<FoundContact[]>;
 
 const maxResults = 5;
@@ -20,7 +21,9 @@ const rowClass =
   "flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground";
 
 export function toContactQuery(text: string): ContactQuery {
-  return isValidDocument("cpf", text) || isValidDocument("cnpj", text) ? { document: text } : { text };
+  if (!isValidDocument("cpf", text) && !isValidDocument("cnpj", text)) return { text };
+  const couldBePhone = !text.includes(".") && /^\d{2}9\d{8}$/.test(text.replace(/\D/g, ""));
+  return couldBePhone ? { documentOrWhatsapp: text } : { document: text };
 }
 
 function resultText(count: number) {
@@ -49,10 +52,13 @@ export function ContactSearch({
   const [text, setText] = useState("");
   const wanted = typed.trim();
   const enough = [...wanted].length >= 2;
+  const canSeeDocuments = useCanSeeDocuments();
+  const refused = !canSeeDocuments && "document" in toContactQuery(wanted);
+  const searching = enough && !refused;
   const query = useQuery({
     queryKey: ["customers", "contact-search", id, text],
     queryFn: ({ signal }) => search(toContactQuery(text), signal),
-    enabled: enough && text !== "",
+    enabled: searching && text === wanted,
     placeholderData: keepPreviousData,
     gcTime: 0,
   });
@@ -84,9 +90,10 @@ export function ContactSearch({
         )}
       </FormField>
       <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-        {enough && settled && query.isSuccess && resultText(query.data.length)}
+        {refused && "Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."}
+        {searching && settled && query.isSuccess && resultText(query.data.length)}
       </p>
-      {enough && query.isError && (
+      {searching && query.isError && (
         <LoadFailure
           retrying={query.isFetching}
           onRetry={() => {
@@ -97,8 +104,8 @@ export function ContactSearch({
           Não foi possível buscar.
         </LoadFailure>
       )}
-      {enough && !query.isError && !results && <LoadingRows />}
-      {enough && !query.isError && results && (
+      {searching && !query.isError && !results && <LoadingRows />}
+      {searching && !query.isError && results && (results.length > 0 || onCreate) && (
         <ul aria-label="Clientes encontrados" aria-busy={!settled} className="divide-y rounded-md border">
           {results.map((contact) => (
             <li key={contact.id}>

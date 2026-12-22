@@ -151,7 +151,7 @@ function FollowUps() {
     update: async () => {},
     complete: drop,
     remove: drop,
-    reload: () => {},
+    reload: async () => {},
   };
   return (
     <FollowUpProvider source={source}>

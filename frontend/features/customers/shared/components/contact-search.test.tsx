@@ -50,6 +50,7 @@ describe("ContactSearch", () => {
     await userEvent.type(field(), "zé");
     await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText("Nenhum cliente encontrado.")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(field()).toHaveFocus();
   });
 
@@ -69,5 +70,26 @@ describe("ContactSearch", () => {
     expect(toContactQuery("529.982.247-25")).toEqual({ document: "529.982.247-25" });
     expect(toContactQuery("11.222.333/0001-81")).toEqual({ document: "11.222.333/0001-81" });
     expect(toContactQuery("(62) 99999-0000")).toEqual({ text: "(62) 99999-0000" });
+  });
+
+  it("asks for both when a mobile number is also a valid CPF", () => {
+    expect(toContactQuery("62999989970")).toEqual({ documentOrWhatsapp: "62999989970" });
+    expect(toContactQuery("629.999.899-70")).toEqual({ document: "629.999.899-70" });
+  });
+
+  it("does not search by document without access to documents", async () => {
+    const search = vi.fn<SearchContacts>(async () => [bia]);
+    renderSignedIn(<ContactSearch search={search} onPick={() => {}} />, ["customer:read"]);
+    await userEvent.click(field());
+    await userEvent.paste("529.982.247-25");
+    expect(
+      await screen.findByText("Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."),
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(search).not.toHaveBeenCalled();
+    await userEvent.clear(field());
+    await userEvent.paste("62999989970");
+    expect(await screen.findByText("1 cliente encontrado.")).toBeInTheDocument();
+    expect(search.mock.calls[0][0]).toEqual({ documentOrWhatsapp: "62999989970" });
   });
 });

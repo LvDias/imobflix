@@ -112,7 +112,7 @@ function ActivityForm({
                 {...date}
                 label="Data"
                 error={errors.date?.message}
-                time={{ label: "Hora", error: errors.time?.message, ref: time.ref, ...timeInput(time.value, time.onChange) }}
+                time={{ label: "Horário", error: errors.time?.message, ref: time.ref, ...timeInput(time.value, time.onChange) }}
               />
             )}
           />

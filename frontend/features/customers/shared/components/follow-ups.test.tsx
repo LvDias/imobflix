@@ -42,7 +42,7 @@ function Example({
     openDeals: async () => [{ id: "outro", property_title: "Casa Exemplo" }],
     create: async () => {},
     update: async () => {},
-    reload: () => {},
+    reload: async () => {},
     ...change,
     complete: async (id, result) => {
       await change.complete?.(id, result);
@@ -175,6 +175,21 @@ describe("follow-ups", () => {
     );
   });
 
+  it("takes the focus to the person in charge when that is what is missing", async () => {
+    renderSignedIn(<Example items={[{ ...next, assignee: null }]} />);
+    await press(`Editar: ${next.action}`);
+    await screen.findByRole("radio", { name: "Caio Teste" });
+    await press("Salvar");
+    expect(await screen.findByText("Escolha o responsável.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("radiogroup", { name: "Responsável" })).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it("warns that a time that already passed today is late", async () => {
+    renderSignedIn(<Example items={[{ ...next, due_on: businessDate(), due_time: "00:00" }]} />);
+    await press(`Editar: ${next.action}`);
+    expect(await screen.findByText(/^Esta data já passou/)).toBeInTheDocument();
+  });
+
   it("edits with what was saved", async () => {
     const update = vi.fn(async () => {});
     renderSignedIn(<Example change={{ update }} />);
@@ -205,12 +220,15 @@ describe("follow-ups", () => {
   });
 
   it.each([404, 409])("reloads the list when someone was faster (%s)", async (status) => {
-    const reload = vi.fn();
+    let listUpdated = () => {};
+    const reload = vi.fn(() => new Promise<void>((resolve) => (listUpdated = resolve)));
     renderSignedIn(<Example change={{ reload, complete: () => Promise.reject(refusal(status)) }} />);
     await press(`Concluir: ${late.action}`);
     await screen.findByRole("dialog");
     await press("Concluir");
     expect((await screen.findAllByText("Este follow-up já foi concluído ou removido."))[0]).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    listUpdated();
     await closed();
     expect(reload).toHaveBeenCalledOnce();
   });

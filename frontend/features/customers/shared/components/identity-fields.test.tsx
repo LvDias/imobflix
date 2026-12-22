@@ -36,7 +36,7 @@ function Person({ saved, onSave = vi.fn(), reveal = vi.fn() }: {
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
 describe("identity and address fields", () => {
-  it("formats, checks and sends what was typed", async () => {
+  it("explains what is wrong", async () => {
     const onSave = vi.fn();
     renderSignedIn(<Person onSave={onSave} />);
     await userEvent.type(screen.getByLabelText("CPF"), "52998224724");
@@ -46,15 +46,21 @@ describe("identity and address fields", () => {
     expect(await screen.findByText("CPF inválido. Confira os números.")).toBeInTheDocument();
     expect(screen.getByText("RG inválido. Confira os caracteres.")).toBeInTheDocument();
     expect(screen.getByText("CEP inválido. Informe os 8 números.")).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("CPF"), "{Backspace}5");
-    await userEvent.type(screen.getByLabelText("RG"), " 12.345-x");
-    await userEvent.type(screen.getByLabelText("CEP"), "0000");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("formats and sends what was typed", async () => {
+    const onSave = vi.fn();
+    renderSignedIn(<Person onSave={onSave} />);
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
+    await userEvent.type(screen.getByLabelText("RG"), "12.345-x");
+    await userEvent.type(screen.getByLabelText("CEP"), "74000000");
     await userEvent.selectOptions(screen.getByLabelText("Estado (UF)"), "GO");
     await save();
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(onSave.mock.calls[0][0]).toMatchObject({
       document: "529.982.247-25",
-      rg: "SSP 12.345-x",
+      rg: "12.345-x",
       zip_code: "74000-000",
       state: "GO",
     });

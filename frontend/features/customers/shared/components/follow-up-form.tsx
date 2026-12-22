@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { businessDate, isValidDate } from "@/components/shared/business-date";
+import { isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentMember } from "../api/use-members";
 import { followUpSchema } from "../schemas/follow-up";
+import { isValidTime } from "../schemas/text";
 import { ContactSearch } from "./contact-search";
-import type { DueDate } from "./dates";
+import { isLate, type DueDate } from "./dates";
 import type { DealRef } from "./deal-link";
 import type { FollowUpSource } from "./follow-ups";
 import { isGone } from "./is-gone";
@@ -49,7 +50,7 @@ export function FollowUpForm({
   start: FollowUpStart;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: () => void;
-  onGone?: () => void;
+  onGone?: () => Promise<void>;
 }) {
   const { id: currentMemberId } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
@@ -69,7 +70,8 @@ export function FollowUpForm({
   const { errors, isDirty, isSubmitting } = formState;
   const dueOn = useWatch({ control, name: "due_on" });
   const chooseSelf = start.assignee === undefined;
-  const past = isValidDate(dueOn) && dueOn < businessDate();
+  const dueTime = useWatch({ control, name: "due_time" });
+  const past = isValidDate(dueOn) && isLate({ due_on: dueOn, due_time: isValidTime(dueTime) ? dueTime : null });
 
   useEffect(() => {
     if (chooseSelf && currentMemberId && !getValues("assignee_id")) {
@@ -88,7 +90,7 @@ export function FollowUpForm({
     try {
       await onSave({ ...values, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
-      if (onGone && isGone(error)) onGone();
+      if (onGone && isGone(error)) await onGone();
       else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -132,6 +134,7 @@ export function FollowUpForm({
         name="assignee_id"
         render={({ field }) => (
           <MemberPicker
+            ref={field.ref}
             legend="Responsável"
             value={field.value}
             onChange={field.onChange}
