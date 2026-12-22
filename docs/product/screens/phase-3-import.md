@@ -36,8 +36,8 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 - **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of two:
   - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
-  - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita."
-  The system does not recognize these lines: the person unticks them.
+  - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
+  The system does not recognize these lines: the person unticks them. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
 
