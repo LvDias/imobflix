@@ -112,11 +112,11 @@ fn random<const LENGTH: usize>() -> Result<[u8; LENGTH], UseCaseError> {
     Ok(bytes)
 }
 
-fn to_hex(bytes: &[u8]) -> String {
+pub(super) fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn key_from_hex(value: &str) -> Option<[u8; KEY_LENGTH]> {
+pub(super) fn key_from_hex(value: &str) -> Option<[u8; KEY_LENGTH]> {
     let digits: Vec<u8> = value
         .chars()
         .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))

@@ -7,12 +7,16 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::limits::AuthLimits;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
-use crate::infra::crypto::{Argon2PasswordHasher, AuthKeys, AwsLcSecrets};
-use crate::infra::database::PostgresRateLimitRepository;
+use crate::application::session_starter::SessionStarter;
+use crate::infra::crypto::{AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets};
+use crate::infra::database::{
+    PostgresMembershipRepository, PostgresRateLimitRepository, PostgresSessionRepository,
+};
 
 #[derive(Clone)]
 pub struct AuthConfig {
     pub keys: AuthKeys,
+    pub access_token_keys: AccessTokenKeys,
     pub limits: AuthLimits,
     pub trusted_proxies: Vec<IpNet>,
     pub evolution_webhook_key: Option<String>,
@@ -49,5 +53,13 @@ impl AuthContext {
             email_gateway,
             whatsapp_gateway,
         }
+    }
+
+    pub(crate) fn session_starter(&self) -> SessionStarter {
+        SessionStarter::new(
+            Arc::new(PostgresSessionRepository::new(self.pool.clone())),
+            Arc::new(PostgresMembershipRepository::new(self.pool.clone())),
+            self.secrets.clone(),
+        )
     }
 }

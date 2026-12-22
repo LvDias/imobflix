@@ -189,6 +189,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn it_passes_the_csrf_protection_with_only_its_own_token() {
+        let mut context = unreachable_context();
+        context.config.evolution_webhook_key = Some(KEY.to_string());
+        let api = crate::infra::http::router(context.clone());
+        let router = Router::new().nest("/api", crate::infra::http::protect(api, &context));
+
+        for (token, status) in [(valid_token(), 204), ("forged".to_string(), 401)] {
+            let request = Request::post("/api/webhooks/evolution")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::from(status_event("DELIVERED")))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), status);
+        }
+    }
+
+    #[tokio::test]
     async fn the_route_does_not_exist_without_a_key() {
         let status = post_event(None, Some(&valid_token()), status_event("READ")).await;
         assert_eq!(status, 404);
