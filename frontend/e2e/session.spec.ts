@@ -104,6 +104,26 @@ test("signing in returns to the wanted page, and signing out leaves nothing behi
   await expect(page).toHaveURL("/entrar?voltar=%2Fclientes");
 });
 
+test("the form accepts typing only once it can keep and send it", async ({ page, context }) => {
+  await fakeSession(context, { access: false, refresh: false });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/entrar", { waitUntil: "commit" });
+  await expect(page.getByLabel("E-mail")).toBeDisabled();
+  await expect(page.getByLabel("Senha", { exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeDisabled();
+  release();
+  await page.getByLabel("E-mail").fill("ana@exemplo.com");
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+  await expect(heading(page, "Início")).toBeVisible();
+});
+
 test("tabs opened together after the access expired refresh one at a time and stay signed in", async ({ context }) => {
   const session = await fakeSession(context, { access: false, refresh: true });
   const pages = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);

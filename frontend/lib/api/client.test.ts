@@ -79,10 +79,12 @@ describe("session refresh", () => {
     expect(calls).toEqual(["me", "refresh"]);
   });
 
-  it("does not report a signed-out person when the refresh itself fails", async () => {
-    expiredAccess({ refresh: () => new HttpResponse(null, { status: 500 }) });
-    expect((await api.GET("/api/me")).response.status).toBe(500);
-    expiredAccess({ refresh: () => HttpResponse.error() });
+  it.each([
+    ["500", () => new HttpResponse(null, { status: 500 })],
+    ["403", () => new HttpResponse(null, { status: 403 })],
+    ["network failure", () => HttpResponse.error()],
+  ])("fails without an API answer when the refresh gets a %s", async (_name, refresh) => {
+    expiredAccess({ refresh });
     await expect(api.GET("/api/me")).rejects.toThrow();
   });
 

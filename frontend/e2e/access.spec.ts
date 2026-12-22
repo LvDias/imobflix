@@ -92,7 +92,11 @@ test("fields and dialog work with the keyboard at 360px", async ({ page }) => {
 });
 
 test("Configurações shows every row to the owner and a full-width Sair at 360px", async ({ page }) => {
-  await page.route("**/api/sign-out", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/sign-out", async (route) => {
+    await page.route("**/api/me", (me) => me.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "Entre" } } }));
+    await page.route("**/api/sessions/refresh", (refresh) => refresh.fulfill({ status: 401 }));
+    await route.fulfill({ status: 204 });
+  });
   await open(page, "/configuracoes", 360);
   const main = page.getByRole("main");
   await expect(main.getByRole("link")).toHaveCount(5);

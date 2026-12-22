@@ -21,11 +21,12 @@ const refreshedAtKey = "session-refreshed-at";
 const accessRoutes = /^\/api\/sign-(in|out|ups)(\/|$)/;
 
 async function refreshSession(url: string, refreshedAt: string | null) {
-  if (localStorage.getItem(refreshedAtKey) !== refreshedAt) return null;
+  if (localStorage.getItem(refreshedAtKey) !== refreshedAt) return true;
   const response = await globalThis.fetch(new URL("/api/sessions/refresh", url), { method: "POST", keepalive: true });
-  if (!response.ok) return response;
+  if (response.status === 401) return false;
+  if (!response.ok) throw new Error(`Session refresh responded ${response.status}`);
   localStorage.setItem(refreshedAtKey, String(Date.now()));
-  return null;
+  return true;
 }
 
 async function send(request: Request) {
@@ -35,9 +36,8 @@ async function send(request: Request) {
   const refreshedAt = localStorage.getItem(refreshedAtKey);
   const response = await globalThis.fetch(request.clone());
   if (response.status !== 401) return response;
-  const failure = await navigator.locks.request(sessionLock, () => refreshSession(request.url, refreshedAt));
-  if (failure) return failure.status === 401 ? response : failure;
-  return globalThis.fetch(request);
+  const refreshed = await navigator.locks.request(sessionLock, () => refreshSession(request.url, refreshedAt));
+  return refreshed ? globalThis.fetch(request) : response;
 }
 
 export const api = createClient<paths>({

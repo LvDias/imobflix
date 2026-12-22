@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Info } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -24,9 +24,12 @@ const schema = z.object({
   password: z.string().min(1, requiredField),
 });
 
+const subscribeNever = () => () => {};
+
 const linkClass = "text-primary underline-offset-4 hover:underline";
 
 export function SignInPage() {
+  const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { isSuccess: signedIn, isFetching } = useCurrentUser();
   const { mutateAsync, isIdle, isSuccess, error } = useSignIn();
   const { control, formState, handleSubmit, register, setError, setFocus, setValue } = useForm({
@@ -67,34 +70,36 @@ export function SignInPage() {
       <Suspense>
         <Notice />
       </Suspense>
-      <form noValidate method="post" className="space-y-6" onSubmit={submit}>
-        {error && !formState.errors.email && <FormAlert>{failureText(error)}</FormAlert>}
-        <FormField label="E-mail" error={formState.errors.email?.message}>
-          {(field) => (
-            <Input
-              {...field}
-              {...register("email")}
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              className="md:h-11"
-            />
-          )}
-        </FormField>
-        <div className="space-y-2">
-          <FormField label="Senha" error={formState.errors.password?.message}>
+      <form noValidate method="post" onSubmit={submit}>
+        <fieldset disabled={!interactive} className="space-y-6">
+          {error && !formState.errors.email && <FormAlert>{failureText(error)}</FormAlert>}
+          <FormField label="E-mail" error={formState.errors.email?.message}>
             {(field) => (
-              <PasswordField {...field} {...register("password")} value={password} autoComplete="current-password" />
+              <Input
+                {...field}
+                {...register("email")}
+                type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="md:h-11"
+              />
             )}
           </FormField>
-          <Link href="/recuperar-senha" className={`inline-flex h-11 items-center rounded-md text-sm ${linkClass}`}>
-            Esqueci minha senha
-          </Link>
-        </div>
-        <SubmitButton pending={formState.isSubmitting || isSuccess} pendingLabel="Entrando…">
-          Entrar
-        </SubmitButton>
+          <div className="space-y-2">
+            <FormField label="Senha" error={formState.errors.password?.message}>
+              {(field) => (
+                <PasswordField {...field} {...register("password")} value={password} autoComplete="current-password" />
+              )}
+            </FormField>
+            <Link href="/recuperar-senha" className={`inline-flex h-11 items-center rounded-md text-sm ${linkClass}`}>
+              Esqueci minha senha
+            </Link>
+          </div>
+          <SubmitButton pending={formState.isSubmitting || isSuccess} pendingLabel="Entrando…">
+            Entrar
+          </SubmitButton>
+        </fieldset>
       </form>
       <p className="text-sm">
         Ainda não tem cadastro?{" "}
