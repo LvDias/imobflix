@@ -1,0 +1,61 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { createQueryClient } from "@/components/shared/providers";
+import { ApiError } from "@/lib/api/client";
+import { currentUserKey } from "@/lib/session";
+import { server } from "@/test/server";
+import type { FoundContact } from "./contact-search";
+
+export const ana = { id: "membro-ana", name: "Ana Exemplo" };
+export const bia: FoundContact = {
+  id: "bia",
+  name: "Bia Inventada",
+  whatsapp: "+5562999990000",
+  profiles: ["buyer", "investor"],
+};
+
+export const member = (id: string, name: string, is_current_user = false) => ({
+  id,
+  name,
+  email: null,
+  role: "broker",
+  finance_granted: false,
+  is_current_user,
+});
+
+export function serveMembers(members = [member("membro-caio", "Caio Teste"), member("membro-ana","Ana Exemplo", true)]) {
+  server.use(
+    http.get("*/api/members", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const page = Number(params.get("page"));
+      const per_page = Number(params.get("per_page"));
+      return HttpResponse.json({
+        data: members.slice((page - 1) * per_page, page * per_page),
+        meta: { page, per_page, total: members.length },
+      });
+    }),
+  );
+}
+
+export function renderSignedIn(ui: React.ReactNode, permissions = ["customer:read", "customer:document"]) {
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { retry: false } });
+  client.setQueryData(currentUserKey, {
+    id: "pessoa-ana",
+    name: "Ana Exemplo",
+    email: "ana@exemplo.com",
+    phone: "+5511912345678",
+    workspace: { id: "conta", role: "broker", permissions },
+  });
+  client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return render(ui, { wrapper });
+}
+
+export const refusal = (status: number, field: string | null = null, message = "Erro", retryAfter?: number) =>
+  new ApiError(new Response(null, { status, headers: retryAfter ? { "Retry-After": String(retryAfter) } : {} }), {
+    error: { code: "error", field, message },
+  });

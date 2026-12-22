@@ -1,0 +1,87 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { DocumentUpload, type UploadDocument } from "./document-upload";
+import { refusal, renderSignedIn } from "./test-support";
+
+const pdf = new File(["%PDF"], "documento.pdf", { type: "application/pdf" });
+const input = () => screen.getByLabelText<HTMLInputElement>("Arquivo", { selector: "input" });
+const chooseKind = () => userEvent.selectOptions(screen.getByLabelText("Tipo do documento"), "RG ou CNH");
+
+function sized(size: number) {
+  const file = new File(["%PDF"], "grande.pdf", { type: "application/pdf" });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+describe("DocumentUpload", () => {
+  it("asks for the kind before the file", async () => {
+    renderSignedIn(<DocumentUpload savedCount={0} upload={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Escolher arquivo" }));
+    expect(screen.getByText("Escolha o tipo do documento.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tipo do documento")).toHaveFocus();
+  });
+
+  it("sends one file with its kind and shows the progress", async () => {
+    let finish = () => {};
+    const upload = vi.fn<UploadDocument>((_document, { onProgress }) => {
+      onProgress(0.426);
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
+    renderSignedIn(<DocumentUpload savedCount={49} upload={upload} />);
+    await chooseKind();
+    await userEvent.upload(input(), pdf);
+    expect(await screen.findByText("Enviando… 42%")).toBeInTheDocument();
+    expect(upload.mock.calls[0][0]).toEqual({ file: pdf, kind: "identity" });
+    expect(screen.getByRole("button", { name: "Escolher arquivo" })).toHaveAttribute("aria-disabled", "true");
+    finish();
+    expect(await screen.findByText("Arquivo enviado.")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("cancels the request itself", async () => {
+    let signal: AbortSignal | undefined;
+    const upload: UploadDocument = (_document, options) =>
+      new Promise((_resolve, reject) => {
+        signal = options.signal;
+        options.signal.addEventListener("abort", () => reject(options.signal.reason));
+      });
+    renderSignedIn(<DocumentUpload savedCount={0} upload={upload} />);
+    await chooseKind();
+    await userEvent.upload(input(), pdf);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar envio" }));
+    expect(signal?.aborted).toBe(true);
+    expect(await screen.findByText("Envio cancelado.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher arquivo" })).toHaveFocus();
+    expect(screen.queryByText(/O envio falhou/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [new File(["GIF"], "foto.gif", { type: "image/gif" }), "Este arquivo não é PDF, JPG, PNG ou WebP."],
+    [sized(20 * 1024 * 1024 + 1), "O arquivo passa de 20 MB."],
+  ])("refuses %o before sending", async (file, problem) => {
+    const upload = vi.fn();
+    renderSignedIn(<DocumentUpload savedCount={0} upload={upload} />);
+    await chooseKind();
+    await userEvent.setup({ applyAccept: false }).upload(input(), file);
+    expect(await screen.findByText(problem)).toBeInTheDocument();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
+    [new Error("rede"), "O envio falhou. Tente de novo."],
+  ])("explains a refusal: %s", async (error, problem) => {
+    renderSignedIn(<DocumentUpload savedCount={0} upload={() => Promise.reject(error)} />);
+    await chooseKind();
+    await userEvent.upload(input(), sized(20 * 1024 * 1024));
+    expect(await screen.findByText(problem)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  });
+
+  it("stops at 50 files", async () => {
+    renderSignedIn(<DocumentUpload savedCount={50} upload={vi.fn()} />);
+    expect(screen.getByText("Já são 50 arquivos aqui. Remova algum antes de enviar outro.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher arquivo" })).toHaveAttribute("aria-disabled", "true");
+  });
+});

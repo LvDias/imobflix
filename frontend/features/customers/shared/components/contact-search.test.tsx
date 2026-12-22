@@ -1,0 +1,73 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ContactSearch, toContactQuery, type SearchContacts } from "./contact-search";
+import { bia, renderSignedIn } from "./test-support";
+
+const field = () => screen.getByRole("searchbox", { name: "Buscar cliente" });
+
+describe("ContactSearch", () => {
+  it("searches once after the typing stops, from 2 characters on", async () => {
+    const search = vi.fn<SearchContacts>(async () => [bia]);
+    const onPick = vi.fn();
+    renderSignedIn(<ContactSearch search={search} onPick={onPick} />);
+    await userEvent.type(field(), "b");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(search).not.toHaveBeenCalled();
+    await userEvent.type(field(), "ia");
+    expect(await screen.findByText("1 cliente encontrado.")).toBeInTheDocument();
+    expect(search).toHaveBeenCalledOnce();
+    expect(search.mock.calls[0][0]).toEqual({ text: "bia" });
+    const row = screen.getByRole("button", { name: /Bia Inventada/ });
+    expect(row).toHaveTextContent("(62) 99999-0000 · Comprador");
+    await userEvent.click(row);
+    expect(onPick).toHaveBeenCalledWith(bia);
+  });
+
+  it("shows at most 5 and offers a new customer last", async () => {
+    const people = Array.from({ length: 7 }, (_, index) => ({ ...bia, id: String(index), name: `Pessoa ${index}` }));
+    const onCreate = vi.fn();
+    renderSignedIn(<ContactSearch search={async () => people} onPick={() => {}} onCreate={onCreate} />);
+    await userEvent.type(field(), "pessoa");
+    const list = await screen.findByRole("list", { name: "Clientes encontrados" });
+    const buttons = within(list).getAllByRole("button");
+    expect(buttons).toHaveLength(6);
+    await userEvent.click(buttons[5]);
+    expect(buttons[5]).toHaveTextContent("Cadastrar novo cliente");
+    expect(onCreate).toHaveBeenCalledOnce();
+  });
+
+  it("does not let someone already in the deal be picked", async () => {
+    renderSignedIn(<ContactSearch search={async () => [bia]} onPick={() => {}} participantIds={["bia"]} />);
+    await userEvent.type(field(), "bia");
+    expect(await screen.findByText(/Já participa/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Bia/ })).not.toBeInTheDocument();
+  });
+
+  it("says when nobody is found, and tries again after a failure", async () => {
+    const search = vi.fn<SearchContacts>().mockRejectedValueOnce(new Error("rede")).mockResolvedValue([]);
+    renderSignedIn(<ContactSearch search={search} onPick={() => {}} />);
+    await userEvent.type(field(), "zé");
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Nenhum cliente encontrado.")).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+  });
+
+  it("never sends the form around it on Enter", async () => {
+    const onSubmit = vi.fn();
+    renderSignedIn(
+      <form onSubmit={onSubmit}>
+        <ContactSearch search={async () => []} onPick={() => {}} />
+      </form>,
+    );
+    await userEvent.type(field(), "bia{Enter}");
+    await waitFor(() => expect(screen.getByText("Nenhum cliente encontrado.")).toBeInTheDocument());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a whole CPF or CNPJ apart from the text", () => {
+    expect(toContactQuery("529.982.247-25")).toEqual({ document: "529.982.247-25" });
+    expect(toContactQuery("11.222.333/0001-81")).toEqual({ document: "11.222.333/0001-81" });
+    expect(toContactQuery("(62) 99999-0000")).toEqual({ text: "(62) 99999-0000" });
+  });
+});
