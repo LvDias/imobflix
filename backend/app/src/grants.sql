@@ -55,7 +55,11 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.accounts,
     finance.cards,
     finance.entries,
-    finance.opening_balances
+    finance.opening_balances,
+    finance.recurring_charges,
+    finance.charge_payments,
+    finance.charge_emails
     TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON finance.book_access TO imobflix_app;
+GRANT DELETE ON finance.charge_emails TO imobflix_app;
 GRANT SELECT, INSERT ON finance.card_previous_days, finance.actions TO imobflix_app;

@@ -1,5 +1,6 @@
 mod amount;
 mod billing_day;
+mod charge_schedule;
 mod entry_options;
 mod last_digits;
 mod month;
@@ -10,6 +11,7 @@ pub mod text;
 
 pub use amount::Amount;
 pub use billing_day::BillingDay;
+pub use charge_schedule::ChargeSchedule;
 pub(crate) use entry_options::text_enum;
 pub use entry_options::{
     BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, OriginKind, PaymentMethod, Risk,

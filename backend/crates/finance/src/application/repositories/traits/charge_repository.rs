@@ -1,0 +1,74 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::application::action::Action;
+use crate::application::entry_batch::EntryBatch;
+use crate::enterprise::entities::{ChargePayment, RecurringCharge};
+
+pub enum PaymentChange {
+    Recorded(ChargePayment),
+    Undone(ChargePayment),
+}
+
+pub struct ChargeChange {
+    pub before: RecurringCharge,
+    pub after: RecurringCharge,
+    pub payment: Option<(PaymentChange, EntryBatch)>,
+    pub event: OutboxEvent,
+}
+
+#[async_trait]
+pub trait ChargeRepository: Send + Sync {
+    async fn registered_by(&self, action: &Action) -> Result<Option<Uuid>, UseCaseError>;
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        book_ids: &[Uuid],
+    ) -> Result<Vec<RecurringCharge>, UseCaseError>;
+
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<RecurringCharge>, UseCaseError>;
+
+    async fn last_payments(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        charge_id: Uuid,
+        limit: u32,
+    ) -> Result<Vec<ChargePayment>, UseCaseError>;
+
+    async fn create(
+        &self,
+        charge: &RecurringCharge,
+        action: &Action,
+        event: &OutboxEvent,
+    ) -> Result<Uuid, UseCaseError>;
+
+    async fn save(&self, change: &ChargeChange) -> Result<(), UseCaseError>;
+
+    async fn workspaces_with_notices(&self) -> Result<Vec<Uuid>, UseCaseError>;
+
+    async fn claim_email(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+        day: Date,
+        now: OffsetDateTime,
+    ) -> Result<Option<Uuid>, UseCaseError>;
+
+    async fn email_sent(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    async fn clear_emails(&self, before: Date) -> Result<(), UseCaseError>;
+}
