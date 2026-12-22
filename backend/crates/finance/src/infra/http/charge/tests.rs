@@ -14,7 +14,9 @@ use crate::application::ports::{FinanceMember, InMemoryChargeMailer, InMemoryFin
 use crate::application::usecases::charge::send_notices::SendChargeNoticesRequest;
 use crate::context::FinanceContext;
 use crate::enterprise::value_objects::EntryGroup;
-use crate::test_support::{Catalog, actor, grant, insert_book, member, migrated, owner};
+use crate::test_support::{
+    Catalog, actor, grant, insert_book, insert_transfer, member, migrated, owner,
+};
 
 struct Scene {
     app: Router,
@@ -350,7 +352,7 @@ async fn a_payment_paired_with_another_book_is_not_undone_and_both_sides_stay(po
     let entry_id: Uuid = recorded["entry_id"].as_str().unwrap().parse().unwrap();
 
     let other = Catalog::stored(&pool, scene.ana.workspace_id()).await;
-    let transfer_id = Uuid::now_v7();
+    let transfer_id = insert_transfer(&pool, scene.ana.workspace_id()).await;
     sqlx::query("UPDATE finance.entries SET transfer_id = $1 WHERE id = $2")
         .bind(transfer_id)
         .bind(entry_id)

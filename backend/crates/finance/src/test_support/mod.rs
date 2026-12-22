@@ -271,6 +271,17 @@ pub async fn insert_invoice_payment(
     id
 }
 
+pub async fn insert_transfer(pool: &PgPool, workspace_id: Uuid) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO finance.transfers (id, workspace_id) VALUES ($1, $2)")
+        .bind(id)
+        .bind(workspace_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
 pub async fn insert_catalog(pool: &PgPool, catalog: &BookCatalog) -> Result<(), sqlx::Error> {
     for category in &catalog.categories {
         let data = category.data();

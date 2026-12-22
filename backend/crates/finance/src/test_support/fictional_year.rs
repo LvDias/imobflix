@@ -7,7 +7,8 @@ use time::macros::{date, format_description};
 use uuid::Uuid;
 
 use super::{
-    card, cents, entry_data, insert_book, insert_catalog, insert_invoice_payment, migrated, owner,
+    card, cents, entry_data, insert_book, insert_catalog, insert_invoice_payment, insert_transfer,
+    migrated, owner,
 };
 use crate::application::entry_batch::EntryBatch;
 use crate::application::repositories::traits::EntryRepository;
@@ -87,6 +88,12 @@ impl FictionalYear {
             };
             payments.insert((row.card, closing_on), id);
             year.payments.insert(row.id, id);
+        }
+        for row in rows().iter().filter(|row| row.is_transferred()) {
+            if !links.contains_key(row.link) {
+                let id = insert_transfer(pool, year.owner.workspace_id()).await;
+                links.insert(row.link, id);
+            }
         }
         let entries: Vec<Entry> = rows()
             .iter()
@@ -178,6 +185,10 @@ impl Row {
         !self.card.is_empty() && self.status == EntryStatus::Settled
     }
 
+    fn is_transferred(&self) -> bool {
+        self.link.starts_with("transfer-") || self.link.starts_with("owner-paid-")
+    }
+
     fn entry(&self, catalog: &BookCatalog, link: Uuid, invoice_payment_id: Option<Uuid>) -> Entry {
         let category = catalog
             .categories
@@ -196,8 +207,7 @@ impl Row {
             .map(Card::id);
         assert_eq!(subcategory_id.is_none(), self.subcategory.is_empty());
         assert_eq!(card_id.is_none(), self.card.is_empty());
-        let transferred =
-            self.link.starts_with("transfer-") || self.link.starts_with("owner-paid-");
+        let transferred = self.is_transferred();
         let data = EntryData {
             date: self.date,
             description: self.description.into(),

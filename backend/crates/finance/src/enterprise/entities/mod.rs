@@ -17,6 +17,7 @@ mod payoff_plan;
 mod recurring_charge;
 mod reserve;
 mod subcategory;
+mod transfer;
 
 pub use account::{Account, AccountData};
 pub use asset::{Asset, AssetData};
@@ -42,3 +43,4 @@ pub use reserve::{
     Reserve, ReserveGoal, ReserveGoalData, ReserveMovements, ReserveTarget, ReserveWindow,
 };
 pub use subcategory::{Subcategory, SubcategoryData};
+pub use transfer::Transfer;
