@@ -3,6 +3,7 @@ use shared_kernel::UseCaseError;
 pub const SHORT: usize = 120;
 pub const TITLE: usize = 200;
 pub const LONG: usize = 2_000;
+pub const MIN_YEAR: i32 = 1900;
 
 const STATES: [&str; 27] = [
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE",

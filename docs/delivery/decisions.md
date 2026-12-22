@@ -42,6 +42,17 @@ Taken by the developer of the task; all reversible.
 - **The audit of a contact says that the name changed, without the name,** because audit records cannot be erased and an anonymized person must not remain there.
 - **WhatsApp accepts the same numbers as the client:** Brazilian mobiles and landlines, and any E.164 number with a known country code.
 
+## 2026-12-22 — Phase 2, activities and follow-ups (C3)
+
+Taken by the developer of the task; all reversible. Contract in `docs/conventions/customers-activities.md`.
+
+- **The action of a follow-up has up to 200 characters,** in one line.
+- **A follow-up with a time is late once that minute passes,** on the board, in the agenda and on the screen alike.
+- **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
+- **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
+- **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
+- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)

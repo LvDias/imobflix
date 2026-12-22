@@ -1,0 +1,94 @@
+pub mod complete;
+pub mod list;
+pub mod register;
+pub mod remove;
+pub mod update;
+
+use shared_kernel::UseCaseError;
+use time::{Date, Time};
+use uuid::Uuid;
+
+use crate::application::ports::Member;
+use crate::application::repositories::traits::FollowUpRecord;
+use crate::enterprise::entities::FollowUpData;
+
+pub struct FollowUpFields {
+    pub contact_id: Uuid,
+    pub deal_id: Option<Uuid>,
+    pub assignee_id: Uuid,
+    pub action: String,
+    pub due_on: Date,
+    pub due_time: Option<Time>,
+}
+
+impl FollowUpFields {
+    fn into_data(self, members: &[Member]) -> Result<FollowUpData, UseCaseError> {
+        let assignee = active(members)
+            .find(|member| member.id == self.assignee_id)
+            .ok_or_else(|| {
+                UseCaseError::validation(
+                    "assignee_id",
+                    "Escolha um responsável que faz parte da conta.",
+                )
+            })?;
+        Ok(FollowUpData {
+            contact_id: self.contact_id,
+            deal_id: self.deal_id,
+            assignee_id: assignee.user_id,
+            action: self.action,
+            due_on: self.due_on,
+            due_time: self.due_time,
+        })
+    }
+}
+
+pub struct FollowUpView {
+    pub record: FollowUpRecord,
+    pub assignee: Option<Member>,
+}
+
+impl FollowUpView {
+    fn new(record: FollowUpRecord, members: &[Member]) -> Self {
+        let user_id = record.follow_up.data().assignee_id;
+        Self {
+            assignee: active(members)
+                .find(|member| member.user_id == user_id)
+                .cloned(),
+            record,
+        }
+    }
+}
+
+fn active(members: &[Member]) -> impl Iterator<Item = &Member> {
+    members.iter().filter(|member| member.is_active)
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::*;
+    use crate::enterprise::entities::FollowUp;
+    pub use crate::test_support::member as person;
+
+    pub fn fields(assignee_id: Uuid) -> FollowUpFields {
+        FollowUpFields {
+            contact_id: Uuid::now_v7(),
+            deal_id: None,
+            assignee_id,
+            action: "Texto reservado".into(),
+            due_on: date!(2026 - 12 - 22),
+            due_time: None,
+        }
+    }
+
+    pub fn follow_up(workspace_id: Uuid, assignee: &Member) -> FollowUp {
+        let data = fields(assignee.id)
+            .into_data(&[Member {
+                is_active: true,
+                ..assignee.clone()
+            }])
+            .unwrap();
+        FollowUp::new(workspace_id, data).unwrap()
+    }
+}

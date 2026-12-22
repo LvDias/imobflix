@@ -1,8 +1,12 @@
 use serde_json::{Value, json};
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Contact, ContactData, Deal, DealParty, Lead, Stage};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityTarget, Contact, ContactData, Deal, DealParty, FollowUp,
+    Lead, Stage,
+};
 use crate::enterprise::value_objects::{LeadSource, PropertyUse};
 
 pub fn contact_event(
@@ -173,6 +177,95 @@ pub fn lead_event(
         }
     }
     AuditEntry::new(actor, action, "lead", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn activity_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Activity>,
+    after: &Activity,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = changed_fields(before.map(activity_fields), activity_fields(after), "text");
+    AuditEntry::new(actor, action, "activity", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn follow_up_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&FollowUp>,
+    after: &FollowUp,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = changed_fields(
+        before.map(follow_up_fields),
+        follow_up_fields(after),
+        "action",
+    );
+    AuditEntry::new(actor, action, "follow_up", after.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+type Fields = Vec<(&'static str, Value)>;
+
+fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> AuditChanges {
+    let before = before.unwrap_or_default();
+    after
+        .into_iter()
+        .filter(|(field, value)| {
+            let old = before.iter().find(|(name, _)| name == field);
+            old.map_or(&Value::Null, |(_, old)| old) != value
+        })
+        .fold(AuditChanges::new(), |changes, (field, value)| {
+            if field == free_text {
+                changes.changed(field)
+            } else {
+                changes.value(field, value)
+            }
+        })
+}
+
+fn activity_fields(activity: &Activity) -> Fields {
+    let data = activity.data();
+    let ActivityContent::Record {
+        target,
+        kind,
+        text,
+        amount_cents,
+    } = &data.content
+    else {
+        return Vec::new();
+    };
+    let target = match target {
+        ActivityTarget::Contact(id) => ("contact_id", json!(id)),
+        ActivityTarget::Deal(id) => ("deal_id", json!(id)),
+    };
+    vec![
+        target,
+        ("kind", json!(kind.as_str())),
+        ("occurred_at", json!(data.occurred_at.format(&Rfc3339).ok())),
+        ("amount_cents", json!(amount_cents)),
+        ("text", json!(text)),
+    ]
+}
+
+fn follow_up_fields(follow_up: &FollowUp) -> Fields {
+    let data = follow_up.data();
+    vec![
+        ("contact_id", json!(data.contact_id)),
+        ("deal_id", json!(data.deal_id)),
+        ("assignee_id", json!(data.assignee_id)),
+        ("action", json!(data.action)),
+        ("due_on", json!(data.due_on.to_string())),
+        (
+            "due_time",
+            json!(data.due_time.map(|time| time.to_string())),
+        ),
+        (
+            "completed",
+            follow_up
+                .completed_at()
+                .map_or(Value::Null, |_| json!(true)),
+        ),
+    ]
 }
 
 fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {

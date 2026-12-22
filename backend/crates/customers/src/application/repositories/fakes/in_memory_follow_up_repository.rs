@@ -1,0 +1,153 @@
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
+};
+use crate::enterprise::entities::{Activity, FollowUp, business_minute};
+
+#[derive(Default)]
+pub struct InMemoryFollowUpRepository {
+    follow_ups: Mutex<Vec<FollowUp>>,
+    results: Mutex<Vec<Activity>>,
+    events: Mutex<Vec<OutboxEvent>>,
+}
+
+fn record(follow_up: FollowUp) -> FollowUpRecord {
+    FollowUpRecord {
+        follow_up,
+        contact_name: "Ana Inventada".into(),
+        property_title: None,
+    }
+}
+
+fn matches(follow_up: &FollowUp, filter: &FollowUpFilter) -> bool {
+    let data = follow_up.data();
+    let late = follow_up.is_late(filter.now);
+    let next = data.due_on > business_minute(filter.now).0;
+    let when = match filter.when {
+        None => true,
+        Some(FollowUpWhen::Late) => late,
+        Some(FollowUpWhen::Today) => !late && !next,
+        Some(FollowUpWhen::UntilToday) => !next,
+        Some(FollowUpWhen::Next) => next,
+    };
+    let assignee = match &filter.assignee {
+        None => true,
+        Some(FollowUpAssignee::User(id)) => data.assignee_id == *id,
+        Some(FollowUpAssignee::NobodyOf(ids)) => !ids.contains(&data.assignee_id),
+    };
+    when && assignee
+        && filter.contact_id.is_none_or(|id| data.contact_id == id)
+        && filter.deal_id.is_none_or(|id| data.deal_id == Some(id))
+}
+
+impl InMemoryFollowUpRepository {
+    pub fn with(self, follow_up: FollowUp) -> Self {
+        self.follow_ups.lock().unwrap().push(follow_up);
+        self
+    }
+
+    pub fn follow_ups(&self) -> Vec<FollowUp> {
+        self.follow_ups.lock().unwrap().clone()
+    }
+
+    pub fn results(&self) -> Vec<Activity> {
+        self.results.lock().unwrap().clone()
+    }
+
+    pub fn events(&self) -> Vec<OutboxEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    fn open_position(&self, follow_up: &FollowUp) -> Result<usize, UseCaseError> {
+        self.follow_ups()
+            .iter()
+            .position(|saved| {
+                saved.workspace_id() == follow_up.workspace_id()
+                    && saved.id() == follow_up.id()
+                    && saved.completed_at().is_none()
+            })
+            .ok_or_else(|| UseCaseError::Conflict("follow_up".into()))
+    }
+}
+
+#[async_trait]
+impl FollowUpRepository for InMemoryFollowUpRepository {
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+        Ok(self
+            .follow_ups()
+            .into_iter()
+            .find(|follow_up| follow_up.workspace_id() == workspace_id && follow_up.id() == id)
+            .map(record))
+    }
+
+    async fn list_open(
+        &self,
+        workspace_id: Uuid,
+        filter: &FollowUpFilter,
+        _page: PageRequest,
+    ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError> {
+        let found: Vec<FollowUpRecord> = self
+            .follow_ups()
+            .into_iter()
+            .filter(|follow_up| {
+                follow_up.workspace_id() == workspace_id
+                    && follow_up.completed_at().is_none()
+                    && matches(follow_up, filter)
+            })
+            .map(record)
+            .collect();
+        let total = found.len() as u64;
+        Ok((found, total))
+    }
+
+    async fn insert(
+        &self,
+        follow_up: &FollowUp,
+        event: &OutboxEvent,
+    ) -> Result<FollowUpRecord, UseCaseError> {
+        self.follow_ups.lock().unwrap().push(follow_up.clone());
+        self.events.lock().unwrap().push(event.clone());
+        Ok(record(follow_up.clone()))
+    }
+
+    async fn update(
+        &self,
+        before: &FollowUp,
+        after: &FollowUp,
+        event: &OutboxEvent,
+    ) -> Result<FollowUpRecord, UseCaseError> {
+        let position = self.open_position(before)?;
+        self.follow_ups.lock().unwrap()[position] = after.clone();
+        self.events.lock().unwrap().push(event.clone());
+        Ok(record(after.clone()))
+    }
+
+    async fn complete(
+        &self,
+        completed: &FollowUp,
+        result: Option<&Activity>,
+        events: &[OutboxEvent],
+    ) -> Result<(), UseCaseError> {
+        let position = self.open_position(completed)?;
+        self.follow_ups.lock().unwrap()[position] = completed.clone();
+        self.results.lock().unwrap().extend(result.cloned());
+        self.events.lock().unwrap().extend_from_slice(events);
+        Ok(())
+    }
+
+    async fn remove(&self, follow_up: &FollowUp, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        let position = self.open_position(follow_up)?;
+        self.follow_ups.lock().unwrap().remove(position);
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+}

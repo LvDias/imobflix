@@ -276,6 +276,24 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     Ok(())
 }
 
+pub async fn update(conn: &mut PgConnection, activity: &Activity) -> Result<bool, UseCaseError> {
+    let data = activity.data();
+    let columns = Columns::from(&data.content);
+    let updated = sqlx::query(
+        "UPDATE customers.activities SET kind = $3, body = $4, amount_cents = $5, occurred_at = $6, \
+         updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(activity.workspace_id())
+    .bind(activity.id())
+    .bind(columns.kind)
+    .bind(columns.body)
+    .bind(columns.amount_cents)
+    .bind(data.occurred_at)
+    .execute(conn)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use shared_kernel::clock;

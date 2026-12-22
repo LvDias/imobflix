@@ -4,7 +4,7 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::text::{self, LONG};
+use crate::enterprise::value_objects::text::{self, LONG, MIN_YEAR};
 use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -101,19 +101,21 @@ pub struct Activity {
     data: ActivityData,
 }
 
-impl Activity {
-    pub fn new(
-        workspace_id: Uuid,
-        data: ActivityData,
-        now: OffsetDateTime,
-    ) -> Result<Self, UseCaseError> {
-        if data.occurred_at > now {
+impl ActivityData {
+    fn validated(self, now: OffsetDateTime) -> Result<Self, UseCaseError> {
+        if self.occurred_at > now {
             return Err(UseCaseError::validation(
                 "occurred_at",
                 "Use uma data que já passou.",
             ));
         }
-        let content = match data.content {
+        if self.occurred_at.year() < MIN_YEAR {
+            return Err(UseCaseError::validation(
+                "occurred_at",
+                "Informe uma data válida.",
+            ));
+        }
+        let content = match self.content {
             ActivityContent::Record {
                 target,
                 kind,
@@ -139,8 +141,23 @@ impl Activity {
             }
             history => history,
         };
-        let data = ActivityData { content, ..data };
+        Ok(Self { content, ..self })
+    }
+}
+
+impl Activity {
+    pub fn new(
+        workspace_id: Uuid,
+        data: ActivityData,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        let data = data.validated(now)?;
         Ok(Self::restore(Uuid::now_v7(), workspace_id, data))
+    }
+
+    pub fn updated(&self, data: ActivityData, now: OffsetDateTime) -> Result<Self, UseCaseError> {
+        let data = data.validated(now)?;
+        Ok(Self::restore(self.id, self.workspace_id, data))
     }
 
     pub fn restore(id: Uuid, workspace_id: Uuid, data: ActivityData) -> Self {
@@ -161,6 +178,17 @@ impl Activity {
 
     pub fn data(&self) -> &ActivityData {
         &self.data
+    }
+
+    pub fn deal_id(&self) -> Option<Uuid> {
+        match self.data.content {
+            ActivityContent::Record {
+                target: ActivityTarget::Deal(deal_id),
+                ..
+            }
+            | ActivityContent::History { deal_id, .. } => Some(deal_id),
+            ActivityContent::Record { .. } => None,
+        }
     }
 }
 
@@ -206,6 +234,15 @@ mod tests {
         for (result, field) in [
             (
                 record(RecordKind::Call, None, None, NOW + Duration::SECOND),
+                "occurred_at",
+            ),
+            (
+                record(
+                    RecordKind::Call,
+                    None,
+                    None,
+                    datetime!(0000-01-01 00:00 +23:00),
+                ),
                 "occurred_at",
             ),
             (record(RecordKind::Note, Some(" "), None, NOW), "text"),

@@ -1,0 +1,135 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, AuditAction, UseCaseError};
+use uuid::Uuid;
+
+use super::{FollowUpFields, FollowUpView};
+use crate::application::audit::follow_up_event;
+use crate::application::ports::MemberDirectory;
+use crate::application::repositories::traits::FollowUpRepository;
+
+pub struct UpdateFollowUpRequest {
+    pub id: Uuid,
+    pub fields: FollowUpFields,
+}
+
+pub struct UpdateFollowUpResponse {
+    pub data: FollowUpView,
+}
+
+pub struct UpdateFollowUpUseCase {
+    follow_up_repository: Arc<dyn FollowUpRepository>,
+    members: Arc<dyn MemberDirectory>,
+}
+
+impl UpdateFollowUpUseCase {
+    pub fn new(
+        follow_up_repository: Arc<dyn FollowUpRepository>,
+        members: Arc<dyn MemberDirectory>,
+    ) -> Self {
+        Self {
+            follow_up_repository,
+            members,
+        }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: UpdateFollowUpRequest,
+    ) -> Result<UpdateFollowUpResponse, UseCaseError> {
+        actor.require("customer:write")?;
+
+        let mut record = self
+            .follow_up_repository
+            .find(actor.workspace_id(), request.id)
+            .await?
+            .ok_or(UseCaseError::NotFound("follow_up"))?;
+        let before = &record.follow_up;
+        before.require_open()?;
+        let members = self.members.list(actor.workspace_id()).await?;
+        let after = before.updated(request.fields.into_data(&members)?)?;
+        if after != *before {
+            let event = follow_up_event(actor, AuditAction::Updated, Some(before), &after)?;
+            record = self
+                .follow_up_repository
+                .update(before, &after, &event)
+                .await?;
+        }
+
+        Ok(UpdateFollowUpResponse {
+            data: FollowUpView::new(record, &members),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use shared_kernel::clock;
+
+    use super::*;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::repositories::fakes::InMemoryFollowUpRepository;
+    use crate::application::usecases::follow_up::tests::{follow_up, person};
+    use crate::test_support::actor;
+
+    #[tokio::test]
+    async fn one_left_behind_is_handed_over_and_a_completed_one_is_409() {
+        let workspace_id = Uuid::now_v7();
+        let [ana, left] = [
+            person("Ana Inventada", true),
+            person("Bia Inventada", false),
+        ];
+        let orphan = follow_up(workspace_id, &left);
+        let done = follow_up(workspace_id, &ana)
+            .completed(clock::now())
+            .unwrap();
+        let follow_ups = Arc::new(
+            InMemoryFollowUpRepository::default()
+                .with(orphan.clone())
+                .with(done.clone()),
+        );
+        let members = InMemoryMemberDirectory::default()
+            .with(workspace_id, ana.clone())
+            .with(workspace_id, left.clone());
+        let use_case = UpdateFollowUpUseCase::new(follow_ups.clone(), Arc::new(members));
+        let hand_to = async |actor: &Actor, id, assignee_id| {
+            let data = orphan.data().clone();
+            let fields = FollowUpFields {
+                contact_id: data.contact_id,
+                deal_id: data.deal_id,
+                assignee_id,
+                action: data.action,
+                due_on: data.due_on,
+                due_time: data.due_time,
+            };
+            let result = use_case
+                .handle(actor, UpdateFollowUpRequest { id, fields })
+                .await;
+            result.map_err(|error| error.status().as_u16())
+        };
+
+        let writer = actor(workspace_id, &["customer:write"]);
+        let reader = actor(workspace_id, &["customer:read"]);
+        let stranger = actor(Uuid::now_v7(), &["customer:write"]);
+        for (who, id, assignee_id, status) in [
+            (&writer, orphan.id(), left.id, 422),
+            (&writer, done.id(), ana.id, 409),
+            (&reader, orphan.id(), ana.id, 403),
+            (&stranger, orphan.id(), ana.id, 404),
+        ] {
+            assert_eq!(hand_to(who, id, assignee_id).await.err(), Some(status));
+        }
+        assert!(follow_ups.events().is_empty());
+
+        let saved = hand_to(&writer, orphan.id(), ana.id).await.unwrap().data;
+        assert_eq!(saved.assignee, Some(ana.clone()));
+        hand_to(&writer, orphan.id(), ana.id).await.unwrap();
+        assert_eq!(follow_ups.events().len(), 1);
+        assert_eq!(
+            follow_ups.events()[0].payload["changes"],
+            json!({ "assignee_id": ana.user_id })
+        );
+    }
+}

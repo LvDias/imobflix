@@ -3,16 +3,21 @@ pub mod contacts;
 pub mod deals;
 pub mod leads;
 pub mod places;
+mod postgres_activity_repository;
 mod postgres_contact_repository;
 mod postgres_deal_query;
 mod postgres_deal_repository;
+mod postgres_follow_up_repository;
 mod postgres_lead_repository;
 mod postgres_stage_repository;
 pub mod stages;
+mod targets;
 
+pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_contact_repository::PostgresContactRepository;
 pub use postgres_deal_query::PostgresDealQuery;
 pub use postgres_deal_repository::PostgresDealRepository;
+pub use postgres_follow_up_repository::PostgresFollowUpRepository;
 pub use postgres_lead_repository::PostgresLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 
