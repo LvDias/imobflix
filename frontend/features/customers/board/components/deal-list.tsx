@@ -26,14 +26,17 @@ import { listHeadingId } from "./focus-deal";
 import { NothingFound, resultText } from "./nothing-found";
 import type { DealAddress } from "./use-deal-address";
 
+const pinned = "sticky right-0 bg-card before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border";
 const missing = <span className="text-muted-foreground">Não informado</span>;
 
 export function DealList({
   deals,
+  filtering,
   onMove,
   onNew,
 }: {
   deals: DealAddress;
+  filtering: boolean;
   onMove: (deal: Deal) => void;
   onNew: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
@@ -62,7 +65,7 @@ export function DealList({
       </h2>
       <ResultMessage
         scope={JSON.stringify([filters, address.etapa])}
-        text={total === undefined || query.isPlaceholderData ? undefined : resultText(total)}
+        text={total === undefined || query.isPlaceholderData || filtering ? undefined : resultText(total)}
       />
       <SortChoice deals={deals} />
       {query.isPending && <LoadingRows rows={10} />}
@@ -149,7 +152,7 @@ function DealTable({
   onMove: (deal: Deal) => void;
 }) {
   return (
-    <Card className="hidden py-0 md:block">
+    <Card className="hidden overflow-hidden py-0 md:block">
       <Table>
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
@@ -162,7 +165,7 @@ function DealTable({
             <TableHead>Prazo</TableHead>
             <TableHead>Responsáveis</TableHead>
             <TableHead>Última mudança</TableHead>
-            <TableHead>
+            <TableHead className={pinned}>
               <span className="sr-only">Ações</span>
             </TableHead>
           </TableRow>
@@ -203,7 +206,7 @@ function DealTable({
                     {formatDay(changed.date)} {changed.time}
                   </time>
                 </TableCell>
-                <TableCell>
+                <TableCell className={pinned}>
                   <MoveButton deal={deal} onMove={onMove} />
                 </TableCell>
               </TableRow>

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays, KanbanSquare, List, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const { data: user } = useCurrentUser();
   const [picked, setPicked] = useState<{ deal: DealCard; stage: Stage }>();
   const [ending, setEnding] = useState<Omit<EndingRequest, "onClose">>();
+  const [filtering, setFiltering] = useState(false);
   const landing = useRef("");
   const searchRef = useRef<HTMLInputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
@@ -109,21 +110,30 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
-          <DealFilters deals={deals} searchRef={searchRef} />
+          <DealFilters deals={deals} searchRef={searchRef} open={filtering} onOpenChange={setFiltering} />
         </div>
         <nav aria-label="Ver negócios em" className="flex lg:mt-7">
           <ViewLink href={deals.boardLink} active={!showsList}>
+            <KanbanSquare aria-hidden />
             Quadro
           </ViewLink>
           <ViewLink href={deals.listLink} active={showsList}>
+            <List aria-hidden />
             Lista
           </ViewLink>
         </nav>
       </div>
       {showsList ? (
-        <DealList deals={deals} onMove={onMove} onNew={openNew} />
+        <DealList deals={deals} filtering={filtering} onMove={onMove} onNew={openNew} />
       ) : (
-        <Board deals={deals} judge={judge} dialogOpen={dialogOpen} onMove={onMove} onEnding={startEnding} />
+        <Board
+          deals={deals}
+          judge={judge}
+          dialogOpen={dialogOpen}
+          filtering={filtering}
+          onMove={onMove}
+          onEnding={startEnding}
+        />
       )}
       {picked && (
         <MoveSheet

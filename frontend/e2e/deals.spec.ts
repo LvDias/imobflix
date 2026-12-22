@@ -377,3 +377,53 @@ test("at 1024px the filters are wide enough to read the choice", async ({ page }
   }
   await expectAccessible(page, 1024);
 });
+
+test("a column that refuses the card comes whole into view and says so, by keyboard and by mouse", async ({ page }) => {
+  await serve(page);
+  await open(page, "/negocios", 1280);
+  const refusal = page.getByText("Não aceita este cartão.", { exact: true });
+  await handle(page, 50).focus();
+  await page.keyboard.press("Space");
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press("ArrowRight");
+  await expect(stage(page, "Fechado")).toBeInViewport({ ratio: 1 });
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(refusal).toHaveCount(0);
+
+  await handle(page, 50).scrollIntoViewIfNeeded();
+  const from = await middle(page, 50);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(1270, from.y, { steps: 5 });
+  await expect(page.getByRole("heading", { name: "Fechado" })).toBeInViewport({ ratio: 1 });
+  const closed = await stage(page, "Fechado").boundingBox();
+  await page.mouse.move((closed?.x ?? 0) + 100, (closed?.y ?? 0) + 60, { steps: 5 });
+  await expect(refusal).toBeVisible();
+  await page.mouse.up();
+});
+
+test("Mover stays in view in the table at 1280px, and the initials tell the names", async ({ page }) => {
+  await serve(page);
+  await open(page, "/negocios?ver=lista", 1280);
+  await expect(mover(page, 1)).toBeInViewport({ ratio: 1 });
+  await page.goto("/negocios");
+  const names = card(page, 1).getByTitle(`${ana.name}, ${caio.name}`);
+  await names.hover();
+  await expect(names).toBeVisible();
+});
+
+test("at 360px the result is announced only after the filters close", async ({ page }) => {
+  await serve(page);
+  await open(page, "/negocios", 360);
+  await page.getByRole("button", { name: "Filtros" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filtros" });
+  const answered = page.waitForResponse(/deals\/board\?.*assignee/);
+  await sheet.getByLabel("Responsável").selectOption("Eu");
+  await answered;
+  const result = page.getByText("47 negócios encontrados.");
+  await page.waitForTimeout(500);
+  await expect(result).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Ver resultados" }).press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(result).toBeAttached();
+});

@@ -123,6 +123,7 @@ Taken by the developer of the task; all reversible.
 - **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.
 - **"Buscar por cliente" refuses a CPF or CNPJ, also half typed:** the search is only by name, and the number would go to the address.
 - **A name of a person, label or stage that no longer exists in the address is ignored,** as if there were no filter.
+- **The column that refuses the card loses its 60% opacity while it is the destination,** so that "Não aceita este cartão." is readable; the other refusing columns stay faded.
 - **"Mover para" waits for the answer before closing,** and says "Negócio de {cliente} movido para {etapa}." in a toast, because at 360 px the card leaves the screen.
 
 ## 2026-12-22 — Phase 2 spec

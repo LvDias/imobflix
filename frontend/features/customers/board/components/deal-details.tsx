@@ -62,7 +62,7 @@ export function People({ people }: { people: DealCard["assignees"] }) {
   if (people.length === 0) return <span className="text-muted-foreground">Sem responsável</span>;
   const names = people.map(({ name }) => name).join(", ");
   return (
-    <span className="inline-flex" title={names}>
+    <span className="relative inline-flex" title={names}>
       <span className="sr-only">
         {people.length === 1 ? "Responsável" : "Responsáveis"}: {names}
       </span>

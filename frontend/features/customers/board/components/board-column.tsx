@@ -39,6 +39,7 @@ export function BoardColumn({
     drag && !refused && drag.target.stageId === stage.id && !sameSpot(drag.target, drag.from)
       ? drag.target.index
       : undefined;
+  const aimed = refused && drag?.target.stageId === stage.id;
   const others = deals.filter(({ id }) => id !== drag?.deal.id);
   const gap = (
     <li
@@ -56,7 +57,7 @@ export function BoardColumn({
       data-stage={stage.id}
       className={cn(
         "relative flex w-[85%] shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted p-2 md:w-72 lg:max-h-full",
-        refused && "opacity-60",
+        refused && !aimed && "opacity-60",
       )}
     >
       {nextStage && (
@@ -83,6 +84,11 @@ export function BoardColumn({
         </span>
         {refused && <Ban className="ml-auto size-5 shrink-0" aria-hidden />}
       </div>
+      {aimed && (
+        <p aria-hidden className="px-1 text-sm">
+          Não aceita este cartão.
+        </p>
+      )}
       {isOpenStage(stage) && <QuickCreate stage={stage} onCreated={onCreated} />}
       {deals.length === 0 && gapIndex === undefined && (
         <div className="px-1 py-3 text-sm">

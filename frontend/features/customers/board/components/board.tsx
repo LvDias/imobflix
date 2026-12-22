@@ -26,17 +26,18 @@ import { useDrag, type Drag } from "./use-drag";
 
 type Move = { deal: DealCard; from: Spot; to: Spot; place: DealPlace };
 
-
 export function Board({
   deals: { filters, filtered, clearAll },
   judge,
   dialogOpen,
+  filtering,
   onMove,
   onEnding,
 }: {
   deals: DealAddress;
   judge: (from: Stage, to: Stage) => Passage;
   dialogOpen: boolean;
+  filtering: boolean;
   onMove: (deal: DealCard) => void;
   onEnding: (deal: DealCard, to: Stage) => void;
 }) {
@@ -200,11 +201,11 @@ export function Board({
   useEffect(() => {
     if (!drag || drag.overlay) return;
     const column = areaRef.current?.querySelector(`[data-stage="${drag.target.stageId}"]`);
-    const shown =
-      areaRef.current?.querySelector("[data-gap]") ??
-      column?.querySelector(`[data-deal="${drag.deal.id}"]`) ??
-      column?.querySelector("h2");
-    shown?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const spot =
+      areaRef.current?.querySelector("[data-gap]") ?? column?.querySelector(`[data-deal="${drag.deal.id}"]`);
+    for (const shown of spot ? [spot] : [column, column?.querySelector("h2")]) {
+      shown?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }, [drag]);
 
   function retry() {
@@ -222,7 +223,7 @@ export function Board({
     >
       <ResultMessage
         scope={JSON.stringify(filters)}
-        text={query.data && !query.isPlaceholderData ? resultText(total) : undefined}
+        text={query.data && !query.isPlaceholderData && !filtering ? resultText(total) : undefined}
       />
       <div aria-live="assertive" className="sr-only">
         <p key={spoken.turn}>{spoken.text}</p>

@@ -18,12 +18,15 @@ const refuseDocument = (text: string) =>
 export function DealFilters({
   deals,
   searchRef,
+  open,
+  onOpenChange,
 }: {
   deals: DealAddress;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   searchRef: React.RefObject<HTMLInputElement | null>;
 }) {
   const { address, setAddress, chosen, clearChosen } = deals;
-  const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex items-end gap-3 lg:max-xl:flex-col lg:max-xl:items-stretch">
@@ -36,7 +39,7 @@ export function DealFilters({
           onChange={(busca) => void setAddress({ busca: busca || null, pagina: null })}
         />
       </div>
-      <Button ref={buttonRef} variant="outline" className="h-11 self-start mt-7 md:h-9 lg:hidden" onClick={() => setOpen(true)}>
+      <Button ref={buttonRef} variant="outline" className="h-11 self-start mt-7 md:h-9 lg:hidden" onClick={() => onOpenChange(true)}>
         <SlidersHorizontal aria-hidden />
         {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
       </Button>
@@ -46,7 +49,7 @@ export function DealFilters({
       <FormSheet
         title="Filtros"
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={onOpenChange}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           buttonRef.current?.focus();
@@ -54,7 +57,7 @@ export function DealFilters({
       >
         <Choices deals={deals} />
         <div className="flex flex-col gap-2">
-          <Button className="h-11" onClick={() => setOpen(false)}>
+          <Button className="h-11" onClick={() => onOpenChange(false)}>
             Ver resultados
           </Button>
           <Button
@@ -62,7 +65,7 @@ export function DealFilters({
             className="h-11"
             onClick={() => {
               void clearChosen();
-              setOpen(false);
+              onOpenChange(false);
             }}
           >
             Limpar filtros
