@@ -343,10 +343,9 @@ describe("accounts and cards", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  const reason = "Este cartão tem lançamentos aguardando.";
   it.each([
-    ["save", "refused", reason],
-    ["remove", "refused", reason],
+    ["save", "refused", "Recusado ao salvar."],
+    ["remove", "refused", "Recusado ao excluir."],
     ["save", "conflict", /Sua alteração não foi salva/],
     ["remove", "conflict", /Nada foi excluído/],
   ])("tells why it failed after the sheet was closed (%s, %s)", async (action, code, told) => {
@@ -356,7 +355,7 @@ describe("accounts and cards", () => {
     const handler = async () => {
       sent.push({ method: action, path: "cartao", body: null });
       await answered;
-      return refuse(409, code, reason);
+      return refuse(409, code, `Recusado ao ${action === "save" ? "salvar" : "excluir"}.`);
     };
     server.use(http.put(`${inBook}/cards/cartao`, handler), http.delete(`${inBook}/cards/cartao`, handler));
     await press("Cartão Azul");
