@@ -112,6 +112,33 @@ for (const width of [360, 1280]) {
   }
 }
 
+for (const width of [360, 1280]) {
+  test(`the amounts beside the charts are whole at ${width}px`, async ({ page }) => {
+    for (const path of ["/financeiro", "/financeiro/fluxo-de-caixa"]) {
+      await open(page, path, width);
+      const chart = page.getByRole("img", { name: /em 2026/ });
+      await expect(chart.getByText("R$ 0", { exact: true })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const room = await chart.evaluate((svg) => {
+        const labels = [...svg.querySelectorAll("text")].filter(({ textContent }) => textContent?.includes("R$"));
+        return Math.min(...labels.map((label) => label.getBoundingClientRect().left)) - svg.getBoundingClientRect().left;
+      });
+      expect(room).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
+
+test("both columns of the statements and the balances of the cash flow are in sight at 1024px", async ({ page }) => {
+  await open(page, "/financeiro", 1024);
+  const cutOff = (name: string) =>
+    page.getByRole("table", { name }).evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0));
+  await expect(page.getByRole("table", { name: "Dezembro de 2026" })).toBeVisible();
+  expect(await cutOff("Dezembro de 2026")).toBeLessThanOrEqual(0);
+  expect(await cutOff("Ano de 2026")).toBeLessThanOrEqual(0);
+  await open(page, "/financeiro/fluxo-de-caixa", 1024);
+  await expect(page.getByRole("columnheader", { name: "Acumulado" })).toBeInViewport({ ratio: 1 });
+});
+
 test("the keyboard goes from the cash flow to a month and from a number to its entries", async ({ page }) => {
   await open(page, "/financeiro/fluxo-de-caixa", 1280);
   const settled = page.getByRole("radio", { name: "Só efetivado" });

@@ -10,9 +10,9 @@ import { detailLines, type StatementLine } from "../statement-lines";
 import { OpeningBalanceNote } from "./opening-balance-note";
 
 const columns: StatementLine[] = [
-  ...detailLines,
   { key: "balance", label: "Saldo do mês" },
   { key: "accumulated", label: "Acumulado" },
+  ...detailLines,
 ];
 
 const fixedClass = "sticky left-0 z-10 bg-background";
@@ -52,11 +52,12 @@ export function CashFlowTable({ data, part }: { data: CashFlow; part: keyof Tota
             <TableHead scope="row" className={fixedClass}>
               Saldo inicial
             </TableHead>
-            <TableCell colSpan={columns.length - 1}>
-              <OpeningBalanceNote balance={data.opening_balance} />
-            </TableCell>
+            <TableCell />
             <TableCell className="text-right">
               <Money cents={data.opening_balance.amount[part]} />
+            </TableCell>
+            <TableCell colSpan={detailLines.length}>
+              <OpeningBalanceNote balance={data.opening_balance} />
             </TableCell>
           </TableRow>
           {data.months.map(({ month, statement }) => (
@@ -70,7 +71,7 @@ export function CashFlowTable({ data, part }: { data: CashFlow; part: keyof Tota
                   <span className="sr-only">, ver resumo</span>
                 </Link>
                 {year === today.year && month === today.month && (
-                  <span className="text-muted-foreground"> (mês atual)</span>
+                  <span className="block pb-1 text-xs text-muted-foreground"> (mês atual)</span>
                 )}
               </TableHead>
               {cells(statement)}

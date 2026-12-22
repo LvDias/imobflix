@@ -29,6 +29,7 @@ export function MonthlyChart<Name extends SeriesName>({
   rows,
   part = "total",
   openMonth,
+  emptyText = `Sem lançamentos em ${year}.`,
 }: {
   form: "bars" | "line";
   title: string;
@@ -38,6 +39,7 @@ export function MonthlyChart<Name extends SeriesName>({
   rows: MonthRow<Name>[];
   part?: Part;
   openMonth?: number;
+  emptyText?: string;
 }) {
   const headingId = useId();
   const [asTable, setAsTable] = useState(false);
@@ -49,7 +51,7 @@ export function MonthlyChart<Name extends SeriesName>({
         <h2 id={headingId} className="text-base font-semibold">
           {title}
         </h2>
-        <p className="text-sm text-muted-foreground">Sem lançamentos em {year}.</p>
+        <p className="text-sm text-muted-foreground">{emptyText}</p>
       </section>
     );
   }
@@ -92,7 +94,7 @@ export function MonthlyChart<Name extends SeriesName>({
         }}
       />
       <YAxis
-        width="auto"
+        width={90}
         tick={{ fill: "var(--muted-foreground)" }}
         tickLine={false}
         axisLine={false}

@@ -7,7 +7,7 @@ import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "@/features/finance/shared/api/use-books";
-import { FinanceBlock } from "@/features/finance/shared/components/finance-block";
+import { FinanceBlock, showsOnlyError } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
@@ -48,7 +48,7 @@ function Overview({ book, period }: { book: Book; period: Period }) {
         {({ has_entries, shown, month, year, opening_balance }) => (
           <div className="space-y-6">
             {!has_entries && <EmptyBook />}
-            <div className="grid gap-8 lg:grid-cols-2">
+            <div className="grid gap-8 xl:grid-cols-2">
               <div className="space-y-4">
                 <StatementSection
                   title={capitalize(periodLabel({ ...shown, wholeYear: false }))}
@@ -68,13 +68,13 @@ function Overview({ book, period }: { book: Book; period: Period }) {
           </div>
         )}
       </FinanceBlock>
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 xl:grid-cols-2">
         {!neverUsed && (
           <FinanceBlock query={cashFlow} errorText="Não foi possível carregar o gráfico." skeleton={<ChartSkeleton />}>
             {(data) => <IncomeAndExpenseChart data={data} openMonth={period.month} />}
           </FinanceBlock>
         )}
-        {!summary.isLoadingError && (
+        {!showsOnlyError(summary) && (
           <FinanceBlock query={summary} errorText={errorText} skeleton={<CategoriesSkeleton />}>
             {({ month, shown }) => (
               <ExpenseCategories categories={month.categories} whole={month.statement.expense.counted} period={shown} />
@@ -125,6 +125,7 @@ function IncomeAndExpenseChart({ data, openMonth }: { data: CashFlow; openMonth:
       series={["income", "expense"]}
       rows={rows}
       openMonth={openMonth}
+      emptyText={`Sem receitas nem gastos em ${year}.`}
     />
   );
 }
@@ -133,7 +134,7 @@ function OverviewSkeleton() {
   return (
     <div className="space-y-8">
       <StatementsSkeleton />
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 xl:grid-cols-2">
         <ChartSkeleton />
         <CategoriesSkeleton />
       </div>
@@ -143,7 +144,7 @@ function OverviewSkeleton() {
 
 function StatementsSkeleton() {
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
+    <div className="grid gap-8 xl:grid-cols-2">
       <StatementSkeleton />
       <StatementSkeleton />
     </div>

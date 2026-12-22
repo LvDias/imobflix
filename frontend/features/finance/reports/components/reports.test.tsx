@@ -1,5 +1,5 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -44,6 +44,7 @@ const december: Schemas["StatementDto"] = {
 let summary: Schemas["SummaryDto"];
 let cashFlow: Schemas["CashFlowDto"];
 let wide = true;
+let client: QueryClient;
 const requests: string[] = [];
 
 function category(index: number, counted: number, group: Schemas["EntryGroupDto"] = "expense"): Schemas["CategoryTotalDto"] {
@@ -89,8 +90,9 @@ beforeEach(() => {
 });
 
 function open(page: React.ReactElement, search = "?livro=empresa") {
+  client = createQueryClient();
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <NuqsTestingAdapter searchParams={search} hasMemory>
         {page}
       </NuqsTestingAdapter>
@@ -183,6 +185,41 @@ describe("OverviewPage", () => {
     expect(await screen.findByRole("heading", { name: "Receitas e gastos por mês" })).toBeInTheDocument();
   });
 
+  it("fails once also when access is refused after the summary was on screen", async () => {
+    open(<OverviewPage />);
+    await screen.findByRole("table", { name: "Dezembro de 2026" });
+    server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
+    await act(() => client.refetchQueries({ queryKey: ["finance", "empresa", "summary"] }));
+    expect(await screen.findAllByText("Não foi possível carregar o resumo.")).toHaveLength(1);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("never leaves the old month under a failure of the new one", async () => {
+    open(<OverviewPage />);
+    await screen.findByRole("table", { name: "Dezembro de 2026" });
+    server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
+    await userEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    expect(await screen.findAllByText("Não foi possível carregar o resumo.")).toHaveLength(1);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mês anterior" })).toHaveFocus();
+  });
+
+  it("turns a lost book into one message, without numbers", async () => {
+    open(<OverviewPage />);
+    await screen.findByRole("table", { name: "Dezembro de 2026" });
+    server.use(http.get("*/api/finance/books/empresa/*", () => new HttpResponse(null, { status: 404 })));
+    await act(() => client.refetchQueries({ queryKey: ["finance", "empresa"] }));
+    expect(await screen.findAllByText("Livro não encontrado")).toHaveLength(1);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("does not say that a year with only contributions has no entries", async () => {
+    const statement = { ...zeros, contribution: both(20_000), balance: both(20_000) };
+    cashFlow = { ...cashFlow, months: cashFlow.months.map(({ month }) => ({ month, statement })) };
+    open(<OverviewPage />);
+    expect(await screen.findByText("Sem receitas nem gastos em 2026.")).toBeInTheDocument();
+  });
+
   it("reads total and settled together on the phone", async () => {
     wide = false;
     open(<OverviewPage />);
@@ -202,8 +239,8 @@ describe("CashFlowPage", () => {
     expect(names[12]).toBe("Dezembro, ver resumo (mês atual)");
     expect(names[13]).toBe("Total do ano");
     expect(line(table, /^Dezembro/)).toEqual([
-      "+mais R$ 10.000,00", "−menos R$ 3.200,00", "R$ 6.800,00", "−menos R$ 1.000,00", "+mais R$ 500,00",
-      "+mais R$ 200,00", "−menos R$ 7.000,00", "−menos R$ 500,00", "R$ 1.500,00",
+      "−menos R$ 500,00", "R$ 1.500,00", "+mais R$ 10.000,00", "−menos R$ 3.200,00", "R$ 6.800,00",
+      "−menos R$ 1.000,00", "+mais R$ 500,00", "+mais R$ 200,00", "−menos R$ 7.000,00",
     ]);
     expect(params(screen.getByRole("link", { name: "Março, ver resumo" }))).toEqual({
       pathname: "/financeiro", livro: "empresa", ano: "2026", mes: "3",
@@ -215,7 +252,7 @@ describe("CashFlowPage", () => {
     open(<CashFlowPage />);
     await userEvent.click(await screen.findByRole("radio", { name: "Só efetivado" }));
     const table = screen.getByRole("table");
-    expect(line(table, /^Dezembro/).at(-1)).toBe("R$ 700,00");
+    expect(line(table, /^Dezembro/)[1]).toBe("R$ 700,00");
     expect(within(table).getByText("Fluxo de caixa de 2026: só o que foi efetivado.")).toBeInTheDocument();
   });
 
