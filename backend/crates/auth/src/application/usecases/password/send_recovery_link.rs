@@ -31,7 +31,8 @@ impl SendRecoveryLinkUseCase {
         else {
             return Ok(());
         };
-        let token = self.secrets.generate_token()?;
+        let secret = self.secrets.generate_token()?;
+        let token = format!("{}.{secret}", user.id().simple());
         let token_hash = self.secrets.hash(RECOVERY_TOKEN, &token);
         self.password_repository
             .save_recovery(&PasswordRecovery::new(&user, token_hash, clock::now()))

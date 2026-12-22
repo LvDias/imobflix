@@ -30,6 +30,10 @@ impl ResetPasswordUseCase {
             .password_repository
             .find_recovering_user(&token_hash, clock::now())
             .await?
+            .filter(|user_id| {
+                let owner = request.token.split_once('.').map(|(owner, _)| owner);
+                owner == Some(user_id.simple().to_string().as_str())
+            })
             .ok_or(INVALID_LINK)?;
         let password = Password::new(request.password)?;
         let password_hash = self.password_hasher.hash(&password).await?;
@@ -78,6 +82,7 @@ mod tests {
             secrets: secrets(),
         };
         let user = verified_user("ana@example.com");
+        let link = |secret: &str| format!("{}.{secret}", user.id().simple());
         let save = async |token: &str, age: Duration| {
             let hash = secrets().hash(RECOVERY_TOKEN, token);
             let recovery = PasswordRecovery::new(&user, hash, clock::now() - age);
@@ -92,13 +97,19 @@ mod tests {
             result.map_err(|error| error.status().as_u16())
         };
 
-        save("expired", PasswordRecovery::LIFETIME).await;
-        assert_eq!(reset("expired", "outrasenha2?").await, Err(404));
-        save("good", PasswordRecovery::LIFETIME - Duration::MINUTE).await;
-        assert_eq!(reset("other", "fraca").await, Err(404));
-        assert_eq!(reset("good", "fraca").await, Err(422));
-        assert_eq!(reset("good", "outrasenha2?").await, Ok(()));
-        assert_eq!(reset("good", "outrasenha3?").await, Err(404));
+        let of_another_user = format!("{}.good", uuid::Uuid::now_v7().simple());
+        for token in [of_another_user.as_str(), "good"] {
+            save(token, Duration::ZERO).await;
+            assert_eq!(reset(token, "outrasenha2?").await, Err(404));
+        }
+        save(&link("expired"), PasswordRecovery::LIFETIME).await;
+        assert_eq!(reset(&link("expired"), "outrasenha2?").await, Err(404));
+        let good = link("good");
+        save(&good, PasswordRecovery::LIFETIME - Duration::MINUTE).await;
+        assert_eq!(reset(&link("other"), "fraca").await, Err(404));
+        assert_eq!(reset(&good, "fraca").await, Err(422));
+        assert_eq!(reset(&good, "outrasenha2?").await, Ok(()));
+        assert_eq!(reset(&good, "outrasenha3?").await, Err(404));
 
         assert_eq!(
             passwords.stored().replaced,
