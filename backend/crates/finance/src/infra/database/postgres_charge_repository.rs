@@ -421,6 +421,14 @@ impl ChargeRepository for PostgresChargeRepository {
         .await?;
         Ok(())
     }
+
+    async fn clear_emails(&self, before: Date) -> Result<(), UseCaseError> {
+        sqlx::query("DELETE FROM finance.charge_emails WHERE day < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

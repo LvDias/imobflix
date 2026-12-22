@@ -54,13 +54,14 @@ impl ListChargeNoticesUseCase {
             .skip(usize::try_from(request.page.offset()).unwrap_or(usize::MAX))
             .take(request.page.per_page as usize)
             .collect();
+        let people = self.desk.people(workspace_id).await?;
         let mut data = Vec::new();
         for book in &books {
             let of_book = shown.iter().filter(|charge| charge.book_id() == book.id());
             let details = self
                 .desk
                 .details(
-                    workspace_id,
+                    &people,
                     book.id(),
                     request.today,
                     of_book.cloned().collect(),

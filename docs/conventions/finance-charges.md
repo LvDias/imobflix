@@ -29,7 +29,7 @@ Under `/finance/books/{book_id}/charges`:
 - `external_reference` is accepted only on creation and is kept on a change.
 - `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner.
 - A payment creates an expense with the charge as origin: `pending` on a credit card, `settled` otherwise. The expense is changed or removed only here (`is_linked` in `finance-entries.md`).
-- 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice, dates changed after the payment).
+- 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice or paired with another book, dates changed after the payment).
 - A charge is never removed, only ended, so its book cannot be removed and its category does not change group.
 
 ## The daily e-mail
@@ -37,7 +37,7 @@ Under `/finance/books/{book_id}/charges`:
 `infra/jobs.rs::send_charge_notices` runs in the API every 5 minutes. From 8:00 in São Paulo each person gets at most one e-mail per day and workspace, with name, due date and state, never an amount.
 
 - Approved by the Maestro on 2026-12-22: finance has its own table, `finance.charge_emails`, instead of `auth.notices`, whose text is fixed when it is saved. Here the list is built again on every attempt, so a book lost or a charge paid in between is not in the e-mail.
-- `claim_email` is one atomic statement on `(workspace_id, user_id, day)`: two workers never hold the same e-mail. It also sets the next attempt, 5 minutes later and then doubling up to 1 hour, until the day is over. The row has no name, address or text.
+- `claim_email` is one atomic statement on `(workspace_id, user_id, day)`: two workers never hold the same e-mail. It also sets the next attempt, 5 minutes later and then doubling up to 1 hour, until the day is over. The row has no name, address or text, and is deleted after 30 days.
 - The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider: one e-mail, never two.
 - Finance knows only the port `ChargeMailer` and a user id. `app/src/charge_mailer.rs` finds the address, writes the text and uses the `EmailGateway` of `auth`.
 - Logs have ids and the error code only.

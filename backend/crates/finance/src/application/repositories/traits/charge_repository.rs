@@ -69,4 +69,6 @@ pub trait ChargeRepository: Send + Sync {
         id: Uuid,
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
+
+    async fn clear_emails(&self, before: Date) -> Result<(), UseCaseError>;
 }

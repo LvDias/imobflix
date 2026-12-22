@@ -30,6 +30,9 @@ pub async fn send_charge_notices(context: FinanceContext, mailer: Arc<dyn Charge
 }
 
 async fn run_once(notices: &SendChargeNoticesUseCase) -> Result<(), UseCaseError> {
+    if let Err(error) = notices.clean_up(clock::now()).await {
+        tracing::error!(%error, "old charge e-mails were not cleared, will retry");
+    }
     for workspace_id in notices.workspaces().await? {
         let request = SendChargeNoticesRequest {
             workspace_id,

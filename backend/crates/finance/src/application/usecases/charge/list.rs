@@ -45,9 +45,10 @@ impl ListChargesUseCase {
             .charge_repository
             .list(workspace_id, &[book_id])
             .await?;
+        let people = self.desk.people(workspace_id).await?;
         let mut data = self
             .desk
-            .details(workspace_id, book_id, request.today, charges)
+            .details(&people, book_id, request.today, charges)
             .await?;
         data.sort_by_cached_key(|details| {
             (
@@ -68,7 +69,6 @@ impl ListChargesUseCase {
                     charges: total.charges + 1,
                 })
         };
-        let people = self.desk.people(workspace_id).await?;
         Ok(ListChargesResponse {
             late: late(true),
             late_deactivated: late(false),

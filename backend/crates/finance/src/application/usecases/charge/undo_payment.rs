@@ -57,6 +57,12 @@ impl UndoChargePaymentUseCase {
                     .into(),
             ));
         }
+        if entry.data().transfer_id.is_some() {
+            return Err(UseCaseError::Refused(
+                "Este gasto está pareado com um lançamento de outro livro. Desfaça o par primeiro."
+                    .into(),
+            ));
+        }
         let after = before.payment_undone(&last)?;
         let batch = EntryBatch::new(actor).remove(entry);
         let payment = Some((PaymentChange::Undone(last), batch));
@@ -157,6 +163,30 @@ mod tests {
             .await;
         assert!(matches!(refused, Err(UseCaseError::Refused(_))));
         assert_eq!(scene.entries.entries().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_paired_expense_stays_until_the_pair_is_undone() {
+        let scene = Scene::new();
+        let charge = scene.store(scene.data());
+        scene.pay(charge.id(), date!(2026 - 02 - 10)).await.unwrap();
+        let entry = scene.entries.entries().remove(0);
+        let paired = EntryData {
+            transfer_id: Some(Uuid::now_v7()),
+            ..entry.data().clone()
+        };
+        let after = entry.changed(&scene.catalog.book, 1, paired).unwrap();
+        let batch = EntryBatch::new(&scene.owner).update(entry, after);
+        scene.entries.save(&batch).await.unwrap();
+        let before = scene.charges.charges();
+
+        let payment = last(&scene, charge.id()).await;
+        let refused = UndoChargePaymentUseCase::new(scene.desk.clone())
+            .handle(&scene.owner, request(&scene, &payment))
+            .await;
+        assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+        assert_eq!(scene.entries.entries().len(), 1);
+        assert!(scene.charges.charges() == before);
     }
 
     #[tokio::test]

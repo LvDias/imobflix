@@ -189,4 +189,12 @@ impl ChargeRepository for InMemoryChargeRepository {
         }
         Ok(())
     }
+
+    async fn clear_emails(&self, before: Date) -> Result<(), UseCaseError> {
+        self.emails
+            .lock()
+            .unwrap()
+            .retain(|email| email.day >= before);
+        Ok(())
+    }
 }

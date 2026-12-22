@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{ChargeDesk, responsible};
@@ -10,6 +10,7 @@ use crate::application::ports::{ChargeMailer, ChargeNoticeEmail, ChargeNoticeLin
 use crate::enterprise::entities::{ChargeStatus, RecurringCharge};
 
 const FIRST_HOUR: u8 = 8;
+const EMAIL_RETENTION: Duration = Duration::days(30);
 
 pub struct SendChargeNoticesRequest {
     pub workspace_id: Uuid,
@@ -28,6 +29,13 @@ impl SendChargeNoticesUseCase {
 
     pub async fn workspaces(&self) -> Result<Vec<Uuid>, UseCaseError> {
         self.desk.charge_repository.workspaces_with_notices().await
+    }
+
+    pub async fn clean_up(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        self.desk
+            .charge_repository
+            .clear_emails(clock::business_date(now) - EMAIL_RETENTION)
+            .await
     }
 
     pub async fn handle(&self, request: SendChargeNoticesRequest) -> Result<(), UseCaseError> {
@@ -101,8 +109,8 @@ impl SendChargeNoticesUseCase {
 
 #[cfg(test)]
 mod tests {
+    use time::Date;
     use time::macros::{date, datetime};
-    use time::{Date, Duration};
 
     use super::*;
     use crate::application::ports::InMemoryChargeMailer;

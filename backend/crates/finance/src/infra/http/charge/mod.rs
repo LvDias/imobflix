@@ -323,7 +323,7 @@ async fn pay_charge(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Already undone, or not a charge of a book this person can open", body = ErrorBody),
-        (status = 409, description = "refused: not the last payment, the expense is in a paid invoice, or the due day or paid_until changed after it. conflict: reload", body = ErrorBody),
+        (status = 409, description = "refused: not the last payment, the expense is in a paid invoice or paired with another book, or the due day or paid_until changed after it. conflict: reload", body = ErrorBody),
     )
 )]
 async fn undo_charge_payment(

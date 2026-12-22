@@ -196,7 +196,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
 - A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
 - Paying is refused while the category, subcategory or card of the charge is removed: the person edits the charge first.
-- A payment on a credit card whose invoice is paid is undone only after the invoice.
+- A payment on a credit card whose invoice is paid is undone only after the invoice, and one whose expense is paired with another book only after the pair.
 - A charge is ended and never removed. Its book then cannot be removed either.
 
 ## 2026-12-21 — Phase 1 GO

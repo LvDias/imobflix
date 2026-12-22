@@ -2218,6 +2218,7 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     };
     tokio::join!(run(&workers[0]), run(&workers[1]));
     run(&workers[0]).await;
+    workers[0].clean_up(evening).await.unwrap();
 
     let mut sent = emails.sent();
     sent.sort_by(|a, b| a.to.cmp(&b.to));

@@ -177,15 +177,14 @@ impl ChargeDesk {
 
     async fn details(
         &self,
-        workspace_id: Uuid,
+        people: &[Person],
         book_id: Uuid,
         today: Date,
         charges: Vec<RecurringCharge>,
     ) -> Result<Vec<ChargeDetails>, UseCaseError> {
-        if charges.is_empty() {
+        let Some(workspace_id) = charges.first().map(RecurringCharge::workspace_id) else {
             return Ok(Vec::new());
-        }
-        let people = self.people(workspace_id).await?;
+        };
         let catalog = self.entry_repository.catalog(workspace_id, book_id).await?;
         charges
             .into_iter()
@@ -202,7 +201,7 @@ impl ChargeDesk {
                         .card_id
                         .map(|id| name(catalog.card(id), |data| &data.name))
                         .transpose()?,
-                    responsible: responsible(&people, &charge).cloned(),
+                    responsible: responsible(people, &charge).cloned(),
                     status: data.status(today),
                     next_due_date: is_open.then(|| data.next_due_date()),
                     next_notice_date: is_open.then(|| data.next_notice_date()),
@@ -219,7 +218,8 @@ impl ChargeDesk {
         today: Date,
         charge: RecurringCharge,
     ) -> Result<ChargeDetails, UseCaseError> {
-        self.details(charge.workspace_id(), charge.book_id(), today, vec![charge])
+        let people = self.people(charge.workspace_id()).await?;
+        self.details(&people, charge.book_id(), today, vec![charge])
             .await?
             .pop()
             .ok_or(UseCaseError::NotFound("charge"))

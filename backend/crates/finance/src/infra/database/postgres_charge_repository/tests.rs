@@ -278,6 +278,13 @@ async fn two_workers_claim_one_email_per_person_and_day_and_a_failure_waits_long
     let tomorrow = day.next_day().unwrap();
     let next = repository.claim_email(workspace_id, person, tomorrow, now);
     assert_ne!(next.await.unwrap().unwrap(), id);
+
+    repository.clear_emails(tomorrow).await.unwrap();
+    let left: Vec<Date> = sqlx::query_scalar("SELECT day FROM finance.charge_emails")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [tomorrow]);
 }
 
 #[sqlx::test(migrations = false)]
