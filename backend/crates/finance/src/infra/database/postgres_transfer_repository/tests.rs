@@ -27,7 +27,7 @@ use crate::enterprise::entities::{Entry, EntryData};
 use crate::enterprise::value_objects::BookKind;
 use crate::infra::database::{PostgresBookRepository, PostgresEntryRepository};
 use crate::test_support::fictional_year::{FictionalYear, expected_table, reais};
-use crate::test_support::{Catalog, insert_book, insert_catalog, migrated, owner};
+use crate::test_support::{Catalog, insert_book, insert_catalog, insert_transfer, migrated, owner};
 
 fn access(pool: &PgPool) -> BookAccess {
     BookAccess::new(
@@ -85,7 +85,11 @@ impl Scene {
     }
 
     async fn store(&self, catalog: &Catalog, group: EntryGroup) -> Entry {
-        let entry = Entry::new(&catalog.book, catalog.entry(group)).unwrap();
+        self.store_data(catalog, catalog.entry(group)).await
+    }
+
+    async fn store_data(&self, catalog: &Catalog, data: EntryData) -> Entry {
+        let entry = Entry::new(&catalog.book, data).unwrap();
         let batch = EntryBatch::new(&self.actor).create([entry.clone()]);
         let entries = PostgresEntryRepository::new(self.pool.clone());
         entries.save(&batch).await.unwrap();
@@ -181,6 +185,103 @@ async fn a_side_that_came_meanwhile_stops_the_writing(pool: PgPool) {
         };
         assert_eq!(scene.repository.write(&write).await.is_ok(), accepted);
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_writing_waits_for_the_one_that_holds_the_transfer(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = Uuid::now_v7();
+    let [sent, received] = scene.sides(id);
+    let known_entries = vec![sent.id(), received.id()];
+    let batch = EntryBatch::new(&scene.actor).create([sent.clone(), received]);
+    let write = TransferWrite {
+        id,
+        known_entries: vec![],
+        batch: &batch,
+        action: None,
+    };
+    scene.repository.write(&write).await.unwrap();
+    let mut holder = scene.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM finance.transfers WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let batch = EntryBatch::new(&scene.actor).remove(sent);
+    let write = TransferWrite {
+        id,
+        known_entries,
+        batch: &batch,
+        action: None,
+    };
+    let wait = std::time::Duration::from_secs(1);
+    let held = tokio::time::timeout(wait, scene.repository.write(&write)).await;
+    assert!(held.is_err());
+    holder.rollback().await.unwrap();
+    scene.repository.write(&write).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_live_entries_without_a_pair_up_to_five_days_away_are_offered(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let day = date!(2026 - 03 - 10);
+    let at = |catalog: &Catalog, group: EntryGroup, days: i64| EntryData {
+        date: day + time::Duration::days(days),
+        ..catalog.entry(group)
+    };
+    let cancelled = |data: EntryData| EntryData {
+        status: EntryStatus::Cancelled,
+        ..data
+    };
+    let sent = at(&scene.company, EntryGroup::Withdrawal, 0);
+    let received = |days| at(&scene.personal, EntryGroup::Income, days);
+    let alone = scene.store_data(&scene.company, sent.clone()).await;
+    scene
+        .store_data(&scene.company, cancelled(sent.clone()))
+        .await;
+    let removed_sent = scene.store_data(&scene.company, sent).await;
+    let mut offered = Vec::new();
+    for days in [-6, -5, 5, 6] {
+        let entry = scene.store_data(&scene.personal, received(days)).await;
+        if days.abs() == 5 {
+            offered.push(entry.id());
+        }
+    }
+    scene
+        .store_data(&scene.personal, cancelled(received(0)))
+        .await;
+    let removed_received = scene.store_data(&scene.personal, received(0)).await;
+    let paired = EntryData {
+        transfer_id: Some(insert_transfer(&scene.pool, scene.actor.workspace_id()).await),
+        ..received(0)
+    };
+    scene.store_data(&scene.personal, paired).await;
+    sqlx::query("UPDATE finance.entries SET deleted_at = now() WHERE id = ANY ($1)")
+        .bind([removed_sent.id(), removed_received.id()])
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+
+    let workspace_id = scene.actor.workspace_id();
+    let ids = [alone.id()];
+    let personal = scene.personal.book.book_id;
+    let suggested = scene.repository.suggestions(workspace_id, personal, &ids);
+    let suggested: Vec<Uuid> = suggested
+        .await
+        .unwrap()
+        .iter()
+        .map(|(_, entry)| entry.id())
+        .collect();
+    assert_eq!(suggested, offered);
+
+    let filter = filter(scene.company.book.book_id);
+    let page = PageRequest::default();
+    let listed = scene.repository.reconciliation(workspace_id, &filter, page);
+    let listed = listed.await.unwrap();
+    let listed_ids: Vec<Uuid> = listed.entries.iter().map(Entry::id).collect();
+    assert_eq!(listed_ids, ids);
+    assert_eq!(listed.totals.len(), 1);
+    assert_eq!(listed.totals[0].count, 1);
 }
 
 #[sqlx::test(migrations = false)]
