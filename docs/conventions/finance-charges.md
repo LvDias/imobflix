@@ -1,0 +1,44 @@
+# Recurring charges
+
+Area `charge` of `crates/finance` (3B6). Read `finance-base.md` first. For 3W5 and the block "Cobranças a vencer" of Início.
+
+## Routes
+
+Under `/finance/books/{book_id}/charges`:
+
+| Route | What |
+|---|---|
+| `GET /` | every charge, `totals` and the `responsibles` of the form |
+| `POST /` | registers; `action_id` once per form, repeated until an answer arrives |
+| `GET /{id}` | one charge and its last 5 `payments` |
+| `PUT /{id}` | the whole form, with `version`; an empty field goes as `null`, one left out is 422 |
+| `PUT /{id}/activation` | `version` and `is_active` |
+| `POST /{id}/end` | `version`; there is no reopening |
+| `POST /{id}/payments` | `due_date` (the `next_due_date` on the screen), `date` and `amount` of the expense |
+| `DELETE /{id}/payments/{payment_id}` | undoes the last payment |
+
+`GET /finance/charge-notices` has the notices of every book the person opens, the oldest first, in pages. `meta.total` is the number beside the menu item; `books` has the number of each book, zero included. With `per_page=5` it feeds the block of Início.
+
+## Rules
+
+- Money is in cents. `status` is `up_to_date`, `due`, `late` or `ended`, and is only about the dates: show a charge with `is_active` false apart. On the due date itself it is `due`, and `late` from the next day on.
+- Nothing about being late is stored. `ChargeData` computes it from `paid_until`, or from `starts_on` (the day of registration) when nothing was paid. Emptying `paid_until` in the form starts again from that day.
+- The next due date is the first one after `paid_until`. Moving the due day to later in a month already paid makes that month due again; the person corrects `paid_until` in the same form.
+- `totals.late` has the active charges, those with notices off included, and `totals.late_deactivated` the deactivated ones. Ended ones are in neither; each keeps its own `late_total`, frozen on `ended_on`.
+- `paid_until` cannot go behind the last recorded payment (422): undo the payment first.
+- `external_reference` is accepted only on creation and is kept on a change.
+- `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner.
+- A payment creates an expense with the charge as origin: `pending` on a credit card, `settled` otherwise. The expense is changed or removed only here (`is_linked` in `finance-entries.md`).
+- 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice, dates changed after the payment).
+- A charge is never removed, only ended, so its book cannot be removed and its category does not change group.
+
+## The daily e-mail
+
+`infra/jobs.rs::send_charge_notices` runs in the API every 5 minutes. From 8:00 in São Paulo each person gets at most one e-mail per day and workspace, with name, due date and state, never an amount.
+
+- Approved by the Maestro on 2026-12-22: finance has its own table, `finance.charge_emails`, instead of `auth.notices`, whose text is fixed when it is saved. Here the list is built again on every attempt, so a book lost or a charge paid in between is not in the e-mail.
+- `claim_email` is one atomic statement on `(workspace_id, user_id, day)`: two workers never hold the same e-mail. It also sets the next attempt, 5 minutes later and then doubling up to 1 hour, until the day is over. The row has no name, address or text.
+- The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider: one e-mail, never two.
+- Finance knows only the port `ChargeMailer` and a user id. `app/src/charge_mailer.rs` finds the address, writes the text and uses the `EmailGateway` of `auth`.
+- Logs have ids and the error code only.
+- For tests: `finance::charge_notices(&context, mailer)` runs one round with the `now` it is given.

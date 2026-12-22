@@ -187,6 +187,18 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Totals are calculated from the entries on each reading, not stored: nothing to keep in step when an entry changes.
 - The opening balances screen lists the current year and those with an entry or a typed balance, not every year in between.
 
+### Recurring charges (3B6), all reversible. backend-dev.
+
+- **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
+- A person in two workspaces gets one e-mail from each, because an e-mail never mixes accounts.
+- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from that day.
+- The next due date is always the first one after "pago até", also when the due day changes.
+- "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
+- A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
+- Paying is refused while the category, subcategory or card of the charge is removed: the person edits the charge first.
+- A payment on a credit card whose invoice is paid is undone only after the invoice.
+- A charge is ended and never removed. Its book then cannot be removed either.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

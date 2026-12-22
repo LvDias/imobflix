@@ -1,3 +1,4 @@
+mod charge_mailer;
 mod config;
 mod dispatcher;
 mod finance_members;
@@ -14,12 +15,15 @@ use std::sync::Arc;
 
 use auth::AuthContext;
 use customers::CustomersContext;
+use finance::FinanceContext;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
+use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
+use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::storage::PublicUrlStorage;
@@ -66,6 +70,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tracing::info!(addr = %config.addr, "api listening");
     let encryption = config.auth.keys.encryption();
     let storage = Arc::new(PublicUrlStorage::new(config.storage));
+    let charge_mailer = EmailChargeMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -84,6 +93,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
     tokio::spawn(customers::clean_up(customers.clone()));
+    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
+    tokio::spawn(finance::send_charge_notices(
+        finance,
+        Arc::new(charge_mailer),
+    ));
     let router = http::router(pool, auth, customers);
     axum::serve(
         listener,

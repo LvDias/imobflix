@@ -7,12 +7,12 @@ use uuid::Uuid;
 
 use crate::application::ports::FinanceMember;
 use crate::enterprise::entities::{
-    Account, AccountData, Book, BookCatalog, Card, CardData, Category, CategoryData, EntryData,
-    Subcategory, SubcategoryData,
+    Account, AccountData, Book, BookCatalog, Card, CardData, Category, CategoryData, ChargeData,
+    EntryData, Subcategory, SubcategoryData,
 };
 use crate::enterprise::value_objects::{
-    Amount, BillingDay, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, LastDigits,
-    PaymentMethod, Risk,
+    Amount, BillingDay, BookKind, ChargeSchedule, EntryGroup, EntryOrigin, EntryStatus, Frequency,
+    LastDigits, PaymentMethod, Risk,
 };
 
 pub async fn migrated(pool: &PgPool) {
@@ -130,6 +130,35 @@ pub fn card(name: &str, limit: i64, closing_day: i64, due_day: i64) -> CardData 
         closing_day: BillingDay::new("closing_day", closing_day).unwrap(),
         due_day: BillingDay::new("due_day", due_day).unwrap(),
         last_digits: None,
+        external_reference: None,
+    }
+}
+
+pub fn monthly(due_day: i64, notice_day: i64) -> ChargeSchedule {
+    ChargeSchedule::new(
+        Frequency::Monthly,
+        None,
+        BillingDay::new("due_day", due_day).unwrap(),
+        BillingDay::new("notice_day", notice_day).unwrap(),
+    )
+    .unwrap()
+}
+
+pub fn charge_data(catalog: &Catalog) -> ChargeData {
+    ChargeData {
+        name: "Cobrança inventada".into(),
+        payment_method: PaymentMethod::Boleto,
+        card_id: None,
+        amount: cents(15_000),
+        schedule: monthly(10, 5),
+        category_id: catalog.category(EntryGroup::Expense),
+        subcategory_id: None,
+        responsible_id: Uuid::now_v7(),
+        is_active: true,
+        notify: true,
+        starts_on: date!(2026 - 01 - 15),
+        paid_until: None,
+        ended_on: None,
         external_reference: None,
     }
 }

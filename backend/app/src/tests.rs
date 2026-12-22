@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
@@ -11,7 +12,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use customers::{CustomersContext, Member, MemberDirectory};
-use finance::FinanceMembers;
+use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
@@ -23,6 +24,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
@@ -1677,7 +1679,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 30, "{visited}");
+    assert!(visited >= 39, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -2143,6 +2145,97 @@ async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_memb
     for answer in [left, entries] {
         let answer = answer.to_string();
         assert!(!answer.contains("@example.com") && !answer.contains("+5562"));
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let other = Person::bia(&pool, "owner").await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+    let router = router_with(app.clone(), emails.clone(), whatsapp.clone());
+    let now = clock::now();
+    let yesterday = clock::business_date(now).previous_day().unwrap();
+    let member_of = async |person: &Person| -> Uuid {
+        sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+            .bind(person.user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    for (person, name) in [(&ana, "Aluguel\nda sala"), (&other, "Internet")] {
+        let session = person.sign_in(&router).await;
+        let book = json!({ "action_id": Uuid::now_v7(), "name": "Empresa", "kind": "business" });
+        let (_, book) = call(&router, &session, "POST", "/api/finance/books", book).await;
+        let uri = format!(
+            "/api/finance/books/{}",
+            book["data"]["id"].as_str().unwrap()
+        );
+        let (_, catalog) = get_as(&router, &session, &format!("{uri}/catalog")).await;
+        let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
+        let category = categories.find(|category| category["group"] == "expense");
+        let charge = json!({
+            "action_id": Uuid::now_v7(),
+            "name": name,
+            "payment_method": "pix",
+            "amount": 987_654,
+            "frequency": "monthly",
+            "due_day": yesterday.day(),
+            "notice_day": yesterday.day(),
+            "category": category.unwrap()["id"],
+            "responsible": member_of(person).await,
+            "notify": true,
+            "paid_until": yesterday.previous_day().unwrap().to_string(),
+        });
+        let uri = format!("{uri}/charges");
+        let (status, body) = call(&router, &session, "POST", &uri, charge).await;
+        assert_eq!(status, 201, "{body}");
+    }
+
+    let auth = auth_context(app.clone(), emails.clone(), whatsapp);
+    let finance = FinanceContext::new(app.clone(), Arc::new(AuthFinanceMembers(auth)));
+    let worker = || {
+        let mailer = EmailChargeMailer {
+            pool: app.clone(),
+            email_gateway: emails.clone(),
+            web_url: "https://imobflix.example".into(),
+        };
+        finance::charge_notices(&finance, Arc::new(mailer))
+    };
+    let evening = clock::next_business_day_start(now) - Duration::from_secs(60);
+    let workers = [worker(), worker()];
+    let run = async |worker: &finance::SendChargeNoticesUseCase| {
+        for workspace_id in worker.workspaces().await.unwrap() {
+            let request = finance::SendChargeNoticesRequest {
+                workspace_id,
+                now: evening,
+            };
+            worker.handle(request).await.unwrap();
+        }
+    };
+    tokio::join!(run(&workers[0]), run(&workers[1]));
+    run(&workers[0]).await;
+
+    let mut sent = emails.sent();
+    sent.sort_by(|a, b| a.to.cmp(&b.to));
+    let recipients: Vec<&str> = sent.iter().map(|email| email.to.as_str()).collect();
+    assert_eq!(recipients, [ana.email, other.email]);
+    let text = &sent[0].text;
+    let due_date = format!(
+        "{:02}/{:02}/{}",
+        yesterday.day(),
+        u8::from(yesterday.month()),
+        yesterday.year()
+    );
+    let line = format!("- Aluguel da sala: venceu em {due_date} (Atrasado)\n");
+    assert!(text.contains(&line), "{text}");
+    assert!(text.contains("https://imobflix.example/financeiro/avisos"));
+    assert!(!text.contains("Internet"));
+    for amount in ["987654", "9.876", "9876", "R$"] {
+        assert!(!text.contains(amount), "{text}");
     }
     app.close().await;
 }

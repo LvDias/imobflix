@@ -1,5 +1,6 @@
 mod book;
 mod catalog;
+mod charge;
 pub mod dto;
 mod entry;
 mod report;
@@ -22,6 +23,7 @@ impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = book::ApiDoc::openapi();
         doc.merge(catalog::ApiDoc::openapi());
+        doc.merge(charge::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
         doc
@@ -33,6 +35,7 @@ pub fn router(context: FinanceContext) -> Router {
         Router::new()
             .merge(book::router(&context))
             .merge(catalog::router(&context))
+            .merge(charge::router(&context))
             .merge(entry::router(&context))
             .merge(report::router(&context)),
     )

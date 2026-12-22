@@ -1,10 +1,12 @@
 mod in_memory_book_repository;
 mod in_memory_catalog_repository;
+mod in_memory_charge_repository;
 mod in_memory_entry_list_repository;
 mod in_memory_entry_repository;
 mod in_memory_report_repository;
 
 pub use in_memory_book_repository::InMemoryBookRepository;
 pub use in_memory_catalog_repository::InMemoryCatalogRepository;
+pub use in_memory_charge_repository::InMemoryChargeRepository;
 pub use in_memory_entry_repository::InMemoryEntryRepository;
 pub use in_memory_report_repository::InMemoryReportRepository;

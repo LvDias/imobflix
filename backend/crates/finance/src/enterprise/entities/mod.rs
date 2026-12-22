@@ -7,6 +7,7 @@ mod card;
 mod category;
 mod entry;
 mod opening_balance;
+mod recurring_charge;
 mod subcategory;
 
 pub use account::{Account, AccountData};
@@ -18,4 +19,5 @@ pub use card::{Card, CardData};
 pub use category::{Category, CategoryData};
 pub use entry::{Entry, EntryData, EntryRecord, Installment, InstallmentPart};
 pub use opening_balance::{OpeningBalance, OpeningBalanceData};
+pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
 pub use subcategory::{Subcategory, SubcategoryData};
