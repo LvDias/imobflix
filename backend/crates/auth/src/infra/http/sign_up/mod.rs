@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::client_ip::ClientIp;
 use super::cookies::{read_cookie, set_cookie};
+use super::session_cookies::session_cookies;
 use crate::application::pending_flow::SIGN_UP;
 use crate::application::ports::Secrets;
 use crate::application::usecases::marketing_consent::get::GetMarketingConsentUseCase;
@@ -36,6 +37,7 @@ use crate::application::usecases::sign_up::{ChannelState, ChannelStatus, Verific
 use crate::context::AuthContext;
 use crate::enterprise::entities::{MarketingConsent, ResendBlock};
 use crate::enterprise::value_objects::ContactChannel;
+use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{PostgresSignUpRepository, PostgresUserRepository};
 
 #[cfg(test)]
@@ -55,6 +57,7 @@ pub struct ApiDoc;
 
 struct UseCases {
     secrets: Arc<dyn Secrets>,
+    access_token_keys: AccessTokenKeys,
     register: RegisterSignUpUseCase,
     get: GetSignUpUseCase,
     resend: ResendCodeUseCase,
@@ -78,10 +81,11 @@ pub fn router(context: &AuthContext) -> Router {
     });
     let use_cases = Arc::new(UseCases {
         secrets: context.secrets.clone(),
+        access_token_keys: context.config.access_token_keys.clone(),
         register: RegisterSignUpUseCase::new(delivery.clone(), context.password_hasher.clone()),
         get: GetSignUpUseCase::new(delivery.clone()),
         resend: ResendCodeUseCase::new(delivery.clone()),
-        confirm: ConfirmChannelUseCase::new(delivery.clone()),
+        confirm: ConfirmChannelUseCase::new(delivery.clone(), context.session_starter()),
         change_phone: ChangeSignUpPhoneUseCase::new(delivery),
         get_consent: GetMarketingConsentUseCase::new(sign_up_repository.clone()),
         update_consent: UpdateMarketingConsentUseCase::new(sign_up_repository),
@@ -252,6 +256,7 @@ impl UseCases {
     request_body = CreateSignUpBody,
     responses(
         (status = 201, description = "Verification step opened, the same for a new or an already used e-mail or phone; sets the sign-up cookie", body = SignUpResponse),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
         (status = 429, description = "rate_limited or daily_limit_reached, with Retry-After", body = ErrorBody),
     )
@@ -308,6 +313,7 @@ async fn get_sign_up(
     responses(
         (status = 200, description = "New code accepted for sending; the previous one no longer works", body = SignUpResponse),
         (status = 401, description = "No sign-up in progress in this browser", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 404, description = "Unknown channel", body = ErrorBody),
         (status = 409, description = "Channel already confirmed", body = ErrorBody),
         (status = 429, description = "rate_limited, daily_limit_reached or sending_unavailable, with Retry-After", body = ErrorBody),
@@ -341,8 +347,9 @@ async fn resend_sign_up_code(
     params(("channel" = String, Path, description = "email or phone")),
     request_body = ConfirmChannelBody,
     responses(
-        (status = 200, description = "Channel confirmed; when completed is true the sign-up cookie is removed", body = SignUpResponse),
+        (status = 200, description = "Channel confirmed; when completed is true the sign-up cookie is removed and the person is signed in (access and refresh cookies)", body = SignUpResponse),
         (status = 401, description = "No sign-up in progress in this browser", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 404, description = "Unknown channel", body = ErrorBody),
         (status = 409, description = "Channel already confirmed", body = ErrorBody),
         (status = 422, description = "On code: code_invalid, code_expired or code_blocked. On phone: the number belongs to another login", body = ErrorBody),
@@ -357,21 +364,31 @@ async fn confirm_sign_up_channel(
     let channel = ContactChannel::parse(&channel)?;
     let user_id = use_cases.sign_up_in_progress(&headers)?;
     let Json(body) = body?;
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
     let response = use_cases
         .confirm
         .handle(ConfirmChannelRequest {
             user_id,
             channel,
             code: body.code,
+            user_agent: user_agent.to_string(),
         })
         .await?;
-    let is_completed = response.data.is_completed;
     let body: Json<SignUpResponse> = response.data.into();
-    if !is_completed {
+    let Some(started) = response.session else {
         return Ok(body.into_response());
-    }
-    let removed = set_cookie(SIGN_UP.cookie, "", Duration::ZERO)?;
-    Ok(([(header::SET_COOKIE, removed)], body).into_response())
+    };
+    let sign_up_removed = set_cookie(SIGN_UP.cookie, "", Duration::ZERO)?;
+    let signed_in = session_cookies(
+        &use_cases.access_token_keys,
+        &started.session,
+        Some(&started.refresh_token),
+        clock::now(),
+    )?;
+    Ok(([(header::SET_COOKIE, sign_up_removed)], signed_in, body).into_response())
 }
 
 #[utoipa::path(
@@ -383,6 +400,7 @@ async fn confirm_sign_up_channel(
     responses(
         (status = 200, description = "Phone replaced and code accepted for sending", body = SignUpResponse),
         (status = 401, description = "No sign-up in progress in this browser", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 409, description = "Phone already confirmed", body = ErrorBody),
         (status = 422, description = "Invalid phone", body = ErrorBody),
         (status = 429, description = "rate_limited or daily_limit_reached: nothing changed. sending_unavailable: the phone was replaced but no code was sent", body = ErrorBody),
@@ -437,6 +455,7 @@ async fn get_marketing_consent(
     responses(
         (status = 200, description = "Consent granted or revoked", body = MarketingConsentResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]

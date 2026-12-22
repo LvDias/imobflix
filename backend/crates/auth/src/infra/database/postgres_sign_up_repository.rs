@@ -259,29 +259,31 @@ impl SignUpRepository for PostgresSignUpRepository {
         let verify = match address {
             ContactAddress::Email(_) => {
                 "UPDATE auth.users SET email_verified_at = $3, updated_at = $3 \
-                 WHERE id = $1 AND email_normalized = $2 AND email_verified_at IS NULL AND deleted_at IS NULL"
+                 WHERE id = $1 AND email_normalized = $2 AND email_verified_at IS NULL AND deleted_at IS NULL \
+                 RETURNING email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL"
             }
             ContactAddress::Phone(phone) => {
                 release_phone_of_unfinished_sign_ups(&mut tx, phone.as_e164(), code.user_id(), now)
                     .await?;
                 "UPDATE auth.users SET phone_verified_at = $3, updated_at = $3 \
-                 WHERE id = $1 AND phone = $2 AND phone_verified_at IS NULL AND deleted_at IS NULL"
+                 WHERE id = $1 AND phone = $2 AND phone_verified_at IS NULL AND deleted_at IS NULL \
+                 RETURNING email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL"
             }
         };
         let mut savepoint = tx.begin().await?;
-        let verified = sqlx::query(verify)
+        let verified = sqlx::query_scalar::<_, bool>(verify)
             .bind(code.user_id())
             .bind(address.unique_value())
             .bind(now)
-            .execute(&mut *savepoint)
+            .fetch_optional(&mut *savepoint)
             .await;
         match verified {
-            Ok(result) if result.rows_affected() == 1 => {
+            Ok(Some(is_completed)) => {
                 savepoint.commit().await?;
                 tx.commit().await?;
-                Ok(Confirmation::Confirmed)
+                Ok(Confirmation::Confirmed { is_completed })
             }
-            Ok(_) => Ok(Confirmation::Refused),
+            Ok(None) => Ok(Confirmation::Refused),
             Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
                 if address.channel() == ContactChannel::Email {
                     return Ok(Confirmation::Refused);

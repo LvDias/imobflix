@@ -7,26 +7,33 @@ use super::Verification;
 use super::code_delivery::CodeDelivery;
 use super::verification::{is_confirmed, load_verification, pending_user};
 use crate::application::repositories::traits::Confirmation;
+use crate::application::session_starter::{SessionStarter, StartedSession};
 use crate::enterprise::entities::CodeState;
-use crate::enterprise::value_objects::{ContactAddress, ContactChannel};
+use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Device};
 
 pub struct ConfirmChannelRequest {
     pub user_id: Uuid,
     pub channel: ContactChannel,
     pub code: String,
+    pub user_agent: String,
 }
 
 pub struct ConfirmChannelResponse {
     pub data: Verification,
+    pub session: Option<StartedSession>,
 }
 
 pub struct ConfirmChannelUseCase {
     delivery: Arc<CodeDelivery>,
+    session_starter: SessionStarter,
 }
 
 impl ConfirmChannelUseCase {
-    pub fn new(delivery: Arc<CodeDelivery>) -> Self {
-        Self { delivery }
+    pub fn new(delivery: Arc<CodeDelivery>, session_starter: SessionStarter) -> Self {
+        Self {
+            delivery,
+            session_starter,
+        }
     }
 
     pub async fn handle(
@@ -62,8 +69,8 @@ impl ConfirmChannelUseCase {
         } else {
             Confirmation::Refused
         };
-        match confirmation {
-            Confirmation::Confirmed => {}
+        let is_completed = match confirmation {
+            Confirmation::Confirmed { is_completed } => is_completed,
             Confirmation::InUse => {
                 return Err(UseCaseError::validation(
                     "phone",
@@ -74,10 +81,23 @@ impl ConfirmChannelUseCase {
                 return Err(UseCaseError::CodeBlocked);
             }
             Confirmation::Refused => return Err(UseCaseError::CodeInvalid),
-        }
-        Ok(ConfirmChannelResponse {
-            data: load_verification(users, sign_ups, user.id(), clock::now(), max_attempts).await?,
-        })
+        };
+        let now = clock::now();
+        let data = Verification {
+            is_completed,
+            ..load_verification(users, sign_ups, user.id(), now, max_attempts).await?
+        };
+        let session = if is_completed {
+            let verified = users
+                .find_by_id(user.id())
+                .await?
+                .ok_or(UseCaseError::Unauthorized)?;
+            let device = Device::from_user_agent(&request.user_agent);
+            Some(self.session_starter.start(&verified, device, now).await?)
+        } else {
+            None
+        };
+        Ok(ConfirmChannelResponse { data, session })
     }
 }
 
@@ -104,6 +124,7 @@ mod tests {
         assert_eq!(half.email.state, ChannelState::Confirmed);
         assert_eq!(half.phone.state, ChannelState::CodeSent);
         assert!(!half.is_completed);
+        assert!(scenario.sessions.active().is_empty());
         assert!(
             scenario
                 .confirm(user_id, "email", &email_code)
@@ -116,6 +137,9 @@ mod tests {
             .await
             .unwrap();
         assert!(done.is_completed);
+        let sessions = scenario.sessions.active();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].user_id(), user_id);
     }
 
     #[tokio::test]

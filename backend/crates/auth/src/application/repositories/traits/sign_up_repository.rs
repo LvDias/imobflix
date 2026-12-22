@@ -8,7 +8,7 @@ use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Phone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confirmation {
-    Confirmed,
+    Confirmed { is_completed: bool },
     InUse,
     Refused,
 }

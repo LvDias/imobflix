@@ -20,8 +20,10 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::fakes::{
-    InMemoryRateLimitRepository, InMemorySignUpRepository,
+    InMemoryMembershipRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
+    InMemorySignUpRepository,
 };
+use crate::application::session_starter::SessionStarter;
 use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
 use crate::test_support::{code_in, secrets};
 
@@ -29,6 +31,7 @@ pub struct Scenario {
     pub delivery: Arc<CodeDelivery>,
     pub email: Arc<InMemoryEmailGateway>,
     pub whatsapp: Arc<InMemoryWhatsAppGateway>,
+    pub sessions: Arc<InMemorySessionRepository>,
 }
 
 #[derive(Default)]
@@ -97,6 +100,7 @@ impl Scenario {
             delivery: Arc::new(delivery),
             email,
             whatsapp,
+            sessions: Arc::new(InMemorySessionRepository::default()),
         }
     }
 
@@ -133,14 +137,24 @@ impl Scenario {
         channel: &str,
         code: &str,
     ) -> Result<Verification, UseCaseError> {
-        ConfirmChannelUseCase::new(self.delivery.clone())
-            .handle(ConfirmChannelRequest {
-                user_id,
-                channel: ContactChannel::parse(channel)?,
-                code: code.into(),
-            })
-            .await
-            .map(|response| response.data)
+        ConfirmChannelUseCase::new(
+            self.delivery.clone(),
+            SessionStarter::new(
+                self.sessions.clone(),
+                Arc::new(InMemoryMembershipRepository {
+                    members: Vec::new(),
+                }),
+                secrets(),
+            ),
+        )
+        .handle(ConfirmChannelRequest {
+            user_id,
+            channel: ContactChannel::parse(channel)?,
+            code: code.into(),
+            user_agent: String::new(),
+        })
+        .await
+        .map(|response| response.data)
     }
 
     pub async fn change_phone(

@@ -247,14 +247,17 @@ impl SignUpRepository for InMemorySignUpRepository {
                 user.phone_verified_at = None;
             }
         }
-        if let Some(user) = stored.users.get_mut(&code.user_id()) {
-            if is_phone {
-                user.phone_verified_at = Some(now);
-            } else {
-                user.email_verified_at = Some(now);
-            }
+        let Some(user) = stored.users.get_mut(&code.user_id()) else {
+            return Ok(Confirmation::Refused);
+        };
+        if is_phone {
+            user.phone_verified_at = Some(now);
+        } else {
+            user.email_verified_at = Some(now);
         }
-        Ok(Confirmation::Confirmed)
+        Ok(Confirmation::Confirmed {
+            is_completed: user.email_verified_at.is_some() && user.phone_verified_at.is_some(),
+        })
     }
 
     async fn find_marketing_consent(
