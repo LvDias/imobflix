@@ -34,7 +34,13 @@ mod tests {
     use super::*;
     use crate::test_support::migrated;
 
-    const REMOVABLE_WITH_THE_BOOK: &[&str] = &["accounts", "cards", "categories", "subcategories"];
+    const REMOVABLE_WITH_THE_BOOK: &[&str] = &[
+        "accounts",
+        "cards",
+        "categories",
+        "opening_balances",
+        "subcategories",
+    ];
 
     #[sqlx::test(migrations = false)]
     async fn every_table_of_a_book_keeps_it_or_is_listed_as_removable_with_it(pool: PgPool) {

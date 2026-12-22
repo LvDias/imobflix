@@ -215,6 +215,69 @@ async fn the_categories_match_the_fictional_year_and_add_up_to_their_group(pool:
     }
 }
 
+async fn every_number_leads_to_the_entries_that_form_it(pool: &PgPool, who: &Actor, base: &str) {
+    let listed = async |filter: &str| -> Value {
+        let uri = format!("{base}/entries?per_page=1&{filter}");
+        let (status, mut body) = send(pool, who, "GET", &uri, None).await;
+        assert_eq!(status, 200, "{uri} {body}");
+        body["totals"].take()
+    };
+    let sum = |totals: &Value, groups: &[(&str, i64)]| -> i64 {
+        let signed = groups.iter();
+        signed
+            .map(|(group, sign)| sign * totals[group].as_i64().unwrap())
+            .sum()
+    };
+    let result = [("income", 1), ("expense", -1)];
+    let others = [
+        ("investment", -1),
+        ("redemption", 1),
+        ("contribution", 1),
+        ("withdrawal", -1),
+    ];
+    let every_group = [&result[..], &others[..]].concat();
+    for month in 1..=12 {
+        let uri = format!("{base}/summary?year=2025&month={month}");
+        let summary = read(pool, who, &uri).await;
+        let mut periods = vec![("month", format!("year=2025&month={month}"))];
+        if month == 12 {
+            periods.push(("year", "year=2025".into()));
+        }
+        for (period, dates) in periods {
+            let shown = &summary[period];
+            for part in ["counted", "settled"] {
+                let filter = format!("{dates}&status={part}");
+                let totals = listed(&filter).await;
+                for (group, _) in &every_group {
+                    let number = &shown["statement"][group][part];
+                    assert_eq!(number, &totals[group], "{filter} {group}");
+                }
+                assert_eq!(
+                    shown["statement"]["balance"][part],
+                    sum(&totals, &every_group)
+                );
+                let totals = listed(&format!("{filter}&group=income,expense")).await;
+                assert_eq!(shown["statement"]["result"][part], sum(&totals, &result));
+                for category in shown["categories"].as_array().unwrap() {
+                    let id = category["category_id"].as_str().unwrap();
+                    let totals = listed(&format!("{filter}&category={id}")).await;
+                    let group = category["group"].as_str().unwrap();
+                    assert_eq!(category["totals"][part], totals[group], "{filter} {id}");
+                }
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_summary_of_the_fictional_year_matches_the_list_of_entries(pool: PgPool) {
+    let year = load_year(&pool).await;
+    for kind in KINDS {
+        let base = base(&year.book(kind).book);
+        every_number_leads_to_the_entries_that_form_it(&pool, &year.owner, &base).await;
+    }
+}
+
 fn redemption_catalog(workspace_id: Uuid, book_id: Uuid) -> BookCatalog {
     let category = |name: &str, group, risk| {
         let data = CategoryData {
@@ -291,6 +354,7 @@ async fn a_redemption_adds_to_the_balance_and_stays_out_of_the_result(pool: PgPo
         let shown = line(&flow["months"][month - 1]["statement"], part);
         assert_eq!(shown, expected, "{month} {part}");
     }
+    every_number_leads_to_the_entries_that_form_it(&pool, &ana, &base(&book)).await;
 }
 
 #[sqlx::test(migrations = false)]
