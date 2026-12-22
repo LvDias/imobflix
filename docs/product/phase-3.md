@@ -76,7 +76,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 ### Books, accounts and categories
 
 10. A book has a name and a kind, PJ or PF, which does not change later. A workspace may have several of each. Creating one offers the starting categories of the brief for that kind, all selected, and the person may leave some out. PJ also gets the subcategory Pró-labore under Pessoas.
-11. A category has a name and one of five groups: Receita, Gasto, Investimento, Aporte, Retirada. In Investimento it also has a risk: Alto, Médio or Baixo, which survives a rename. Group and risk cannot change once the category has entries (409), because past results would change.
+11. A category has a name and one of six groups: Receita, Gasto, Investimento, Resgate, Aporte, Retirada. In Investimento and Resgate it also has a risk: Alto, Médio or Baixo, which survives a rename. Group and risk cannot change once the category has entries (409), because past results would change.
 12. A subcategory belongs to one category or to all of the book. Names are unique among the active ones, ignoring case.
 13. An account has a name and, optionally, the bank and the last 4 digits. A card has a name, limit, closing day, due day and, optionally, the last 4 digits. Full card or account numbers are never asked for; a field with more than 4 digits returns 422.
 14. Removing a category, subcategory, account or card takes it out of the choices and keeps it, with its name, in the entries that use it. A card with entries Aguardando cannot be removed (409). A book can be removed only while it has no entry, charge, debt, loan or asset (409).
@@ -96,8 +96,8 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 ### Results
 
-25. Result = Receitas − Gastos (rule 3). Contributions, withdrawals and investments stay out.
-26. Balance of the month = Receitas − Gastos − Investimentos + Aportes − Retiradas. The accumulated starts from the opening balance of the year (rule 4).
+25. Result = Receitas − Gastos (rule 3). Contributions, withdrawals, investments and redemptions stay out.
+26. Balance of the month = Receitas − Gastos − Investimentos + Resgates + Aportes − Retiradas. The accumulated starts from the opening balance of the year (rule 4).
 27. Pró-labore is a Gasto in Pessoas and lowers the result (rule 5).
 28. The summary shows, for the month and for the year, each group, result, balance and accumulated, both counted and only the settled part, plus expenses by category. Every number leads to the list of entries that forms it, and the totals match.
 29. The cash flow shows January to December of a year with the same lines and the accumulated. It is made only of entries: charges not yet paid and commissions to review are not there, and the screen says so.
@@ -137,7 +137,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 52. A budget is an amount per month for a category of Gasto. It holds from its starting month until changed; a change does not alter previous months. Ending it stops it from the chosen month on.
 53. Used = counted expenses of the category in the month ÷ budget. Below 80%: "Dentro da meta". From 80% to 100%, inclusive: "Atenção". Above 100%: "Estourou", with the excess (rule 8).
-54. Current reserve = entries of Investimento with risk Baixo, settled and dated up to today (rule 9). The goal starts at 6 months and accepts 1 to 60.
+54. Current reserve = entries of Investimento with risk Baixo minus entries of Resgate with risk Baixo, settled and dated up to today (rule 9, criterion 95). The goal starts at 6 months and accepts 1 to 60.
 55. Reserve goal in reais = months × average monthly expense. The average is the counted expenses of the last 12 complete months ÷ 12 or, in a newer book, ÷ the complete months from its first counted Gasto on. With no complete month, the screen says that it still cannot be calculated.
 
 ### Debts, assets and net worth
@@ -166,7 +166,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 71. The preview writes no entry. Each line shows date, description, amount, direction and a state: Nova, Já importada, Parece repetida or Com erro (with the reason). One bad line does not stop the others.
 72. Já importada: same account, bank identifier, date and amount as an entry imported before; it cannot be selected. The identifier alone is not enough, because some banks repeat it.
 73. Parece repetida: without that match, an entry of the book, imported or typed, with the same amount and direction, of the same account or without one, up to 3 days apart. It starts unselected and shows the similar entry. Each existing entry explains only one line: two equal purchases in the file with one in the book give one repeated and one new.
-74. The person selects the lines and gives each a category, one by one or many at once. A credit accepts Receita or Aporte; a debit, Gasto, Investimento or Retirada. A selected line without a category stops the confirmation and is pointed out.
+74. The person selects the lines and gives each a category, one by one or many at once. A credit accepts Receita, Resgate or Aporte; a debit, Gasto, Investimento or Retirada. A selected line without a category stops the confirmation and is pointed out.
 75. The screen warns that card invoice payments and movements between accounts of the same book should stay out, since they would count twice.
 76. Confirming creates the selected entries as Efetivado, all or none. A repeated confirmation creates nothing more, and importing the same OFX again shows every line as Já importada. Repeated or changed lines are checked again at that moment.
 77. The preview belongs to who created it, lasts 24 hours and is then deleted. The file itself is never stored.
@@ -199,6 +199,10 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 92. **The fictional year.** A test loads `docs/product/phase-3-year/entries.csv` into Postgres, creates the cards, charges, budgets, debts, loans and assets listed in its README, and compares every table of that file, to the cent, through the use cases with today fixed on 2026-01-15. A second one repeats rules 5, 6 and 7 by calling the actions themselves (transfer, personal money, paying the invoice) instead of loading the result.
 93. A Playwright flow on the real API covers: create both books, quick entry, transfer, card purchase, paying the invoice, a charge paid, a statement imported twice and a commission confirmed in 3 installments.
 94. `make check` passes and `security-qa` has no blocking finding.
+
+### Redemption of an investment (Luan, 2026-12-22)
+
+95. The group Resgate records money that comes back from an investment. It adds to the balance of the month, stays outside Resultado, and lowers the accumulated investments of its risk, which never go below zero in the screens; net worth counts investments net of redemptions. The quick entry, the list filters, the summary and the cash flow show it as its own group. The fictional year has no redemption, so its tables do not change.
 
 ## Event contract: customers → finance
 
@@ -237,7 +241,6 @@ What `finance` does with each event is in criteria 78 to 85.
 
 ## Out of scope
 
-- **Redemption of an investment.** The brief has no rule for it: the amount is always positive and the group Investimento only adds. Until Luan decides, a redeemed investment keeps counting in the reserve and in net worth (question 1).
 - Balance per bank account, transfers between accounts of the same book, one view adding PJ and PF, more than one currency.
 - Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import.
 - Entries created by themselves from a frequency, and unpaid charges in the cash flow.
@@ -311,6 +314,6 @@ The worktree rules of `phase-1.md` still hold: one Postgres per worktree, one `m
 
 None blocks a task. The work follows the recommendation; all the other assumptions are F1–F26 in `docs/delivery/decisions.md`.
 
-1. **How is a redeemed investment recorded?** *Recommendation:* leave it out of this phase and decide it before bringing in the real data (Phase 5). The likely answer is a sixth group, "Resgate", which adds to the balance and lowers the accumulated investments, but it changes a rule of the brief and is Luan's decision.
+1. **How is a redeemed investment recorded?** Decided by Luan on 2026-12-22: a sixth group, Resgate (criterion 95).
 2. **Is a commission counted before the money arrives?** *Recommendation:* yes, once confirmed, as Aguardando, because rule 2 leaves out only what is Cancelado. The screens always show the settled part beside it.
 3. **Does the company's withdrawal count as income in the personal book?** *Recommendation:* yes, as Outras receitas, which can be changed. The balance is the same; what changes is the personal result.
