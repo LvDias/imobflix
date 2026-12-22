@@ -30,7 +30,7 @@ Use cases in `application/usecases/<area>/`, traits and fakes in `application/re
 `write_entries` takes `FOR SHARE` on the book, on every reference that is new to the entry and on the card of every entry created or changed. So:
 
 - to remove a book, category, account or card, or change the group or risk of a category, take `FOR UPDATE` on its row first, then look for entries in the same transaction. For the group and the risk, **removed entries count too**: the foreign key refuses the change because of them, and without the check the person gets 500 instead of 409;
-- to pay an invoice, take `FOR UPDATE` on the card first and only then read the entries: nothing enters or leaves by a change while the total is compared. Save exactly the entries read; one removed meanwhile gives 409 by its version.
+- to pay an invoice, take `FOR UPDATE` on the card first and only then read the entries, **in the same transaction** (`EntryRow` with `entry_columns!`). `EntryRepository::find` takes another connection of the pool: called with the card locked, it can exhaust the pool and stop everything. With the lock, nothing enters or leaves by a change while the total is compared. Save exactly the entries read; one removed meanwhile gives 409 by its version.
 
 When the closing or due day of a card changes, 3B1 stores the old days in `finance.card_previous_days`, valid for closings up to `valid_until` (yesterday); on a repetition in the same day the first one stays. 3B4 reads them for the invoices already closed.
 

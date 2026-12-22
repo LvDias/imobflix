@@ -133,13 +133,12 @@ pub async fn write_entries(
     batch: &EntryBatch,
 ) -> Result<(), UseCaseError> {
     lock_references(conn, batch).await?;
+    lock_entries(conn, batch).await?;
     for entry in batch.created() {
         insert(conn, batch.workspace_id(), entry).await?;
     }
     for (before, after) in batch.updated() {
-        if before == after {
-            ensure_current(conn, batch.workspace_id(), before).await?;
-        } else {
+        if before != after {
             update(conn, batch.workspace_id(), before, after).await?;
         }
     }
@@ -241,22 +240,28 @@ async fn lock_cards(
     Ok(())
 }
 
-async fn ensure_current(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    entry: &Entry,
-) -> Result<(), UseCaseError> {
-    let found = sqlx::query(
-        "SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
-         AND version = $4 AND deleted_at IS NULL FOR SHARE",
+async fn lock_entries(conn: &mut PgConnection, batch: &EntryBatch) -> Result<(), UseCaseError> {
+    let updated = batch.updated().iter().map(|(before, _)| before);
+    let expected: Vec<&Entry> = updated.chain(batch.removed()).collect();
+    if expected.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = expected.iter().map(|entry| entry.id()).collect();
+    let current: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+        "SELECT book_id, id, version FROM finance.entries \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR UPDATE",
     )
-    .bind(workspace_id)
-    .bind(entry.book_id())
-    .bind(entry.id())
-    .bind(entry.version())
-    .execute(conn)
+    .bind(batch.workspace_id())
+    .bind(&ids)
+    .fetch_all(conn)
     .await?;
-    ensure_written(found.rows_affected())
+    if expected
+        .iter()
+        .any(|entry| !current.contains(&(entry.book_id(), entry.id(), entry.version())))
+    {
+        return Err(UseCaseError::Conflict("entry".into()));
+    }
+    Ok(())
 }
 
 async fn insert(

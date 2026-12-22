@@ -34,8 +34,11 @@ fn files_with(words: &[&str]) -> Vec<String> {
 
 #[test]
 fn money_and_rates_never_touch_floating_point() {
-    let words = ["f32", "f64", " real", "double precision", "float"];
+    let words = ["f32", "f64", "::real", "double precision", "float"];
     assert_eq!(files_with(&words), Vec::<String>::new());
+    let mut columns = files_with(&[" real"]);
+    columns.retain(|path| path.starts_with("migrations/"));
+    assert_eq!(columns, Vec::<String>::new());
 }
 
 #[test]

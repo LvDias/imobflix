@@ -517,6 +517,74 @@ async fn whoever_holds_the_card_holds_every_change_to_its_entries(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_entry_that_leaves_a_card_waits_for_whoever_holds_it(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let entry = scene.entry(scene.catalog.card_entry());
+    scene
+        .save(EntryBatch::new(&scene.actor).create([entry.clone()]))
+        .await
+        .unwrap();
+    let mut payment = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM finance.cards FOR UPDATE")
+        .execute(&mut *payment)
+        .await
+        .unwrap();
+    let data = EntryData {
+        payment_method: crate::enterprise::value_objects::PaymentMethod::Pix,
+        card_id: None,
+        ..entry.data().clone()
+    };
+    let after = entry.changed(&scene.catalog.book, 1, data).unwrap();
+    let batch = EntryBatch::new(&scene.actor).update(entry, after);
+    let repository = scene.repository.clone();
+    let waiting = tokio::spawn(async move { repository.save(&batch).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!waiting.is_finished());
+    payment.commit().await.unwrap();
+    waiting.await.unwrap().unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn crossed_changes_and_removals_give_a_conflict_and_not_a_deadlock(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (first, second) = (scene.income(), scene.income());
+    scene
+        .save(EntryBatch::new(&scene.actor).create([first.clone(), second.clone()]))
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION finance.slow() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$; \
+         CREATE TRIGGER slow AFTER UPDATE ON finance.entries \
+         FOR EACH ROW EXECUTE FUNCTION finance.slow()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let crossed = [(&first, &second), (&second, &first)].map(|(changed, removed)| {
+        let data = EntryData {
+            amount: cents(7),
+            ..changed.data().clone()
+        };
+        let after = changed.changed(&scene.catalog.book, 1, data).unwrap();
+        let batch = EntryBatch::new(&scene.actor)
+            .update(changed.clone(), after)
+            .remove(removed.clone());
+        let repository = scene.repository.clone();
+        tokio::spawn(async move { repository.save(&batch).await })
+    });
+    let mut conflicts = 0;
+    for task in crossed {
+        match task.await.unwrap() {
+            Ok(()) => {}
+            Err(UseCaseError::Conflict(_)) => conflicts += 1,
+            Err(error) => panic!("{error:?}"),
+        }
+    }
+    assert_eq!(conflicts, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn saving_without_changes_still_refuses_an_old_version(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let entry = scene.income();
