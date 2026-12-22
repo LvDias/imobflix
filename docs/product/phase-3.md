@@ -1,6 +1,6 @@
 # Phase 3 — Finance
 
-**Status: ready for the Maestro to accept.** Luan asked not to be waited for: every open point follows the PO's recommendation. The assumptions (F1–F26) are in `docs/delivery/decisions.md`, "Phase 3 spec", for Luan to revisit. Track: Full (money, isolation, migrations).
+**Status: ready for the Maestro to accept.** Luan asked not to be waited for: every open point follows the PO's recommendation. The assumptions (F1–F28) are in `docs/delivery/decisions.md`, "Phase 3 spec", for Luan to revisit. Track: Full (money, isolation, migrations).
 
 Goal: the broker keeps the company's and the personal finances in separate books, sees the month, the year and what is owed, is warned about bills, and brings in the bank statement. A closed deal becomes a commission to receive. Every number can be checked by hand.
 
@@ -75,7 +75,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 ### Books, accounts and categories
 
-10. A book has a name and a kind, PJ or PF, which does not change later. A workspace may have several of each. Creating one offers the starting categories of the brief for that kind, all selected, and the person may leave some out. PJ also gets the subcategory Pró-labore under Pessoas.
+10. A book has a name and a kind, PJ or PF, which does not change later. A workspace may have several of each. Creating one offers the starting categories of the brief for that kind, all selected, and the person may leave some out. Both kinds also get three categories of Resgate, one per risk: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco" (F27). PJ also gets the subcategory Pró-labore under Pessoas.
 11. A category has a name and one of six groups: Receita, Gasto, Investimento, Resgate, Aporte, Retirada. In Investimento and Resgate it also has a risk: Alto, Médio or Baixo, which survives a rename. Group and risk cannot change once the category has entries (409), because past results would change.
 12. A subcategory belongs to one category or to all of the book. Names are unique among the active ones, ignoring case.
 13. An account has a name and, optionally, the bank and the last 4 digits. A card has a name, limit, closing day, due day and, optionally, the last 4 digits. Full card or account numbers are never asked for; a field with more than 4 digits returns 422.
@@ -150,13 +150,13 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 61. The saving is the difference in interest and months between the plan with the extra and the same plan without it. With extra zero the saving is zero.
 62. A plan not finished in 600 months, or whose balance grows beyond the largest amount accepted, answers "Não quita com o pagamento atual", without an error. The simulation saves nothing.
 63. An asset has name, kind (Imóvel, Veículo, Equipamento, Outro), current value, date of the valuation and optional `external_reference`.
-64. Net worth of a book = assets + investments settled up to today − outstanding loans − card debts (rule 12). The screen shows the four parts and says that open invoices are not in it. It may be negative.
+64. Net worth of a book = assets + accumulated investments − outstanding loans − card debts (rule 12). The accumulated investments are those of criterion 95: investments minus redemptions, settled and dated up to today. The screen shows the four parts and says that open invoices are not in it. It may be negative.
 
 ### Reconciliation
 
 65. The screen shows, for a PJ book, a PF book and a year, the total of withdrawals and contributions of the company, what is paired and what has no pair. It requires access to both books.
-66. For an entry without a pair, it suggests entries of the PF with the same amount, opposite direction, no pair, not cancelled and up to 5 days apart, nearest first. The person decides; nothing is paired automatically.
-67. Pairing turns the two entries into one transfer without changing any total. Different amounts return 422. Dates may differ; if they do, both are kept until someone edits the transfer. A test with two people pairing the same entry at once pairs it once.
+66. For an entry without a pair, it suggests entries of the PF with the same amount, opposite direction, no pair, of a group that criterion 32 accepts on that side, not cancelled and up to 5 days apart, nearest first. The person decides; nothing is paired automatically.
+67. Pairing turns the two entries into one transfer without changing any total. Different amounts return 422, and so does an entry of a group that criterion 32 does not accept on its side, such as Resgate or Investimento. Dates may differ; if they do, both are kept until someone edits the transfer. A test with two people pairing the same entry at once pairs it once.
 68. From an entry without a pair, the person can create the missing side, already filled. Undoing a pair separates the two entries and removes neither.
 
 ### Statement import
@@ -167,7 +167,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 72. Já importada: same account, bank identifier, date and amount as an entry imported before; it cannot be selected. The identifier alone is not enough, because some banks repeat it.
 73. Parece repetida: without that match, an entry of the book, imported or typed, with the same amount and direction, of the same account or without one, up to 3 days apart. It starts unselected and shows the similar entry. Each existing entry explains only one line: two equal purchases in the file with one in the book give one repeated and one new.
 74. The person selects the lines and gives each a category, one by one or many at once. A credit accepts Receita, Resgate or Aporte; a debit, Gasto, Investimento or Retirada. A selected line without a category stops the confirmation and is pointed out.
-75. The screen warns that card invoice payments and movements between accounts of the same book should stay out, since they would count twice.
+75. The screen warns that card invoice payments and movements between accounts of the same book should stay out, since they would count twice. It also warns that a line joining a redemption and its yield stays out, and that the two entries are made by hand (F28). The system does not recognize such a line: the person unticks it. Sent again, it may show as Nova.
 76. Confirming creates the selected entries as Efetivado, all or none. A repeated confirmation creates nothing more, and importing the same OFX again shows every line as Já importada. Repeated or changed lines are checked again at that moment.
 77. The preview belongs to who created it, lasts 24 hours and is then deleted. The file itself is never stored.
 
@@ -202,7 +202,27 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 ### Redemption of an investment (Luan, 2026-12-22)
 
-95. The group Resgate records money that comes back from an investment. It adds to the balance of the month, stays outside Resultado, and lowers the accumulated investments of its risk, which never go below zero in the screens; net worth counts investments net of redemptions. The quick entry, the list filters, the summary and the cash flow show it as its own group. The fictional year has no redemption, so its tables do not change.
+95. The group Resgate records money that comes back from an investment. It adds to the balance of the month, stays outside Resultado, and lowers the accumulated investments of its risk. It carries only the amount that had been invested; the yield is a separate entry of Receita, and the form says so (F28). The accumulated of a risk = its investments − its redemptions, settled and dated up to today, and is zero when negative. That floor applies to each risk before they are added, so an excess in one never lowers another; the reserve (54) and net worth (64) use these values. The quick entry, the list filters, the summary and the cash flow show it as its own group. The fictional year has no redemption, so its tables do not change.
+
+    A test through the use cases, with today fixed on 2026-01-15, uses a PF book with an opening balance of zero in 2025, no other record, and these entries:
+
+    | Date | Group | Risk | Amount | Status |
+    |---|---|---|---|---|
+    | 10/11/2025 | Receita | | 5.000,00 | Efetivado |
+    | 12/11/2025 | Investimento | Baixo | 2.000,00 | Efetivado |
+    | 13/11/2025 | Investimento | Alto | 1.000,00 | Efetivado |
+    | 05/12/2025 | Resgate | Baixo | 500,00 | Efetivado |
+    | 05/12/2025 | Receita (yield) | | 50,00 | Efetivado |
+    | 10/12/2025 | Resgate | Alto | 1.200,00 | Efetivado |
+    | 20/12/2025 | Resgate | Baixo | 300,00 | Aguardando |
+
+    | Expected | Receitas | Investimentos | Resgates | Resultado | Saldo do mês | Acumulado |
+    |---|---|---|---|---|---|---|
+    | 11/2025 | 5.000,00 | 3.000,00 | 0,00 | 5.000,00 | 2.000,00 | 2.000,00 |
+    | 12/2025, counted | 50,00 | 0,00 | 2.000,00 | 50,00 | 2.050,00 | 4.050,00 |
+    | 12/2025, settled | 50,00 | 0,00 | 1.700,00 | 50,00 | 1.750,00 | 3.750,00 |
+
+    Accumulated investments: Baixo 1.500,00 and Alto 0,00. Current reserve 1.500,00 and net worth 1.500,00 (not 1.300,00, which is what a floor on the total alone would give).
 
 ## Event contract: customers → finance
 
@@ -242,7 +262,7 @@ What `finance` does with each event is in criteria 78 to 85.
 ## Out of scope
 
 - Balance per bank account, transfers between accounts of the same book, one view adding PJ and PF, more than one currency.
-- Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import.
+- Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import, splitting one statement line into two entries.
 - Entries created by themselves from a frequency, and unpaid charges in the cash flow.
 - Read-only access to a book, or access given by someone other than the owner.
 - Bank connection, invoices (nota fiscal), taxes, exporting. Notices by WhatsApp or push.
@@ -258,7 +278,7 @@ One git worktree and one branch per task (`phase-3/<task>`), at most one day eac
 |---|---|---|---|---|
 | **K2** Kernel (Phase 2) | see `phase-2.md` | also `crates/audit` list and get | besides its own Phase 2 items, delivers what this phase needs from the kernel: `finance:manage` and audit of finance visible only to who holds it (2, 8), event names and the dispatcher that waits for a consumer. There is no separate kernel task in this phase (Maestro, 2026-12-22) | none |
 | **3B** Finance base | `finance` | all of `crates/finance`, `backend/Cargo.toml`, `backend/Dockerfile`, wiring in `app` | crate; tables of books, access, categories, subcategories, accounts, cards and entries; their entities; money, day of the month and split rules; book access check (404); saving several entries with audit in one transaction; idempotency of actions; member port (1, 4, 6, 7, 9, 16–18, 20, 23, 87, 89); the areas add `external_reference` to their own tables | K2 |
-| **3B1** Books and lists | `book`, `category`, `account`, `card` | those areas | books, access, starting categories, accounts, cards (3, 5, 10–14) | 3B |
+| **3B1** Books and lists | `book`, `category`, `account`, `card` | those areas | books, access, starting categories, accounts, cards, group Resgate (3, 5, 10–14, 95). The calculations with Resgate belong to who owns them: 3B3 (66, 67), 3B5 (26), 3B7 (54), 3B8 (64), 3B9 (74) | 3B |
 | **3B2** Entries | `entry` | that area | create, split, edit, settle, remove, list with totals (16–24) | 3B |
 | **3B3** Transfers | `transfer`, `reconciliation` | those areas | transfer, personal money, pairing (31–35, 65–68) | 3B |
 | **3B4** Invoices | `invoice` | that area | invoices, limit, pay, undo (36–41) | 3B |
@@ -275,15 +295,15 @@ Everything lives in `frontend/features/finance/<area>`; an area does not import 
 
 | Task | Owns | Touches | Delivers (criteria) | Depends on |
 |---|---|---|---|---|
-| **3W0** Shared | `features/finance/shared`, `components/shared`, `components/ui` | those, `/financeiro` layout | navigation of the area, hidden menu item and count in the app shell, book and period choice, amount, date and money components, charts, menu by permission (1, 30, 90). Reuses `MoneyField` and `DateField` of W0 of Phase 2 | W0 of Phase 2 |
-| **3W1** Settings | `settings` | its area, `/financeiro/ajustes`, finance labels in Auditoria | (2, 3, 8, 10–15) | 3W0, 3B1, 3B5 |
-| **3W2** Entries | `entries` | its area, `/financeiro/lancamentos` | list, quick entry, transfer, personal money (16–24, 31–35) | 3W0, 3B1, 3B2, 3B3 |
-| **3W3** Results | `reports` | its area, `/financeiro`, `/financeiro/fluxo-de-caixa` | (25–30) | 3W0, 3B5 |
+| **3W0** Shared | `features/finance/shared`, `components/shared`, `components/ui` | those, `/financeiro` layout | navigation of the area, hidden menu item and count in the app shell, book and period choice, amount, date and money components, charts, menu by permission (1, 30, 90, 95). Reuses `MoneyField` and `DateField` of W0 of Phase 2 | W0 of Phase 2 |
+| **3W1** Settings | `settings` | its area, `/financeiro/ajustes`, finance labels in Auditoria | (2, 3, 8, 10–15, 95) | 3W0, 3B1, 3B5 |
+| **3W2** Entries | `entries` | its area, `/financeiro/lancamentos` | list, quick entry, transfer, personal money (16–24, 31–35, 95) | 3W0, 3B1, 3B2, 3B3 |
+| **3W3** Results | `reports` | its area, `/financeiro`, `/financeiro/fluxo-de-caixa` | (25–30, 95) | 3W0, 3B5 |
 | **3W4** Cards | `cards` | its area, `/financeiro/cartoes` | (36–41) | 3W0, 3B1, 3B4 |
 | **3W5** Charges | `charges` | its area, `/financeiro/avisos`, block in `/` | (42–50, 86) | 3W0, 3B1, 3B6 |
-| **3W6** Budgets | `budgets` | its area, `/financeiro/metas` | (52–55) | 3W0, 3B1, 3B7 |
-| **3W7** Debts and assets | `debts` | its area, `/financeiro/dividas`, `/financeiro/patrimonio` | (56–64) | 3W0, 3B1, 3B8 |
-| **3W8** Import | `import` | its area, `/financeiro/importar` | (69–77) | 3W0, 3B1, 3B9 |
+| **3W6** Budgets | `budgets` | its area, `/financeiro/metas` | (52–55, 95) | 3W0, 3B1, 3B7 |
+| **3W7** Debts and assets | `debts` | its area, `/financeiro/dividas`, `/financeiro/patrimonio` | (56–64, 95) | 3W0, 3B1, 3B8 |
+| **3W8** Import | `import` | its area, `/financeiro/importar` | (69–77, 95) | 3W0, 3B1, 3B9 |
 | **3W9** Commissions | `commissions` | its area, `/financeiro/comissoes` | (80–84) | 3W0, 3B1, 3B10 |
 | **3W10** Reconciliation | `reconciliation` | its area, `/financeiro/conciliacao` | (65–68) | 3W0, 3B3 |
 
@@ -295,7 +315,7 @@ The chart library (Recharts, through shadcn) is already in the brief's stack; 3W
 |---|---|---|---|
 | **3Q** | `backend-qa` or `frontend-qa`, in the task's own branch | its criteria checked, always including isolation by workspace and by book (4, 6, 7), audit (8), logs (9) and the tables of `phase-3-year/` of its rule | each task |
 | **3S** | `security-qa`, read-only | review of every backend PR and of 3W1 and 3W8; final pass (94) | each PR; all |
-| **3Y** | `backend-qa` | the whole fictional year and the speed test (91, 92) | 3B1–3B8 |
+| **3Y** | `backend-qa` | the whole fictional year, the redemption test and the speed test (91, 92, 95) | 3B1–3B8 |
 | **3E** | `frontend-qa` · `frontend/e2e` | the flow on the real API (90, 93) | all |
 
 ### What can run at the same time
@@ -312,7 +332,7 @@ The worktree rules of `phase-1.md` still hold: one Postgres per worktree, one `m
 
 ## Open questions for Luan
 
-None blocks a task. The work follows the recommendation; all the other assumptions are F1–F26 in `docs/delivery/decisions.md`.
+None blocks a task. The work follows the recommendation; all the other assumptions are F1–F28 in `docs/delivery/decisions.md`.
 
 1. **How is a redeemed investment recorded?** Decided by Luan on 2026-12-22: a sixth group, Resgate (criterion 95).
 2. **Is a commission counted before the money arrives?** *Recommendation:* yes, once confirmed, as Aguardando, because rule 2 leaves out only what is Cancelado. The screens always show the settled part beside it.

@@ -17,7 +17,7 @@ Record money in seconds on the phone, and find any entry later.
 | Filter | URL | Control |
 |---|---|---|
 | "Buscar" | `busca` | search in description and note; applied on Enter or 400 ms after typing |
-| "Grupo" | `grupo` | select: the five groups and "Receitas e gastos" (`receita,gasto`) |
+| "Grupo" | `grupo` | select: the six groups and "Receitas e gastos" (`receita,gasto`) |
 | "Categoria" | `categoria` | select with `<optgroup>` per group |
 | "Subcategoria" | `subcategoria` | select; appears once a category is chosen |
 | "Forma" | `forma` | select |
@@ -30,7 +30,7 @@ Record money in seconds on the phone, and find any entry later.
 
 ### Totals of the filter
 
-Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
 
 ### List
 
@@ -47,7 +47,7 @@ Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs 
 
 | Field | Label | Behavior |
 |---|---|---|
-| type | radio group "Tipo": Gasto, Receita, Investimento, Aporte, Retirada | starts on Gasto. Compact options that wrap, 44 px. Only narrows the category list: the category carries the group |
+| type | radio group "Tipo": Gasto, Receita, Investimento, Resgate, Aporte, Retirada | starts on Gasto. Compact options that wrap, 44 px. Only narrows the category list: the category carries the group |
 | `amount` | "Valor" | `MoneyField`, `text-lg` |
 | `description` | "Descrição" | |
 | `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |
@@ -68,6 +68,7 @@ Under them, one button (`aria-expanded`) that says what is already filled: "Hoje
 - **Changing the type** clears the category and subcategory. If a card was chosen and the type is no longer Gasto, it goes back to "Sem conta". Both changes are announced.
 - **Status:** starts Efetivado for a date up to today and Aguardando for a future one, following the date until the person touches it. With a card, the options are only Aguardando and Cancelado, with "Fica aguardando até você registrar o pagamento da fatura."
 - **Installments:** a live summary: "3 parcelas: a 1ª de R$ 33,34 e as outras de R$ 33,33. De 22/12/2026 a 22/02/2027." With no remainder: "4 parcelas de R$ 25,00." Dates come from the original day: from 31/10, "30/11" and "31/12". Too small an amount: "O valor é baixo demais para {N} parcelas." The label of the amount becomes "Valor total". The first installment follows the status chosen; the others start Aguardando.
+- **Resgate:** under the type, "Informe só o valor que você tinha investido. O que rendeu entra em outro lançamento, como Receita."
 - **Aporte or Retirada, when the person sees another book:** "É dinheiro entre um livro seu e outro? Registre como transferência, para aparecer nos dois." with a link that opens the transfer sheet and keeps date, amount and description.
 - Buttons: "Salvar" and, when creating, "Salvar e lançar outro", which keeps type, date and source, clears the rest, focuses "Valor" and announces "Lançamento salvo."
 - Toast: "Lançamento salvo." Outside the open month: "Lançamento salvo em janeiro de 2027." with the action "Ver".

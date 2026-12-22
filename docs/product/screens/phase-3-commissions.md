@@ -8,7 +8,7 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 `h1` "Comissões"; description "Vendas fechadas que ainda precisam entrar no financeiro." No book picker: a commission has no book until it is confirmed. Four lists, chosen by links with `aria-current` (`?ver=`): "A revisar ({N})", "Pendências ({N})", "Confirmadas", "Encerradas". Below md they are a native select, "Mostrar".
 
-**Who sees it** (criteria 80 and 83): only people who can open a PJ book. The others do not get the item in the navigation; by address, "Você precisa ter acesso a um livro da empresa para ver as comissões." With no PJ book at all, the Titular sees the waiting commissions with "Crie um livro da empresa para confirmar as comissões." and "Criar livro"; "Revisar" is not rendered.
+**Who sees it** (criteria 80 and 83): only people who can open a PJ book. The others do not get the item in the navigation; by address, "Você precisa ter acesso a um livro da empresa para ver as comissões. Fale com o titular da conta." With no PJ book at all, the Titular sees the waiting commissions with "Crie um livro da empresa para confirmar as comissões." and "Criar livro"; "Revisar" is not rendered.
 
 ## To review
 

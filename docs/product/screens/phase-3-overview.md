@@ -17,9 +17,10 @@ Answer "how did this month go, and the year?" as a statement the broker can chec
 | "Gastos" | − |
 | **"Resultado"** | bold, top border. Help: "Receitas menos gastos." |
 | "Investimentos" | − |
+| "Resgates" | + |
 | "Aportes" | + |
 | "Retiradas" | − |
-| **"Saldo do mês"** | bold, top border. Help: "Resultado, menos investimentos e retiradas, mais aportes." |
+| **"Saldo do mês"** | bold, top border. Help: "Resultado, menos investimentos e retiradas, mais resgates e aportes." |
 | "Saldo acumulado" | bold. Help: "Saldo inicial de 2026 mais o saldo de cada mês até aqui." |
 
    Each line has Total and Efetivado. **Every number is a link to the entries that form it** (criterion 28), in the same period: group lines filter by `grupo`; Resultado by `grupo=receita,gasto`; Saldo do mês has no group; the Efetivado number adds `situacao=efetivado` and the Total number `situacao=contados` (all but Cancelado). "Saldo acumulado" links to Fluxo de caixa. Links look like links on hover and focus, have at least 24 px of height and are named "Gastos, total, menos R$ 3.200,00, ver lançamentos". The help is visible text, not a tooltip.
@@ -36,7 +37,7 @@ Answer "how did this month go, and the year?" as a statement the broker can chec
 
 ## States
 
-- **Loading:** 8 skeleton lines per statement, chart block, 5 category lines.
+- **Loading:** 9 skeleton lines per statement, chart block, 5 category lines.
 - **Empty month:** the statement shows zeros (the accumulated balance still matters). In place of the categories: "Nenhum gasto neste mês."
 - **Empty book (no entry ever):** above the statement, "Este livro ainda está vazio", "Registre o primeiro lançamento ou importe o extrato do banco.", buttons "Novo lançamento" and "Importar extrato". The chart is not rendered.
 - **Error:** per block: "Não foi possível carregar o resumo."

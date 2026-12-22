@@ -37,9 +37,9 @@ Row: name, limit, closing and due days. Sheet: "Nome do cartão", "Limite", "Dia
 
 ## Categories
 
-- One block per group (Receita, Gasto, Investimento, Aporte, Retirada), each with its categories and the subcategories under them. `h2` "Subcategorias para todas as categorias" at the end.
+- One block per group (Receita, Gasto, Investimento, Resgate, Aporte, Retirada), each with its categories and the subcategories under them. `h2` "Subcategorias para todas as categorias" at the end.
 - "Nova categoria": "Nome", "Grupo". "Nova subcategoria": "Nome", "Categoria" with the option "Todas as categorias".
-- In the Investimento group, the field "Risco" (Alto, Médio, Baixo): "Os de baixo risco formam a sua reserva."
+- In the Investimento and Resgate groups, the field "Risco" (Alto, Médio, Baixo). Investimento: "Os de baixo risco formam a sua reserva." Resgate: "Use o mesmo risco do investimento. O resgate diminui o total desse risco."
 - In a category with entries, group and risk are text, not fields: "Esta categoria tem lançamentos. O grupo e o risco não mudam, porque alterariam os totais passados."
 - Repeated name, ignoring case: "Já existe uma categoria com este nome."
 - 360 px: groups closed behind buttons with `aria-expanded` and the count; Gasto starts open. ≥ md: all open.

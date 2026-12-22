@@ -29,12 +29,15 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 - "Mostramos as primeiras 5 linhas do arquivo." Small table in its own scroll container.
 - Selects with the file's columns, prefilled when recognized: "Data", "Descrição", and the radio group "Valor": "Em uma coluna, com sinal" (select "Valor") or "Em duas colunas" (selects "Entradas" and "Saídas"). Checkbox "A primeira linha é o cabeçalho".
 - No choice of date or number format: the system reads `31/12/2026` and `2026-12-31`, `1.234,56` and `1234.56`. Something it can read in two ways becomes a line with an error in the preview, never a guess.
-- **Live example** with the first line: "22/12/2026 · Pix recebido · + R$ 1.500,00". If it cannot be read: "Não reconhecemos a data nesta coluna. Escolha outra."
+- **Live example** with the first line: "22/12/2026 · Pix recebido · +R$ 1.500,00". If it cannot be read: "Não reconhecemos a data nesta coluna. Escolha outra."
 - The same column twice: "Esta coluna já foi usada em {campo}."
 
 ## 3. Preview
 
-- **Warning** (`Alert`) above everything: "Deixe de fora pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
+- **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of two:
+  - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
+  - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
+  The system does not recognize these lines: the person unticks them. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
 
@@ -45,7 +48,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 | Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." |
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
-- **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
+- **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
 - **In bulk:** "Selecionar as {N} linhas deste filtro" and, for the ticked ones, "Definir categoria": sheet with a category for "Entradas ({N})" and another for "Saídas ({N})". "Só nas linhas sem categoria" starts ticked.
 - **Fixed footer:** "98 selecionadas · entradas R$ 12.000,00 · saídas R$ 8.400,00" and the button "Importar 98 lançamentos". When a ticked row has no category, the button takes the person there instead of failing: "Falta a categoria de 12 linhas." + "Mostrar essas linhas" (`?situacao=sem-categoria`).
 - The entries go in as Efetivado: said above the list.

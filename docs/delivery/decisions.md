@@ -82,6 +82,8 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **F24. No account or card numbers.** Only the last 4 digits, optional, so there is no bank data to encrypt.
 - **F25. Opening balance** of a year is typed or, if not, the accumulated of the previous December. Investments made before using Imobflix enter as entries of an earlier year, with the opening balance of the first year typed so that they do not lower it.
 - **F26. (Replaced on 2026-12-22 by Luan: Resgate group, Phase 3 criterion 95.) No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
+- **F27. Starting categories of Resgate,** one per risk, in PJ and PF: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco". Without them a new book has no category for its first redemption. The names differ from those of Investimento because active names are unique in a book. Accepted by the Maestro on 2026-12-22.
+- **F28. A redemption carries only the amount invested; the yield is a Receita,** so the gain enters Resultado. In this phase a statement line that joins the two stays out of the import and is entered by hand, with a warning on the screen. Accepted by the Maestro on 2026-12-22.
 
 ## 2026-12-21 — Phase 1 GO
 
