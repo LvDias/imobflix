@@ -137,6 +137,16 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - An entry has a date from 1900 to 2199, a description of up to 200 characters, "(1/N)" included, and a note of up to 2,000. Names have up to 60. A monthly rate goes from 0 to 100% with 4 places.
 - The audit of an entry has its values, description included, because only the owner reads it. Of the note, it only says that it changed.
 
+### Entries (3B2), all reversible. backend-dev.
+
+- Saving an entry sends the whole form (`PUT`), and a field left out is refused instead of erased. The external reference is not in the form, so a change keeps it.
+- An entry controlled by another action also keeps its description, form of payment, account and frequency: only category of the same group, subcategory and note change in it (criterion 24).
+- "This one and the next ones" skips whatever is not pending, the chosen part included, and is refused when nothing is left to remove.
+- Removing also takes the version on the screen, so nobody deletes a change they have not seen.
+- Marking as Efetivado is only for an entry Aguardando. One Cancelado comes back through the form.
+- Who opens only one side of a transfer does not see its description, note or external reference, because they may name the other book, and the search does not find it by them. Not even category or note can be changed (criterion 34).
+- The search ignores accents and case, in description and note.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

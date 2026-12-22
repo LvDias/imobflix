@@ -470,6 +470,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEntries"];
+        put?: never;
+        post: operations["registerEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEntry"];
+        put: operations["updateEntry"];
+        post?: never;
+        delete: operations["removeEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/entries/{id}/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["settleEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/subcategories": {
         parameters: {
             query?: never;
@@ -1728,8 +1776,87 @@ export interface components {
         };
         /** @enum {string} */
         DocumentTypeDto: "cpf" | "cnpj";
+        EntriesResponse: {
+            data: components["schemas"]["EntryDto"][];
+        };
+        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
+        EntryDto: {
+            account?: components["schemas"]["EntryReferenceDto"] | null;
+            /** Format: int64 */
+            amount: number;
+            card?: components["schemas"]["EntryReferenceDto"] | null;
+            category: components["schemas"]["EntryReferenceDto"];
+            /** Format: date */
+            date: string;
+            description: string;
+            external_reference?: string | null;
+            frequency: components["schemas"]["FrequencyDto"];
+            group: components["schemas"]["EntryGroupDto"];
+            has_hidden_side: boolean;
+            /** Format: uuid */
+            id: string;
+            installment?: components["schemas"]["EntryInstallmentDto"] | null;
+            /** Format: uuid */
+            invoice_payment_id?: string | null;
+            is_linked: boolean;
+            note?: string | null;
+            origin: components["schemas"]["EntryOriginDto"];
+            /** Format: uuid */
+            origin_id?: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            status: components["schemas"]["EntryStatusDto"];
+            subcategory?: components["schemas"]["EntryReferenceDto"] | null;
+            /** Format: uuid */
+            transfer_id?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         /** @enum {string} */
         EntryGroupDto: "income" | "expense" | "investment" | "redemption" | "contribution" | "withdrawal";
+        EntryInstallmentDto: {
+            /**
+             * Format: int32
+             * @example 12
+             */
+            count: number;
+            /**
+             * Format: int32
+             * @example 2
+             */
+            number: number;
+        };
+        EntryListResponse: {
+            data: components["schemas"]["EntryDto"][];
+            meta: components["schemas"]["PageMeta"];
+            totals: components["schemas"]["EntryTotalsDto"];
+        };
+        /** @enum {string} */
+        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission";
+        EntryReferenceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EntryResponse: {
+            data: components["schemas"]["EntryDto"];
+        };
+        /** @enum {string} */
+        EntryStatusDto: "settled" | "pending" | "cancelled";
+        /** @description In cents, for the whole filter and not for the page. Cancelled entries are not in it */
+        EntryTotalsDto: {
+            /** Format: int64 */
+            contribution: number;
+            /** Format: int64 */
+            expense: number;
+            /** Format: int64 */
+            income: number;
+            /** Format: int64 */
+            investment: number;
+            /** Format: int64 */
+            redemption: number;
+            /** Format: int64 */
+            withdrawal: number;
+        };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -1785,6 +1912,8 @@ export interface components {
         FollowUpResponse: {
             data: components["schemas"]["FollowUpDto"];
         };
+        /** @enum {string} */
+        FrequencyDto: "once" | "monthly" | "yearly";
         HealthResponse: {
             status: string;
         };
@@ -1945,6 +2074,8 @@ export interface components {
         };
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
+        /** @enum {string} */
+        PaymentMethodDto: "pix" | "boleto" | "transfer" | "credit_card" | "debit_card" | "cash" | "other";
         PendingContactChangeDto: {
             address: string;
             /** Format: date-time */
@@ -2119,6 +2250,31 @@ export interface components {
             whatsapp: string;
             zip_code?: string | null;
         };
+        /** @description amount is in cents, and is the whole amount when there are installments. The group comes from the category */
+        RegisterEntryBody: {
+            /** Format: uuid */
+            account?: string | null;
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            card?: string | null;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            external_reference?: string | null;
+            frequency: components["schemas"]["FrequencyDto"];
+            /** Format: int32 */
+            installments?: number | null;
+            note?: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            status: components["schemas"]["EntryStatusDto"];
+            /** Format: uuid */
+            subcategory?: string | null;
+        };
         RegisterSubcategoryBody: {
             /** Format: uuid */
             category?: string | null;
@@ -2207,6 +2363,12 @@ export interface components {
         };
         SessionResponseBody: {
             data: components["schemas"]["SessionDto"];
+        };
+        SettleEntryBody: {
+            /** Format: date */
+            date: string;
+            /** Format: int32 */
+            version: number;
         };
         SignInBody: {
             email?: string;
@@ -2489,6 +2651,28 @@ export interface components {
             /** Format: int64 */
             value_cents?: number | null;
             /** Format: int64 */
+            version: number;
+        };
+        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at */
+        UpdateEntryBody: {
+            /** Format: uuid */
+            account: string | null;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            card: string | null;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            frequency: components["schemas"]["FrequencyDto"];
+            note: string | null;
+            payment_method: components["schemas"]["PaymentMethodDto"];
+            status: components["schemas"]["EntryStatusDto"];
+            /** Format: uuid */
+            subcategory: string | null;
+            /** Format: int32 */
             version: number;
         };
         /** @description Every field but version: omit to keep the saved value, null to clear it */
@@ -5004,6 +5188,415 @@ export interface operations {
             };
             /** @description It changed meanwhile */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listEntries: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                year?: number;
+                month?: number;
+                /** @example income,expense */
+                group?: string;
+                status?: "settled" | "pending" | "cancelled" | "counted";
+                category?: string;
+                subcategory?: string;
+                payment_method?: components["schemas"]["PaymentMethodDto"];
+                account?: string;
+                card?: string;
+                commission?: string;
+                text?: string;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterEntryBody"];
+            };
+        };
+        responses: {
+            /** @description The entry, or every installment by date. The client makes action_id; repeating it gives the same entries and creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntriesResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open, or an entry of this action_id is no longer in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Something chosen was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEntryBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; an installment changes alone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or a transfer with a book this person cannot open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused: another action controls it, and only the category (of the same group), the subcategory and the note change here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeEntry: {
+        parameters: {
+            query: {
+                version: number;
+                scope?: "one" | "following";
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed. scope=following is for an installment: of this one and the next ones, removes those still pending and not controlled by another action */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntriesResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or a transfer with a book this person cannot open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed since version, the one the person was looking at. refused: another action controls it, or no installment is pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version, or scope=following on an entry that is not an installment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    settleEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettleEntryBody"];
+            };
+        };
+        responses: {
+            /** @description Settled on this date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or a transfer with a book this person cannot open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused: not pending, or another action controls it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid date, or a card entry, which only its invoice settles (field status) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

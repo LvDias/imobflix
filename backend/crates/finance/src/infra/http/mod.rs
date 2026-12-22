@@ -1,6 +1,7 @@
 mod book;
 mod catalog;
 pub mod dto;
+mod entry;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +19,10 @@ pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
-        book::ApiDoc::openapi().merge_from(catalog::ApiDoc::openapi())
+        let mut doc = book::ApiDoc::openapi();
+        doc.merge(catalog::ApiDoc::openapi());
+        doc.merge(entry::ApiDoc::openapi());
+        doc
     }
 }
 
@@ -26,7 +30,8 @@ pub fn router(context: FinanceContext) -> Router {
     guarded(
         Router::new()
             .merge(book::router(&context))
-            .merge(catalog::router(&context)),
+            .merge(catalog::router(&context))
+            .merge(entry::router(&context)),
     )
 }
 
