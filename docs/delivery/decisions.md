@@ -71,7 +71,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
   - A failed send still counts in the limit of 3 per hour; otherwise known and unknown e-mails would be limited differently.
   - Besides the 3 per e-mail of criterion 14, recovery requests stop at 10 per IP in 1 h (security-qa A6 #1), counted the same for any e-mail.
-  - The password change notice is sent after the commit and after the answer. A failed send is logged and does not undo the change.
+  - The password change notice is sent after the commit and after the answer. A failed send is logged and does not undo the change. The three password routes run in their own task, so a client that disconnects in the middle cannot cancel the notice or the link.
   - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
   - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
   - An expired, used, replaced or invalid link returns the same 404.

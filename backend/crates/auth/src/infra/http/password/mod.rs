@@ -59,6 +59,14 @@ impl PasswordState {
     }
 }
 
+async fn finish_even_if_disconnected(
+    work: impl Future<Output = Result<(), UseCaseError>> + Send + 'static,
+) -> Result<(), UseCaseError> {
+    tokio::spawn(work)
+        .await
+        .map_err(|_| UseCaseError::Internal("password task stopped".into()))?
+}
+
 pub fn router(context: &AuthContext) -> Router {
     let users = Arc::new(PostgresUserRepository::new(context.pool.clone()));
     let memberships = Arc::new(PostgresMembershipRepository::new(context.pool.clone()));
@@ -145,18 +153,22 @@ async fn change_password(
     body: Result<Json<ChangePasswordBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
-    let response = state
-        .change
-        .handle(
-            &user,
-            ChangePasswordRequest {
-                current_password: body.current_password,
-                password: body.password,
-                ip_subject: client_ip.limit_subject(),
-            },
-        )
-        .await?;
-    state.notify(response.data);
+    finish_even_if_disconnected(async move {
+        let response = state
+            .change
+            .handle(
+                &user,
+                ChangePasswordRequest {
+                    current_password: body.current_password,
+                    password: body.password,
+                    ip_subject: client_ip.limit_subject(),
+                },
+            )
+            .await?;
+        state.notify(response.data);
+        Ok(())
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -179,23 +191,27 @@ async fn request_password_recovery(
     body: Result<Json<RequestPasswordRecoveryBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
-    let email = state
-        .request_recovery
-        .handle(RequestPasswordRecoveryRequest {
-            email: body.email,
-            ip_subject: client_ip.limit_subject(),
-        })
-        .await?
-        .data;
-    tokio::spawn(async move {
-        let sent = state
-            .send_recovery_link
-            .handle(SendRecoveryLinkRequest { email })
-            .await;
-        if let Err(error) = sent {
-            tracing::error!(%error, "password recovery link was not sent");
-        }
-    });
+    finish_even_if_disconnected(async move {
+        let email = state
+            .request_recovery
+            .handle(RequestPasswordRecoveryRequest {
+                email: body.email,
+                ip_subject: client_ip.limit_subject(),
+            })
+            .await?
+            .data;
+        tokio::spawn(async move {
+            let sent = state
+                .send_recovery_link
+                .handle(SendRecoveryLinkRequest { email })
+                .await;
+            if let Err(error) = sent {
+                tracing::error!(%error, "password recovery link was not sent");
+            }
+        });
+        Ok(())
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -217,13 +233,17 @@ async fn reset_password(
     body: Result<Json<ResetPasswordBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
-    let response = state
-        .reset
-        .handle(ResetPasswordRequest {
-            token: body.token,
-            password: body.password,
-        })
-        .await?;
-    state.notify(response.data);
+    finish_even_if_disconnected(async move {
+        let response = state
+            .reset
+            .handle(ResetPasswordRequest {
+                token: body.token,
+                password: body.password,
+            })
+            .await?;
+        state.notify(response.data);
+        Ok(())
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }

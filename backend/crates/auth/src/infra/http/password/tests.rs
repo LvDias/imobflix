@@ -457,3 +457,57 @@ async fn a_refused_notice_does_not_undo_the_change(pool: PgPool) {
     assert_eq!(client.reset(&token, "terceirasenha3#").await.status, 204);
     assert_eq!(client.sign_in("terceirasenha3#").await.status, 200);
 }
+
+async fn slow_commits(pool: &PgPool) {
+    for sql in [
+        "CREATE FUNCTION auth.slow_commit() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN PERFORM pg_sleep(0.5); RETURN NULL; END $$",
+        "CREATE CONSTRAINT TRIGGER slow_commit AFTER UPDATE ON auth.users \
+         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION auth.slow_commit()",
+    ] {
+        sqlx::query(sql).execute(pool).await.unwrap();
+    }
+}
+
+async fn disconnect_during_commit(pool: &PgPool, request: impl Future<Output = Reply> + Send) {
+    let committing = async {
+        loop {
+            let found: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event = 'PgSleep' AND query ILIKE 'commit%')",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if found {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        reply = request => panic!("answered before the disconnection: {reply:?}"),
+        () = committing => {}
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_client_that_disconnects_during_the_commit_still_causes_one_notice(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let last = "terceirasenha3#";
+    slow_commits(&pool).await;
+
+    disconnect_during_commit(&pool, client.change(&session, OLD, NEW)).await;
+    assert_eq!(client.notices(1).await.len(), 1);
+    assert_eq!(client.sign_in(NEW).await.status, 200);
+
+    let token = client.recovery_token().await;
+    disconnect_during_commit(&pool, client.reset(&token, last)).await;
+    assert_eq!(client.notices(2).await.len(), 2);
+    assert_eq!(client.sign_in(last).await.status, 200);
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(client.notices(2).await.len(), 2);
+}
