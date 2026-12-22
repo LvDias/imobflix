@@ -6,12 +6,14 @@ use time::Date;
 use time::macros::{date, format_description};
 use uuid::Uuid;
 
-use super::{card, cents, entry_data, insert_book, insert_catalog, migrated, owner};
+use super::{
+    card, cents, entry_data, insert_book, insert_catalog, insert_invoice_payment, migrated, owner,
+};
 use crate::application::entry_batch::EntryBatch;
 use crate::application::repositories::traits::EntryRepository;
 use crate::enterprise::entities::{
-    Book, BookCatalog, Card, Category, CategoryData, Entry, EntryData, EntryRecord, Installment,
-    Subcategory, SubcategoryData,
+    Account, AccountData, BillingCalendar, BillingDays, Book, BookCatalog, Card, Category,
+    CategoryData, Entry, EntryData, EntryRecord, Installment, Subcategory, SubcategoryData,
 };
 use crate::enterprise::value_objects::{
     BookKind, EntryGroup, EntryOrigin, EntryStatus, PaymentMethod, Risk,
@@ -31,6 +33,7 @@ pub struct FictionalYear {
     pub business: YearBook,
     pub personal: YearBook,
     ids: HashMap<&'static str, Uuid>,
+    payments: HashMap<&'static str, Uuid>,
 }
 
 pub struct YearBook {
@@ -60,14 +63,37 @@ impl FictionalYear {
             business: year_book(pool, &owner, BookKind::Business).await,
             personal: year_book(pool, &owner, BookKind::Personal).await,
             ids: HashMap::new(),
+            payments: HashMap::new(),
             owner,
         };
         let mut links = HashMap::new();
+        let mut payments = HashMap::new();
+        for row in rows().iter().filter(|row| row.is_paid_on_card()) {
+            let catalog = &year.book(row.book).catalog;
+            let card = &catalog.cards[0];
+            let days = BillingDays {
+                closing: card.data().closing_day,
+                due: card.data().due_day,
+            };
+            let closing_on = BillingCalendar::new(days, [])
+                .invoice_of(row.date)
+                .closing_on;
+            let id = match payments.get(&(row.card, closing_on)) {
+                Some(id) => *id,
+                None => {
+                    let account = catalog.accounts[0].id();
+                    insert_invoice_payment(pool, card, account, closing_on).await
+                }
+            };
+            payments.insert((row.card, closing_on), id);
+            year.payments.insert(row.id, id);
+        }
         let entries: Vec<Entry> = rows()
             .iter()
             .map(|row| {
                 let link = *links.entry(row.link).or_insert_with(Uuid::now_v7);
-                let entry = row.entry(&year.book(row.book).catalog, link);
+                let payment = year.payments.get(row.id).copied();
+                let entry = row.entry(&year.book(row.book).catalog, link, payment);
                 year.ids.insert(row.id, entry.id());
                 entry
             })
@@ -148,7 +174,11 @@ fn rows() -> Vec<Row> {
 }
 
 impl Row {
-    fn entry(&self, catalog: &BookCatalog, link: Uuid) -> Entry {
+    fn is_paid_on_card(&self) -> bool {
+        !self.card.is_empty() && self.status == EntryStatus::Settled
+    }
+
+    fn entry(&self, catalog: &BookCatalog, link: Uuid, invoice_payment_id: Option<Uuid>) -> Entry {
         let category = catalog
             .categories
             .iter()
@@ -182,7 +212,7 @@ impl Row {
                 EntryOrigin::Manual
             },
             transfer_id: transferred.then_some(link),
-            invoice_payment_id: card_id.filter(|_| self.status == EntryStatus::Settled),
+            invoice_payment_id,
             ..entry_data(category.id())
         };
         let entry = Entry::new(catalog, data).unwrap();
@@ -215,12 +245,17 @@ async fn year_book(pool: &PgPool, owner: &Actor, kind: BookKind) -> YearBook {
     };
     let workspace_id = owner.workspace_id();
     let book = insert_book(pool, workspace_id, name, kind).await;
+    let account = AccountData {
+        name: "Conta".into(),
+        bank: None,
+        last_digits: None,
+    };
     let mut catalog = BookCatalog {
         workspace_id,
         book_id: book.id(),
         categories: Vec::new(),
         subcategories: Vec::new(),
-        accounts: Vec::new(),
+        accounts: vec![Account::new(workspace_id, book.id(), account).unwrap()],
         cards: vec![Card::new(workspace_id, book.id(), card).unwrap()],
     };
     for row in rows().iter().filter(|row| row.book == kind) {

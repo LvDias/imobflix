@@ -5,7 +5,9 @@ use shared_kernel::Actor;
 use super::*;
 use crate::enterprise::entities::{EntryData, InstallmentPart};
 use crate::enterprise::value_objects::{BookKind, EntryOrigin, EntryStatus};
-use crate::test_support::{Catalog, cents, insert_book, insert_catalog, migrated, owner};
+use crate::test_support::{
+    Catalog, cents, insert_book, insert_catalog, insert_invoice_payment, migrated, owner,
+};
 
 const OPERATION: &str = "entry.create";
 
@@ -89,9 +91,12 @@ async fn every_field_of_an_entry_and_of_the_catalog_survives_the_database(pool: 
         transfer_id: Some(Uuid::now_v7()),
         ..scene.catalog.entry(EntryGroup::Expense)
     });
+    let closing_on = time::macros::date!(2026 - 01 - 25);
+    let account = scene.catalog.account;
+    let payment_id = insert_invoice_payment(&pool, &book.cards[0], account, closing_on).await;
     let paid = scene.entry(EntryData {
         status: EntryStatus::Settled,
-        invoice_payment_id: Some(Uuid::now_v7()),
+        invoice_payment_id: Some(payment_id),
         ..scene.catalog.card_entry()
     });
     let parts = InstallmentPart::split(full.data().date, cents(1_000), 3).unwrap();

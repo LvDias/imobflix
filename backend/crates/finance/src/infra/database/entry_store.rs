@@ -323,10 +323,21 @@ async fn update(
     .bind(data.origin.id())
     .bind(data.transfer_id)
     .bind(data.invoice_payment_id)
-    .execute(conn)
+    .execute(&mut *conn)
     .await
     .map_err(group_changed_meanwhile)?;
-    ensure_written(updated.rows_affected())
+    ensure_written(updated.rows_affected())?;
+    if before.leaves_its_invoice(after) {
+        sqlx::query(
+            "UPDATE finance.invoice_moves SET billed_on = entry_date, updated_at = now() \
+             WHERE workspace_id = $1 AND entry_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(before.id())
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn remove(

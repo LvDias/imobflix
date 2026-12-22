@@ -3805,6 +3805,65 @@
       }
     },
     "/api/finance/books/{book_id}/cards": {
+      "get": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "listCardUsage",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cards of the book, by name, with the limit used; never paginated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardUsageListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "finance_catalog"
@@ -4062,6 +4121,286 @@
           },
           "409": {
             "description": "It has pending entries (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/cards/{id}/invoice-payments/{payment_id}": {
+      "delete": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "undoInvoicePayment",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The card",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payment undone: exactly the entries it settled are pending again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a payment of a book this person can open, or already undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the card was removed. conflict: something changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}": {
+      "get": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "getInvoice",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The card",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "closing_on",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a card of a book this person can open, or closing_on is not a closing date of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}/payments": {
+      "post": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "payInvoice",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The card",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "closing_on",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayInvoiceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Everything pending is settled; no entry is created and no date changes. The client makes action_id; repeating it gives the same payment and pays nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an invoice of a book this person can open, or the payment of this action_id was undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: still open, nothing pending, card removed, or the total changed, and the message says the new one. conflict: the card, the account or an entry changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field: account, or date after today",
             "content": {
               "application/json": {
                 "schema": {
@@ -5743,6 +6082,174 @@
           },
           "422": {
             "description": "Without version, or scope=following on an entry that is not an installment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/entries/{id}/invoice": {
+      "get": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "getEntryInvoice",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryInvoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a card entry of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "finance_invoice"
+        ],
+        "operationId": "moveEntryToInvoice",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveEntryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In the invoice that closes on closing_on: the one of its date, the one before or the next. The date of the entry stays; changing it, or the card, later undoes the move",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryInvoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or a transfer with a book this person cannot open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a card entry of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: in a paid invoice, or the card was removed. conflict: something changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "closing_on is another invoice",
             "content": {
               "application/json": {
                 "schema": {
@@ -11156,6 +11663,68 @@
           }
         }
       },
+      "CardUsageDto": {
+        "type": "object",
+        "description": "In cents. used is everything pending on the card, future installments included; available is negative when the limit is exceeded. invoice is the oldest one with something pending or, with nothing pending, the open one",
+        "required": [
+          "id",
+          "name",
+          "limit",
+          "closing_day",
+          "due_day",
+          "used",
+          "available",
+          "invoice"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closing_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/InvoiceSummaryDto"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CardUsageListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardUsageDto"
+            }
+          }
+        }
+      },
       "CashFlowDto": {
         "type": "object",
         "required": [
@@ -13387,6 +13956,49 @@
           }
         }
       },
+      "EntryInvoiceDto": {
+        "type": "object",
+        "description": "The invoice of a card entry. previous and next are the ones it can be moved to, null when it cannot",
+        "required": [
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/InvoicePeriodDto"
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePeriodDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePeriodDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "EntryInvoiceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EntryInvoiceDto"
+          }
+        }
+      },
       "EntryListResponse": {
         "type": "object",
         "required": [
@@ -13867,6 +14479,178 @@
           "recipient",
           "other_email"
         ]
+      },
+      "InvoiceDto": {
+        "type": "object",
+        "description": "entries has every purchase, newest first and cancelled ones included; never paginated. payments has more than one when something entered after the first",
+        "required": [
+          "card",
+          "summary",
+          "previous",
+          "next",
+          "entries",
+          "payments"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryDto"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/InvoicePeriodDto"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoicePaymentDto"
+            }
+          },
+          "previous": {
+            "$ref": "#/components/schemas/InvoicePeriodDto"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/InvoiceSummaryDto"
+          }
+        }
+      },
+      "InvoicePaymentDto": {
+        "type": "object",
+        "description": "total is in cents and entry_count says how many entries it settled",
+        "required": [
+          "id",
+          "closing_on",
+          "date",
+          "account",
+          "total",
+          "entry_count"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "entry_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InvoicePaymentResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InvoicePaymentDto"
+          }
+        }
+      },
+      "InvoicePeriodDto": {
+        "type": "object",
+        "description": "closing_on identifies an invoice of a card in the addresses. The name of the invoice is the month of due_on",
+        "required": [
+          "closing_on",
+          "due_on"
+        ],
+        "properties": {
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "InvoiceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InvoiceDto"
+          }
+        }
+      },
+      "InvoiceStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "late",
+          "paid"
+        ]
+      },
+      "InvoiceSummaryDto": {
+        "type": "object",
+        "description": "In cents, without what is cancelled. total = pending + settled. Only closed and late can be paid, and what is paid is pending. status is null when the invoice closed with nothing in it",
+        "required": [
+          "closing_on",
+          "due_on",
+          "total",
+          "pending",
+          "pending_count",
+          "settled"
+        ],
+        "properties": {
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settled": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceStatusDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "JoinedWorkspaceDto": {
         "type": "object",
@@ -14434,6 +15218,18 @@
           }
         }
       },
+      "MoveEntryBody": {
+        "type": "object",
+        "required": [
+          "closing_on"
+        ],
+        "properties": {
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "NextActionDto": {
         "type": "object",
         "required": [
@@ -14615,6 +15411,34 @@
           "due_date": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PayInvoiceBody": {
+        "type": "object",
+        "description": "total is the pending amount the person was looking at, in cents: it is never paid in part",
+        "required": [
+          "action_id",
+          "total",
+          "account",
+          "date"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

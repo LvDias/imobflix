@@ -55,6 +55,8 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.accounts,
     finance.cards,
     finance.entries,
+    finance.invoice_payments,
+    finance.invoice_moves,
     finance.opening_balances,
     finance.recurring_charges,
     finance.charge_payments,
