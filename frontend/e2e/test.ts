@@ -9,7 +9,19 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   workspace: {
     id: "0193e0a0-0000-7000-8000-000000000002",
     role: "owner",
-    permissions: ["workspace:write", "member:write", "member:read", "audit:read", "billing:read", "finance:access"],
+    permissions: [
+      "workspace:write",
+      "member:write",
+      "member:read",
+      "audit:read",
+      "billing:read",
+      "finance:access",
+      "customer:read",
+      "customer:write",
+      "customer:document",
+      "customer:manage",
+      "deal:close",
+    ],
   },
 };
 

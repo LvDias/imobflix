@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { FormSheet, FormSheetFooter } from "./form-sheet";
+
+function NameForm({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onDone();
+      }}
+    >
+      <input aria-label="Nome" value={name} onChange={(event) => setName(event.target.value)} />
+      <FormSheetFooter dirty={name !== ""} pending={false} />
+    </form>
+  );
+}
+
+function Example() {
+  const [open, setOpen] = useState(false);
+  return (
+    <FormSheet trigger={<button>Editar contato</button>} title="Contato" open={open} onOpenChange={setOpen}>
+      <NameForm onDone={() => setOpen(false)} />
+    </FormSheet>
+  );
+}
+
+async function openSheet() {
+  render(<Example />);
+  await userEvent.click(screen.getByRole("button", { name: "Editar contato" }));
+  return screen.findByRole("dialog", { name: "Contato" });
+}
+
+const expectClosed = async () => {
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Editar contato" })).toHaveFocus());
+};
+
+describe("FormSheet", () => {
+  it("closes at once when nothing was typed", async () => {
+    await openSheet();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await expectClosed();
+  });
+
+  it.each([
+    ["Esc", () => userEvent.keyboard("{Escape}")],
+    ["Cancelar", () => userEvent.click(screen.getByRole("button", { name: "Cancelar" }))],
+    ["Fechar", () => userEvent.click(screen.getByRole("button", { name: "Fechar" }))],
+  ])("asks before %s discards what was typed", async (_way, leave) => {
+    await openSheet();
+    await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+    await leave();
+    await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Ana");
+
+    await leave();
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await expectClosed();
+    await userEvent.click(screen.getByRole("button", { name: "Editar contato" }));
+    expect(await screen.findByLabelText("Nome")).toHaveValue("");
+  });
+
+  it("closes without asking after a save", async () => {
+    await openSheet();
+    await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await expectClosed();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});

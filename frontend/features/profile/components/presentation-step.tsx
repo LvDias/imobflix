@@ -3,12 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
+import { TagField } from "@/components/shared/tag-field";
+import { allTags, toTags } from "@/components/shared/tags";
 import { Textarea } from "@/components/ui/textarea";
 import { presentationSchema } from "../schemas/steps";
-import { allTags, toTags } from "../schemas/tags";
 import { FieldsGroup } from "./fields-group";
 import { StepForm, type StepProps } from "./step-form";
-import { TagField } from "./tag-field";
 
 const maxLength = 2000;
 const nearLimit = 100;

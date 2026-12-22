@@ -2,12 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
+import { TagField } from "@/components/shared/tag-field";
+import { allTags, toTags } from "@/components/shared/tags";
 import { serviceAreaSchema } from "../schemas/steps";
-import { allTags, toTags } from "../schemas/tags";
 import { FieldsGroup } from "./fields-group";
 import { StepForm, type StepProps } from "./step-form";
 import { neededToPublish } from "./steps";
-import { TagField } from "./tag-field";
 
 export function ServiceAreaStep(props: StepProps) {
   const { cities, neighborhoods, specialties } = props.profile.public;

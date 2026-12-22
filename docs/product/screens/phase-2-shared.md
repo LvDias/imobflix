@@ -46,7 +46,7 @@ Items the person cannot open are not rendered: Clientes and Negócios need `cust
 
 | Component | Behavior |
 |---|---|
-| `MoneyField` | Text input, `inputmode="decimal"`, fixed "R$" prefix (`aria-hidden`; the label says "em reais"). Dot is always thousands and comma is always decimal: "350.000" is 350 thousand. Accepts pasted "R$ 350.000,00". Formats on blur, never while typing. More than 2 decimals or letters: "Informe um valor em reais, como 350.000,00." Sends cents |
+| `MoneyField` | Text input, `inputmode="decimal"`, fixed "R$" prefix (`aria-hidden`; the label says "em reais"). Dot is always thousands and comma is always decimal: "350.000" is 350 thousand. Accepts pasted "R$ 350.000,00". Formats on blur, never while typing. More than 2 decimals, letters, or a last dot that looks decimal ("1234.56"): "Informe um valor em reais, como 350.000,00." Sends cents |
 | `DateField` | Native `input type="date"`, optional `time` beside it. The phone's own picker, no calendar library. Error: "Informe uma data válida." With `shortcuts`, buttons below: "Hoje", "Amanhã", "Em 7 dias" |
 | `InternationalPhoneField` | `native-select` "País" (Brasil +55 first and default, then alphabetical) + number. Brasil formats as `PhoneField`; other countries take digits only. A pasted number starting with "+" picks its country. Labels: "País" and "WhatsApp" |
 | `ContactSearch` | Search input, label "Buscar cliente", with results in a list of buttons **below** it, not an ARIA combobox. Starts at 2 characters, waits 300 ms, at most 5 results. Each: name, WhatsApp, main profile. Polite message: "3 clientes encontrados." / "Nenhum cliente encontrado." Last item: "Cadastrar novo cliente" |

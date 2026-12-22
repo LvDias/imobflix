@@ -1,22 +1,22 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useState } from "react";
-import { formatDocument } from "@/components/shared/document-number";
-import { actionForbidden, tooManyAttempts } from "@/components/shared/messages";
-import { formatPhone } from "@/components/shared/phone-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { useReveal, type Masked, type RevealedField } from "../api/use-profile";
+import type { components } from "@/lib/api/schema";
+import { formatDocument } from "./document-number";
 import { FieldProblem } from "./field-problem";
+import { actionForbidden, tooManyAttempts } from "./messages";
+import { formatPhone } from "./phone-field";
 
-const accountTypes: Record<string, string> = { checking: "Conta corrente", savings: "Conta poupança" };
+type Masked = components["schemas"]["MaskedDto"];
 
 export const auditedNote = "Cada consulta fica registrada na auditoria.";
 
-function readable(field: RevealedField, type: string | null | undefined, value: string) {
+function readable(type: string | null | undefined, value: string) {
   if (type === "cpf" || type === "cnpj") return formatDocument(type, value);
   if (type === "phone") return formatPhone(value);
-  if (field === "bank_account_type") return accountTypes[value] ?? value;
   return value;
 }
 
@@ -35,7 +35,8 @@ export function revealFailure(error: Error | null) {
 
 export function SensitiveField({
   label,
-  field,
+  name,
+  reveal,
   saved,
   editing,
   onEdit,
@@ -44,7 +45,8 @@ export function SensitiveField({
   children,
 }: {
   label: string;
-  field: RevealedField;
+  name: string;
+  reveal: () => Promise<string>;
   saved: Masked | null | undefined;
   editing: boolean;
   onEdit: () => void;
@@ -54,7 +56,11 @@ export function SensitiveField({
 }) {
   const id = useId();
   const [returning, setReturning] = useState(false);
-  const { data: value, error, isPending, mutate, reset } = useReveal();
+  const { data: value, error, isPending, mutate, reset } = useMutation({
+    networkMode: "always",
+    gcTime: 0,
+    mutationFn: reveal,
+  });
 
   useLayoutEffect(() => reset, [reset]);
 
@@ -90,7 +96,7 @@ export function SensitiveField({
       <div className="flex flex-wrap items-center gap-2">
         <p aria-live="polite" className="min-w-32 flex-1 wrap-anywhere tabular-nums">
           {shown ? (
-            readable(field, saved.type, value)
+            readable(saved.type, value)
           ) : (
             <>
               <span aria-hidden>{masked(saved)}</span>
@@ -107,7 +113,7 @@ export function SensitiveField({
             onClick={() => {
               if (isPending) return;
               if (shown) reset();
-              else mutate(field);
+              else mutate();
             }}
           >
             {shown ? "Ocultar" : "Mostrar"}
@@ -116,7 +122,7 @@ export function SensitiveField({
           <Button
             variant="outline"
             type="button"
-            name={field}
+            name={name}
             className="h-11 md:h-9"
             autoFocus={returning}
             onClick={() => {

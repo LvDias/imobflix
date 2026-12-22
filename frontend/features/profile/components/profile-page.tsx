@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
+import { focusField } from "@/components/shared/focus-field";
+import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { pageForbidden, tooManyAttempts } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
@@ -18,13 +20,12 @@ import { BankDetailsStep } from "./bank-details-step";
 import { ContactStep } from "./contact-step";
 import { CreciStep } from "./creci-step";
 import { IdentificationStep } from "./identification-step";
-import { LeaveDialog, useLeaveGuard } from "./leave-dialog";
 import { PresentationStep } from "./presentation-step";
 import { PublishingSummary } from "./publishing-summary";
 import { ServiceAreaStep } from "./service-area-step";
 import type { StepProps } from "./step-form";
 import { StepList } from "./step-list";
-import { firstIncomplete, focusField, steps, type Step, type StepKey } from "./steps";
+import { firstIncomplete, steps, type Step, type StepKey } from "./steps";
 
 const forms: Record<StepKey, React.ComponentType<StepProps>> = {
   identification: IdentificationStep,
@@ -212,6 +213,9 @@ function ProfileSteps({
         onStay={stay}
         onLeave={leave}
         fallbackFocus={headingRef}
+        title="Sair sem salvar?"
+        description="As alterações desta etapa serão perdidas."
+        leaveLabel="Sair sem salvar"
       />
     </>
   );

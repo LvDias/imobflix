@@ -157,7 +157,7 @@ for (const width of [360, 1280]) {
       const box = await invite.boundingBox();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBe(width);
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(800);
-      expect(box?.width).toBe(width === 360 ? 360 : 448);
+      expect(box?.width).toBe(width === 360 ? 360 : 480);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("button", { name: "Convidar pessoa" })).toBeFocused();
 

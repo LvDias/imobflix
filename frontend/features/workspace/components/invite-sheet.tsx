@@ -6,14 +6,14 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { RadioField } from "@/components/shared/radio-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { useInvite } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
-import { FormSheet } from "./form-sheet";
-import { RadioField } from "./radio-field";
 import { assignableRoles, roleOptions } from "./roles";
 
 const schema = z.object({

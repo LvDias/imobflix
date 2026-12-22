@@ -5,15 +5,16 @@ import { useForm, useWatch } from "react-hook-form";
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
 import { FormField } from "@/components/shared/form-field";
+import { SensitiveField } from "@/components/shared/sensitive-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { reveal } from "../api/use-profile";
 import { identificationSchema } from "../schemas/steps";
 import { FieldsGroup } from "./fields-group";
 import { PhotoField, PublicPhoto } from "./photo-field";
 import { purposes } from "./purposes";
-import { SensitiveField } from "./sensitive-field";
 import { StepForm, type StepProps } from "./step-form";
 import { neededToPublish } from "./steps";
 
@@ -79,7 +80,8 @@ export function IdentificationStep(props: StepProps) {
         </FormField>
         <SensitiveField
           label={documentLabels[savedType]}
-          field="document"
+          name="document"
+          reveal={() => reveal("document")}
           saved={own.document}
           editing={document !== null}
           onEdit={() => changeDocument(savedType, "")}

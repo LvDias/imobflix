@@ -3,12 +3,12 @@
 import Image from "next/image";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { focusField } from "@/components/shared/focus-field";
+import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useRefreshProfile, useRemoveFile, useReveal, useUploadFile, type FileKind } from "../api/use-profile";
-import { FieldProblem } from "./field-problem";
-import { auditedNote, revealFailure } from "./sensitive-field";
-import { focusField } from "./steps";
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;

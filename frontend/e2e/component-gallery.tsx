@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { SharedGallery } from "./shared-gallery";
 
 export function ComponentGallery() {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -111,6 +112,7 @@ export function ComponentGallery() {
           />
         )}
       </section>
+      <SharedGallery />
     </div>
   );
 }

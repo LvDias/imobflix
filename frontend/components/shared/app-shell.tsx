@@ -6,14 +6,17 @@ import { useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { cn } from "cn";
 import { brandName } from "@/lib/brand";
+import { useCurrentUser } from "@/lib/session";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { isActive, navItems, type NavItem } from "./nav-items";
+import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
 
 const primaryMobile = navItems.slice(0, 4);
 const moreMobile = navItems.slice(4);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { data: user } = useCurrentUser();
+  const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
 
   return (
     <div className="min-h-dvh lg:pl-60">
@@ -23,7 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Pular para o conteúdo
       </a>
-      <Sidebar pathname={pathname} />
+      <Sidebar pathname={pathname} items={navItems.filter(allowed)} />
       <header className="sticky top-0 z-40 flex h-14 items-center border-b bg-background px-4 lg:hidden">
         <Link href="/" className="text-base font-semibold">
           {brandName}
@@ -32,14 +35,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} />
+      <BottomBar pathname={pathname} items={primaryMobile.filter(allowed)} />
     </div>
   );
 }
 
-function Sidebar({ pathname }: { pathname: string }) {
-  const main = navItems.slice(0, -1);
-  const settings = navItems[navItems.length - 1];
+function Sidebar({ pathname, items }: { pathname: string; items: NavItem[] }) {
+  const main = items.slice(0, -1);
+  const settings = items[items.length - 1];
   return (
     <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
       <Link href="/" className="m-3 flex h-9 items-center rounded-md px-3 text-base font-semibold">
@@ -84,7 +87,7 @@ const bottomItemClass =
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
-function BottomBar({ pathname }: { pathname: string }) {
+function BottomBar({ pathname, items }: { pathname: string; items: NavItem[] }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   const moreActive = moreMobile.some((item) => isActive(pathname, item.href));
@@ -94,7 +97,7 @@ function BottomBar({ pathname }: { pathname: string }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="flex">
-        {primaryMobile.map((item) => {
+        {items.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
           return (
