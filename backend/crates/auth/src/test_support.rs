@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
 use crate::application::limits::AuthLimits;
+use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::context::{AuthConfig, AuthContext};
@@ -27,6 +28,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         limits: AuthLimits::default(),
         trusted_proxies: Vec::new(),
         evolution_webhook_key: None,
+        phone_code_budget: PhoneCodeBudget::default(),
     };
     let mut context = AuthContext::new(
         pool,
@@ -105,4 +107,11 @@ pub async fn insert_member(pool: &PgPool, workspace_id: Uuid, user_id: Uuid, rol
     .await
     .unwrap();
     id
+}
+
+pub fn code_in(text: &str) -> String {
+    text.split(|character: char| !character.is_ascii_digit())
+        .find(|digits| digits.len() == 6)
+        .unwrap()
+        .to_string()
 }

@@ -55,7 +55,7 @@ impl RateLimit {
         })
     }
 
-    fn expires_at(&self, hit: OffsetDateTime) -> OffsetDateTime {
+    pub fn expires_at(&self, hit: OffsetDateTime) -> OffsetDateTime {
         match self.window {
             LimitWindow::Rolling(window) => hit + window,
             LimitWindow::BusinessDay => clock::next_business_day_start(hit),

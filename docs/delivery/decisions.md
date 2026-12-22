@@ -47,6 +47,14 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Session changes are audited when the person has a workspace (`session`, `created`/`deleted`); refreshes are not.
   - Only the device name ("Chrome no Windows") is stored, never the raw user agent or the IP.
   - New dependency `jsonwebtoken` (with the `aws-lc-rs` backend already in use), instead of writing JWT parsing by hand.
+- **Sign-up (A1), all reversible.** backend-dev.
+  - Every sign-up creates its own `auth.users` row, also when the e-mail already has a login: that row's e-mail code is never sent (the owner gets a notice) and cannot confirm it even if guessed.
+  - A phone is held only by a finished sign-up. A sign-up whose e-mail was never confirmed loses its confirmed phone to whoever proves the same number later, so an abandoned attempt never locks a number.
+  - A code's hash covers the code id, the address and the digits. The fifth wrong attempt already answers `code_blocked`.
+  - A send refused by the provider gives back the address limits, the 60 s interval and the spending, but still counts for the 30 codes per IP per day, so the provider cannot be hammered. A WhatsApp send with an unknown outcome (timeout) counts as sent: the code works, the 60 s hold and it enters the ceiling.
+  - The spending ceiling is `PHONE_CODE_DAILY_CEILING_CENTS` over `PHONE_CODE_PRICE_MILLS` (thousandths of a real, because one message costs R$ 0.035). The alert goes to `ALERT_EMAIL` on the first refused send of the day; outside development the API refuses to start without a valid one.
+  - The confirmation that completes the sign-up opens the session, exactly once: the database decides which one completed it. The sign-up cookie is removed and is worth nothing afterwards, so it can never replace the password or the second step.
+  - The accepted terms and marketing versions are constants in `auth` (`0.1`); a test compares the terms version with `frontend/lib/legal.ts`.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

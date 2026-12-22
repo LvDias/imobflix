@@ -14,8 +14,9 @@ pub use application::gateways::{
     InMemoryEmailGateway, InMemorySmsGateway, InMemoryWhatsAppGateway,
 };
 pub use application::limits::AuthLimits;
+pub use application::phone_code_budget::PhoneCodeBudget;
 pub use context::{AuthConfig, AuthContext};
-pub use enterprise::value_objects::{LimitWindow, Phone, RateLimit};
+pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,

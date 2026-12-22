@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
-    InMemoryWhatsAppGateway,
+    InMemoryWhatsAppGateway, PhoneCodeBudget,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -36,6 +36,7 @@ fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
             limits: AuthLimits::default(),
             trusted_proxies: Vec::new(),
             evolution_webhook_key: None,
+            phone_code_budget: PhoneCodeBudget::default(),
         },
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
@@ -183,6 +184,12 @@ fn openapi_documents_every_route() {
         "/api/sessions",
         "/api/sessions/refresh",
         "/api/sessions/{id}",
+        "/api/sign-ups",
+        "/api/sign-ups/current",
+        "/api/sign-ups/current/phone",
+        "/api/sign-ups/current/{channel}/codes",
+        "/api/sign-ups/current/{channel}/confirm",
+        "/api/marketing-consent",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
