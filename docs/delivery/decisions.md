@@ -72,6 +72,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The route guard runs in the browser and is only for navigation; the API is what protects the data.
   - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
   - The Configurações rows follow the permissions of `GET /api/me`, not the role name.
+- **Sign-up screens (F1), all reversible.** frontend-dev.
+  - "Corrigir meus dados" gets the name from memory only, never from browser storage. After a reload the e-mail and phone come back from the API and the name is empty. The password never comes back and leaves memory when the page is left.
+  - A sign-up refused by the daily limit says "tente de novo amanhã" instead of a wait in minutes. It is the same text for IP, e-mail and phone.
+  - The links to the legal pages sit under the terms checkbox, with the version, so tapping one never ticks the box. The marketing checkbox comes after them and carries "(opcional)".
+  - An incomplete code is refused on the screen ("Digite os 6 números do código."), so it does not spend an attempt.
+  - "Código enviado para…" shows only while a code is out; after a failed send only the address shows.
+  - When the last confirmation gets no answer, the screen reads the sign-up again and then `GET /api/me`: signed in goes on, signed out goes to `/entrar`. If the sign-up is still open, it stays on the page with the error.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
