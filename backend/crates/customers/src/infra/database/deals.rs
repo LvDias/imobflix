@@ -122,7 +122,7 @@ pub async fn insert(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let data = deal.data();
-    hold_parties(conn, deal).await?;
+    hold_parties(conn, deal.workspace_id(), &data.parties).await?;
     hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
@@ -147,7 +147,8 @@ pub async fn insert(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    insert_people(conn, deal).await?;
+    insert_parties(conn, deal).await?;
+    insert_assignees(conn, deal).await?;
     write_history(conn, deal, vec![HistoryChange::DealCreated], author_id, now).await
 }
 
@@ -164,8 +165,10 @@ pub async fn update(
     } = update;
     let (workspace_id, data) = (before.workspace_id(), after.data());
     let mut history = after.history_since(before);
-    if before.data().parties != data.parties {
-        hold_parties(conn, after).await?;
+    let parties_changed = before.data().parties != data.parties;
+    if parties_changed {
+        let parties = [before.data().parties.as_slice(), &data.parties].concat();
+        hold_parties(conn, workspace_id, &parties).await?;
     }
     if before.data().stage_id != data.stage_id {
         let from = stage_name(conn, workspace_id, before.data().stage_id).await?;
@@ -202,28 +205,34 @@ pub async fn update(
     if updated.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("deal".into()));
     }
-    for statement in [
-        "DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2",
-        "DELETE FROM customers.deal_assignees WHERE workspace_id = $1 AND deal_id = $2",
-    ] {
-        sqlx::query(statement)
+    if parties_changed {
+        sqlx::query("DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2")
             .bind(workspace_id)
             .bind(before.id())
             .execute(&mut *conn)
             .await?;
+        insert_parties(conn, after).await?;
     }
-    insert_people(conn, after).await?;
+    if before.data().assignees != data.assignees {
+        sqlx::query(
+            "DELETE FROM customers.deal_assignees WHERE workspace_id = $1 AND deal_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(before.id())
+        .execute(&mut *conn)
+        .await?;
+        insert_assignees(conn, after).await?;
+    }
     write_history(conn, after, history, author_id, now).await
 }
 
-async fn hold_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
-    let ids: Vec<Uuid> = deal
-        .data()
-        .parties
-        .iter()
-        .map(|party| party.contact_id)
-        .collect();
-    contacts::hold(conn, deal.workspace_id(), &ids).await
+async fn hold_parties(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    parties: &[DealParty],
+) -> Result<(), UseCaseError> {
+    let ids: Vec<Uuid> = parties.iter().map(|party| party.contact_id).collect();
+    contacts::hold(conn, workspace_id, &ids).await
 }
 
 async fn hold_stage(
@@ -256,7 +265,7 @@ async fn stage_name(
     )
 }
 
-async fn insert_people(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
+async fn insert_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
     let data = deal.data();
     let contact_ids: Vec<Uuid> = data.parties.iter().map(|party| party.contact_id).collect();
     let roles: Vec<&str> = data
@@ -273,8 +282,12 @@ async fn insert_people(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCa
     .bind(deal.id())
     .bind(contact_ids)
     .bind(roles)
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
+    Ok(())
+}
+
+async fn insert_assignees(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
          SELECT $1, $2, user_id, position \
@@ -282,7 +295,7 @@ async fn insert_people(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCa
     )
     .bind(deal.workspace_id())
     .bind(deal.id())
-    .bind(&data.assignees)
+    .bind(&deal.data().assignees)
     .execute(conn)
     .await?;
     Ok(())
@@ -540,5 +553,99 @@ mod tests {
             creation.await.unwrap(),
             Err(UseCaseError::NotFound("contact"))
         ));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_update_that_keeps_the_parties_never_deadlocks_with_a_removal(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let deal = insert_deal(&pool, &[&ana]).await;
+        let mut removal = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(ana.id())
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let valued = deal
+            .updated(DealData {
+                value_cents: Some(1),
+                ..deal.data().clone()
+            })
+            .unwrap();
+        let change = tokio::spawn({
+            let pool = pool.clone();
+            async move {
+                let mut tx = pool.begin().await.unwrap();
+                let change = DealUpdate {
+                    before: &deal,
+                    after: &valued,
+                    outcome: None,
+                };
+                update(&mut tx, change, None, clock::now()).await?;
+                tx.commit().await.map_err(UseCaseError::from)
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+        let attached = sqlx::query(
+            "SELECT 1 FROM customers.deals d JOIN customers.deal_parties p ON p.deal_id = d.id \
+             WHERE p.contact_id = $1 FOR UPDATE OF d",
+        )
+        .bind(ana.id())
+        .execute(&mut *removal)
+        .await;
+        let removed = match attached {
+            Ok(_) => removal.commit().await.map_err(UseCaseError::from),
+            Err(error) => Err(error.into()),
+        };
+
+        assert!(removed.is_ok(), "removal: {removed:?}");
+        let changed = change.await.unwrap();
+        assert!(changed.is_ok(), "change: {changed:?}");
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_contact_locked_by_a_removal_stops_only_changes_of_its_party(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+        let deal = insert_deal(&pool, &[&ana, &bia]).await;
+        let mut removal = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(ana.id())
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+
+        let valued = deal
+            .updated(DealData {
+                value_cents: Some(1),
+                assignees: vec![Uuid::now_v7()],
+                ..deal.data().clone()
+            })
+            .unwrap();
+        save(&pool, &deal, &valued, None, None).await.unwrap();
+
+        let without_ana = valued
+            .updated(DealData {
+                parties: vec![valued.data().parties[1]],
+                ..valued.data().clone()
+            })
+            .unwrap();
+        let leaving = tokio::spawn({
+            let pool = pool.clone();
+            async move { save(&pool, &valued, &without_ana, None, None).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!leaving.is_finished());
+        sqlx::query("SELECT 1 FROM customers.deals WHERE id = $1 FOR UPDATE NOWAIT")
+            .bind(deal.id())
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+
+        removal.commit().await.unwrap();
+
+        leaving.await.unwrap().unwrap();
     }
 }
