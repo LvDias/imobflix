@@ -289,10 +289,12 @@ test("a card goes to another column by keyboard and brings the focus", async ({ 
   await page.keyboard.press("ArrowDown");
   await expect(page.getByText("Posição 2 de 4.")).toBeAttached();
   await expect(stage(page, "Em contato").locator("[data-gap]")).toBeInViewport();
+  const refreshedAfterSaving = page.waitForResponse(/\/api\/deals\/board/);
   await page.keyboard.press("Space");
   await expect(handle(page, 2)).toBeFocused();
   await expect(stage(page, "Em contato").getByRole("link", { name: /Cliente/ })).toHaveCount(4);
   await expect.poll(() => places).toHaveLength(1);
+  await refreshedAfterSaving;
 
   answers.place = 409;
   await page.keyboard.press("Space");
