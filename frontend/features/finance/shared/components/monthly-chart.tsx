@@ -143,7 +143,7 @@ export function MonthlyChart<Name extends SeriesName>({
           ) : (
             <LineChart {...root}>
               {axes}
-              {values.some((value) => value[part] < 0) && <ReferenceLine y={0} stroke="var(--input)" />}
+              {values.some((value) => value[part] < 0) && <ReferenceLine y={0} ifOverflow="extendDomain" stroke="var(--input)" />}
               {series.map((name) => (
                 <Line
                   key={name}

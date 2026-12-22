@@ -135,8 +135,8 @@ test.describe("mobile keyboard", () => {
     await sheet.getByRole("link", { name: "Financeiro" }).focus();
     await page.keyboard.press("Enter");
     await expect(sheet).toBeHidden();
-    await expect(page).toHaveURL(/\/financeiro$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeFocused();
+    await expect(page).toHaveURL(/\/financeiro(\?|$)/);
+    await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Mais", exact: true })).toHaveClass(/font-semibold/);
   });
 });

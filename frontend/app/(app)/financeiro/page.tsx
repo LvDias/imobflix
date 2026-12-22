@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { OverviewPage } from "@/features/finance/reports/components/overview-page";
 
-export const metadata: Metadata = { title: "Financeiro" };
+export const metadata: Metadata = { title: "Resumo · Financeiro" };
 
 export default function Page() {
-  return <PlaceholderPage href="/financeiro" />;
+  return <OverviewPage />;
 }

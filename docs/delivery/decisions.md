@@ -284,6 +284,14 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A removed card stays, with its name, in the debt that already used it.
 - Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
 
+### Finance results screens (3W3), all reversible. frontend-dev.
+
+- In the statement of the year, "Saldo do mês" reads "Saldo do ano" and "Saldo acumulado" is the last line, "Saldo no fim do ano": in a whole year the two are the same number.
+- "Outras ({N})" opens in place and shows the remaining categories, each with its link. Without that, its number would lead to no list (criterion 28).
+- Each category also shows its Efetivado, as every total of the area does.
+- On the phone, the cash flow also has "Saldo inicial" above the months and "Total do ano" after them, and the link to the Resumo of a month is inside the open row, because the row itself is a button.
+- "Novo lançamento" on Resumo leads to `/financeiro/lancamentos?novo=1` until the entry form exists (3W2). "Mais ações" comes with it.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

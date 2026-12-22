@@ -179,7 +179,7 @@ test("on the phone, the menu closes and the page is left only after the answer",
   await page.getByRole("button", { name: "Mais" }).click();
   await page.getByRole("link", { name: "Financeiro" }).click();
   await page.getByRole("button", { name: "Sair sem salvar" }).click();
-  await expect(page).toHaveURL("/financeiro");
+  await expect(page).toHaveURL(/\/financeiro(\?|$)/);
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
