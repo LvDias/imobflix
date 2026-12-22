@@ -74,6 +74,23 @@ test("the fields work by keyboard at 360px", async ({ page }) => {
   await expect(sheet.getByRole("button", { name: "Amanhã" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("a tap outside closes a clean sheet at once and asks when something was typed", async ({ page }) => {
+  const sheet = await openSheet(page, 1280);
+  const trigger = page.getByRole("button", { name: "Abrir formulário" });
+  await page.mouse.click(100, 300);
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await sheet.getByLabel("Valor em reais").fill("1234");
+  await page.mouse.click(100, 300);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(sheet.getByLabel("Valor em reais")).toHaveValue("");
+});
+
 test("a half-erased date is refused, not taken as empty", async ({ page }) => {
   const sheet = await openSheet(page, 1280);
   const date = sheet.getByLabel("Data", { exact: true });

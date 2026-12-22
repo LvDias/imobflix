@@ -50,12 +50,17 @@ describe("HomeBlock", () => {
 
   it("fails alone and tries again without losing the focus", async () => {
     let fails = true;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
     show(
       <>
         <Block
           title="Para hoje"
           load={async () => {
             if (fails) throw new ApiError(new Response(null, { status: 404 }), undefined);
+            await answered;
             return ["Ligar"];
           }}
         />
@@ -66,6 +71,9 @@ describe("HomeBlock", () => {
     expect(await screen.findByText("Bia")).toBeInTheDocument();
     fails = false;
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+    answer();
     expect(await screen.findByText("Ligar")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Para hoje (1)" })).toHaveFocus();
   });

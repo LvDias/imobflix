@@ -15,8 +15,9 @@ const moreMobile = navItems.slice(4);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { data: user } = useCurrentUser();
+  const { data: user, isPending } = useCurrentUser();
   const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
+  const hasPlace = (item: NavItem) => isPending || allowed(item);
 
   return (
     <div className="min-h-dvh lg:pl-60">
@@ -26,7 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Pular para o conteúdo
       </a>
-      <Sidebar pathname={pathname} items={navItems.filter(allowed)} />
+      <Sidebar pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} />
       <header className="sticky top-0 z-40 flex h-14 items-center border-b bg-background px-4 lg:hidden">
         <Link href="/" className="text-base font-semibold">
           {brandName}
@@ -35,12 +36,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} items={primaryMobile.filter(allowed)} />
+      <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} />
     </div>
   );
 }
 
-function Sidebar({ pathname, items }: { pathname: string; items: NavItem[] }) {
+type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean };
+
+function Sidebar({ pathname, items, allowed }: NavProps) {
   const main = items.slice(0, -1);
   const settings = items[items.length - 1];
   return (
@@ -51,8 +54,8 @@ function Sidebar({ pathname, items }: { pathname: string; items: NavItem[] }) {
       <nav aria-label="Principal" className="flex flex-1 flex-col px-3 pb-3">
         <ul className="flex flex-1 flex-col gap-1">
           {main.map((item) => (
-            <li key={item.href}>
-              <SidebarLink item={item} active={isActive(pathname, item.href)} />
+            <li key={item.href} aria-hidden={!allowed(item)} className="min-h-9">
+              {allowed(item) && <SidebarLink item={item} active={isActive(pathname, item.href)} />}
             </li>
           ))}
           <li className="mt-auto border-t border-sidebar-border pt-3">
@@ -87,7 +90,7 @@ const bottomItemClass =
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
-function BottomBar({ pathname, items }: { pathname: string; items: NavItem[] }) {
+function BottomBar({ pathname, items, allowed }: NavProps) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   const moreActive = moreMobile.some((item) => isActive(pathname, item.href));
@@ -98,6 +101,7 @@ function BottomBar({ pathname, items }: { pathname: string; items: NavItem[] }) 
     >
       <ul className="flex">
         {items.map((item) => {
+          if (!allowed(item)) return <li key={item.href} aria-hidden className="flex-1" />;
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
           return (
@@ -133,7 +137,7 @@ function BottomBar({ pathname, items }: { pathname: string; items: NavItem[] }) 
                 <SheetTitle>Mais opções</SheetTitle>
               </SheetHeader>
               <ul className="px-2 pb-4">
-                {moreMobile.map((item) => {
+                {moreMobile.filter(allowed).map((item) => {
                   const active = isActive(pathname, item.href);
                   const Icon = item.icon;
                   return (
