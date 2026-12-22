@@ -206,8 +206,8 @@ async fn update_entry(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access, or a transfer with a book this person cannot open", body = ErrorBody),
         (status = 404, description = "Not an entry of a book this person can open", body = ErrorBody),
-        (status = 409, description = "conflict: changed meanwhile. refused: another action controls it, or no installment is pending", body = ErrorBody),
-        (status = 422, description = "scope=following on an entry that is not an installment", body = ErrorBody),
+        (status = 409, description = "conflict: changed since version, the one the person was looking at. refused: another action controls it, or no installment is pending", body = ErrorBody),
+        (status = 422, description = "Without version, or scope=following on an entry that is not an installment", body = ErrorBody),
     )
 )]
 async fn remove_entry(
@@ -221,6 +221,7 @@ async fn remove_entry(
     let request = RemoveEntryRequest {
         book_id,
         id,
+        version: query.version,
         scope: query.scope.into(),
     };
     let response = state.remove.handle(&actor, request).await?;

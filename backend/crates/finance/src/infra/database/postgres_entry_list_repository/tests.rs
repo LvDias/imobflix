@@ -223,6 +223,7 @@ async fn the_search_reads_description_and_note_without_accents_case_or_wildcards
         ("0%", vec![described]),
         ("%", vec![described]),
         ("c_sa", vec![]),
+        ("\u{301}", vec![]),
         ("venda casa", vec![]),
     ] {
         assert_eq!(scene.ids(&search(text, &books)).await, expected, "{text}");
@@ -291,6 +292,14 @@ async fn another_workspace_or_book_lists_nothing_and_reaches_no_installment(pool
         assert_eq!(listed.total == 0, expected.is_empty());
         assert_eq!(listed.counted_totals.is_empty(), expected.is_empty());
     }
+    let batch = EntryBatch::new(&scene.actor).remove(entries[2].clone());
+    scene.entries.save(&batch).await.unwrap();
+    let left = scene
+        .list
+        .installments_from(book.workspace_id, book.book_id, second)
+        .await
+        .unwrap();
+    assert_eq!(left, entries[1..2]);
 }
 
 #[sqlx::test(migrations = false)]

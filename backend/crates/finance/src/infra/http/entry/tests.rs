@@ -157,7 +157,13 @@ async fn an_entry_is_registered_listed_changed_settled_and_removed(pool: PgPool)
         })
     );
 
-    let (status, removed) = scene.send(&scene.ana, "DELETE", &uri, json!({})).await;
+    for (query, expected) in [("", 422), ("?version=2", 409)] {
+        let remove = format!("{uri}{query}");
+        let refused = scene.send(&scene.ana, "DELETE", &remove, json!({})).await;
+        assert_eq!(refused.0, expected, "{query}");
+    }
+    let remove = format!("{uri}?version=3");
+    let (status, removed) = scene.send(&scene.ana, "DELETE", &remove, json!({})).await;
     assert_eq!((status, &removed["data"][0]), (200, &settled["data"]));
     let gone = scene.send(&scene.ana, "GET", &uri, json!({})).await;
     assert_eq!(gone.0, 404);
@@ -184,7 +190,7 @@ async fn a_split_and_the_removal_of_the_next_ones_go_through_the_routes(pool: Pg
         ]
     );
     let second = parts[1]["id"].as_str().unwrap();
-    let uri = format!("{}/{second}?scope=following", scene.entries);
+    let uri = format!("{}/{second}?version=1&scope=following", scene.entries);
     let (status, removed) = scene.send(&scene.ana, "DELETE", &uri, json!({})).await;
     assert_eq!(status, 200, "{removed}");
     assert_eq!(removed["data"].as_array().unwrap(), &parts[1..]);
@@ -237,7 +243,7 @@ async fn an_invalid_field_is_refused_on_its_name_and_saves_nothing(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_change_that_leaves_a_field_out_erases_nothing(pool: PgPool) {
+async fn a_change_with_a_field_left_out_or_a_fraction_of_a_cent_is_refused(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let (_, created) = scene
         .send(&scene.ana, "POST", &scene.entries, scene.body())
@@ -250,6 +256,12 @@ async fn a_change_that_leaves_a_field_out_erases_nothing(pool: PgPool) {
         let (status, _) = scene.send(&scene.ana, "PUT", &uri, body).await;
         assert_eq!(status, 422, "{field}");
     }
+    let body = with(scene.body(), json!({ "version": 1, "amount": 10.5 }));
+    let (status, refused) = scene.send(&scene.ana, "PUT", &uri, body).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("amount"))
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -268,7 +280,7 @@ async fn another_workspace_never_reaches_an_entry(pool: PgPool) {
         ("POST", scene.entries.clone(), scene.body()),
         ("GET", uri.clone(), json!({})),
         ("PUT", uri.clone(), change),
-        ("DELETE", uri.clone(), json!({})),
+        ("DELETE", format!("{uri}?version=1"), json!({})),
         ("POST", format!("{uri}/settlement"), settlement),
         ("GET", "/finance/books/abc/entries".into(), json!({})),
         ("GET", format!("{}/abc", scene.entries), json!({})),
@@ -278,4 +290,24 @@ async fn another_workspace_never_reaches_an_entry(pool: PgPool) {
     }
     let kept = scene.send(&scene.ana, "GET", &uri, json!({})).await.1;
     assert_eq!(kept["data"], created["data"][0]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_repetition_finds_the_entry_even_after_its_category_was_removed(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let body = scene.body();
+    let first = scene
+        .send(&scene.ana, "POST", &scene.entries, body.clone())
+        .await;
+    assert_eq!(first.0, 201);
+    sqlx::query("UPDATE finance.categories SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let again = scene.send(&scene.ana, "POST", &scene.entries, body).await;
+    assert_eq!(again, first);
+    let (status, _) = scene
+        .send(&scene.ana, "POST", &scene.entries, scene.body())
+        .await;
+    assert_eq!(status, 422);
 }

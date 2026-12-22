@@ -3,6 +3,7 @@ use shared_kernel::{PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::InMemoryEntryRepository;
+use crate::application::action::Action;
 use crate::application::repositories::traits::{EntryFilter, EntryListRepository, EntryPage};
 use crate::enterprise::entities::{Entry, Installment};
 use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
@@ -40,6 +41,10 @@ fn matches(entries: &[Entry], entry: &Entry, filter: &EntryFilter) -> bool {
 
 #[async_trait]
 impl EntryListRepository for InMemoryEntryRepository {
+    async fn registered_by(&self, action: &Action) -> Result<Option<Vec<Uuid>>, UseCaseError> {
+        Ok(self.ids_of(action))
+    }
+
     async fn list(
         &self,
         workspace_id: Uuid,

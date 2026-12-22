@@ -35,8 +35,36 @@ impl RegisterEntryUseCase {
     ) -> Result<RegisterEntryResponse, UseCaseError> {
         let (workspace_id, book_id) = (actor.workspace_id(), request.book_id);
         self.desk.book_access.open(actor, book_id).await?;
+        let action = Action::new(actor, "entry.register", request.action_id);
+        let registered = self.desk.entry_list_repository.registered_by(&action);
         let repository = &self.desk.entry_repository;
-        let catalog = repository.catalog(workspace_id, book_id).await?;
+        let ids = match registered.await? {
+            Some(ids) => ids,
+            None => {
+                let entries = self.entries(actor, request).await?;
+                let batch = EntryBatch::new(actor).create(entries);
+                repository.create(&batch, &action).await?
+            }
+        };
+        let created = repository.find(workspace_id, book_id, &ids).await?;
+        if created.len() != ids.len() {
+            return Err(UseCaseError::NotFound("entry"));
+        }
+        Ok(RegisterEntryResponse {
+            data: self.desk.details(actor, book_id, created).await?,
+        })
+    }
+
+    async fn entries(
+        &self,
+        actor: &Actor,
+        request: RegisterEntryRequest,
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        let catalog = self
+            .desk
+            .entry_repository
+            .catalog(actor.workspace_id(), request.book_id)
+            .await?;
         let fields = request.fields;
         let data = EntryData {
             date: fields.date,
@@ -55,8 +83,8 @@ impl RegisterEntryUseCase {
             transfer_id: None,
             invoice_payment_id: None,
         };
-        let entries = match request.installments {
-            None => vec![Entry::new(&catalog, data)?],
+        match request.installments {
+            None => Ok(vec![Entry::new(&catalog, data)?]),
             Some(count) => {
                 if !(2..=InstallmentPart::MAX).contains(&count) {
                     return Err(UseCaseError::validation(
@@ -65,19 +93,9 @@ impl RegisterEntryUseCase {
                     ));
                 }
                 let parts = InstallmentPart::split(data.date, data.amount, count)?;
-                Entry::installments(&catalog, data, &parts)?
+                Entry::installments(&catalog, data, &parts)
             }
-        };
-        let batch = EntryBatch::new(actor).create(entries);
-        let action = Action::new(actor, "entry.register", request.action_id);
-        let ids = repository.create(&batch, &action).await?;
-        let created = repository.find(workspace_id, book_id, &ids).await?;
-        if created.len() != ids.len() {
-            return Err(UseCaseError::NotFound("entry"));
         }
-        Ok(RegisterEntryResponse {
-            data: self.desk.details(actor, book_id, created).await?,
-        })
     }
 }
 

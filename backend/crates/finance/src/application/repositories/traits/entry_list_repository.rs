@@ -3,6 +3,7 @@ use shared_kernel::{PageRequest, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
+use crate::application::action::Action;
 use crate::enterprise::entities::{Entry, Installment};
 use crate::enterprise::value_objects::{EntryGroup, EntryStatus, PaymentMethod};
 
@@ -36,6 +37,8 @@ pub struct EntryPage {
 
 #[async_trait]
 pub trait EntryListRepository: Send + Sync {
+    async fn registered_by(&self, action: &Action) -> Result<Option<Vec<Uuid>>, UseCaseError>;
+
     async fn list(
         &self,
         workspace_id: Uuid,

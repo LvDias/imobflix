@@ -142,6 +142,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Saving an entry sends the whole form (`PUT`), and a field left out is refused instead of erased. The external reference is not in the form, so a change keeps it.
 - An entry controlled by another action also keeps its description, form of payment, account and frequency: only category of the same group, subcategory and note change in it (criterion 24).
 - "This one and the next ones" skips whatever is not pending, the chosen part included, and is refused when nothing is left to remove.
+- Removing also takes the version on the screen, so nobody deletes a change they have not seen.
 - Marking as Efetivado is only for an entry Aguardando. One Cancelado comes back through the form.
 - Who opens only one side of a transfer does not see its description, note or external reference, because they may name the other book, and the search does not find it by them. Not even category or note can be changed (criterion 34).
 - The search ignores accents and case, in description and note.

@@ -390,6 +390,7 @@ impl From<RemovalScopeDto> for RemovalScope {
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RemoveEntryQuery {
+    pub version: i32,
     #[serde(default)]
     #[param(inline, value_type = Option<RemovalScopeDto>)]
     pub scope: RemovalScopeDto,

@@ -6,6 +6,7 @@ use sqlx::query::QueryAs;
 use uuid::Uuid;
 
 use super::entry_store::{EntryRow, entry_columns};
+use crate::application::action::Action;
 use crate::application::repositories::traits::{EntryFilter, EntryListRepository, EntryPage};
 use crate::enterprise::entities::{Entry, Installment};
 use crate::enterprise::value_objects::{EntryGroup, EntryStatus, PaymentMethod};
@@ -33,7 +34,8 @@ macro_rules! filtered_entries {
          AND ($10::uuid IS NULL OR account_id = $10) \
          AND ($11::uuid IS NULL OR card_id = $11) \
          AND ($12::uuid IS NULL OR (origin = 'commission' AND origin_id = $12)) \
-         AND ($13::text IS NULL OR (strpos(search_text, finance.search_key($13)) > 0 \
+         AND ($13::text IS NULL OR (finance.search_key($13) <> '' \
+              AND strpos(search_text, finance.search_key($13)) > 0 \
               AND NOT EXISTS (SELECT 1 FROM finance.entries AS side \
                   WHERE side.workspace_id = $1 AND side.transfer_id = entry.transfer_id \
                   AND side.book_id <> ALL ($14)))) "
@@ -72,6 +74,19 @@ fn filtered<'q, O>(
 
 #[async_trait]
 impl EntryListRepository for PostgresEntryListRepository {
+    async fn registered_by(&self, action: &Action) -> Result<Option<Vec<Uuid>>, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT record_ids FROM finance.actions \
+             WHERE workspace_id = $1 AND user_id = $2 AND operation = $3 AND id = $4",
+        )
+        .bind(action.workspace_id)
+        .bind(action.user_id)
+        .bind(action.operation)
+        .bind(action.id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     async fn list(
         &self,
         workspace_id: Uuid,

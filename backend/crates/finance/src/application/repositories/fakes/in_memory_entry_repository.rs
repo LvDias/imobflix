@@ -44,6 +44,14 @@ impl InMemoryEntryRepository {
         self.state.lock().unwrap().entries.clone()
     }
 
+    pub fn ids_of(&self, action: &Action) -> Option<Vec<Uuid>> {
+        let state = self.state.lock().unwrap();
+        let mut actions = state.actions.iter();
+        actions
+            .find(|(done, _)| done == action)
+            .map(|(_, ids)| ids.clone())
+    }
+
     pub fn events(&self) -> Vec<OutboxEvent> {
         self.state.lock().unwrap().events.clone()
     }

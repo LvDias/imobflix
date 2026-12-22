@@ -11,13 +11,14 @@ Area `entry` of `crates/finance` (3B2): `/finance/books/{book_id}/entries`. Read
 | `GET /entries/{id}` | one entry, to reload after a 409 |
 | `PUT /entries/{id}` | the whole form, with `version` |
 | `POST /entries/{id}/settlement` | `version` and `date`: a pending entry becomes settled |
-| `DELETE /entries/{id}?scope=one\|following` | the entries removed, in `data` |
+| `DELETE /entries/{id}?version=&scope=one\|following` | the entries removed, in `data` |
 
 ## Rules
 
 - Money is in cents, always positive; `group` gives the direction. `totals` has the six groups, zero included, and never counts what is cancelled.
 - `action_id` is made by the client once per form and repeated until an answer arrives.
 - `PUT` takes every field: an empty one goes as `null`, and one left out is 422, so nothing is erased by accident. `external_reference` is accepted only on creation and is kept on a change.
+- `version` is the one on the screen, also to remove; with `scope=following`, that of the chosen installment.
 - 409 `conflict`: reload. 409 `refused`: show the message.
 - `is_linked`: a transfer, charge, loan or paid invoice controls the entry. `PUT` accepts another category of the same group, subcategory and note, with the other fields equal to what is stored; everything else, `settlement` and `scope=one` give 409 `refused`.
 - `scope=following` is only for an installment. Of this one and the next ones it removes those pending and not linked, and leaves the others, this one included; with none to remove it gives 409.

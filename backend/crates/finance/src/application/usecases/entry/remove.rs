@@ -1,7 +1,7 @@
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{EntryDesk, EntryDetails, changed_at_its_origin};
+use super::{EntryDesk, EntryDetails, changed_at_its_origin, ensure_version};
 use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::Entry;
 use crate::enterprise::value_objects::EntryStatus;
@@ -15,6 +15,7 @@ pub enum RemovalScope {
 pub struct RemoveEntryRequest {
     pub book_id: Uuid,
     pub id: Uuid,
+    pub version: i32,
     pub scope: RemovalScope,
 }
 
@@ -40,6 +41,7 @@ impl RemoveEntryUseCase {
             .desk
             .find_to_change(actor, request.book_id, request.id)
             .await?;
+        ensure_version(&entry, request.version)?;
         let removed = match request.scope {
             RemovalScope::One if entry.is_linked() => return Err(changed_at_its_origin(&entry)),
             RemovalScope::One => vec![entry],
@@ -92,6 +94,7 @@ mod tests {
         let request = RemoveEntryRequest {
             book_id: entry.book_id(),
             id: entry.id(),
+            version: scene.stored(entry.id()).map_or(1, |entry| entry.version()),
             scope,
         };
         let response = RemoveEntryUseCase::new(scene.desk.clone())
@@ -165,6 +168,29 @@ mod tests {
         assert_eq!(scene.entries.events().len(), 3);
         let again = remove(&scene, &scene.owner, &parts[0], RemovalScope::One).await;
         assert_eq!(status(again), 404);
+    }
+
+    #[tokio::test]
+    async fn what_changed_since_the_person_saw_it_is_not_removed() {
+        let scene = Scene::new();
+        let parts = split(&scene, 2).await;
+        let data = EntryData {
+            note: Some("Nota".into()),
+            ..parts[0].data().clone()
+        };
+        change(&scene, &parts[0], data).await;
+        for scope in [RemovalScope::One, RemovalScope::Following] {
+            let request = RemoveEntryRequest {
+                book_id: scene.book_id(),
+                id: parts[0].id(),
+                version: 1,
+                scope,
+            };
+            let use_case = RemoveEntryUseCase::new(scene.desk.clone());
+            let refused = use_case.handle(&scene.owner, request).await;
+            assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        }
+        assert_eq!(scene.entries.entries().len(), 2);
     }
 
     #[tokio::test]
