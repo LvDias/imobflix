@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { replaceDocument } from "@/lib/session";
 
 export function SignOut({ name, onSignOut }: { name: string; onSignOut: () => Promise<void> }) {
-  const router = useRouter();
   const [leaving, setLeaving] = useState(false);
 
   async function signOut() {
@@ -15,7 +14,7 @@ export function SignOut({ name, onSignOut }: { name: string; onSignOut: () => Pr
     setLeaving(true);
     try {
       await onSignOut();
-      router.replace("/entrar");
+      replaceDocument("/entrar");
     } catch {
       toast.error("Não foi possível sair. Tente de novo.");
       setLeaving(false);

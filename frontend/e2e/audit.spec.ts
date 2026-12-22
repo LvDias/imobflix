@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
+
 
 const records = Array.from({ length: 20 }, (_, i) => ({
   id: `0193e0a0-0000-7000-8000-${String(i).padStart(12, "0")}`,

@@ -7,10 +7,10 @@ export function useAuditRecords(page: number) {
   return useQuery({
     queryKey: ["audit-records", page],
     queryFn: async () => {
-      const { data, response } = await api.GET("/api/audit-records", {
+      const { data, error, response } = await api.GET("/api/audit-records", {
         params: { query: { page, per_page: auditPerPage } },
       });
-      if (!data) throw new ApiError(response.status);
+      if (!data) throw new ApiError(response, error);
       return data;
     },
     placeholderData: keepPreviousData,

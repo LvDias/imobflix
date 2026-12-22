@@ -69,6 +69,7 @@ describe("AuditPage", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Não foi possível carregar")).toBeInTheDocument();
     await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Registros" })).toHaveFocus();
     expect((await screen.findAllByText("contact")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

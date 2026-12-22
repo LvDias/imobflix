@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
+import { expect, test } from "./test";
 
 type Subscription = components["schemas"]["SubscriptionDto"];
 

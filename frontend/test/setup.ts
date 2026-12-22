@@ -3,9 +3,21 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "./server";
 
+let lock: Promise<unknown> = Promise.resolve();
+Object.defineProperty(navigator, "locks", {
+  value: {
+    request: (_name: string, callback: () => unknown) => {
+      const held = lock.then(callback);
+      lock = held.catch(() => {});
+      return held;
+    },
+  },
+});
+
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  localStorage.clear();
 });
 afterAll(() => server.close());

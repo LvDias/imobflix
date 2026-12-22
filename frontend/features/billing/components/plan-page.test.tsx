@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -124,11 +124,46 @@ describe("PlanPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("keeps focus on the page when Atualizar and the next retry both fail", async () => {
+    let calls = 0;
+    server.use(http.get(url, () => (++calls === 1 ? respond(preparing) : calls < 4 ? fail(500) : respond(active))));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert")).toHaveFocus();
+    const retry = screen.getByRole("button", { name: "Tentar novamente" });
+    await userEvent.click(retry);
+    await waitFor(() => expect(calls).toBe(3));
+    await waitFor(() => expect(retry).toHaveAttribute("aria-disabled", "false"));
+    expect(retry).toHaveFocus();
+    await userEvent.click(retry);
+    expect(await screen.findByRole("heading", { level: 2, name: "Seu plano" })).toHaveFocus();
+  });
+
+  it("keeps focus on the page when a retry without any data fails again", async () => {
+    let calls = 0;
+    server.use(http.get(url, async () => {
+      calls++;
+      await delay(50);
+      return fail(500);
+    }));
+    renderPage();
+    expect(await screen.findByRole("alert")).not.toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
+  });
+
   it("shows a retryable error on a network failure", async () => {
     server.use(http.get(url, () => HttpResponse.error()));
     renderPage();
     expect(await screen.findByText("Não foi possível carregar seu plano.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+
+  it("shows how long to wait when the API says so", async () => {
+    server.use(http.get(url, () => new HttpResponse(null, { status: 429, headers: { "Retry-After": "120" } })));
+    renderPage();
+    expect(await screen.findByText("Muitas tentativas. Tente de novo em 2 minutos.")).toBeInTheDocument();
   });
 
   it("shows the 429 text with a retry", async () => {

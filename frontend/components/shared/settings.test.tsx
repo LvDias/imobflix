@@ -1,15 +1,22 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsList, type Role } from "./settings-list";
+import { replaceDocument, signOut } from "@/lib/session";
+import { server } from "@/test/server";
+import { SettingsList } from "./settings-list";
+import { SettingsPage } from "./settings-page";
 import { SignOut } from "./sign-out";
 
-const replace = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
+  replaceDocument: vi.fn(),
+}));
 
 afterEach(() => {
-  replace.mockReset();
+  vi.mocked(replaceDocument).mockReset();
   vi.restoreAllMocks();
 });
 
@@ -23,23 +30,22 @@ const managers = [
 ];
 
 describe("SettingsList", () => {
-  it.each<[Role, string[]]>([
-    ["owner", managers],
-    ["admin", managers],
-    ["broker", everyone],
-    ["finance", everyone],
-    ["assistant", everyone],
-  ])("shows the rows %s can open", (role, hrefs) => {
-    render(<SettingsList role={role} />);
+  it.each([
+    [["billing:read", "audit:read"], managers],
+    [["billing:read"], managers.filter((href) => !href.endsWith("auditoria"))],
+    [["audit:read"], managers.filter((href) => !href.endsWith("plano"))],
+    [["member:read"], everyone],
+  ])("shows the rows that %o can open", (permissions, hrefs) => {
+    render(<SettingsList permissions={permissions} />);
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(hrefs);
   });
 
   it("says how many profile items are missing", () => {
-    const { rerender } = render(<SettingsList role="owner" />);
+    const { rerender } = render(<SettingsList permissions={[]} />);
     expect(screen.getByText("Seus dados profissionais.")).toBeInTheDocument();
-    rerender(<SettingsList role="owner" missingProfileItems={1} />);
+    rerender(<SettingsList permissions={[]} missingProfileItems={1} />);
     expect(screen.getByText("Falta 1 item para publicar imóveis.")).toBeInTheDocument();
-    rerender(<SettingsList role="owner" missingProfileItems={3} />);
+    rerender(<SettingsList permissions={[]} missingProfileItems={3} />);
     expect(screen.getByText("Faltam 3 itens para publicar imóveis.")).toBeInTheDocument();
   });
 });
@@ -53,9 +59,9 @@ describe("SignOut", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     await userEvent.click(screen.getByRole("button", { name: "Saindo…" }));
     expect(onSignOut).toHaveBeenCalledOnce();
-    expect(replace).not.toHaveBeenCalled();
+    expect(replaceDocument).not.toHaveBeenCalled();
     finish();
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/entrar"));
+    await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar"));
   });
 
   it("stays on the page with a toast when it fails", async () => {
@@ -64,6 +70,44 @@ describe("SignOut", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(error).toHaveBeenCalledWith("Não foi possível sair. Tente de novo.");
     expect(await screen.findByRole("button", { name: "Sair" })).toHaveAttribute("aria-disabled", "false");
-    expect(replace).not.toHaveBeenCalled();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("SettingsPage", () => {
+  it("shows the signed-in person, the rows they can open, and signs out through the API", async () => {
+    let signedOut = false;
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({
+          data: {
+            id: "1",
+            name: "Ana Exemplo",
+            email: "ana@exemplo.com",
+            phone: "+5511912345678",
+            workspace: { id: "2", role: "broker", permissions: ["member:read"] },
+          },
+        }),
+      ),
+      http.post("*/api/sign-out", () => {
+        signedOut = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Ana Exemplo")).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(everyone);
+    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar"));
+    expect(signedOut).toBe(true);
+  });
+
+  it("stays signed in when the API refuses the sign-out", async () => {
+    server.use(http.post("*/api/sign-out", () => new HttpResponse(null, { status: 500 })));
+    await expect(signOut()).rejects.toThrow();
   });
 });

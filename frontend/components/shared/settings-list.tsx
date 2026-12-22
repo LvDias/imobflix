@@ -2,9 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Gauge, ScrollText, ShieldCheck, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
-export type Role = "owner" | "admin" | "broker" | "finance" | "assistant";
-
-type SettingsItem = { label: string; href: string; icon: LucideIcon; description: string; managersOnly?: boolean };
+type SettingsItem = { label: string; href: string; icon: LucideIcon; description: string; permission?: string };
 
 function profileDescription(missingItems: number) {
   if (missingItems === 0) return "Seus dados profissionais.";
@@ -12,7 +10,13 @@ function profileDescription(missingItems: number) {
   return `Faltam ${missingItems} itens para publicar imóveis.`;
 }
 
-export function SettingsList({ role, missingProfileItems = 0 }: { role: Role; missingProfileItems?: number }) {
+export function SettingsList({
+  permissions,
+  missingProfileItems = 0,
+}: {
+  permissions: string[];
+  missingProfileItems?: number;
+}) {
   const items: SettingsItem[] = [
     {
       label: "Perfil",
@@ -31,7 +35,7 @@ export function SettingsList({ role, missingProfileItems = 0 }: { role: Role; mi
       href: "/configuracoes/plano",
       icon: Gauge,
       description: "Seu plano e o uso deste mês.",
-      managersOnly: true,
+      permission: "billing:read",
     },
     {
       label: "Membros",
@@ -44,15 +48,14 @@ export function SettingsList({ role, missingProfileItems = 0 }: { role: Role; mi
       href: "/configuracoes/auditoria",
       icon: ScrollText,
       description: "Histórico de alterações feitas na conta, por quem e por qual canal.",
-      managersOnly: true,
+      permission: "audit:read",
     },
   ];
-  const isManager = role === "owner" || role === "admin";
   return (
     <Card className="gap-0 py-0">
       <ul className="divide-y">
         {items
-          .filter((item) => isManager || !item.managersOnly)
+          .filter((item) => !item.permission || permissions.includes(item.permission))
           .map(({ label, href, icon: Icon, description }) => (
             <li key={href}>
               <Link href={href} className="flex min-h-14 items-center gap-3 rounded-lg px-4 py-2 hover:bg-accent">

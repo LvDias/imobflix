@@ -9,9 +9,14 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `components/ui` | shadcn components (only those listed in the design system) |
 | `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields and dialogs, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
-| `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit |
+| `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit. On a 401 it refreshes the session once across tabs and repeats the request. `ApiError(response, error)` has `status`, `retryAfter` (seconds) and `detail` (`code`, `field`, `message`) |
+| `lib/session.ts` | `useCurrentUser`, `signOut`, `signInPath` (notice and return page), `replaceDocument` |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |
+
+Session: `features/session/components/session-guard.tsx` wraps every `(app)` page, so `useCurrentUser().data` is there and has a workspace. Whatever starts, ends or changes the session (sign-in, sign-out, creating or joining a workspace) navigates with `replaceDocument`, never the router: Next keeps hidden pages, typed passwords and cached data alive between routes.
+
+`e2e/test.ts` exports a `test` signed in as the owner; import it instead of `@playwright/test`.
 
 Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` (starts its own dev server on `E2E_PORT`, default 3100), `pnpm gen:api` (after `openapi.json` changes).
 

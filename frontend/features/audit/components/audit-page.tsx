@@ -37,6 +37,11 @@ export function AuditPage() {
     headingRef.current?.focus();
   };
 
+  const retry = () => {
+    void query.refetch();
+    headingRef.current?.focus();
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.meta.total / auditPerPage)) : 1;
 
   return (
@@ -50,7 +55,7 @@ export function AuditPage() {
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
           Registros
         </h2>
-        {query.isError && <QueryError error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
+        {query.isError && <QueryError error={query.error} retrying={query.isFetching} onRetry={retry} />}
         {!data && query.isPending && <AuditSkeleton />}
         {data && data.data.length === 0 && data.meta.total === 0 && (
           <EmptyState

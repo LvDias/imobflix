@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,13 +36,13 @@ function PlanContent() {
     reloaded.current = true;
     void refetch();
   };
-  const restoreFocus = (heading: HTMLHeadingElement | null) => {
-    if (!heading || !reloaded.current) return;
+  const restoreFocus = useCallback((element: HTMLElement | null) => {
+    if (!element || !reloaded.current) return;
     reloaded.current = false;
-    if (document.activeElement === document.body) heading.focus();
-  };
+    if (document.activeElement === document.body) element.focus();
+  }, []);
 
-  if (error) return <QueryError error={error} retrying={isFetching} onRetry={reload} />;
+  if (error) return <QueryError ref={restoreFocus} error={error} retrying={isFetching} onRetry={reload} />;
   if (!data) return <PlanSkeleton />;
   if (data.status === "preparing" || !data.plan) {
     return (
@@ -117,12 +117,23 @@ function Measure({ label, value, text }: { label: string; value: number; text: s
   );
 }
 
-function QueryError({ error, retrying, onRetry }: { error: Error; retrying: boolean; onRetry: () => void }) {
-  const status = error instanceof ApiError ? error.status : undefined;
-  if (status === 401 || status === 403) return <ErrorState {...pageForbidden} />;
+function QueryError({
+  error,
+  retrying,
+  onRetry,
+  ref,
+}: {
+  error: Error;
+  retrying: boolean;
+  onRetry: () => void;
+  ref: React.Ref<HTMLDivElement>;
+}) {
+  const { status, retryAfter } = error instanceof ApiError ? error : {};
+  if (status === 401 || status === 403) return <ErrorState ref={ref} {...pageForbidden} />;
   return (
     <ErrorState
-      description={status === 429 ? tooManyAttempts() : "Não foi possível carregar seu plano."}
+      ref={ref}
+      description={status === 429 ? tooManyAttempts(retryAfter) : "Não foi possível carregar seu plano."}
       onRetry={onRetry}
       retrying={retrying}
     />

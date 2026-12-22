@@ -1,0 +1,142 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { BrowserContext, Page, Route } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import { expect, owner, test } from "./test";
+
+const password = "senhalonga1!";
+
+const unauthorized = (route: Route) =>
+  route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "Entre", field: null } } });
+
+async function fakeSession(context: BrowserContext, start: { access: boolean; refresh: boolean }) {
+  const session = { ...start, refreshes: 0 };
+  await context.route("**/api/me", (route) =>
+    session.access ? route.fulfill({ json: { data: owner } }) : unauthorized(route),
+  );
+  await context.route("**/api/sessions/refresh", async (route) => {
+    session.refreshes++;
+    if (!session.refresh) return unauthorized(route);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    session.access = true;
+    return route.fulfill({ status: 204 });
+  });
+  await context.route("**/api/sign-in", (route) => {
+    if (route.request().postDataJSON().password !== password) return unauthorized(route);
+    session.access = session.refresh = true;
+    return route.fulfill({ json: { data: { status: "signed_in" } } });
+  });
+  await context.route("**/api/sign-out", (route) => {
+    session.access = session.refresh = false;
+    return route.fulfill({ status: 204 });
+  });
+  return session;
+}
+
+async function expectAccessible(page: Page, width: number) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`sign-in states have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await fakeSession(context, { access: false, refresh: false });
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/entrar?aviso=sessao-encerrada");
+      await expect(page).toHaveTitle(`Entrar · ${brandName}`);
+      await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Entrar" }).click();
+      await expect(page.getByText("Preencha este campo.")).toHaveCount(2);
+      await expectAccessible(page, width);
+
+      await page.getByLabel("E-mail").fill("ana@exemplo.com");
+      await page.getByLabel("Senha", { exact: true }).fill("errada");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("E-mail ou senha incorretos.")).toBeVisible();
+      await expect(page.getByLabel("Senha", { exact: true })).toBeFocused();
+      await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("");
+      await expectAccessible(page, width);
+    });
+
+    test(`the unreachable session state has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.route("**/api/me", (route) => route.fulfill({ status: 500, json: {} }));
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/clientes");
+      await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible({ timeout: 15_000 });
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("signing in returns to the wanted page, and signing out leaves nothing behind", async ({ page, context }) => {
+  await fakeSession(context, { access: false, refresh: false });
+  await page.goto("/configuracoes?origem=teste");
+  await expect(page).toHaveURL("/entrar?voltar=%2Fconfiguracoes%3Forigem%3Dteste");
+
+  await page.getByLabel("E-mail").fill("ana@exemplo.com");
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/configuracoes?origem=teste");
+  await expect(page.getByText("Ana Exemplo")).toBeVisible();
+  const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
+  expect(stored).not.toContain("ana@exemplo.com");
+
+  await page.getByRole("link", { name: "Clientes", exact: true }).filter({ visible: true }).click();
+  await expect(heading(page, "Clientes")).toBeVisible();
+  await page.getByRole("link", { name: "Configurações", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(page).toHaveURL("/entrar");
+  await expect(heading(page, "Entrar")).toBeVisible();
+  await expect(page.getByLabel("E-mail")).toHaveValue("");
+  await expect(page.getByText("Ana Exemplo")).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByText("Ana Exemplo")).toHaveCount(0);
+  await expect(page).toHaveURL("/entrar?voltar=%2Fclientes");
+});
+
+test("tabs opened together after the access expired refresh one at a time and stay signed in", async ({ context }) => {
+  const session = await fakeSession(context, { access: false, refresh: true });
+  const pages = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
+  await Promise.all(pages.map((page) => page.goto("/clientes")));
+  for (const page of pages) await expect(heading(page, "Clientes")).toBeVisible();
+  expect(session.refreshes).toBe(1);
+});
+
+test("a session ended elsewhere closes the page when the person comes back to it", async ({ page, context }) => {
+  const session = await fakeSession(context, { access: true, refresh: true });
+  await page.goto("/configuracoes/plano");
+  await expect(heading(page, "Plano e uso")).toBeVisible();
+  session.access = session.refresh = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page).toHaveURL("/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fplano");
+  await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
+});
+
+test("the sign-in form follows the tab order of the spec", async ({ page, context }) => {
+  await fakeSession(context, { access: false, refresh: false });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/entrar");
+  await page.getByRole("link", { name: brandName }).focus();
+  for (const target of [
+    page.getByLabel("E-mail"),
+    page.getByLabel("Senha", { exact: true }),
+    page.getByRole("button", { name: "Mostrar senha" }),
+    page.getByRole("link", { name: "Esqueci minha senha" }),
+    page.getByRole("button", { name: "Entrar" }),
+    page.getByRole("link", { name: "Fazer cadastro" }),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+  }
+  expect((await page.getByRole("button", { name: "Entrar" }).boundingBox())?.height).toBe(44);
+});

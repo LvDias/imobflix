@@ -1,0 +1,23 @@
+import { test as base } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+
+export const owner: components["schemas"]["CurrentUserDto"] = {
+  id: "0193e0a0-0000-7000-8000-000000000001",
+  name: "Ana Exemplo",
+  email: "ana@exemplo.com",
+  phone: "+5511912345678",
+  workspace: {
+    id: "0193e0a0-0000-7000-8000-000000000002",
+    role: "owner",
+    permissions: ["workspace:write", "member:write", "member:read", "audit:read", "billing:read", "finance:access"],
+  },
+};
+
+export const test = base.extend({
+  context: async ({ context }, provide) => {
+    await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
+    await provide(context);
+  },
+});
+
+export { expect } from "@playwright/test";

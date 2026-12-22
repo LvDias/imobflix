@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
+import { currentUserKey } from "@/lib/session";
 
 const desktopQuery = "(min-width: 1024px)";
 
@@ -15,15 +16,25 @@ function subscribeDesktop(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
+export function createQueryClient() {
+  const recheckUser = (error: Error) => {
+    const refused = error instanceof ApiError && (error.status === 401 || error.status === 403);
+    if (refused && queryClient.getQueryState(currentUserKey)?.status === "success") {
+      void queryClient.invalidateQueries({ queryKey: currentUserKey });
+    }
+  };
+  const queryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: recheckUser }),
+    mutationCache: new MutationCache({ onError: recheckUser }),
+    defaultOptions: {
+      queries: { retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2 },
+    },
+  });
+  return queryClient;
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2 },
-        },
-      }),
-  );
+  const [queryClient] = useState(createQueryClient);
   const desktop = useSyncExternalStore(
     subscribeDesktop,
     () => window.matchMedia(desktopQuery).matches,

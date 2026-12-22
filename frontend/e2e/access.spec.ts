@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
 import { brandName } from "../lib/brand";
+import { expect, test } from "./test";
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });
@@ -90,6 +92,7 @@ test("fields and dialog work with the keyboard at 360px", async ({ page }) => {
 });
 
 test("Configurações shows every row to the owner and a full-width Sair at 360px", async ({ page }) => {
+  await page.route("**/api/sign-out", (route) => route.fulfill({ status: 204 }));
   await open(page, "/configuracoes", 360);
   const main = page.getByRole("main");
   await expect(main.getByRole("link")).toHaveCount(5);
