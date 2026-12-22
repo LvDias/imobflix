@@ -1,0 +1,203 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+import { server } from "@/test/server";
+import { findStep, profileUrl, refuse, renderPage, save, serve } from "./test-harness";
+import { newProfile, savedProfile } from "./test-support";
+
+vi.mock("next/link", async () => ({ default: (await import("./test-link")).TestLink }));
+
+describe("sensitive fields", () => {
+  it("shows on request, says it is audited, hides again and never api.reveals by itself", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=identificacao");
+    const group = await screen.findByRole("group", { name: "CPF" });
+    expect(group).toHaveTextContent("•••.•••.•••-25");
+    expect(within(group).getByText("terminado em 25")).toHaveClass("sr-only");
+    expect(group).toHaveTextContent("Cada consulta fica registrada na auditoria.");
+    expect(group).toHaveTextContent(
+      "Identifica você como responsável pelos anúncios. Não aparece para o público.",
+    );
+    expect(api.reveals).toEqual([]);
+    await userEvent.click(within(group).getByRole("button", { name: "Mostrar CPF" }));
+    expect(await within(group).findByText("529.982.247-25")).toBeInTheDocument();
+    await userEvent.click(within(group).getByRole("button", { name: "Ocultar CPF" }));
+    expect(within(group).queryByText("529.982.247-25")).not.toBeInTheDocument();
+    expect(api.reveals).toEqual(["document"]);
+  });
+
+  it("hides a revealed value after leaving the step", async () => {
+    serve(savedProfile);
+    renderPage("?etapa=identificacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Mostrar CPF" }));
+    await screen.findByText("529.982.247-25");
+    await userEvent.click(screen.getByRole("link", { name: /^CRECI/ }));
+    await findStep(/CRECI/);
+    await userEvent.click(screen.getByRole("link", { name: "Voltar" }));
+    await findStep(/Identificação/);
+    expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+  });
+
+  it("says when it could not show", async () => {
+    serve(savedProfile);
+    server.use(http.post(`${profileUrl}/reveals`, () => refuse(500)));
+    renderPage("?etapa=identificacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Mostrar CPF" }));
+    expect(await screen.findByText("Não foi possível mostrar. Tente de novo.")).toBeInTheDocument();
+  });
+
+  it("changes the document from an empty field, and cancel keeps the saved one", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=identificacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Alterar CPF" }));
+    expect(screen.getByLabelText("CPF")).toHaveValue("");
+    expect(screen.getByLabelText("CPF")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: /^Cancelar/ }));
+    expect(screen.getByRole("button", { name: "Alterar CPF" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Alterar CPF" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Pessoa jurídica (CNPJ)" }));
+    await userEvent.type(screen.getByLabelText("CNPJ"), "12abc34501de35");
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body.document).toEqual({ type: "cnpj", value: "12.ABC.345/01DE-35" });
+  });
+
+  it("deletes a saved value only when it is saved empty after Alterar", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=dados-bancarios");
+    await userEvent.click(await screen.findByRole("button", { name: "Alterar Agência" }));
+    expect(screen.getByText(/Se você salvar em branco, o dado atual será apagado/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Alterar Chave Pix (Celular)" }));
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body).toEqual({ version: 6, bank_branch: "", pix_key: null });
+  });
+
+  it("asks for the Pix key with the keyboard of its type", async () => {
+    const api = serve(newProfile);
+    renderPage("?etapa=dados-bancarios");
+    const type = await screen.findByLabelText("Tipo de chave Pix");
+    expect(screen.queryByLabelText("Chave Pix")).not.toBeInTheDocument();
+    for (const [option, attribute, value] of [
+      ["CPF", "inputmode", "numeric"],
+      ["CNPJ", "inputmode", "text"],
+      ["E-mail", "type", "email"],
+      ["Celular", "type", "tel"],
+      ["Chave aleatória", "type", "text"],
+    ]) {
+      await userEvent.selectOptions(type, option);
+      expect(screen.getByLabelText("Chave Pix")).toHaveAttribute(attribute, value);
+    }
+    await userEvent.selectOptions(type, "Celular");
+    await userEvent.type(screen.getByLabelText("Chave Pix"), "11912345678");
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body).toEqual({
+      version: 0,
+      bank_name: "",
+      bank_branch: "",
+      bank_account: "",
+      bank_account_type: "",
+      pix_key: { type: "phone", value: "(11) 91234-5678" },
+    });
+  });
+});
+
+describe("lists", () => {
+  it("adds with Enter without submitting, refuses a repeated tag and removes", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=atuacao");
+    const input = await screen.findByLabelText("Cidades", { selector: "input" });
+    await userEvent.type(input, "Santos{Enter}");
+    const list = screen.getByRole("list", { name: "Cidades" });
+    expect(within(list).getByText("Santos")).toBeInTheDocument();
+    expect(input).toHaveValue("");
+    await userEvent.type(input, "santos{Enter}");
+    expect(input).toHaveAccessibleDescription(expect.stringContaining("santos já está na lista."));
+    await userEvent.clear(input);
+    await userEvent.click(screen.getByRole("button", { name: "Remover Campinas" }));
+    expect(input).toHaveFocus();
+    expect(screen.getByText("Campinas: item removido.")).toHaveAttribute("role", "status");
+    expect(api.bodies).toEqual([]);
+    await userEvent.type(input, "Osasco");
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body.cities).toEqual(["São Paulo", "Santos", "Osasco"]);
+  });
+
+  it("focuses a new phone and goes back to the button after removing it", async () => {
+    serve(newProfile);
+    renderPage("?etapa=contato");
+    const add = await screen.findByRole("button", { name: "Adicionar telefone" });
+    await userEvent.click(add);
+    expect(screen.getByLabelText("Telefone 1 com DDD")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Remover o telefone 1" }));
+    expect(screen.queryByLabelText("Telefone 1 com DDD")).not.toBeInTheDocument();
+    expect(add).toHaveFocus();
+  });
+});
+
+describe("photos", () => {
+  const photo = (type: string, size = 4) =>
+    new File([new Uint8Array(size)], "foto", { type });
+
+  it.each([
+    [photo("image/heic"), "Este arquivo não é uma imagem JPG, PNG ou WebP."],
+    [photo("image/jpeg", 10 * 1024 * 1024 + 1), "A foto passa de 10 MB. Escolha outra."],
+  ])("refuses a wrong file before sending it", async (file, message) => {
+    const api = serve(newProfile);
+    renderPage();
+    const input = await screen.findByLabelText("Foto de perfil", { selector: "input" });
+    await userEvent.setup({ applyAccept: false }).upload(input, file);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(api.bodies).toEqual([]);
+  });
+
+  it("keeps the CRECI card hidden until asked", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=creci");
+    const button = await screen.findByRole("button", { name: "Ver foto" });
+    expect(screen.queryByRole("img", { name: "Sua carteira do CRECI" })).not.toBeInTheDocument();
+    await userEvent.click(button);
+    expect(await screen.findByRole("img", { name: "Sua carteira do CRECI" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ocultar foto" }));
+    expect(screen.queryByRole("img", { name: "Sua carteira do CRECI" })).not.toBeInTheDocument();
+    expect(api.reveals).toEqual(["creci_card"]);
+  });
+});
+
+describe("purpose and privacy", () => {
+  it.each([
+    ["creci", "Comprova o CRECI informado. Não aparece para o público."],
+    ["contato", "É exigido para publicar imóveis. Não aparece nos anúncios."],
+    ["contato", "Para contato sobre a sua conta. Não aparecem para o público."],
+    [
+      "dados-bancarios",
+      "Para registrar onde você recebe suas comissões. Não fazemos cobranças nem transferências com esses dados.",
+    ],
+  ])("the step %s says what its data is for", async (slug, text) => {
+    serve(newProfile);
+    const { container } = renderPage(`?etapa=${slug}`);
+    await screen.findByRole("button", { name: /^Salvar e/ });
+    expect(container).toHaveTextContent(text);
+    expect(container).not.toHaveTextContent(/nascimento/i);
+  });
+
+  it.each([
+    ["identificacao", ["Público", "Privado"]],
+    ["creci", ["Público", "Privado"]],
+    ["contato", ["Privado"]],
+    ["atuacao", ["Público"]],
+    ["apresentacao", ["Público", "Privado"]],
+    ["dados-bancarios", ["Privado"]],
+  ])("the step %s marks each group as %o", async (slug, badges) => {
+    serve(newProfile);
+    renderPage(`?etapa=${slug}`);
+    await screen.findByRole("button", { name: /^Salvar e/ });
+    const headings = screen.getAllByRole("heading", { level: 3 });
+    expect(headings.map((heading) => heading.lastElementChild?.textContent)).toEqual(badges);
+  });
+});
+

@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useEffectEvent, useRef } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+export function useLeaveGuard(dirty: boolean, onLeave: (path: string) => void) {
+  const leave = useEffectEvent(onLeave);
+  useEffect(() => {
+    if (!dirty) return;
+    const holdLink = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (!link || link.target || link.origin !== window.location.origin) return;
+      if (link.pathname === window.location.pathname) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      leave(link.pathname + link.search);
+    };
+    const holdUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("click", holdLink, true);
+    window.addEventListener("beforeunload", holdUnload);
+    return () => {
+      window.removeEventListener("click", holdLink, true);
+      window.removeEventListener("beforeunload", holdUnload);
+    };
+  }, [dirty]);
+}
+
+export function LeaveDialog({
+  open,
+  onStay,
+  onLeave,
+  fallbackFocus,
+}: {
+  open: boolean;
+  onStay: () => void;
+  onLeave: () => void;
+  fallbackFocus: React.RefObject<HTMLElement | null>;
+}) {
+  const cameFrom = useRef<Element | null>(null);
+  const leaving = useRef(false);
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && !leaving.current && onStay()}>
+      <AlertDialogContent
+        onOpenAutoFocus={() => {
+          leaving.current = false;
+          cameFrom.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (leaving.current) return;
+          const previous = cameFrom.current;
+          if (previous instanceof HTMLElement && previous.isConnected && previous !== document.body) previous.focus();
+          else fallbackFocus.current?.focus();
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>Sair sem salvar?</AlertDialogTitle>
+          <AlertDialogDescription>As alterações desta etapa serão perdidas.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="h-11 md:h-9">Continuar editando</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="h-11 md:h-9"
+            onClick={() => {
+              leaving.current = true;
+              onLeave();
+            }}
+          >
+            Sair sem salvar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

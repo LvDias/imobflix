@@ -103,6 +103,11 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Values are revealed only through the web channel, never MCP or the extension.
   - Limits: 120 characters in short fields, 2,000 in long texts, 20 in the CRECI, branch and account numbers and in the name of a social network, 50 tags of 60 characters, 5 extra phones, 10 social links.
   - Signed URLs use `S3_PUBLIC_ENDPOINT`; without it, `S3_ENDPOINT`.
+- **Broker profile screens (F6), all reversible.** frontend-dev.
+  - "Alterar" on a saved sensitive value and saving it empty deletes it. The field says so, and "Cancelar" keeps the saved value. It is the only way for the person to erase it.
+  - A tag typed but not added is saved with the step.
+  - The browser's Back between steps asks before losing changes. Back to another page does not ask (Next has no way to hold it): the draft stays in the tab's memory and is there on return. Reloading or closing the tab shows the browser's own question.
+  - A revealed value hides on leaving the step or the page and is never kept in the query cache.
 
 - **E-mail and phone change (A7), all reversible.** backend-dev.
   - A change waits 30 minutes for its code and only the session that gave the password can confirm it or ask for another code. A password change ends the other sessions, so it also kills what they had started.

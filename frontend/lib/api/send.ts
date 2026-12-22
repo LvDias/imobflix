@@ -1,5 +1,7 @@
 import type { components } from "./schema";
 
+type Transport = (request: Request) => Promise<Response>;
+
 const sessionLock = "session";
 const refreshedAtKey = "session-refreshed-at";
 const accessRoutes = /^\/api\/sign-(in|out|ups)(\/|$)/;
@@ -55,24 +57,52 @@ async function refreshSession(url: string, refreshedAt: string | null) {
   return true;
 }
 
-async function writeAsPagePerson(request: Request) {
-  if (!pagePerson) return globalThis.fetch(request);
+async function writeAsPagePerson(request: Request, transport: Transport) {
+  if (!pagePerson) return transport(request);
   const { response } = await navigator.locks.request(sessionLock, { mode: "shared" }, async () => {
     const current = await globalThis.fetch(new URL("/api/me", request.url), { signal: AbortSignal.timeout(10_000) });
     if (current.status === 401) return { response: Promise.resolve(current) };
     if (!current.ok) throw new Error(`Session check responded ${current.status}`);
     confirmPerson((await current.json()).data);
-    const response = globalThis.fetch(request);
+    const response = transport(request);
     await Promise.race([response.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 5_000))]);
     return { response };
   });
   return response;
 }
 
-export async function send(request: Request) {
+async function uploadWithProgress(request: Request, onProgress: (fraction: number) => void) {
+  const body = await request.arrayBuffer();
+  return new Promise<Response>((resolve, reject) => {
+    const upload = new XMLHttpRequest();
+    upload.open(request.method, request.url);
+    request.headers.forEach((value, name) => upload.setRequestHeader(name, value));
+    upload.upload.onprogress = (event) => onProgress(event.loaded / event.total);
+    upload.onload = () =>
+      resolve(
+        new Response(upload.responseText || null, {
+          status: upload.status,
+          headers: { "Retry-After": upload.getResponseHeader("Retry-After") ?? "" },
+        }),
+      );
+    upload.onerror = () => reject(new TypeError("Upload failed"));
+    upload.send(body);
+  });
+}
+
+export function sendWithProgress(onProgress: (fraction: number) => void) {
+  return (request: Request) => sendThrough(request, (attempt) => uploadWithProgress(attempt, onProgress));
+}
+
+export function send(request: Request) {
+  return sendThrough(request, globalThis.fetch);
+}
+
+async function sendThrough(request: Request, transport: Transport) {
   const access = accessRoutes.exec(new URL(request.url).pathname);
   if (access) return changeSession(request, access[1] === "ups" ? 60_000 : 15_000);
-  const attempt = request.method === "GET" ? globalThis.fetch : writeAsPagePerson;
+  const attempt = (copy: Request) =>
+    request.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport);
   const refreshedAt = localStorage.getItem(refreshedAtKey);
   const response = await attempt(request.clone());
   if (response.status !== 401) return response;
