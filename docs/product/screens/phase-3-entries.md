@@ -1,0 +1,120 @@
+# Lançamentos (`/financeiro/lancamentos`)
+
+Uses `phase-3-shared.md`.
+
+## Purpose
+
+Record money in seconds on the phone, and find any entry later.
+
+## Page
+
+- `FinanceHeader` with month; `h1` "Lançamentos".
+- **"Novo lançamento"**: at 360 px, a fixed button with icon `Plus` and text at the bottom right, above the bottom bar (48 px high, 16 px from the edges); from md, in the header. The page keeps enough bottom padding and `scroll-padding` so that it never covers a row or the focus. Resumo has it too.
+- **"Mais ações"** (`variant="outline"`) opens a small sheet with rows: "Transferência entre livros", "Gasto pago com dinheiro pessoal" (PJ books only), "Importar extrato".
+
+### Filters
+
+| Filter | URL | Control |
+|---|---|---|
+| "Buscar" | `busca` | search in description and note; applied on Enter or 400 ms after typing |
+| "Grupo" | `grupo` | select: the five groups and "Receitas e gastos" (`receita,gasto`) |
+| "Categoria" | `categoria` | select with `<optgroup>` per group |
+| "Subcategoria" | `subcategoria` | select; appears once a category is chosen |
+| "Forma" | `forma` | select |
+| "Situação" | `situacao` | select: the three states and "Efetivado e Aguardando" (`contados`) |
+| "Conta ou cartão" | `origem` | select, `<optgroup>` "Contas bancárias" / "Cartões" |
+
+- **360 px:** search in sight; the others behind "Filtros" (with the count, "Filtros (2)"), in a sheet with "Aplicar" and "Limpar filtros".
+- **≥ md:** search, group, category and status in a row above the table; the rest behind "Mais filtros". Each applies on change.
+- Any filter change goes back to page 1 and announces "{N} lançamentos."
+
+### Totals of the filter
+
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+
+### List
+
+Newest date first.
+
+- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
+- **≥ md:** columns "Data", "Descrição", "Categoria" (group icon, category, subcategory in muted), "Conta ou cartão", "Situação", "Valor", actions.
+- Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
+- Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
+
+## New or edit entry (sheet)
+
+Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs only amount, description and category (criterion 22): they fit above the keyboard line without scrolling, and the rest comes filled.
+
+| Field | Label | Behavior |
+|---|---|---|
+| type | radio group "Tipo": Gasto, Receita, Investimento, Aporte, Retirada | starts on Gasto. Compact options that wrap, 44 px. Only narrows the category list: the category carries the group |
+| `amount` | "Valor" | `MoneyField`, `text-lg` |
+| `description` | "Descrição" | |
+| `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |
+
+Under them, one button (`aria-expanded`) that says what is already filled: "Hoje · Banco Exemplo · Efetivado" with "Mudar". It opens the rest in place; when editing and from md, it starts open. An error in a hidden field opens it.
+
+| Field | Label | Behavior |
+|---|---|---|
+| `source` | "Conta ou cartão" | select with "Contas bancárias", "Cartões" and "Sem conta". Cards only for Gasto. Starts on the last account used in this book in this browser, if it still exists; otherwise "Sem conta" |
+| `date` | "Data" | today. For a card: "O gasto conta no mês da compra, mesmo que a fatura vença depois." |
+| `status` | radio group "Situação" | below |
+| `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
+| `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
+| `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |
+| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Avisos." |
+| `note` | "Observação (opcional)" | textarea |
+
+- **Changing the type** clears the category and subcategory. If a card was chosen and the type is no longer Gasto, it goes back to "Sem conta". Both changes are announced.
+- **Status:** starts Efetivado for a date up to today and Aguardando for a future one, following the date until the person touches it. With a card, the options are only Aguardando and Cancelado, with "Fica aguardando até você registrar o pagamento da fatura."
+- **Installments:** a live summary: "3 parcelas: a 1ª de R$ 33,34 e as outras de R$ 33,33. De 22/12/2026 a 22/02/2027." With no remainder: "4 parcelas de R$ 25,00." Dates come from the original day: from 31/10, "30/11" and "31/12". Too small an amount: "O valor é baixo demais para {N} parcelas." The label of the amount becomes "Valor total". The first installment follows the status chosen; the others start Aguardando.
+- **Aporte or Retirada, when the person sees another book:** "É dinheiro entre um livro seu e outro? Registre como transferência, para aparecer nos dois." with a link that opens the transfer sheet and keeps date, amount and description.
+- Buttons: "Salvar" and, when creating, "Salvar e lançar outro", which keeps type, date and source, clears the rest, focuses "Valor" and announces "Lançamento salvo."
+- Toast: "Lançamento salvo." Outside the open month: "Lançamento salvo em janeiro de 2027." with the action "Ver".
+
+### Editing
+
+- An installment, whose description ends in "(2/12)", shows "A alteração vale só para esta parcela." The number stays in the description, so it needs no separate mark in the list.
+- An entry created by a transfer, a personal-money expense, a charge payment or a loan installment shows where it came from: "Criado por {origem}. Para mudar valor, data ou situação, abra {origem}." with the link. Amount, date, status, account and description are text, not fields. Category (of the same group), subcategory and note can still change. It has no "Excluir": undoing happens at the origin (criterion 24).
+- **Card entry:** "Fatura de janeiro de 2027", with "Mover para a fatura anterior" and "Mover para a próxima fatura" (criterion 36). Help: "Use se o banco colocou a compra em outra fatura. O mês do gasto não muda." Applies at once, toast "Movido para a fatura de fevereiro de 2027."
+- An entry in a paid invoice: amount, date, card and status are blocked: "Esta fatura está paga. Desfaça o pagamento para alterar."
+- **"Excluir"** (destructive, after a border). `ConfirmDialog` "Excluir este lançamento?", "Ele sai de todos os totais. Se ele só não aconteceu, você pode mudar a situação para Cancelado e manter o histórico.", "Excluir lançamento". For an installment, the dialog has a radio group (criterion 24): "Só esta" (start value) / "Esta e as próximas". Help on the second: "Exclui só as que estão aguardando. As efetivadas, as ligadas a uma transferência e as de fatura paga continuam." Toast: "Lançamento excluído." or "{N} parcelas excluídas."
+
+## Transfer between books (sheet)
+
+Title "Transferência entre livros". Text: "Registra a saída em um livro e a entrada no outro. O dinheiro não é movimentado."
+
+| Field | Behavior |
+|---|---|
+| "De" / "Para" | selects with the person's books; "De" starts on the open book. The same book twice: "Escolha dois livros diferentes." Button "Inverter" between them |
+| "Valor", "Data", "Descrição" | description starts as "Retirada para {livro}" or "Aporte de {livro}" |
+| "Categoria em {livro de saída}", "Categoria em {livro de entrada}" | prefilled: PJ → PF, "Retiradas dos sócios" and "Outras receitas"; PF → PJ, "Empresa" and "Aportes dos sócios". The side that sends offers Retirada and Gasto categories; the side that receives, Aporte and Receita. Under the first one, PJ → PF: "É pró-labore? Escolha Pessoas aqui e Trabalho no livro pessoal." A suggested category that no longer exists leaves the field empty |
+| "Conta bancária em {livro}", twice, optional | the accounts of each book |
+| "Situação" | one for both sides |
+
+- Summary above the button: "Sai R$ 5.000,00 de Imobiliária (Retirada) e entra em Pessoal (Receita)."
+- Moving money between accounts of the same book is not recorded; the "Escolha dois livros diferentes." error adds "Mover dinheiro entre contas do mesmo livro não muda seus totais."
+- With one book only, the row in "Mais ações" is still there and the sheet explains: "Para transferir, você precisa ter acesso a dois livros."
+- Edit and delete always act on both sides: "Excluir a transferência?", "Os dois lados serão excluídos."
+- **Person who sees only one of the books:** description "Transferência com outro livro", no other name, no detail and no edit. Opening it: date, amount, category of the visible side and "Só quem tem acesso aos dois livros pode alterar."
+
+## Expense paid with personal money (sheet, PJ only)
+
+Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um aporte seu, do mesmo valor. O saldo da empresa não muda."
+
+- Fields: "Valor", "Descrição", "Data", "Categoria do gasto", "Subcategoria (opcional)", "Situação" (starts Efetivado), "Observação (opcional)". No account or card of the company: none was used.
+- **"Livro pessoal de onde saiu (opcional)"** (criterion 35): select with the PF books the person sees and "Não informar", the start value. Not rendered without a PF book. With one chosen: "O gasto também aparece em {livro}, na categoria Empresa."
+- With "Não informar", above the button: "O aporte aparece em Conciliação, para você parear com o livro pessoal."
+- Toast "Gasto e aporte registrados." Edit and delete act on everything created together, and the delete dialog lists it: "O gasto, o aporte e o lançamento em {livro} serão excluídos."
+
+## States
+
+- **Loading:** 8 skeleton rows.
+- **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu.", button "Novo lançamento".
+- **Nothing with these filters:** "Nenhum lançamento com esses filtros", button "Limpar filtros".
+- **No category in the book:** in the sheet, "Este livro ainda não tem categorias de {grupo}." with a link to Ajustes.
+- **Error:** "Não foi possível carregar os lançamentos."
+
+## Keyboard
+
+Opening the sheet to create puts the focus on "Valor" (a sheet the person asked for, so moving there is expected); to edit, on the title. Enter in a text field saves. The type options move with the arrow keys.

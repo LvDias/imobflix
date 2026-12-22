@@ -261,6 +261,29 @@ Computed as in the table above. Text needs 4.5:1; the swatch on the card needs 3
 | purple | Roxo | 5.5 | 5.7 | 3.1 |
 | pink | Rosa | 5.4 | 5.6 | 3.2 |
 
+## shadcn components for Phase 3
+
+`npx shadcn@latest add chart`
+
+It brings Recharts, already in the brief's stack. No new color token. `progress` and `tabs` are not installed: `Meter` is a decorative bar beside written numbers, and views change through links in the URL.
+
+## Own components for Phase 3
+
+The behavior of all of them is in `screens/phase-3-shared.md`, except where noted.
+
+| Component | Use |
+|---|---|
+| `Money` | amount in reais, with sign and accessible text |
+| `MoneyField` | amount input, filled from the cents |
+| `StatusBadge` | state with icon and text |
+| `Meter` | bar for a share of a limit |
+| `Statement` | lines that add up to a result, with Total and Efetivado (`screens/phase-3-overview.md`) |
+| `FinanceHeader`, `BookPicker`, `PeriodPicker` | title, book and period, in the URL |
+| `FinanceNav` | navigation inside Financeiro |
+| `FileField` | file that is not an image (`screens/phase-3-import.md`) |
+
+`Money`, `MoneyField`, `StatusBadge` and `Meter` go in `components/shared`, because other areas also show amounts and states; the others stay in the finance feature.
+
 ## Shared patterns (`components/shared`)
 
 **Page header** — `<header>` with `h1` (page title), optional one-line description (`text-sm text-muted-foreground`), optional actions on the right (≥ md) or below the title (mobile). One `h1` per page. Breadcrumb not needed in Phase 0.

@@ -1,0 +1,77 @@
+# Avisos (`/financeiro/avisos`) and "Cobranças a vencer" on Início
+
+Uses `phase-3-shared.md`.
+
+## Purpose
+
+Never miss a recurring bill, and record its payment in two taps.
+
+## Page
+
+`FinanceHeader` without period; `h1` "Avisos"; description "Cobranças que se repetem e quando pagar cada uma." Button "Nova cobrança".
+
+**Totals**, a `<dl>`: "Em atraso" with amount and "{N} cobranças"; and, only when there is any, "Em atraso em cobranças desativadas" with the text "Fora do total acima." The two are never added together. The late amount is the number of late due dates times the reference amount: "Calculado pelo valor de referência."
+
+**Lists**, each with a heading and count; an empty one is not rendered:
+
+1. "Atrasado", oldest first
+2. "Avisar", next due first
+3. "Em dia"
+4. "Desativadas", with "Não geram avisos, mas continuam somando atraso. Para parar a soma, encerre a cobrança."
+5. "Encerradas", closed by default behind "Mostrar encerradas ({N})", each with the late amount it had: "Encerrada em 22/12/2026 · R$ 450,00 em atraso"
+
+A charge whose person in charge lost access to the book shows `CircleAlert` "Sem responsável" and "Os avisos vão para o titular." (criterion 50). One with notices off shows `BellOff` "Sem aviso" and stays in the normal total.
+
+**Row:** name, badge, reference amount, "Vence em 10/01/2027", frequency. Atrasado also shows "3 em atraso · R$ 450,00". Actions: "Registrar pagamento" (not on Encerrada) and the name, which opens the sheet. 360 px: button full width under the text on Atrasado and Avisar; on Em dia and Desativadas it is inside the sheet, to keep the list short. ≥ md: table with "Cobrança", "Situação", "Próximo vencimento", "Em atraso", "Valor", actions.
+
+## New or edit charge (sheet)
+
+| Field | Label | Behavior |
+|---|---|---|
+| `name` | "Cobrança" | help: "Exemplos: aluguel, internet, anuidade do CRECI." |
+| `amount` | "Valor de referência" | "Você confirma o valor certo em cada pagamento." |
+| `frequency` | radio group "Frequência": Mensal, Anual | |
+| `month` | "Mês" | only for Anual |
+| `due_day` | "Dia do vencimento" | 1 to 31. From 29 on: "Nos meses mais curtos, vale o último dia." |
+| `notice_day` | "Dia do aviso" | 1 to 31. When it is after the due day: "O aviso começa no mês anterior ao vencimento." |
+| `category`, `subcategory` | "Categoria", "Subcategoria (opcional)" | expense categories only |
+| `method` | "Forma" | as in entries; "Cartão de crédito" asks for the card |
+| `responsible` | "Responsável" | members with access to the book; starts on the person |
+| `paid_until` | "Pago até (opcional)" | date, starts empty. Help: "O último vencimento já pago. O atraso é contado a partir daqui. Se ficar vazio, a conta começa no próximo vencimento." |
+| `notify` | checkbox "Avisar" | starts ticked. Help: "Um e-mail por dia ao responsável, do dia do aviso até o pagamento. O e-mail não mostra valores." |
+
+Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027." In a charge being created with overdue cycles: "Com esta data, a cobrança já começa com 2 em atraso."
+
+## Record a payment (sheet)
+
+Title "Registrar pagamento de {cobrança}".
+
+- "Vencimento de 10/11/2026", with "É o mais antigo em aberto." when there is more than one.
+- "Valor pago" (starts at the reference amount) and "Data do pagamento" (today).
+- "Cria um gasto de R$ 150,00 em {categoria} e passa ao próximo vencimento." With credit card: "Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento."
+- Toast: "Pagamento registrado. Próximo vencimento: 10/12/2026." Still overdue: "Pagamento registrado. Ainda há 2 em atraso."
+
+## In the sheet of a saved charge
+
+- "Últimos pagamentos": the last 5, with due date, payment date and amount, each linking to its entry. On the first: "Desfazer último pagamento": `ConfirmDialog` "Desfazer o último pagamento?", "O gasto de R$ 150,00 será excluído e a cobrança volta ao vencimento de 10/11/2026.", "Desfazer pagamento". When that expense is in a paid invoice (409): "Este gasto está em uma fatura paga. Desfaça o pagamento da fatura primeiro." with the link.
+- "Desativar": `ConfirmDialog` "Desativar a cobrança?", "Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar.", "Desativar cobrança". A disabled one has "Reativar", with no confirmation.
+- "Encerrar" (destructive): `ConfirmDialog` "Encerrar a cobrança?", "Ela para de somar hoje e sai dos totais. Há R$ 450,00 em atraso, que ficam só no histórico. Não dá para reabrir. Os pagamentos já registrados continuam." (without a late amount, the second sentence is left out), "Encerrar cobrança".
+
+## States
+
+- **Loading:** totals and 5 skeleton rows.
+- **No charge:** icon `BellRing`, "Nenhuma cobrança cadastrada", "Cadastre as contas que se repetem e receba um aviso antes do vencimento.", button "Nova cobrança".
+- **Nothing overdue:** the "Em atraso" total shows `R$ 0,00` and "Nada em atraso."
+- **Someone else has just recorded the same payment (409):** "Este vencimento já foi pago. Confira os últimos pagamentos." and the sheet reloads: a second click must not pay the next cycle.
+- **Error:** "Não foi possível carregar as cobranças."
+
+## "Cobranças a vencer" on Início (`/`)
+
+First block of the page for those with `finance:access` and at least one book; for the others it is not rendered. `h2` "Cobranças a vencer".
+
+- Up to 5 active charges with notices on, in Avisar or Atrasado, oldest due date first, from **all** the person's books: name, badge, amount, "Venceu em 10/12/2026" / "Vence hoje" / "Vence em 24/12/2026", and the book's name when the person sees more than one. Button "Registrar pagamento", the same sheet as above.
+- Below: link "Ver todos os avisos". With more than 5: "Ver todos ({N})". The link opens the book of the first row.
+- **Empty:** `CircleCheck`, "Nenhuma cobrança para ver agora." No button.
+- **Loading:** 3 skeleton rows. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
+- 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.
+- Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups; if not, it is the only content.

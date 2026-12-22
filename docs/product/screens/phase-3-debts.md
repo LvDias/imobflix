@@ -1,0 +1,45 @@
+# Dívidas (`/financeiro/dividas`)
+
+Uses `phase-3-shared.md`.
+
+## Purpose
+
+Show what is owed, which card debt to clear first and how much an extra payment saves.
+
+`FinanceHeader` without period; `h1` "Dívidas". First line: "Total em dívidas: R$ 42.300,00", with "Cartões R$ 6.300,00 · Empréstimos R$ 36.000,00".
+
+## Card debts
+
+`h2` "Dívidas de cartão". Text: "Saldos de cartão que ficaram para trás e geram juros. As faturas em dia ficam em Cartões." Button "Nova dívida".
+
+**Simulator**, above the list:
+
+- "Pagamento extra por mês" (`MoneyField`, optional) and the button "Simular". It never saves anything: "É só uma simulação." The value goes in the URL (`?extra=` in cents).
+- Result, announced politely: "Pagando R$ 300,00 a mais por mês, você quita em 14 meses em vez de 26 e economiza R$ 1.830,00 em juros." Without an extra: "No ritmo atual, você quita tudo em 26 meses e paga R$ 3.900,00 de juros."
+- Text: "O extra vai primeiro para a maior taxa. Quando uma dívida acaba, o valor dela passa para a próxima."
+
+**List** in payment order, highest rate first (on a tie, the lowest balance), as an `<ol>` with the number in sight: name, "Saldo R$ 4.000,00", "Taxa 12,5% ao mês", "Pagamento R$ 600,00 por mês", "Quita em 11 meses (novembro de 2027)", "Juros até o fim: R$ 2.100,00". The first has the badge "Pague esta primeiro".
+
+- **Payment does not cover the interest:** `CircleAlert` in `destructive`, "Não quita com o pagamento atual." in place of term and interest. It covers both a payment smaller than the interest and a plan longer than 600 months. The totals then say "Uma das dívidas não quita com o pagamento atual." and show no term.
+- 360 px: stacked. ≥ md: table "Ordem", "Dívida", "Saldo", "Taxa ao mês", "Pagamento", "Quita em", "Juros".
+
+**Sheet:** "Nome da dívida", "Cartão (opcional)", "Saldo devedor", "Taxa de juros ao mês (%)" (0 is accepted), "Pagamento por mês". Help on the balance: "Atualize quando receber a fatura. O sistema não calcula os juros do mês sozinho." Always visible under the section heading: "Ao pagar, lance como gasto só os juros e atualize o saldo aqui. As compras já foram contadas quando você as lançou." "Excluir dívida": `ConfirmDialog` "Excluir a dívida?", "Ela sai do total e do patrimônio. Os lançamentos não mudam.", "Excluir dívida".
+
+## Loans
+
+`h2` "Empréstimos e financiamentos". Button "Novo empréstimo".
+
+**Each:** name, "Saldo devedor R$ 36.000,00", "12 de 48 parcelas pagas", "Parcela de R$ 1.200,00", "Próxima em 10/01/2027", "Taxa 1,2% ao mês" or "Sem taxa informada". Help once under the heading: "Com taxa, o saldo é o valor de hoje das parcelas que faltam; o banco pode cobrar outro para quitar. Sem taxa, é a soma delas."
+
+**Sheet:** "Nome", "Valor da parcela", "Total de parcelas", "Parcelas já pagas" (starts at 0), "Vencimento da próxima parcela", "Taxa de juros ao mês (%) (opcional)". More paid than total: "Não pode passar do total de parcelas."
+
+**"Registrar parcela paga"** (sheet): "Parcela 13 de 48", "Valor pago" (starts at the installment), "Data do pagamento", "Categoria" (expense; starts on "Amortização" when it exists). Text: "Cria um gasto e reduz o saldo devedor." Toast "Parcela registrada. Faltam 35." The last one: "Parcela registrada. Empréstimo quitado." "Desfazer última parcela" follows the same pattern as in Avisos, last one first. If someone else has just recorded the same one (409): "Esta parcela já foi registrada." and the sheet reloads.
+
+Paid-off loans go under "Quitados ({N})", closed by default.
+
+## States
+
+- **Loading:** total, 3 skeleton rows per section.
+- **No card debt:** "Nenhuma dívida de cartão." and the simulator is not rendered. **No loan:** "Nenhum empréstimo." Each with its button. With neither, the total shows `R$ 0,00`.
+- **Simulation error:** under the button, shared network copy; the list stays.
+- **Error:** per section: "Não foi possível carregar as dívidas." / "…os empréstimos."

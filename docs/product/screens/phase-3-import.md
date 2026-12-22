@@ -1,0 +1,71 @@
+# Importar extrato (`/financeiro/importar`)
+
+Uses `phase-3-shared.md`.
+
+## Purpose
+
+Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothing is recorded before the last button**, and the page says so from the first step.
+
+`h1` "Importar extrato". "Passo 2 de 4: Colunas" above each step's `h2`. An OFX file skips the columns, so it has "de 3". After the upload the address carries the import (`?importacao=`), so a reload within 24 hours opens the preview again. "Voltar" keeps what was chosen. The steps are not links.
+
+## 1. File
+
+- Book picker (it can only change in this step) and "Conta bancária" (required). Text: "Para fatura de cartão, lance as compras em Lançamentos."
+- `FileField`: button "Escolher arquivo". Help: "OFX ou CSV, até 5 MB e 5.000 linhas. Baixe no site ou no aplicativo do seu banco." Shows name and size, "Trocar arquivo", and "Enviando… {N}%".
+- Button "Continuar" / "Lendo o arquivo…".
+
+| Error | Text, on the field |
+|---|---|
+| Wrong type | "Este arquivo não é um extrato OFX ou CSV." |
+| Too large | "O arquivo passa de 5 MB. Baixe um período menor." |
+| Too many lines | "O arquivo tem mais de 5.000 linhas. Baixe um período menor." |
+| Empty | "O arquivo não tem lançamentos." |
+| Unreadable | "Não conseguimos ler este arquivo. Baixe de novo no banco ou tente o outro formato." |
+
+**No bank account:** "Cadastre uma conta bancária para importar." and a link to Ajustes; the form is not rendered.
+
+## 2. Columns (CSV only)
+
+- "Mostramos as primeiras 5 linhas do arquivo." Small table in its own scroll container.
+- Selects with the file's columns, prefilled when recognized: "Data", "Descrição", and the radio group "Valor": "Em uma coluna, com sinal" (select "Valor") or "Em duas colunas" (selects "Entradas" and "Saídas"). Checkbox "A primeira linha é o cabeçalho".
+- No choice of date or number format: the system reads `31/12/2026` and `2026-12-31`, `1.234,56` and `1234.56`. Something it can read in two ways becomes a line with an error in the preview, never a guess.
+- **Live example** with the first line: "22/12/2026 · Pix recebido · + R$ 1.500,00". If it cannot be read: "Não reconhecemos a data nesta coluna. Escolha outra."
+- The same column twice: "Esta coluna já foi usada em {campo}."
+
+## 3. Preview
+
+- **Warning** (`Alert`) above everything: "Deixe de fora pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
+
+- **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
+
+| Situation | Icon | Starts ticked | Text on the row |
+|---|---|---|---|
+| Nova | `Plus` | yes | |
+| Já importada | `CircleCheck` | cannot be ticked | "Importada antes nesta conta bancária." |
+| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." |
+| Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
+
+- **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
+- **In bulk:** "Selecionar as {N} linhas deste filtro" and, for the ticked ones, "Definir categoria": sheet with a category for "Entradas ({N})" and another for "Saídas ({N})". "Só nas linhas sem categoria" starts ticked.
+- **Fixed footer:** "98 selecionadas · entradas R$ 12.000,00 · saídas R$ 8.400,00" and the button "Importar 98 lançamentos". When a ticked row has no category, the button takes the person there instead of failing: "Falta a categoria de 12 linhas." + "Mostrar essas linhas" (`?situacao=sem-categoria`).
+- The entries go in as Efetivado: said above the list.
+- 50 rows per page; ticks and categories survive changing page or filter. They live only in the open page: a reload brings the lines back but not the choices, so leaving asks "Sair sem importar?", "O arquivo fica disponível por 24 horas, mas as linhas e categorias escolhidas se perdem.", "Continuar aqui" / "Sair".
+- 360 px: each row is a block, the checkbox beside date, description and amount; the select under it, full width. ≥ md: table.
+
+## 4. Result
+
+- `h2` "Importação concluída", focused. "98 lançamentos importados em {conta bancária}." and, when it applies, "20 linhas ficaram de fora: 15 já importadas, 3 não selecionadas, 2 com erro."
+- Buttons "Ver lançamentos" (the month of the newest entry) and "Importar outro arquivo". In a PJ book with a contribution or withdrawal: link "Conciliar com o livro pessoal".
+
+## States
+
+- **Loading a large file:** "Lendo o arquivo…" with `aria-busy`; the page can be left without recording anything.
+- **Every row already imported:** "Tudo deste arquivo já está no livro." and no import button.
+- **Preview expired, or created by someone else:** "Esta prévia não está mais disponível. Envie o arquivo de novo." → step 1.
+- **Something changed since the preview** (criterion 76): nothing is recorded; "{N} linhas mudaram de situação. Confira e importe de novo.", with the filter on those lines and the counts updated.
+- **Network or 5xx on the last button:** shared copy; trying again never records twice. All rows go in or none.
+- **Error:** shared error state.
+
+## Screen readers
+
+Each checkbox is named "{descrição}, {data}, {valor}, {situação}". The footer count is a polite live region, updated 500 ms after the last change. Bulk changes announce "Categoria definida em 40 linhas."

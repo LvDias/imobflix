@@ -35,6 +35,37 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **A25. Closed and lost deals are never "late" or "stopped",** and a lost deal goes back to an open stage before closing.
 - **A26. Customer names stay out of page titles and exported file names,** and a CPF or CNPJ typed in the search stays out of addresses and logs, because both remain in browser history. Site addresses of a form are https only.
 
+## 2026-12-22 — Phase 3 spec
+
+**Assumed by Maestro (Luan may revisit).** Recommendations of the PO for points the brief leaves open, taken because Luan asked not to be waited for. All reversible before the real data comes in (Phase 5). Criteria in `docs/product/phase-3.md`.
+
+- **F1. Only Cancelado stays out of the totals.** Efetivado and Aguardando both count, because rule 2 excludes only Cancelado and rule 9 says "efetivados" when it means them. Screens always show the settled part too.
+- **F2. The month is that of the entry's date.** A card purchase counts in the month of the purchase, and paying the invoice moves nothing.
+- **F3. Access per book.** `finance:access` opens the area; the owner opens each book to each person, with reading and writing together. A new book starts with the owner alone. Only the owner (`finance:manage`) creates books. Someone who loses and regains `finance:access` finds the books they had.
+- **F4. Audit records of finance are visible only to the owner.** An admin has `audit:read` but may not have finance access, and would read personal amounts there.
+- **F5. The two sides of a transfer.** Withdrawal: Retiradas dos sócios in PJ, Outras receitas in PF. Contribution: Empresa (Gasto) in PF, Aportes dos sócios in PJ. Both can be changed. Pró-labore is a transfer from Pessoas to Trabalho.
+- **F6. Company expense paid with personal money** creates the expense and the contribution, as in rule 6; choosing the personal book also creates the expense there, so it is not typed twice.
+- **F7. Who sees only one side of a transfer** sees neither the other book's name nor its category, and cannot change it.
+- **F8. Splitting in installments** is offered for any entry, not only the commission: leftover cents go to the first, and day 31 becomes the last day of shorter months. Removing one part can also remove the next ones still pending.
+- **F9. Invoices.** The closing day belongs to the invoice that closes; the invoice has the name of the month it is due; an entry can be moved to a neighbouring invoice. Only full payment and only after the closing; what was left unpaid becomes a card debt by hand. Paying that debt later, only the interest is an expense, because the purchases already counted.
+- **F10. Ended charge.** Ending freezes the late amount, takes it out of the totals and keeps it visible under Encerradas. There is no reopening.
+- **F11. Paying a charge** creates the expense and moves one cycle, the oldest first. The last payment can be undone.
+- **F12. Notices** go by e-mail and on screen (brief, assumption 4): one e-mail per person per day from 8:00, without amounts, to the person in charge or, if they lost access to the book, to the owner.
+- **F13. Budgets** exist only for categories of Gasto and hold until changed. Exactly 100% is "Atenção"; the excess starts above it. Percentages are cut to one decimal place, never rounded up.
+- **F14. Reserve goal** = months × average of the last 12 complete months, or of the months since the book's first expense. Expenses only.
+- **F15. Risk is a field of the investment category**, so renaming "Baixo risco" does not break the reserve.
+- **F16. Loan.** The next installment is one month away in the present value. Paying one creates the expense and counts the installment.
+- **F17. Payoff plan.** Ties go to the lowest balance. Payments of settled debts pass to the next one, with and without the extra, so the saving measures only the extra. Limit of 600 months.
+- **F18. Net worth** uses settled investments, loans and card debts. Open invoices stay out and the screen says so. One book at a time.
+- **F19. Reconciliation** suggests equal amounts up to 5 days apart and never pairs alone.
+- **F20. Import** covers bank accounts only, up to 5 MB and 5,000 lines. Everything enters as Efetivado and needs a category. The same amount and direction up to 3 days apart "looks repeated" and starts unselected. The file is not stored; the preview lasts 24 hours.
+- **F21. Commission to review** counts nowhere until confirmed. Confirming chooses the book, category and installments, so a closing works even without a company book.
+- **F22. Deal reopened.** Not confirmed: closed. Confirmed with nothing received: its entries are cancelled. With something received: a pending matter for the person, with no automatic reversal, like the affiliate commission in the brief. What the system does alone on an event has no `Actor`, so it is dated in the commission itself; the audit record of who reopened is that of the deal.
+- **F23. The buyer's name** on a commission needs `customer:read`, which the Financeiro role does not have. Contract of `deal.closed` and `deal.reopened` agreed with the Phase 2 PO.
+- **F24. No account or card numbers.** Only the last 4 digits, optional, so there is no bank data to encrypt.
+- **F25. Opening balance** of a year is typed or, if not, the accumulated of the previous December. Investments made before using Imobflix enter as entries of an earlier year, with the opening balance of the first year typed so that they do not lower it.
+- **F26. No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

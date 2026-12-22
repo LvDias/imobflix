@@ -1,0 +1,59 @@
+# Cartões (`/financeiro/cartoes`)
+
+Uses `phase-3-shared.md`. Cards are created and edited in Ajustes (`phase-3-settings.md`).
+
+## Purpose
+
+Know how much of the limit is taken, what each invoice adds up to, and record its payment without counting the expense twice.
+
+## Cards
+
+`FinanceHeader` without period; `h1` "Cartões"; link "Gerenciar cartões" → Ajustes.
+
+One `Card` per credit card, 1 column at 360 px, 2 from md:
+
+- Name (`h2`), "Fecha dia 5 · Vence dia 12". Day 29, 30 or 31: "Fecha no dia 31 ou no último dia do mês".
+- `Meter` and text: "Usado R$ 3.200,00 de R$ 8.000,00" and "Disponível R$ 4.800,00". Help: "O usado soma tudo o que ainda não foi pago, inclusive parcelas futuras."
+- Over the limit: `CircleAlert`, "Limite ultrapassado" and "Disponível −R$ 350,00".
+- Invoice to pay first: status badge, total, "Vence em 12/01/2027", button "Ver faturas".
+
+"Ver faturas" → `?cartao={id}&fatura=2027-01`.
+
+## Invoice
+
+Same route, below a link "← Todos os cartões". `h2`: "Cartão Azul · Fatura de janeiro de 2027" (the month is the due date's).
+
+- Buttons "Fatura anterior" / "Próxima fatura".
+- Status badge, total, "Fecha em 05/01/2027", "Vence em 12/01/2027". Paid: "Paga em 11/01/2027 pela conta Banco Exemplo."
+- **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through and are not in the total. Opening one uses the entry sheet.
+- Each entry can be moved to the invoice before or after, in its sheet (`phase-3-entries.md`).
+- "Lançar no cartão" opens the new entry sheet with the card chosen.
+
+### Pay (Fechada or Atrasada)
+
+Button "Registrar pagamento". Sheet "Registrar pagamento da fatura":
+
+- "Total da fatura": text, not a field. "O pagamento é sempre do valor total. Pagou menos? Registre aqui e cadastre o que ficou em Dívidas."
+- "Conta bancária" (those of the book) and "Data do pagamento" (today).
+- Text: "Os {N} lançamentos desta fatura passam para Efetivado. Nenhum gasto novo é criado, porque eles já estão nos seus gastos."
+- Button "Registrar pagamento". Toast: "Fatura paga. {N} lançamentos efetivados."
+
+An **Aberta** invoice has no payment button: "Você pode registrar o pagamento depois do fechamento, em 05/01/2027." An invoice with total zero has none either.
+
+**Something entered a paid invoice later** (criterion 41): it is pending again, Fechada or Atrasada, with "R$ 90,00 a pagar de R$ 1.340,00. O restante já foi pago." The payment covers only what is pending: "O 1 lançamento que falta passa para Efetivado."
+
+### Undo (Paga)
+
+"Desfazer pagamento" (`variant="outline"`). `ConfirmDialog` "Desfazer o pagamento?", "Os {N} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.", "Desfazer pagamento". Toast "Pagamento desfeito."
+
+## States
+
+- **No card:** icon `CreditCard`, "Nenhum cartão neste livro", "Cadastre um cartão para acompanhar o limite e as faturas.", button "Cadastrar cartão" → Ajustes.
+- **Invoice with no entries:** "Nenhuma compra nesta fatura."
+- **No bank account when paying:** "Cadastre uma conta bancária para registrar o pagamento." with a link to Ajustes; the button is not rendered.
+- **An entry was added while the payment sheet was open:** 409: "A fatura mudou. O total agora é R$ 1.250,00. Confira antes de registrar." The sheet stays open with the new total.
+- **Error:** "Não foi possível carregar os cartões." / "Não foi possível carregar a fatura."
+
+## Screen readers
+
+Changing the invoice moves the focus to its `h2`. The limit is read as the two sentences, not the bar.

@@ -1,0 +1,136 @@
+id,book,date,description,group,category,subcategory,payment_method,card,amount_cents,status,link
+PJ-001,business,2025-01-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-01
+PJ-002,business,2025-01-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-003,business,2025-01-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,120000,settled,
+PJ-004,business,2025-01-20,Comissão apartamento 01,income,Vendas diretas,,pix,,1245000,settled,
+PJ-005,business,2025-01-20,Imposto do mês,expense,Governo,,boleto,,74700,settled,
+PJ-006,business,2025-01-28,Retirada do sócio,withdrawal,Retiradas dos sócios,,transfer,,350000,settled,transfer-w-01
+PJ-007,business,2025-02-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-02
+PJ-008,business,2025-02-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-009,business,2025-02-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,95050,settled,
+PJ-010,business,2025-02-14,Comissão apartamento 02,income,Vendas diretas,,pix,,987654,settled,
+PJ-011,business,2025-02-20,Imposto do mês,expense,Governo,,boleto,,59259,settled,
+PJ-012,business,2025-03-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-03
+PJ-013,business,2025-03-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-014,business,2025-03-11,Combustível de visitas,expense,Logística,,cash,,18745,settled,owner-paid-03
+PJ-015,business,2025-03-11,Combustível de visitas,contribution,Aportes dos sócios,,cash,,18745,settled,owner-paid-03
+PJ-016,business,2025-03-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,110025,settled,
+PJ-017,business,2025-03-18,Comissão parceria 01,income,Vendas por parceiros,,pix,,645033,settled,
+PJ-018,business,2025-03-20,Imposto do mês,expense,Governo,,boleto,,38702,settled,
+PJ-019,business,2025-04-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-04
+PJ-020,business,2025-04-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-021,business,2025-04-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,130000,settled,
+PJ-022,business,2025-04-20,Imposto do mês,expense,Governo,,boleto,,91805,settled,
+PJ-023,business,2025-04-25,Comissão casa 01,income,Vendas diretas,,pix,,1530075,settled,
+PJ-024,business,2025-04-28,Retirada do sócio,withdrawal,Retiradas dos sócios,,transfer,,500000,settled,transfer-w-04
+PJ-025,business,2025-05-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-05
+PJ-026,business,2025-05-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-027,business,2025-05-09,Aporte do sócio,contribution,Aportes dos sócios,,transfer,,700000,settled,transfer-c-05
+PJ-028,business,2025-05-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,80000,settled,
+PJ-029,business,2025-05-15,Comissão desfeita,income,Vendas diretas,,pix,,800000,cancelled,
+PJ-030,business,2025-05-20,Patrocínio de evento,income,Patrocínios e parcerias,,pix,,150000,settled,
+PJ-031,business,2025-05-20,Imposto do mês,expense,Governo,,boleto,,9000,settled,
+PJ-032,business,2025-06-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-06
+PJ-033,business,2025-06-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-034,business,2025-06-12,Comissão apartamento 03,income,Vendas diretas,,pix,,1120099,settled,
+PJ-035,business,2025-06-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,99999,settled,
+PJ-036,business,2025-06-20,Imposto do mês,expense,Governo,,boleto,,67206,settled,
+PJ-037,business,2025-06-30,Reserva da empresa,investment,Baixo risco,,transfer,,300000,settled,
+PJ-038,business,2025-07-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-07
+PJ-039,business,2025-07-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-040,business,2025-07-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,125075,settled,
+PJ-041,business,2025-07-17,Comissão parceria 02,income,Vendas por parceiros,,pix,,712540,settled,
+PJ-042,business,2025-07-20,Imposto do mês,expense,Governo,,boleto,,42752,settled,
+PJ-043,business,2025-08-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-08
+PJ-044,business,2025-08-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-045,business,2025-08-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,140000,settled,
+PJ-046,business,2025-08-20,Imposto do mês,expense,Governo,,boleto,,55800,settled,
+PJ-047,business,2025-08-22,Comissão lote 01,income,Vendas diretas,,pix,,930000,settled,
+PJ-048,business,2025-09-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-09
+PJ-049,business,2025-09-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-050,business,2025-09-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,118033,settled,
+PJ-051,business,2025-09-19,Comissão apartamento 04,income,Vendas diretas,,pix,,1415010,settled,
+PJ-052,business,2025-09-20,Imposto do mês,expense,Governo,,boleto,,84901,settled,
+PJ-053,business,2025-09-26,Retirada do sócio,withdrawal,Retiradas dos sócios,,transfer,,425050,settled,transfer-w-09
+PJ-054,business,2025-09-30,Fundo da empresa,investment,Médio risco,,transfer,,200000,settled,
+PJ-055,business,2025-10-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-10
+PJ-056,business,2025-10-07,Certidões,expense,Administrativo,,pix,,23180,settled,owner-paid-10
+PJ-057,business,2025-10-07,Certidões,contribution,Aportes dos sócios,,pix,,23180,settled,owner-paid-10
+PJ-058,business,2025-10-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-059,business,2025-10-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,100000,settled,
+PJ-060,business,2025-10-20,Imposto do mês,expense,Governo,,boleto,,20000,settled,
+PJ-061,business,2025-10-31,Comissão cobertura 01 (1/3),income,Vendas diretas,,transfer,,333334,settled,installments-1
+PJ-062,business,2025-11-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-11
+PJ-063,business,2025-11-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-064,business,2025-11-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,152010,settled,
+PJ-065,business,2025-11-20,Imposto do mês,expense,Governo,,boleto,,20000,settled,
+PJ-066,business,2025-11-25,Assinatura do CRM,expense,Ferramentas e infraestrutura,,credit_card,Cartão PJ,38990,settled,
+PJ-067,business,2025-11-26,Fotos do imóvel,expense,Produção,,credit_card,Cartão PJ,72500,pending,
+PJ-068,business,2025-11-30,Comissão cobertura 01 (2/3),income,Vendas diretas,,transfer,,333333,settled,installments-1
+PJ-069,business,2025-12-05,Pró-labore,expense,Pessoas,Pró-labore,transfer,,450000,settled,transfer-pl-12
+PJ-070,business,2025-12-08,Contador,expense,Administrativo,,boleto,,65000,settled,
+PJ-071,business,2025-12-10,Curso cancelado,expense,Projetos e P&D,,credit_card,Cartão PJ,59900,cancelled,
+PJ-072,business,2025-12-12,Anúncios,expense,Marketing,,credit_card,Cartão PJ,175000,pending,
+PJ-073,business,2025-12-16,Comissão sala 01,income,Vendas diretas,,pix,,1875025,settled,
+PJ-074,business,2025-12-18,Retirada importada,withdrawal,Retiradas dos sócios,,transfer,,600000,settled,
+PJ-075,business,2025-12-20,Imposto do mês,expense,Governo,,boleto,,112502,settled,
+PJ-076,business,2025-12-26,Impressão de placas,expense,Produção,,credit_card,Cartão PJ,41215,pending,
+PJ-077,business,2025-12-31,Comissão cobertura 01 (3/3),income,Vendas diretas,,transfer,,333333,pending,installments-1
+PF-001,personal,2025-01-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-01
+PF-002,personal,2025-01-10,Casa e mercado,expense,Essencial,,debit_card,,215033,settled,
+PF-003,personal,2025-01-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-004,personal,2025-01-28,Retirada da empresa,income,Outras receitas,,transfer,,350000,settled,transfer-w-01
+PF-005,personal,2025-01-31,Lazer,expense,Supérfluo,,credit_card,Cartão PF,25990,settled,
+PF-006,personal,2025-02-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-02
+PF-007,personal,2025-02-10,Casa e mercado,expense,Essencial,,debit_card,,198720,settled,
+PF-008,personal,2025-02-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-009,personal,2025-02-22,Reserva,investment,Baixo risco,,transfer,,60000,settled,
+PF-010,personal,2025-02-28,Lazer,expense,Supérfluo,,credit_card,Cartão PF,18050,settled,
+PF-011,personal,2025-03-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-03
+PF-012,personal,2025-03-10,Casa e mercado,expense,Essencial,,debit_card,,207415,settled,
+PF-013,personal,2025-03-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-014,personal,2025-04-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-04
+PF-015,personal,2025-04-10,Casa e mercado,expense,Essencial,,debit_card,,221090,settled,
+PF-016,personal,2025-04-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-017,personal,2025-04-28,Retirada da empresa,income,Outras receitas,,transfer,,500000,settled,transfer-w-04
+PF-018,personal,2025-04-30,Lazer,expense,Supérfluo,,credit_card,Cartão PF,32000,settled,
+PF-019,personal,2025-05-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-05
+PF-020,personal,2025-05-09,Aporte na empresa,expense,Empresa,,transfer,,700000,settled,transfer-c-05
+PF-021,personal,2025-05-10,Casa e mercado,expense,Essencial,,debit_card,,203377,settled,
+PF-022,personal,2025-05-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-023,personal,2025-05-22,Reserva,investment,Baixo risco,,transfer,,60000,settled,
+PF-024,personal,2025-06-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-06
+PF-025,personal,2025-06-10,Casa e mercado,expense,Essencial,,debit_card,,199999,settled,
+PF-026,personal,2025-06-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-027,personal,2025-06-18,Venda de móvel,income,Outras vendas,,pix,,89990,settled,
+PF-028,personal,2025-06-25,Seguro de vida,expense,Segurança,,boleto,,74210,settled,
+PF-029,personal,2025-07-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-07
+PF-030,personal,2025-07-10,Casa e mercado,expense,Essencial,,debit_card,,230145,settled,
+PF-031,personal,2025-07-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-032,personal,2025-07-31,Lazer,expense,Supérfluo,,credit_card,Cartão PF,45075,settled,
+PF-033,personal,2025-08-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-08
+PF-034,personal,2025-08-05,Viagem cancelada,expense,Supérfluo,,pix,,310000,cancelled,
+PF-035,personal,2025-08-10,Casa e mercado,expense,Essencial,,debit_card,,212060,settled,
+PF-036,personal,2025-08-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-037,personal,2025-08-22,Reserva,investment,Baixo risco,,transfer,,60000,settled,
+PF-038,personal,2025-08-23,Ações,investment,Alto risco,,transfer,,45000,settled,
+PF-039,personal,2025-09-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-09
+PF-040,personal,2025-09-10,Casa e mercado,expense,Essencial,,debit_card,,208811,settled,
+PF-041,personal,2025-09-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-042,personal,2025-09-26,Retirada da empresa,income,Outras receitas,,transfer,,425050,settled,transfer-w-09
+PF-043,personal,2025-10-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-10
+PF-044,personal,2025-10-07,Certidões,expense,Empresa,,pix,,23180,settled,owner-paid-10
+PF-045,personal,2025-10-10,Casa e mercado,expense,Essencial,,debit_card,,219999,settled,
+PF-046,personal,2025-10-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-047,personal,2025-10-31,Lazer,expense,Supérfluo,,credit_card,Cartão PF,27530,settled,
+PF-048,personal,2025-11-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-11
+PF-049,personal,2025-11-10,Casa e mercado,expense,Essencial,,debit_card,,225050,settled,
+PF-050,personal,2025-11-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-051,personal,2025-11-22,Reserva,investment,Baixo risco,,transfer,,60000,settled,
+PF-052,personal,2025-11-30,Lazer,expense,Supérfluo,,credit_card,Cartão PF,39999,pending,
+PF-053,personal,2025-12-05,Pró-labore,income,Trabalho,,transfer,,450000,settled,transfer-pl-12
+PF-054,personal,2025-12-10,Casa e mercado,expense,Essencial,,debit_card,,268034,settled,
+PF-055,personal,2025-12-15,Parcela do carro,expense,Amortização,,boleto,,125000,settled,
+PF-056,personal,2025-12-20,Entrada importada,income,Outras receitas,,transfer,,600000,settled,
+PF-057,personal,2025-12-23,Reserva,investment,Baixo risco,,transfer,,100000,pending,
+PF-058,personal,2025-12-31,Lazer,expense,Supérfluo,,credit_card,Cartão PF,51020,pending,
