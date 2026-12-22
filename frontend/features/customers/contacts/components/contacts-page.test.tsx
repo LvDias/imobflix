@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { ContactsPage } from "./contacts-page";
-import { bia, list, refuse, summary } from "./test-support";
+import { bia, launch, list, refuse, summary, vip } from "./test-support";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -35,6 +35,7 @@ beforeEach(() => {
   asked = [];
   searches = [];
   server.use(
+    http.get("*/api/labels", () => HttpResponse.json({ data: [launch, vip] })),
     http.get("*/api/contacts", ({ request }) => {
       asked.push(new URL(request.url).searchParams);
       return list([summary("bia", "Bia Inventada")]);
@@ -61,6 +62,18 @@ describe("list", () => {
       per_page: "20",
     });
     expect(screen.getByRole("button", { name: "Filtros (2)" })).toBeInTheDocument();
+  });
+
+  it("filters by label, and ignores one that is gone", async () => {
+    const { unmount } = open(`?etiqueta=${vip.id}`);
+    await screen.findByRole("table");
+    expect(asked.at(-1)?.get("label_id")).toBe(vip.id);
+    unmount();
+    open("?etiqueta=0193e0a0-0000-7000-8000-0000000000ff");
+    await screen.findByRole("table");
+    await waitFor(() => expect(asked.at(-1)?.has("label_id")).toBe(false));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Etiqueta" }), "Lançamento");
+    await waitFor(() => expect(asked.at(-1)?.get("label_id")).toBe(launch.id));
   });
 
   it("searches after typing stops, returns to page 1 and says the result", async () => {
@@ -200,6 +213,29 @@ describe("new customer", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Usar este cadastro: Caio Exemplo" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/clientes/caio"));
     expect(created).toEqual([]);
+  });
+
+  it.each([true, false])("saves the labels after the customer (accepted: %s)", async (accepted) => {
+    const changes: unknown[] = [];
+    server.use(
+      http.patch("*/api/contacts/:id/labels", async ({ request }) => {
+        changes.push(await request.json());
+        return accepted ? HttpResponse.json({ data: [vip] }) : refuse(422, "Etiqueta removida", "add");
+      }),
+    );
+    open("?novo=1");
+    await fill();
+    await userEvent.click(screen.getByRole("button", { name: "Mais dados" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "VIP" }));
+    await save();
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/clientes/${bia.id}`));
+    expect(changes).toEqual([{ add: [vip.id], remove: [] }]);
+    expect(created).toHaveLength(1);
+    expect(
+      await screen.findByText(
+        accepted ? "Cliente cadastrado." : "Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("creates another person on purpose", async () => {

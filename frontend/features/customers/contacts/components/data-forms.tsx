@@ -11,11 +11,12 @@ import { FormField } from "@/components/shared/form-field";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { RgField, RgIssuerField, TaxDocumentField } from "@/features/customers/shared/components/identity-fields";
 import { addressSchema, type AddressValues } from "@/features/customers/shared/schemas/identity";
 import { ApiError } from "@/lib/api/client";
-import { findByDocument, revealField, type Contact } from "../api/use-contacts";
+import { findByDocument, revealField, useContactWrites, type Contact } from "../api/use-contacts";
 import {
   contactSchema,
   documentsSchema,
@@ -25,7 +26,7 @@ import {
   profileSchema,
 } from "../schemas/contact";
 import { EmailField, NameField, WhatsappField } from "./person-fields";
-import { NotesField, ProfilesField, SourceField } from "./profile-fields";
+import { LabelsField, NotesField, ProfilesField, SourceField } from "./profile-fields";
 import { SectionForm, type SectionFormProps } from "./section-form";
 
 export type NumberField = "document" | "rg";
@@ -186,19 +187,34 @@ export function AddressForm(props: SectionFormProps) {
 }
 
 export function ProfileForm(props: SectionFormProps) {
-  const { profiles, source, first_contact_on, legal_basis, notes } = props.contact;
+  const { id, profiles, labels, source, first_contact_on, legal_basis, notes } = props.contact;
+  const { changeLabels } = useContactWrites();
+  const { data: existing = [] } = useLabels();
+  const saved = labels.map((label) => label.id);
   const form = useForm<z.input<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { profiles, source: source ?? "", first_contact_on, legal_basis, notes: notes ?? "" },
+    defaultValues: { profiles, labels: saved, source: source ?? "", first_contact_on, legal_basis, notes: notes ?? "" },
   });
   const { control, formState, register } = form;
   return (
     <SectionForm
       {...props}
       form={form}
-      toChange={({ source, notes, ...values }) => ({ ...values, source: source || null, notes: notes || null })}
+      saveFirst={async ({ labels: chosen }) => {
+        const add = existing.map((label) => label.id).filter((label) => chosen.includes(label) && !saved.includes(label));
+        const remove = saved.filter((label) => !chosen.includes(label));
+        if (add.length + remove.length > 0) await changeLabels(id, { add, remove });
+      }}
+      toChange={({ profiles, source, first_contact_on, legal_basis, notes }) => ({
+        profiles,
+        first_contact_on,
+        legal_basis,
+        source: source || null,
+        notes: notes || null,
+      })}
     >
       <ProfilesField />
+      <LabelsField />
       <SourceField />
       <Controller
         control={control}

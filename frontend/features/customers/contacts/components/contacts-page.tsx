@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
@@ -15,6 +16,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
@@ -33,6 +35,10 @@ const address = {
     serialize: String,
   }).withDefault(""),
   perfil: parseAsOption(profileLabels),
+  etiqueta: createParser({
+    parse: (value) => (z.guid().safeParse(value).success ? value : null),
+    serialize: String,
+  }),
   origem: parseAsOption(sourceLabels),
   pagina: parseAsInteger.withDefault(1),
   novo: parseAsStringLiteral(["1"]),
@@ -46,7 +52,7 @@ function toIdentity(text: string): IdentityQuery | undefined {
 
 export function ContactsPage() {
   const router = useRouter();
-  const [{ busca, perfil, origem, pagina, novo }, setAddress] = useQueryStates(address);
+  const [{ busca, perfil, etiqueta, origem, pagina, novo }, setAddress] = useQueryStates(address);
   const [hiddenSearch, setHiddenSearch] = useState("");
   const [filtering, setFiltering] = useState(false);
   const canSeeDocuments = useCanSeeDocuments();
@@ -60,14 +66,21 @@ export function ContactsPage() {
   const identity = toIdentity(search);
   const refused = searchRefusal(search, canSeeDocuments);
   const page = Math.max(1, pagina);
+  const { data: labels } = useLabels();
+  const label = labels && !labels.some(({ id }) => id === etiqueta) ? null : etiqueta;
   const query = useContacts({
-    filters: { text: search || undefined, profile: perfil ?? undefined, source: origem ?? undefined },
+    filters: {
+      text: search || undefined,
+      profile: perfil ?? undefined,
+      label_id: label ?? undefined,
+      source: origem ?? undefined,
+    },
     identity,
     page,
     keepInMemory: !hiddenSearch,
     enabled: !refused,
   });
-  const chosen = Number(perfil !== null) + Number(origem !== null);
+  const chosen = [perfil, label, origem].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
   const total = query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
@@ -80,7 +93,7 @@ export function ContactsPage() {
 
   function clear() {
     setHiddenSearch("");
-    void setAddress({ busca: null, perfil: null, origem: null, pagina: null });
+    void setAddress({ busca: null, perfil: null, etiqueta: null, origem: null, pagina: null });
     searchRef.current?.focus();
   }
 
@@ -115,6 +128,23 @@ export function ContactsPage() {
           </NativeSelect>
         )}
       </FormField>
+      <FormField label="Etiqueta">
+        {(control) => (
+          <NativeSelect
+            {...control}
+            value={label ?? ""}
+            onChange={(event) => void setAddress({ etiqueta: event.target.value || null, pagina: null })}
+          >
+            <NativeSelectOption value="">Todas</NativeSelectOption>
+            {label && !labels && <NativeSelectOption value={label}>Etiqueta escolhida</NativeSelectOption>}
+            {labels?.map(({ id, name }) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
       <FormField label="Origem">
         {(control) => (
           <NativeSelect
@@ -144,7 +174,7 @@ export function ContactsPage() {
         }
       />
       <div className="space-y-2">
-        <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr]">
+        <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
             ref={searchRef}
             label={
@@ -173,7 +203,7 @@ export function ContactsPage() {
         </p>
       </div>
       <ResultMessage
-        scope={`${search} ${perfil} ${origem}`}
+        scope={`${search} ${perfil} ${label} ${origem}`}
         text={
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
@@ -269,8 +299,9 @@ export function ContactsPage() {
         }}
       >
         <NewContactForm
-          onCreated={(id) => {
-            toast.success("Cliente cadastrado.");
+          onCreated={(id, labelsSaved) => {
+            if (labelsSaved) toast.success("Cliente cadastrado.");
+            else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
             void goToRecord(id);
           }}
           onUse={(id) => void goToRecord(id)}
@@ -294,7 +325,7 @@ export function ContactsPage() {
             variant="outline"
             className="h-11"
             onClick={() => {
-              void setAddress({ perfil: null, origem: null, pagina: null });
+              void setAddress({ perfil: null, etiqueta: null, origem: null, pagina: null });
               setFiltering(false);
             }}
           >

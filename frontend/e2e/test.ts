@@ -29,7 +29,7 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
 export const test = base.extend({
   context: async ({ context }, provide) => {
     await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
-    await context.route(/\/api\/(follow-ups|contacts|contacts\/birthdays|deals|stages)(\?.*)?$/, (route) =>
+    await context.route(/\/api\/(follow-ups|contacts|contacts\/birthdays|deals|stages|labels)(\?.*)?$/, (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
     );
     await provide(context);

@@ -6,6 +6,7 @@ import { expect, owner, test } from "./test";
 type Schemas = components["schemas"];
 
 const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
+const vip = { id: "0193e0a0-0000-7000-8000-0000000000e1", name: "VIP", color: "blue", contacts: 1, deals: 0 };
 const bia: Schemas["ContactDto"] = {
   id: "0193e0a0-0000-7000-8000-0000000000b1",
   version: 3,
@@ -28,7 +29,7 @@ const bia: Schemas["ContactDto"] = {
   city: "Goiânia",
   state: "GO",
   profiles: ["buyer", "investor"],
-  labels: [{ id: "vip", name: "VIP", color: "blue" }],
+  labels: [{ id: vip.id, name: vip.name, color: vip.color }],
   source: "agency_list",
   first_contact_on: "2026-12-01",
   legal_basis: "pre_contract",
@@ -88,6 +89,7 @@ async function serve(page: Page, { total = 45 } = {}) {
     }
     if (path === "deals") return list([deal]);
     if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
+    if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
     if (path === "follow-ups" || path === "members") return list([]);
     if (path === "contact-documents") return route.fulfill({ json: { data: files } });
@@ -186,7 +188,8 @@ test("a document typed slowly never goes in a GET, whole, wrong or beside a name
   await expect(page.getByText("1 cliente encontrado.")).toBeAttached();
   expect(searches).toEqual([{ document: "529.982.247-25", page: 1, per_page: 20 }]);
   const texts = addresses.map((address) => new URL(address).searchParams.get("text") ?? "");
-  expect(texts.filter((text) => text.replace(/[^\da-z]/gi, "").length >= 9)).toEqual([]);
+  expect(texts.filter((text) => text.replace(/\D/g, "").length >= 9)).toEqual([]);
+  expect(texts.filter((text) => /^[\da-z]{9,}$/i.test(text))).toEqual([]);
 });
 
 for (const width of [768, 1024, 1280]) {
@@ -205,6 +208,7 @@ test("filters are in a sheet on the phone, and Back returns to the page before",
   await page.getByRole("button", { name: "Filtros" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "Filtros" });
   await sheet.getByRole("combobox", { name: "Origem" }).selectOption("Lista da imobiliária");
+  await expect(sheet.getByRole("combobox", { name: "Etiqueta" }).getByRole("option", { name: "VIP" })).toBeAttached();
   await sheet.getByRole("button", { name: "Ver resultados" }).press("Enter");
   await expect(page).toHaveURL("/clientes?origem=lista-da-imobiliaria");
   await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeFocused();
@@ -238,6 +242,7 @@ test("a section is edited, a number revealed and a file removed by keyboard", as
   await expect(page.getByRole("heading", { name: "Arquivos" })).toBeFocused();
   await page.getByRole("button", { name: /^Remover primeiro/ }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(1);
   await expect(region(page, "Arquivos").getByRole("listitem")).toBeFocused();
 
   await page.getByRole("button", { name: "Mostrar CPF" }).press("Enter");

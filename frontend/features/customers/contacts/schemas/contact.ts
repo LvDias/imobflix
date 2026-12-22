@@ -35,6 +35,7 @@ const person = {
     ),
 };
 const profiles = z.array(z.custom<ContactProfile>());
+const labels = z.array(z.string());
 const source = z.custom<LeadSource | "">();
 const notes = text(2000);
 
@@ -42,6 +43,7 @@ export const newContactSchema = z.object({
   contact_type: z.enum(["person", "company"]),
   ...person,
   profiles,
+  labels,
   source,
   notes,
 });
@@ -62,6 +64,7 @@ export const personalSchema = z.object({
 
 export const profileSchema = z.object({
   profiles,
+  labels,
   source,
   first_contact_on: z.string().refine(isValidDate, invalidDate),
   legal_basis: z.custom<Contact["legal_basis"]>(),

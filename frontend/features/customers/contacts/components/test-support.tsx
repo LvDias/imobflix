@@ -4,6 +4,19 @@ import { server } from "@/test/server";
 
 type Schemas = components["schemas"];
 
+export const vip: Schemas["LabelUsageDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000e1",
+  name: "VIP",
+  color: "blue",
+  contacts: 1,
+  deals: 0,
+};
+export const launch: Schemas["LabelUsageDto"] = {
+  ...vip,
+  id: "0193e0a0-0000-7000-8000-0000000000e2",
+  name: "Lançamento",
+};
+
 export const bia: Schemas["ContactDto"] = {
   id: "0193e0a0-0000-7000-8000-0000000000b1",
   version: 3,
@@ -26,7 +39,7 @@ export const bia: Schemas["ContactDto"] = {
   city: "Goiânia",
   state: "GO",
   profiles: ["buyer"],
-  labels: [{ id: "vip", name: "VIP", color: "blue" }],
+  labels: [{ id: vip.id, name: vip.name, color: vip.color }],
   source: "ad",
   first_contact_on: "2026-12-01",
   legal_basis: "pre_contract",
@@ -57,6 +70,7 @@ export function serveRecord(contact: () => Schemas["ContactDto"] = () => bia) {
     http.get("*/api/contacts/:id/timeline", () => list([])),
     http.get("*/api/follow-ups", () => list([])),
     http.get("*/api/deals", () => list([])),
+    http.get("*/api/labels", () => HttpResponse.json({ data: [launch, vip] })),
     http.get("*/api/stages", () => HttpResponse.json({ data: [] })),
     http.get("*/api/contact-documents", () => HttpResponse.json({ data: [] })),
   );

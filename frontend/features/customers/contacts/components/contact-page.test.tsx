@@ -9,7 +9,7 @@ import { member, renderSignedIn, serveMembers } from "@/features/customers/share
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord, summary } from "./test-support";
+import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -113,6 +113,26 @@ describe("data", () => {
     const dialog = await edit("Perfil e origem");
     expect(within(dialog).getByRole("option", { name: "Anúncio" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Site" })).not.toBeInTheDocument();
+  });
+
+  it("saves only the labels that changed, before the rest", async () => {
+    const order: unknown[] = [];
+    server.use(
+      http.patch("*/api/contacts/:id/labels", async ({ request }) => {
+        order.push(await request.json(), changes.length);
+        contact = { ...contact, labels: [launch] };
+        return HttpResponse.json({ data: contact.labels });
+      }),
+    );
+    open();
+    const dialog = await edit("Perfil e origem");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "VIP" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Lançamento" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(order).toEqual([{ add: [launch.id], remove: [vip.id] }, 0]);
+    expect(changes[0]).not.toHaveProperty("labels");
+    expect(await within(await section("Perfil e origem")).findByText("Lançamento")).toBeInTheDocument();
   });
 
   it("says when the customer is gone or could not be loaded", async () => {

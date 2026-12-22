@@ -11,7 +11,7 @@ export type ContactSummary = Schemas["ContactSummaryDto"];
 export type NewContact = Schemas["RegisterContactBody"];
 export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
 export type IdentityQuery = { document: string } | { document_or_whatsapp: string };
-export type ContactFilters = Pick<ListQuery, "text" | "profile" | "source">;
+export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "source">;
 
 export const contactsPerPage = 20;
 const contactsKey = ["customers", "contacts"];
@@ -59,10 +59,6 @@ export function useContact(id: string) {
   });
 }
 
-export function findMatches({ name, whatsapp, email }: { name: string; whatsapp: string; email: string }) {
-  return answer(api.POST("/api/contacts/matches", { body: { name, whatsapp, email: email || null } }));
-}
-
 export async function findByDocument(document: string) {
   const [contact] = await answer(api.POST("/api/contacts/searches", { body: { document, per_page: 1 } }));
   return contact;
@@ -96,6 +92,16 @@ export function useContactWrites() {
     async update(id: string, version: number, change: ContactChange) {
       const body = { ...change, version };
       await keep(await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body })));
+    },
+    async changeLabels(id: string, change: { add: string[]; remove: string[] }) {
+      const queryKey = contactKey(id);
+      try {
+        const labels = await answer(api.PATCH("/api/contacts/{id}/labels", { params: { path: { id } }, body: change }));
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData<Contact>(queryKey, (contact) => contact && { ...contact, labels });
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      }
     },
     async remove(id: string) {
       await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));

@@ -6,10 +6,12 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { CheckboxList } from "@/features/customers/shared/components/checkbox-list";
+import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { profileLabels, type ContactProfile } from "@/features/customers/shared/components/contact-profiles";
+import { LabelPicker } from "@/features/customers/shared/components/label-picker";
 import { sourceLabels, type LeadSource } from "@/features/customers/shared/components/lead-sources";
 
-type Values = { profiles: ContactProfile[]; source: LeadSource | ""; notes: string };
+type Values = { profiles: ContactProfile[]; labels: string[]; source: LeadSource | ""; notes: string };
 
 const profileOptions = Object.entries(profileLabels).map(([id, label]) => ({ id, label }));
 const isProfile = (value: string): value is ContactProfile => value in profileLabels;
@@ -32,6 +34,18 @@ export function ProfilesField() {
           />
         </FieldSet>
       )}
+    />
+  );
+}
+
+export function LabelsField() {
+  const { control } = useFormContext<Values>();
+  const query = useLabels();
+  return (
+    <Controller
+      control={control}
+      name="labels"
+      render={({ field: { value, onChange } }) => <LabelPicker query={query} value={value} onChange={onChange} />}
     />
   );
 }

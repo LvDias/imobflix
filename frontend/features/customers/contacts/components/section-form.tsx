@@ -14,6 +14,7 @@ export function SectionForm<Input extends FieldValues, Output>({
   form,
   contact,
   toChange,
+  saveFirst,
   onRefused,
   onSaved,
   onReload,
@@ -21,6 +22,7 @@ export function SectionForm<Input extends FieldValues, Output>({
 }: SectionFormProps & {
   form: UseFormReturn<Input, unknown, Output>;
   toChange: (values: Output) => ContactChange;
+  saveFirst?: (values: Output) => Promise<unknown>;
   onRefused?: (error: unknown) => Promise<void>;
   children: React.ReactNode;
 }) {
@@ -31,6 +33,7 @@ export function SectionForm<Input extends FieldValues, Output>({
   const submit = form.handleSubmit(async (values) => {
     setFailure(undefined);
     try {
+      await saveFirst?.(values);
       await update(contact.id, contact.version, toChange(values));
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void reload(contact.id).catch(() => {});

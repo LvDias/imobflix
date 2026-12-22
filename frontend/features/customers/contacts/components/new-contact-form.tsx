@@ -9,12 +9,13 @@ import type { z } from "zod";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
+import { findMatches } from "@/features/customers/shared/api/contacts";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
-import { findMatches, useContactWrites } from "../api/use-contacts";
+import { useContactWrites } from "../api/use-contacts";
 import { newContactSchema } from "../schemas/contact";
 import { EmailField, NameField, WhatsappField } from "./person-fields";
-import { NotesField, ProfilesField, SourceField } from "./profile-fields";
+import { LabelsField, NotesField, ProfilesField, SourceField } from "./profile-fields";
 
 const types = [
   { value: "person", label: "Pessoa física" },
@@ -25,13 +26,13 @@ export function NewContactForm({
   onCreated,
   onUse,
 }: {
-  onCreated: (id: string) => void;
+  onCreated: (id: string, labelsSaved: boolean) => void;
   onUse: (id: string) => void;
 }) {
   const id = useId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const { create } = useContactWrites();
+  const { create, changeLabels } = useContactWrites();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof newContactSchema>>({
     resolver: zodResolver(newContactSchema),
@@ -41,6 +42,7 @@ export function NewContactForm({
       whatsapp: "",
       email: "",
       profiles: [],
+      labels: [],
       source: "",
       notes: "",
     },
@@ -49,12 +51,18 @@ export function NewContactForm({
   const company = useWatch({ control, name: "contact_type" }) === "company";
 
   const save = (knownToBeNew: boolean) =>
-    form.handleSubmit(async ({ email, source, notes, ...values }) => {
+    form.handleSubmit(async ({ email, source, notes, labels, ...values }) => {
       setFailure(undefined);
       try {
         if (!knownToBeNew && !(await isNew({ ...values, email }))) return;
         const contact = await create({ ...values, email: email || null, source: source || null, notes: notes || null });
-        onCreated(contact.id);
+        const labelsSaved =
+          labels.length === 0 ||
+          (await changeLabels(contact.id, { add: labels, remove: [] }).then(
+            () => true,
+            () => false,
+          ));
+        onCreated(contact.id, labelsSaved);
       } catch (error) {
         if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
@@ -101,6 +109,7 @@ export function NewContactForm({
           <div id={id} hidden={!more} className="space-y-6">
             <EmailField onChanged={clear} />
             <ProfilesField />
+            <LabelsField />
             <SourceField />
             <NotesField />
           </div>
