@@ -135,6 +135,56 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn waits_for_a_removal_in_progress_and_refuses_what_was_removed(pool: PgPool) {
+        migrated(&pool).await;
+        let workspace_id = Uuid::now_v7();
+        let catalog = Catalog::stored(&pool, workspace_id).await;
+        let category_id = catalog.entry(EntryGroup::Expense).category_id;
+        for (removal, reference) in [
+            (
+                "UPDATE finance.cards SET deleted_at = now()",
+                Reference::Card(catalog.card),
+            ),
+            (
+                "UPDATE finance.accounts SET deleted_at = now()",
+                Reference::Account(catalog.account),
+            ),
+            (
+                "UPDATE finance.subcategories SET deleted_at = now()",
+                Reference::Subcategory(catalog.subcategory),
+            ),
+            (
+                "UPDATE finance.categories SET deleted_at = now()",
+                Reference::Category(category_id),
+            ),
+            (
+                "UPDATE finance.books SET deleted_at = now()",
+                Reference::Book(catalog.book.book_id),
+            ),
+        ] {
+            let hold = || {
+                let pool = pool.clone();
+                tokio::spawn(async move {
+                    let mut conn = pool.acquire().await?;
+                    hold_references(&mut conn, workspace_id, [reference]).await
+                })
+            };
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query(removal).execute(&mut *tx).await.unwrap();
+            let waiting = hold();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(!waiting.is_finished(), "{reference:?}");
+            tx.commit().await.unwrap();
+            for refused in [waiting.await.unwrap(), hold().await.unwrap()] {
+                assert!(
+                    matches!(refused, Err(UseCaseError::Conflict(_))),
+                    "{reference:?}"
+                );
+            }
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn holds_what_is_active_and_refuses_another_workspace(pool: PgPool) {
         migrated(&pool).await;
         let workspace_id = Uuid::now_v7();
