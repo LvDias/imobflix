@@ -1,4 +1,5 @@
 mod in_memory_account_store;
+mod in_memory_contact_change_repository;
 mod in_memory_membership_repository;
 mod in_memory_password_repository;
 mod in_memory_profile_repository;

@@ -4,11 +4,10 @@ use shared_kernel::{UseCaseError, clock};
 use uuid::Uuid;
 
 use super::Verification;
-use super::code_delivery::CodeDelivery;
+use super::code_delivery::{CheckedCode, CodeDelivery};
 use super::verification::{is_confirmed, load_verification, pending_user};
 use crate::application::repositories::traits::Confirmation;
 use crate::application::session_starter::{SessionStarter, StartedSession};
-use crate::enterprise::entities::CodeState;
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Device};
 
 pub struct ConfirmChannelRequest {
@@ -43,33 +42,16 @@ impl ConfirmChannelUseCase {
         let delivery = &self.delivery;
         let users = delivery.user_repository.as_ref();
         let sign_ups = delivery.sign_up_repository.as_ref();
-        let max_attempts = delivery.max_attempts();
         let now = clock::now();
         let user = pending_user(users, request.user_id).await?;
         if is_confirmed(&user, request.channel) {
             return Err(UseCaseError::Conflict("channel already confirmed".into()));
         }
-        let code = sign_ups
-            .find_code(user.id(), request.channel)
-            .await?
-            .ok_or(UseCaseError::CodeExpired)?;
-        match code.state(now, max_attempts) {
-            CodeState::Usable => {}
-            CodeState::NotSent | CodeState::Expired => return Err(UseCaseError::CodeExpired),
-            CodeState::Blocked => return Err(UseCaseError::CodeBlocked),
-            CodeState::Consumed => return Err(UseCaseError::CodeInvalid),
-        }
-        let attempts = sign_ups
-            .count_attempt(code.id(), max_attempts)
-            .await?
-            .ok_or(UseCaseError::CodeBlocked)?;
         let address = ContactAddress::of(&user, request.channel);
-        let confirmation = if delivery.matches(&code, &address, &request.code) {
-            sign_ups.confirm(&code, &address, now).await?
-        } else {
-            Confirmation::Refused
-        };
-        let is_completed = match confirmation {
+        let CheckedCode { code, refusal } = delivery
+            .check(user.id(), &address, &request.code, now)
+            .await?;
+        let is_completed = match sign_ups.confirm(&code, &address, now).await? {
             Confirmation::Confirmed { is_completed } => is_completed,
             Confirmation::InUse => {
                 return Err(UseCaseError::validation(
@@ -77,15 +59,12 @@ impl ConfirmChannelUseCase {
                     "Este celular já está em uso em outro cadastro.",
                 ));
             }
-            Confirmation::Refused if attempts >= max_attempts => {
-                return Err(UseCaseError::CodeBlocked);
-            }
-            Confirmation::Refused => return Err(UseCaseError::CodeInvalid),
+            Confirmation::Refused => return Err(refusal),
         };
         let now = clock::now();
         let data = Verification {
             is_completed,
-            ..load_verification(users, sign_ups, user.id(), now, max_attempts).await?
+            ..load_verification(users, sign_ups, user.id(), now, delivery.max_attempts()).await?
         };
         let session = if is_completed {
             let verified = users

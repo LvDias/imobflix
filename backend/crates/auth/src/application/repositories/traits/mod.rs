@@ -1,3 +1,4 @@
+mod contact_change_repository;
 mod invitation_repository;
 mod member_repository;
 mod membership_repository;
@@ -9,6 +10,7 @@ mod sign_up_repository;
 mod user_repository;
 mod workspace_repository;
 
+pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepository};
 pub use invitation_repository::{Acceptance, InvitationRepository};
 pub use member_repository::{MemberProfile, MemberRepository};
 pub use membership_repository::MembershipRepository;

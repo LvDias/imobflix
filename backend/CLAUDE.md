@@ -44,6 +44,7 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 - **JSON bodies**: take `Result<Json<T>, JsonRejection>` and use `?`; give text fields `#[serde(default)]`, so a missing one fails in its value object with the right `field`.
 - **Tests through `app`**: a write needs the header `sec-fetch-site: same-origin`; the same goes for `curl`.
 - **Sign-up** (`usecases/sign_up`): `CodeDelivery` holds limits, codes, sending and the WhatsApp spending ceiling; `auth.verification_codes` has one current code per user and channel. Any new flow that sends phone codes goes through the same `PhoneCodeBudget` limit.
+- **Contact change** (`usecases/contact_change`, `auth.contact_changes`): the new address waits there for its code, which goes through `AuthContext::code_delivery(CodeFlow::ContactChange)` and `auth.verification_codes`, like the sign-up ones. A change is open for 30 minutes and only in the session that gave the password. The notice goes to the previous e-mail.
 - **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`, `account_store` and `InvitationFixture` (in-memory).
 
 ## Broker profile

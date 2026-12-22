@@ -28,6 +28,7 @@ use crate::infra::database::{
     PostgresMembershipRepository, PostgresPasswordRepository, PostgresUserRepository,
 };
 use crate::infra::http::client_ip::ClientIp;
+use crate::infra::http::finish_even_if_disconnected;
 
 #[cfg(test)]
 mod tests;
@@ -57,14 +58,6 @@ impl PasswordState {
             }
         });
     }
-}
-
-async fn finish_even_if_disconnected(
-    work: impl Future<Output = Result<(), UseCaseError>> + Send + 'static,
-) -> Result<(), UseCaseError> {
-    tokio::spawn(work)
-        .await
-        .map_err(|_| UseCaseError::Internal("password task stopped".into()))?
 }
 
 pub fn router(context: &AuthContext) -> Router {

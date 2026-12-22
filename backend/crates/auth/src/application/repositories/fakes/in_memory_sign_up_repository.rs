@@ -8,21 +8,22 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Confirmation, SignUpRepository, UserRepository};
 use crate::enterprise::entities::{
-    MARKETING_CONSENT_VERSION, MarketingConsent, ResendBlock, SignUp, User, UserData,
-    VerificationCode, VerificationCodeData,
+    ContactChange, MARKETING_CONSENT_VERSION, MarketingConsent, ResendBlock, SignUp, User,
+    UserData, VerificationCode, VerificationCodeData,
 };
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 #[derive(Default)]
-struct Stored {
-    users: HashMap<Uuid, UserData>,
-    codes: HashMap<(Uuid, ContactChannel), (Uuid, VerificationCodeData)>,
+pub(super) struct Stored {
+    pub(super) users: HashMap<Uuid, UserData>,
+    pub(super) codes: HashMap<(Uuid, ContactChannel), (Uuid, VerificationCodeData)>,
     consents: HashMap<Uuid, MarketingConsent>,
-    audits: Vec<OutboxEvent>,
+    pub(super) audits: Vec<OutboxEvent>,
+    pub(super) contact_changes: HashMap<(Uuid, ContactChannel), ContactChange>,
 }
 
 impl Stored {
-    fn store_code(&mut self, code: &VerificationCode) {
+    pub(super) fn store_code(&mut self, code: &VerificationCode) {
         self.codes.insert(
             (code.user_id(), code.channel()),
             (
@@ -41,7 +42,7 @@ impl Stored {
         );
     }
 
-    fn code_mut(&mut self, id: Uuid) -> Option<&mut VerificationCodeData> {
+    pub(super) fn code_mut(&mut self, id: Uuid) -> Option<&mut VerificationCodeData> {
         self.codes
             .values_mut()
             .find(|(code_id, _)| *code_id == id)
@@ -51,7 +52,7 @@ impl Stored {
 
 #[derive(Default)]
 pub struct InMemorySignUpRepository {
-    stored: Mutex<Stored>,
+    pub(super) stored: Mutex<Stored>,
 }
 
 impl InMemorySignUpRepository {

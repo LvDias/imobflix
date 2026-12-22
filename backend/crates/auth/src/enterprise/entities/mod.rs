@@ -1,3 +1,4 @@
+mod contact_change;
 mod invitation;
 mod marketing_consent;
 mod member;
@@ -9,6 +10,7 @@ mod sign_up;
 mod user;
 mod verification_code;
 
+pub use contact_change::ContactChange;
 pub use marketing_consent::MarketingConsent;
 mod workspace;
 

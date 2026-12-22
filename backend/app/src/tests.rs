@@ -835,3 +835,136 @@ async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(p
     }
     assert_eq!(stored.matches("•••••••••25").count(), 2, "{stored}");
 }
+
+async fn send(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    cookies: &str,
+    body: Value,
+) -> (String, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("sec-fetch-site", "same-origin")
+        .header("cookie", cookies)
+        .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{uri}");
+    let cookies = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|cookie| cookie.to_str().unwrap().split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (cookies, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[sqlx::test(migrations = false)]
+async fn changed_contacts_reach_neither_the_outbox_nor_the_audit_records_unmasked(pool: PgPool) {
+    const PASSWORD: &str = "senhalonga1!";
+    const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
+    migrate(&pool).await.unwrap();
+    let [user_id, workspace_id] = [Uuid::now_v7(), Uuid::now_v7()];
+    sqlx::query(
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', $2, now(), now(), now(), now())",
+    )
+    .bind(user_id)
+    .bind(PASSWORD_HASH)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
+         VALUES ($1, 'Imobiliária Inventada', 'cpf', '52998224725', now(), now())",
+    )
+    .bind(workspace_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'owner', now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+    let router = router_with(pool.clone(), None, emails.clone(), whatsapp.clone());
+    let body = json!({ "email": "ana@example.com", "password": PASSWORD });
+    let (session, _) = send(&router, "POST", "/api/sign-in", "", body).await;
+
+    let body = json!({ "email": "nova.ana@example.com", "current_password": PASSWORD });
+    send(&router, "PUT", "/api/contact-changes/email", &session, body).await;
+    let email_code: String = emails.sent()[0]
+        .text
+        .split(|character: char| !character.is_ascii_digit())
+        .find(|digits| digits.len() == 6)
+        .unwrap()
+        .into();
+    let uri = "/api/contact-changes/email/confirm";
+    send(
+        &router,
+        "POST",
+        uri,
+        &session,
+        json!({ "code": email_code }),
+    )
+    .await;
+    let body = json!({ "phone": "62987654321", "current_password": PASSWORD });
+    send(&router, "PUT", "/api/contact-changes/phone", &session, body).await;
+    let phone_code = whatsapp.sent()[0].1.clone();
+    let uri = "/api/contact-changes/phone/confirm";
+    send(
+        &router,
+        "POST",
+        uri,
+        &session,
+        json!({ "code": phone_code }),
+    )
+    .await;
+
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let audited: Vec<Value> = sqlx::query_scalar(
+        "SELECT changes FROM audit.records WHERE entity = 'user' AND action = 'updated' \
+         AND entity_id = $1 AND actor_id = $1 AND workspace_id = $2 ORDER BY occurred_at",
+    )
+    .bind(user_id)
+    .bind(workspace_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited.len(), 2);
+    assert!(audited[0]["email"].is_string() && audited[1]["phone"].is_string());
+    let stored: String = sqlx::query_scalar(
+        "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
+         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for original in [
+        "ana@",
+        "nova.ana",
+        "example",
+        "62900000001",
+        "987654321",
+        PASSWORD,
+        &email_code,
+        &phone_code,
+    ] {
+        assert!(!stored.contains(original), "{original}");
+    }
+}

@@ -2,7 +2,7 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{Email, Phone, is_disposable};
+use crate::enterprise::value_objects::{Email, Phone, refuse_disposable};
 
 pub const TERMS_VERSION: &str = "0.1";
 pub const MARKETING_CONSENT_VERSION: &str = "0.1";
@@ -39,12 +39,7 @@ impl SignUp {
             ));
         }
         let email = Email::parse(data.email)?;
-        if is_disposable(&email) {
-            return Err(UseCaseError::validation(
-                "email",
-                "Não aceitamos e-mails temporários. Use outro endereço.",
-            ));
-        }
+        refuse_disposable(&email)?;
         let phone = Phone::parse(data.phone)?;
         if !data.terms {
             return Err(UseCaseError::validation(

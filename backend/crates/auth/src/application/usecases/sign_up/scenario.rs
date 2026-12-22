@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::Verification;
 use super::change_phone::{ChangeSignUpPhoneRequest, ChangeSignUpPhoneUseCase};
-use super::code_delivery::CodeDelivery;
+use super::code_delivery::{CodeDelivery, CodeFlow};
 use super::confirm::{ConfirmChannelRequest, ConfirmChannelUseCase};
 use super::register::{RegisterSignUpRequest, RegisterSignUpResponse, RegisterSignUpUseCase};
 use super::resend_code::{ResendCodeRequest, ResendCodeUseCase};
@@ -28,6 +28,7 @@ use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
 use crate::test_support::{code_in, secrets};
 
 pub struct Scenario {
+    pub repository: Arc<InMemorySignUpRepository>,
     pub delivery: Arc<CodeDelivery>,
     pub email: Arc<InMemoryEmailGateway>,
     pub whatsapp: Arc<InMemoryWhatsAppGateway>,
@@ -83,8 +84,9 @@ impl Scenario {
         let email = Arc::new(InMemoryEmailGateway::default());
         let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
         let mut delivery = CodeDelivery {
+            flow: CodeFlow::SignUp,
             sign_up_repository: repository.clone(),
-            user_repository: repository,
+            user_repository: repository.clone(),
             secrets: secrets(),
             rate_limiter: Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
@@ -97,6 +99,7 @@ impl Scenario {
         };
         adjust(&mut delivery);
         Self {
+            repository,
             delivery: Arc::new(delivery),
             email,
             whatsapp,

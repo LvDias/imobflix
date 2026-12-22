@@ -98,6 +98,14 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Limits: 120 characters in short fields, 2,000 in long texts, 20 in the CRECI, branch and account numbers and in the name of a social network, 50 tags of 60 characters, 5 extra phones, 10 social links.
   - Signed URLs use `S3_PUBLIC_ENDPOINT`; without it, `S3_ENDPOINT`.
 
+- **E-mail and phone change (A7), all reversible.** backend-dev.
+  - A change waits 30 minutes for its code and only the session that gave the password can confirm it or ask for another code. A password change ends the other sessions, so it also kills what they had started.
+  - An e-mail that has another login gets the same answers; its owner receives a notice instead of a code. A phone in use is told only after the right code, and that ends the attempt.
+  - The disposable-domain rule of sign-up applies to the new e-mail too.
+  - Writing the current e-mail in another way (capitals, or dots and `+` in Gmail) is refused as "Este já é o seu e-mail."
+  - The notice has the date and time, as in the password one, and never shows the new address. It is sent after the commit; a failed send is logged and does not undo the change.
+  - Other sessions stay open after an e-mail or phone change: no criterion asks to end them.
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21
