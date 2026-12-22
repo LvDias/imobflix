@@ -196,6 +196,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals */
+        get: operations["listDeals"];
+        put?: never;
+        post: operations["createDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deals/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal */
+        get: operations["getBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDeal"];
+        put?: never;
+        post?: never;
+        delete: operations["removeDeal"];
+        options?: never;
+        head?: never;
+        patch: operations["updateDeal"];
+        trace?: never;
+    };
+    "/api/deals/{id}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["placeDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books": {
         parameters: {
             query?: never;
@@ -466,6 +532,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateLead"];
         trace?: never;
     };
     "/api/marketing-consent": {
@@ -957,11 +1039,43 @@ export interface paths {
         };
         get: operations["listStages"];
         put?: never;
+        post: operations["createStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stages/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorderStages"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/stages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeStage"];
+        options?: never;
+        head?: never;
+        patch: operations["updateStage"];
         trace?: never;
     };
     "/api/subscription": {
@@ -1060,6 +1174,11 @@ export interface components {
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
+        AssigneeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         AuditRecordDto: {
             action: string;
             /** Format: uuid */
@@ -1108,6 +1227,15 @@ export interface components {
             data: components["schemas"]["BirthdayDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        BoardColumnDto: {
+            deals: components["schemas"]["DealCardDto"][];
+            stage: components["schemas"]["StageDto"];
+            /** Format: int64 */
+            total: number;
+        };
+        BoardResponse: {
+            data: components["schemas"]["BoardColumnDto"][];
+        };
         BookDto: {
             /** Format: uuid */
             id: string;
@@ -1125,6 +1253,11 @@ export interface components {
         BookResponse: {
             data: components["schemas"]["BookDto"];
         };
+        CardCustomerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            name: string;
+        };
         CardDto: {
             /** Format: int32 */
             closing_day: number;
@@ -1139,6 +1272,13 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        CardLabelDto: {
+            /** @example blue */
+            color: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         CardResponse: {
             data: components["schemas"]["CardDto"];
@@ -1185,6 +1325,12 @@ export interface components {
             resend_available_at?: string | null;
             resend_block?: components["schemas"]["ResendBlockDto"] | null;
             state: components["schemas"]["ChannelStateDto"];
+        };
+        ChecklistCountDto: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
         };
         ConfirmChannelBody: {
             /** @example 123456 */
@@ -1296,6 +1442,20 @@ export interface components {
         ContactsResponse: {
             data: components["schemas"]["ContactsDto"];
         };
+        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
+        CreateDealBody: {
+            /** Format: uuid */
+            contact_id?: string | null;
+            intent?: components["schemas"]["LeadIntentDto"] | null;
+            name?: string | null;
+            property_title?: string | null;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            /** Format: uuid */
+            stage_id?: string | null;
+            /** Format: int64 */
+            value_cents?: number | null;
+            whatsapp?: string | null;
+        };
         CreateInvitationBody: {
             email?: string;
             role?: components["schemas"]["RoleDto"];
@@ -1345,6 +1505,82 @@ export interface components {
             id: string;
             permissions: string[];
             role: string;
+        };
+        DealCardDto: {
+            assignees: components["schemas"]["AssigneeDto"][];
+            checklist: components["schemas"]["ChecklistCountDto"];
+            customer: components["schemas"]["CardCustomerDto"];
+            /** Format: date */
+            due_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            is_late: boolean;
+            labels: components["schemas"]["CardLabelDto"][];
+            next_action?: components["schemas"]["NextActionDto"] | null;
+            property_title?: string | null;
+            /** Format: uuid */
+            stage_id: string;
+            /**
+             * Format: int64
+             * @example 9
+             */
+            stopped_days?: number | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            value_cents?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        DealDto: {
+            assignees: components["schemas"]["AssigneeDto"][];
+            /** Format: date-time */
+            created_at: string;
+            description?: string | null;
+            development?: string | null;
+            /** Format: date */
+            due_on?: string | null;
+            external_reference?: string | null;
+            floor_plan?: string | null;
+            /** Format: uuid */
+            id: string;
+            is_late: boolean;
+            labels: components["schemas"]["CardLabelDto"][];
+            leads: components["schemas"]["LeadDto"][];
+            parties: components["schemas"]["DealPartyDto"][];
+            property_title?: string | null;
+            property_type?: string | null;
+            property_use?: components["schemas"]["PropertyUseDto"] | null;
+            /** Format: uuid */
+            stage_id: string;
+            /** Format: int64 */
+            stopped_days?: number | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            value_cents?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        DealListResponse: {
+            data: components["schemas"]["DealCardDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        DealPartyBody: {
+            /** Format: uuid */
+            contact_id: string;
+            role: components["schemas"]["PartyRoleDto"];
+        };
+        DealPartyDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_main: boolean;
+            name: string;
+            role: components["schemas"]["PartyRoleDto"];
+            whatsapp: string;
+        };
+        DealResponse: {
+            data: components["schemas"]["DealDto"];
         };
         DisableTwoFactorBody: {
             code?: string;
@@ -1414,6 +1650,38 @@ export interface components {
             id: string;
             name: string;
         };
+        LeadDto: {
+            campaign?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            /** Format: int64 */
+            desired_installment_cents?: number | null;
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            intent: components["schemas"]["LeadIntentDto"];
+            message?: string | null;
+            property_of_interest?: string | null;
+            /** Format: date-time */
+            received_at: string;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            utm_campaign?: string | null;
+            utm_content?: string | null;
+            utm_medium?: string | null;
+            utm_source?: string | null;
+            utm_term?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        LeadIntentDto: "buy" | "sell";
+        LeadResponse: {
+            data: components["schemas"]["LeadDto"];
+        };
         /** @enum {string} */
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
@@ -1466,6 +1734,15 @@ export interface components {
         MemberResponse: {
             data: components["schemas"]["MemberDto"];
         };
+        NextActionDto: {
+            action: string;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
+            /** Format: uuid */
+            id: string;
+        };
         OpenInvitationBody: {
             token?: string;
         };
@@ -1485,6 +1762,8 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @enum {string} */
+        PartyRoleDto: "buyer" | "co_buyer" | "seller";
         PendingContactChangeDto: {
             address: string;
             /** Format: date-time */
@@ -1495,6 +1774,18 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
+        /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
+        PlaceDealBody: {
+            /** Format: uuid */
+            after_deal_id?: string | null;
+            place: components["schemas"]["PlaceDto"];
+            /** Format: uuid */
+            stage_id: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        PlaceDto: "first" | "last" | "after";
         PlanDto: {
             name: string;
             /** Format: int64 */
@@ -1550,6 +1841,8 @@ export interface components {
         ProfileResponse: {
             data: components["schemas"]["ProfileDto"];
         };
+        /** @enum {string} */
+        PropertyUseDto: "residential" | "commercial";
         PublicCreciDto: {
             number?: string | null;
             state?: string | null;
@@ -1669,6 +1962,17 @@ export interface components {
         RiskDto: "high" | "medium" | "low";
         /** @enum {string} */
         RoleDto: "owner" | "admin" | "broker" | "finance" | "assistant";
+        SavedDealDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stage_id: string;
+            /** Format: int64 */
+            version: number;
+        };
+        SavedDealResponse: {
+            data: components["schemas"]["SavedDealDto"];
+        };
         /** @description Exactly one of document and document_or_whatsapp */
         SearchContactsBody: {
             document?: string | null;
@@ -1732,6 +2036,9 @@ export interface components {
             address?: string;
             network?: string;
         };
+        StageBody: {
+            name?: string;
+        };
         StageDto: {
             /** Format: uuid */
             id: string;
@@ -1742,6 +2049,12 @@ export interface components {
         StageKindDto: "new" | "open" | "documentation" | "closed" | "lost";
         StageListResponse: {
             data: components["schemas"]["StageDto"][];
+        };
+        StageOrderBody: {
+            stage_ids: string[];
+        };
+        StageResponse: {
+            data: components["schemas"]["StageDto"];
         };
         StartEmailChangeBody: {
             current_password?: string;
@@ -1877,6 +2190,42 @@ export interface components {
             version: number;
             whatsapp?: string | null;
             zip_code?: string | null;
+        };
+        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer */
+        UpdateDealBody: {
+            assignee_ids?: string[] | null;
+            description?: string | null;
+            development?: string | null;
+            /** Format: date */
+            due_on?: string | null;
+            floor_plan?: string | null;
+            parties?: components["schemas"]["DealPartyBody"][] | null;
+            property_title?: string | null;
+            property_type?: string | null;
+            property_use?: components["schemas"]["PropertyUseDto"] | null;
+            /** Format: int64 */
+            value_cents?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description Every field but version: omit to keep the saved value, null to clear it */
+        UpdateLeadBody: {
+            campaign?: string | null;
+            /** Format: int64 */
+            desired_installment_cents?: number | null;
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            intent?: components["schemas"]["LeadIntentDto"] | null;
+            message?: string | null;
+            property_of_interest?: string | null;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            utm_campaign?: string | null;
+            utm_content?: string | null;
+            utm_medium?: string | null;
+            utm_source?: string | null;
+            utm_term?: string | null;
+            /** Format: int64 */
+            version: number;
         };
         UpdateMemberBody: {
             finance_granted?: boolean | null;
@@ -2781,6 +3130,418 @@ export interface operations {
             };
             /** @description More than 30 reveals in an hour, with Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDeals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                assignee?: string;
+                label_id?: string;
+                source?: string;
+                property?: string;
+                customer?: string;
+                contact_id?: string;
+                stage_id?: string;
+                stopped?: boolean;
+                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK; deals without a value or a due date go last */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDealBody"];
+            };
+        };
+        responses: {
+            /** @description The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, a contact that is not registered, or a stage that is not open */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getBoard: {
+        parameters: {
+            query?: {
+                assignee?: string;
+                label_id?: string;
+                source?: string;
+                property?: string;
+                customer?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every stage in order, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed deal; its contacts stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: a closed deal must be reopened first; conflict: changed by someone else meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDealBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the new version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed by someone else meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, a person in charge who is not a member, or a contact that is not registered */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    placeDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceDealBody"];
+            };
+        };
+        responses: {
+            /** @description Moved, with the new version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, no workspace yet, or the closed stage without deal:close */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the card changed, or the one above is no longer in that stage; refused: closing, losing and reopening have their own routes, and the message says what to do */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A stage that does not exist, or place and after_deal_id that do not match */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4245,6 +5006,77 @@ export interface operations {
             };
             /** @description The e-mail was refused; the previous link no longer works, resend again */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLeadBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or its deal was removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed by someone else meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field; the source site neither enters nor leaves by hand */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6162,6 +6994,264 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageBody"];
+            };
+        };
+        responses: {
+            /** @description The new stage, right before the closed one */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed the funnel meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid or repeated name, or 20 stages already */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reorderStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Every stage in the new order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The list is not the current one: it must have every stage between the first and the closed one, each once */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A fixed stage in the list */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the stage has deals, and the message says how many; conflict: someone else changed the funnel meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A fixed stage */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageBody"];
+            };
+        };
+        responses: {
+            /** @description The renamed stage; its kind never changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed the funnel meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid or repeated name, or a fixed stage */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
