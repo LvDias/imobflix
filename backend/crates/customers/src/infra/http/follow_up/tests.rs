@@ -40,6 +40,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         |directory, (workspace_id, member)| directory.with(*workspace_id, (*member).clone()),
     );
     let context = CustomersContext {
+        site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),

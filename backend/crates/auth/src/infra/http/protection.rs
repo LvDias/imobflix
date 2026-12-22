@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderName, header};
+use axum::http::{HeaderMap, HeaderName, Method, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use shared_kernel::{Actor, Channel, UseCaseError, clock};
@@ -73,11 +73,20 @@ async fn refuse_cross_site_writes(
 ) -> Result<Response, UseCaseError> {
     if request.method().is_safe()
         || request.uri().path() == PROVIDER_WEBHOOK
+        || is_site_form(request.method(), request.uri().path())
         || is_same_origin(request.headers(), &web_url)
     {
         return Ok(next.run(request).await);
     }
     Err(UseCaseError::Forbidden)
+}
+
+fn is_site_form(method: &Method, path: &str) -> bool {
+    method == Method::POST
+        && path
+            .strip_prefix("/public/lead-forms/")
+            .and_then(|rest| rest.strip_suffix("/leads"))
+            .is_some_and(|key| !key.is_empty() && !key.contains('/'))
 }
 
 fn is_same_origin(headers: &HeaderMap, web_url: &str) -> bool {
@@ -95,6 +104,23 @@ mod tests {
     use axum::http::HeaderValue;
 
     use super::*;
+
+    #[test]
+    fn only_the_route_of_the_site_forms_accepts_writes_from_another_site() {
+        assert!(is_site_form(&Method::POST, "/public/lead-forms/k/leads"));
+        for (method, path) in [
+            (Method::DELETE, "/public/lead-forms/k/leads"),
+            (Method::PATCH, "/public/lead-forms/k/leads"),
+            (Method::POST, "/public/lead-forms//leads"),
+            (Method::POST, "/public/lead-forms/leads"),
+            (Method::POST, "/public/lead-forms/k/leads/"),
+            (Method::POST, "/public/lead-forms/k/../../deals/leads"),
+            (Method::POST, "/lead-forms/k/leads"),
+            (Method::POST, "/lead-forms"),
+        ] {
+            assert!(!is_site_form(&method, path), "{method} {path}");
+        }
+    }
 
     #[test]
     fn only_writes_from_the_same_origin_are_accepted() {

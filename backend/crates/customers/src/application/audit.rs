@@ -6,9 +6,9 @@ use uuid::Uuid;
 use crate::application::repositories::traits::LabelTarget;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, Stage,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm, Stage,
 };
-use crate::enterprise::value_objects::{LeadSource, PropertyUse};
+use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
 pub fn contact_event(
     actor: &Actor,
@@ -44,6 +44,44 @@ pub fn stage_event(
         changes = changes.value("position", after.position());
     }
     AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn lead_form_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&LeadForm>,
+    after: &LeadForm,
+) -> Result<OutboxEvent, UseCaseError> {
+    let old = before.map(LeadForm::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    if old.map(|data| &data.name) != Some(&new.name) {
+        changes = changes.value("name", new.name.as_str());
+    }
+    if old.map(|data| data.intent) != Some(new.intent) {
+        changes = changes.value("intent", new.intent.as_str());
+    }
+    if old.map(|data| &data.sites) != Some(&new.sites) {
+        let sites: Vec<&str> = new.sites.iter().map(SiteAddress::origin).collect();
+        changes = changes.value("sites", sites);
+    }
+    if old.map(|data| data.is_active) != Some(new.is_active) {
+        changes = changes.value("is_active", new.is_active);
+    }
+    if before.map(LeadForm::consent_version) != Some(after.consent_version()) {
+        changes = changes.value("consent_version", after.consent_version());
+    }
+    if before.map(LeadForm::key) != Some(after.key()) {
+        changes = changes.changed("key");
+    }
+    AuditEntry::new(actor, action, "lead_form", after.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn duplicate_dismissed(actor: &Actor, deal_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("possible_duplicate", false);
+    AuditEntry::new(actor, AuditAction::Updated, "deal", deal_id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn deal_event(

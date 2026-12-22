@@ -7,6 +7,7 @@ mod deal;
 mod follow_up;
 mod label;
 mod lead;
+mod lead_form;
 mod options;
 mod stage;
 
@@ -29,6 +30,7 @@ impl OpenApi for ApiDoc {
             .merge_from(label::ApiDoc::openapi())
             .merge_from(checklist::ApiDoc::openapi())
             .merge_from(closing::ApiDoc::openapi())
+            .merge_from(lead_form::ApiDoc::openapi())
     }
 }
 
@@ -44,4 +46,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(label::router(context))
         .merge(checklist::router(context))
         .merge(closing::router(context))
+        .merge(lead_form::router(context))
 }

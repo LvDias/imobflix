@@ -63,6 +63,7 @@ struct CardRow {
     assignees: Vec<Uuid>,
     checklist_done: i64,
     checklist_total: i64,
+    possible_duplicate: bool,
     last_movement_at: OffsetDateTime,
     updated_at: OffsetDateTime,
 }
@@ -105,6 +106,7 @@ impl TryFrom<CardRow> for DealCard {
             assignees: row.assignees,
             checklist_done: row.checklist_done,
             checklist_total: row.checklist_total,
+            possible_duplicate: row.possible_duplicate,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
         })
@@ -282,7 +284,7 @@ async fn cards(
          next.due_time AS next_due_time, \
          ARRAY(SELECT a.user_id FROM customers.deal_assignees a \
                WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
-         checklist.done AS checklist_done, checklist.total AS checklist_total, \
+         checklist.done AS checklist_done, checklist.total AS checklist_total, d.possible_duplicate, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \

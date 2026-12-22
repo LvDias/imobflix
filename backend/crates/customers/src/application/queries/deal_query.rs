@@ -84,6 +84,7 @@ pub struct DealCard {
     pub assignees: Vec<Uuid>,
     pub checklist_done: i64,
     pub checklist_total: i64,
+    pub possible_duplicate: bool,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

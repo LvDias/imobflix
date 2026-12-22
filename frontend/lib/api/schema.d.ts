@@ -260,6 +260,22 @@ export interface paths {
         patch: operations["updateContact"];
         trace?: never;
     };
+    "/api/contacts/{id}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContactConsents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/labels": {
         parameters: {
             query?: never;
@@ -449,6 +465,22 @@ export interface paths {
         put?: never;
         post: operations["placeDeal"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deals/{id}/possible-duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["dismissPossibleDuplicate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1335,6 +1367,54 @@ export interface paths {
         patch: operations["updateLabel"];
         trace?: never;
     };
+    "/api/lead-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLeadForms"];
+        put?: never;
+        post: operations["createLeadForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lead-forms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateLeadForm"];
+        trace?: never;
+    };
+    "/api/lead-forms/{id}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replaceLeadFormKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/leads/{id}": {
         parameters: {
             query?: never;
@@ -1649,6 +1729,23 @@ export interface paths {
         get?: never;
         put: operations["updateProfileServiceArea"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/lead-forms/{key}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Called by the site of the broker, without a session. CORS answers only to the sites of the form, without credentials. At most 16 KB */
+        post: operations["receiveSiteLead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2485,6 +2582,17 @@ export interface components {
             website?: string | null;
             zip_code?: string | null;
         };
+        ContactConsentDto: {
+            /** Format: date-time */
+            accepted_at: string;
+            form_name: string;
+            page_url?: string | null;
+            text: string;
+        };
+        ContactConsentListResponse: {
+            data: components["schemas"]["ContactConsentDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         ContactDocumentBody: {
             type: components["schemas"]["ContactDocumentTypeDto"];
             value?: string;
@@ -2615,6 +2723,12 @@ export interface components {
             email?: string;
             role?: components["schemas"]["RoleDto"];
         };
+        CreateLeadFormBody: {
+            consent_text: string;
+            intent: components["schemas"]["LeadIntentDto"];
+            name: string;
+            sites: string[];
+        };
         CreateSignUpBody: {
             email?: string;
             marketing_consent?: boolean;
@@ -2675,6 +2789,7 @@ export interface components {
             labels: components["schemas"]["CardLabelDto"][];
             loss_reason?: components["schemas"]["LossReasonDto"] | null;
             next_action?: components["schemas"]["NextActionDto"] | null;
+            possible_duplicate: boolean;
             property_title?: string | null;
             /** Format: uuid */
             stage_id: string;
@@ -2718,6 +2833,7 @@ export interface components {
             loss_reason?: components["schemas"]["LossReasonDto"] | null;
             missing?: components["schemas"]["MissingToCloseDto"] | null;
             parties: components["schemas"]["DealPartyDto"][];
+            possible_duplicate: boolean;
             property_title?: string | null;
             property_type?: string | null;
             property_use?: components["schemas"]["PropertyUseDto"] | null;
@@ -3084,6 +3200,33 @@ export interface components {
             utm_term?: string | null;
             /** Format: int64 */
             version: number;
+        };
+        LeadFormDto: {
+            consent_text: string;
+            /** Format: int32 */
+            consent_version: number;
+            /** Format: uuid */
+            id: string;
+            intent: components["schemas"]["LeadIntentDto"];
+            is_active: boolean;
+            /** Format: uuid */
+            key: string;
+            name: string;
+            /**
+             * @example [
+             *       "https://www.exemplo.com.br"
+             *     ]
+             */
+            sites: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        LeadFormListResponse: {
+            data: components["schemas"]["LeadFormDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        LeadFormResponse: {
+            data: components["schemas"]["LeadFormDto"];
         };
         /** @enum {string} */
         LeadIntentDto: "buy" | "sell";
@@ -3463,6 +3606,9 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        ReceivedDto: {
+            received: boolean;
+        };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
         RecoveryCodesDto: {
@@ -3642,6 +3788,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        ReplaceLeadFormKeyBody: {
+            /** Format: int64 */
+            version: number;
+        };
         RequestPasswordRecoveryBody: {
             email?: string;
         };
@@ -3796,6 +3946,34 @@ export interface components {
         };
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
+        };
+        /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty */
+        SiteLeadBody: {
+            campaign?: string | null;
+            consent?: boolean | null;
+            /** Format: int32 */
+            consent_version?: number | null;
+            /** Format: int64 */
+            desired_installment_cents?: number | null;
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            email?: string | null;
+            message?: string | null;
+            name?: string | null;
+            page_url?: string | null;
+            property_of_interest?: string | null;
+            /** Format: uuid */
+            submission_id: string;
+            utm_campaign?: string | null;
+            utm_content?: string | null;
+            utm_medium?: string | null;
+            utm_source?: string | null;
+            utm_term?: string | null;
+            website?: string | null;
+            whatsapp?: string | null;
+        };
+        SiteLeadResponse: {
+            data: components["schemas"]["ReceivedDto"];
         };
         SocialLinkDto: {
             address?: string;
@@ -3955,6 +4133,11 @@ export interface components {
             change: components["schemas"]["TimelineChangeDto"];
             /** @enum {string} */
             type: "history";
+        } | {
+            form_name: string;
+            text?: string | null;
+            /** @enum {string} */
+            type: "site_form";
         };
         /** @description author is null when the system did it */
         TimelineEntryDto: components["schemas"]["TimelineContentDto"] & {
@@ -4187,6 +4370,16 @@ export interface components {
             utm_medium?: string | null;
             utm_source?: string | null;
             utm_term?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description Every field but version: omit to keep the saved value */
+        UpdateLeadFormBody: {
+            consent_text?: string | null;
+            intent?: components["schemas"]["LeadIntentDto"] | null;
+            is_active?: boolean | null;
+            name?: string | null;
+            sites?: string[] | null;
             /** Format: int64 */
             version: number;
         };
@@ -5440,6 +5633,67 @@ export interface operations {
             };
         };
     };
+    listContactConsents: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the person accepted in the forms of the site, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactConsentListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     assignContactLabels: {
         parameters: {
             query?: never;
@@ -6475,6 +6729,53 @@ export interface operations {
             };
             /** @description A stage that does not exist, or place and after_deal_id that do not match */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissPossibleDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deal has no mark, also when it had none */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11715,6 +12016,240 @@ export interface operations {
             };
         };
     };
+    listLeadForms: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forms of the workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadFormListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createLeadForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLeadFormBody"];
+            };
+        };
+        responses: {
+            /** @description The new form, already on; of each site only the origin is kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadFormResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a site without https */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateLeadForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLeadFormBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. A new consent_text has a new consent_version, and the old ones keep working on the site */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadFormResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed by someone else meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a site without https */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    replaceLeadFormKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceLeadFormKeyBody"];
+            };
+        };
+        responses: {
+            /** @description The form with its new key; the old one stops at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadFormResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed by someone else meanwhile, or a double click */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     updateLead: {
         parameters: {
             query?: never;
@@ -13040,6 +13575,68 @@ export interface operations {
             };
             /** @description Invalid field */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    receiveSiteLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteLeadBody"];
+            };
+        };
+        responses: {
+            /** @description Always the same answer: a new person, a known one, a repeated submission_id, a filled trap field or too many of the same WhatsApp */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteLeadResponse"];
+                };
+            };
+            /** @description A site that is not in the form */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown key or a form that is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, no consent, or a consent version this form never had; nothing is stored */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many from this address or to this form; see Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

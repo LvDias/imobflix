@@ -7,4 +7,5 @@ pub mod deal;
 pub mod follow_up;
 pub mod label;
 pub mod lead;
+pub mod lead_form;
 pub mod stage;

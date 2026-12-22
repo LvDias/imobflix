@@ -16,13 +16,14 @@
 | `contact_labels`, `deal_labels` | C5 | C1, C2 |
 | `deal_checklist_items` | C5 | C2 ("3/7") |
 | `contact_documents` | C4 | C1 (criterion 10) |
+| `lead_forms`, `lead_form_consents`, `lead_submissions` | C7 | C1 (consents of a contact), C8 |
 
 - The entity, repository and rules of a table belong to its area. The tables are in the base because areas that run at the same time read them. A test that needs a row of another area inserts it with SQL.
 - New columns come in the area's own migration: `2026122221<task><nn>_customers_<area>.sql`, with `<task>` 01 for C1 to 08 for C8 (`20261222210201_customers_board.sql` is the first of C2). Never edit the base migration after it is merged.
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
 - Foreign keys carry `workspace_id` (`(workspace_id, contact_id)`), so a row can never point to another workspace. Do the same in new tables, and give the parent `UNIQUE (workspace_id, id)`.
 - `customers.search_key(text)` drops case, accents and repeated spaces. `contacts.name_key`, `stages.name_key` and `labels.name_key` are generated with it; compare with `customers.search_key($1)`.
-- Fee, closing, loss reason and contract link are in `customers-closing.md` (C6). Columns left for their owner: "Pode ser repetido", forms and consent (C7).
+- Fee, closing, loss reason and contract link are in `customers-closing.md` (C6). `deals.possible_duplicate` is written only by `PostgresSiteLeadRepository` (C7).
 
 ## Writing (`infra/database/*.rs`)
 
@@ -74,6 +75,27 @@ These functions take a connection, so that an area composes them in its own tran
 - Both write under `FOR NO KEY UPDATE` on the contact or the deal, which is stronger than `hold`, and only then lock the labels, in order of `id`. Removing a label locks it and then deletes its rows of `contact_labels` and `deal_labels`.
 - **Free text stays out of the audit:** a label name and an item text only appear as changed. Labels on a record are audited on `contact` or `deal`, with `labels_added` and `labels_removed` (ids).
 - C6: a closed deal still accepts both; do not lock these routes. C8: a removed item keeps its text in the row, so anonymizing erases `deal_checklist_items.text` of the removed ones too, and a merge moves `contact_labels` with `ON CONFLICT DO NOTHING`.
+
+## Site forms (C7)
+
+| Route | What |
+|---|---|
+| `GET`, `POST /lead-forms`, `PATCH /lead-forms/{id}` | `workspace:write`. `name`, `intent`, `sites`, `consent_text`, `is_active`, plus `key` and `consent_version`. A change carries `version` (409). There is no removal, only `is_active: false` |
+| `PUT /lead-forms/{id}/key` | `{ version }`. A new key; the old one stops at once |
+| `POST /public/lead-forms/{key}/leads` | the site of the broker, without a session |
+| `DELETE /deals/{id}/possible-duplicate` | "Não é repetido". 204, also when there was no mark; does not move the version of the deal, and works on a closed one |
+| `GET /contacts/{id}/consents` | `customer:read`. `accepted_at`, `page_url`, `form_name`, `text` of each acceptance, newest first |
+
+- **Sites** are https origins, 1 to 10. Whatever comes after the domain is dropped, `www` and no `www` are different sites, and an accented domain must arrive in its ASCII form (`new URL(value).origin`).
+- **Body of the public route:** the names in `SiteLeadBody` are the ones of the ready code in `product/screens/phase-2-settings.md`. `consent_version` is a **number**. `submission_id` is a UUID made once for each filled form. `website` is the trap. Fields nobody typed (campaign and UTM) are cut at 120 characters, never refused.
+- **Order:** key (404), `Origin` (403), body (422), trap (202), consent and fields (422), repeated `submission_id` (202), limits (429), WhatsApp limit (202), store. A refused body does not count in the limits. All the 202 are the same, so the site never learns who is a customer.
+- **CORS** is answered by the handler, only to the `Origin` registered in that form, never with credentials, also on 422 and 429. It never reads the session. `auth::protection` lets another site write only to this address; a new public route needs its own line there.
+- **Limits** (`CustomersContext::site_form_limits`): 5 per IP and hour, 200 per form and day, 3 per WhatsApp, form and day. The last is silent.
+- **Where it lands** (`SiteLead::arrive`, decided under a lock per workspace): nobody with the WhatsApp gives a new contact and card; one person keeps their record untouched and joins their open deal of the same intent, or gets a new card; several give a new contact and a card with `possible_duplicate`. "Same intent" is the role in the deal: buyer or co-buyer, seller. With several open deals, the last changed.
+- A new contact has source `site` and legal basis `consent`; the card is at the top of Novo, with the owner in charge. The actor of the audit is the owner on the channel `system`; the history has no author.
+- **An entry from the site is not movement** (`LAST_MOVEMENT` has no `site_form`): nobody is notified of a lead (A12), so a stopped card must stay in "parados" until someone acts.
+- Texts typed by a visitor are plain text. Never turn them into HTML or links.
+- **For C8:** anonymizing erases `lead_submissions.page_url` and the `body` of `site_form` activities besides the fields of `leads`. The acceptance (date, form, text version) stays as proof. It hangs on the lead, so it follows the lead when contacts are merged.
 
 ## People
 

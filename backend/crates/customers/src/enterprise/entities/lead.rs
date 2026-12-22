@@ -96,6 +96,13 @@ impl Lead {
         })
     }
 
+    pub fn attached_to(&self, contact_id: Uuid, deal_id: Uuid) -> Self {
+        let mut attached = self.clone();
+        attached.data.contact_id = contact_id;
+        attached.data.deal_id = deal_id;
+        attached
+    }
+
     pub fn version(&self) -> i64 {
         self.version
     }

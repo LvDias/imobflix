@@ -47,6 +47,9 @@ enum Details {
     Reason {
         reason: String,
     },
+    Form {
+        form_name: String,
+    },
 }
 
 #[derive(Default)]
@@ -166,6 +169,20 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 body: reason.as_deref(),
                 ..base
             },
+            HistoryChange::SiteForm {
+                contact_id,
+                form_name,
+                message,
+            } => Self {
+                body: message.as_deref(),
+                ..party(
+                    "site_form",
+                    contact_id,
+                    Details::Form {
+                        form_name: form_name.clone(),
+                    },
+                )
+            },
         }
     }
 }
@@ -244,6 +261,11 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
         },
         ("deal_reopened", None) => HistoryChange::DealReopened {
             reason: row.body.clone(),
+        },
+        ("site_form", Some(Details::Form { form_name })) => HistoryChange::SiteForm {
+            contact_id: row.contact_id?,
+            form_name: form_name.clone(),
+            message: row.body.clone(),
         },
         _ => return None,
     };
@@ -346,6 +368,11 @@ mod tests {
             },
             HistoryChange::DealReopened {
                 reason: Some("Voltou".into()),
+            },
+            HistoryChange::SiteForm {
+                contact_id,
+                form_name: "Contato".into(),
+                message: Some("Quero\nvisitar".into()),
             },
         ];
         let records = RecordKind::ALL.iter().map(|kind| ActivityContent::Record {

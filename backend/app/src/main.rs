@@ -14,7 +14,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use auth::AuthContext;
-use customers::CustomersContext;
+use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -89,6 +89,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
         storage,
+        site_form_limits: SiteFormLimits::default(),
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));

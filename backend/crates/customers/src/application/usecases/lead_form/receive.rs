@@ -1,0 +1,426 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, Channel, UseCaseError, clock};
+use uuid::Uuid;
+
+use super::open::OpenForm;
+use crate::application::ports::{Limits, MemberDirectory, SiteFormLimits};
+use crate::application::repositories::traits::{SiteLead, SiteLeadRepository, SiteSubmission};
+use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, Utm};
+use crate::enterprise::value_objects::text::SHORT;
+use crate::enterprise::value_objects::{Email, LeadSource, LegalBasis, WhatsApp};
+
+#[derive(Clone, Default)]
+pub struct SiteLeadFields {
+    pub submission_id: Uuid,
+    pub name: String,
+    pub whatsapp: String,
+    pub email: Option<String>,
+    pub message: Option<String>,
+    pub property_of_interest: Option<String>,
+    pub down_payment_cents: Option<i64>,
+    pub desired_installment_cents: Option<i64>,
+    pub campaign: Option<String>,
+    pub utm: Utm,
+    pub page_url: String,
+    pub consent: bool,
+    pub consent_version: i32,
+    pub trap: Option<String>,
+}
+
+pub struct ReceiveSiteLeadRequest {
+    pub open: OpenForm,
+    pub client: String,
+    pub fields: SiteLeadFields,
+}
+
+pub struct ReceiveSiteLeadUseCase {
+    site_lead_repository: Arc<dyn SiteLeadRepository>,
+    members: Arc<dyn MemberDirectory>,
+    limits: Arc<dyn Limits>,
+    site_form_limits: SiteFormLimits,
+}
+
+impl ReceiveSiteLeadUseCase {
+    pub fn new(
+        site_lead_repository: Arc<dyn SiteLeadRepository>,
+        members: Arc<dyn MemberDirectory>,
+        limits: Arc<dyn Limits>,
+        site_form_limits: SiteFormLimits,
+    ) -> Self {
+        Self {
+            site_lead_repository,
+            members,
+            limits,
+            site_form_limits,
+        }
+    }
+
+    pub async fn handle(&self, request: ReceiveSiteLeadRequest) -> Result<(), UseCaseError> {
+        let ReceiveSiteLeadRequest {
+            open: OpenForm { form, site },
+            client,
+            fields,
+        } = request;
+        if filled(fields.trap).is_some() {
+            return Ok(());
+        }
+        if !fields.consent {
+            return Err(UseCaseError::validation(
+                "consent",
+                "Marque a autorização para enviar.",
+            ));
+        }
+        if !form.had_consent(fields.consent_version) {
+            return Err(UseCaseError::validation(
+                "consent_version",
+                "Este texto de autorização não é deste formulário.",
+            ));
+        }
+        let page_url = site.page(&fields.page_url)?;
+        let workspace_id = form.workspace_id();
+        let now = clock::now();
+        let whatsapp = WhatsApp::parse(&fields.whatsapp)?;
+        let contact = Contact::new(
+            workspace_id,
+            ContactData {
+                email: filled(fields.email)
+                    .map(|email| Email::parse(&email))
+                    .transpose()?,
+                source: Some(LeadSource::Site),
+                legal_basis: LegalBasis::Consent,
+                ..ContactData::named(fields.name, whatsapp.clone(), now)
+            },
+            now,
+        )?;
+        let lead = Lead::new(
+            workspace_id,
+            LeadData {
+                contact_id: contact.id(),
+                deal_id: Uuid::nil(),
+                intent: form.data().intent,
+                source: Some(LeadSource::Site),
+                campaign: clipped(fields.campaign),
+                utm: Utm {
+                    source: clipped(fields.utm.source),
+                    medium: clipped(fields.utm.medium),
+                    campaign: clipped(fields.utm.campaign),
+                    term: clipped(fields.utm.term),
+                    content: clipped(fields.utm.content),
+                },
+                property_of_interest: fields.property_of_interest,
+                down_payment_cents: fields.down_payment_cents,
+                desired_installment_cents: fields.desired_installment_cents,
+                message: fields.message,
+                received_at: now,
+                external_reference: None,
+            },
+        )?;
+
+        let submission_id = fields.submission_id;
+        if self
+            .site_lead_repository
+            .is_stored(workspace_id, form.id(), submission_id)
+            .await?
+        {
+            return Ok(());
+        }
+        if !self.admit(&client, form.id(), &whatsapp).await? {
+            return Ok(());
+        }
+        let owner = self
+            .members
+            .list(workspace_id)
+            .await?
+            .into_iter()
+            .find(|member| member.is_owner && member.is_active)
+            .ok_or_else(|| UseCaseError::Internal("workspace without an owner".into()))?;
+        let owner = Actor::new(owner.user_id, workspace_id, Vec::new(), Channel::System);
+        self.site_lead_repository
+            .receive(&SiteLead {
+                owner,
+                contact,
+                lead,
+                submission: SiteSubmission {
+                    id: submission_id,
+                    form_id: form.id(),
+                    form_name: form.data().name.clone(),
+                    consent_version: fields.consent_version,
+                    page_url,
+                },
+            })
+            .await
+    }
+
+    async fn admit(
+        &self,
+        client: &str,
+        form_id: Uuid,
+        whatsapp: &WhatsApp,
+    ) -> Result<bool, UseCaseError> {
+        let SiteFormLimits {
+            per_ip,
+            per_form,
+            per_whatsapp,
+        } = self.site_form_limits;
+        let form = form_id.to_string();
+        self.limits
+            .reserve(&[(per_ip, client), (per_form, &form)])
+            .await?;
+        let person = format!("{form}:{}", whatsapp.as_e164());
+        match self.limits.reserve(&[(per_whatsapp, &person)]).await {
+            Ok(()) => Ok(true),
+            Err(UseCaseError::RateLimited { .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn filled(value: Option<String>) -> Option<String> {
+    value.filter(|value| !value.trim().is_empty())
+}
+
+fn clipped(value: Option<String>) -> Option<String> {
+    value.map(|value| {
+        value
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(SHORT)
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::ports::Member;
+    use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+    use crate::application::repositories::fakes::InMemorySiteLeadRepository;
+    use crate::application::repositories::traits::Arrival;
+    use crate::enterprise::entities::{LeadForm, LeadFormData};
+    use crate::enterprise::value_objects::{LeadIntent, PartyRole, SiteAddress};
+    use crate::test_support::{lead_form_data, member};
+
+    struct Setup {
+        form: LeadForm,
+        owner: Member,
+        repository: Arc<InMemorySiteLeadRepository>,
+        use_case: ReceiveSiteLeadUseCase,
+    }
+
+    fn setup(intent: LeadIntent, repository: InMemorySiteLeadRepository) -> Setup {
+        let workspace_id = Uuid::now_v7();
+        let data = LeadFormData {
+            intent,
+            ..lead_form_data()
+        };
+        let owner = Member {
+            is_owner: true,
+            ..member("Ana Inventada", true)
+        };
+        let members = InMemoryMemberDirectory::default()
+            .with(workspace_id, member("Bia Inventada", true))
+            .with(workspace_id, owner.clone());
+        let repository = Arc::new(repository);
+        Setup {
+            form: LeadForm::new(workspace_id, data).unwrap(),
+            owner,
+            use_case: ReceiveSiteLeadUseCase::new(
+                repository.clone(),
+                Arc::new(members),
+                Arc::new(InMemoryLimits::default()),
+                SiteFormLimits::default(),
+            ),
+            repository,
+        }
+    }
+
+    impl Setup {
+        async fn send(&self, client: &str, fields: SiteLeadFields) -> Result<(), UseCaseError> {
+            let open = OpenForm {
+                form: self.form.clone(),
+                site: SiteAddress::parse("https://www.exemplo.com.br").unwrap(),
+            };
+            let request = ReceiveSiteLeadRequest {
+                open,
+                client: client.into(),
+                fields,
+            };
+            self.use_case.handle(request).await
+        }
+    }
+
+    fn fields() -> SiteLeadFields {
+        SiteLeadFields {
+            submission_id: Uuid::now_v7(),
+            name: "Caio Inventado".into(),
+            whatsapp: "62900000001".into(),
+            page_url: "https://www.exemplo.com.br/casa".into(),
+            consent: true,
+            consent_version: 1,
+            ..SiteLeadFields::default()
+        }
+    }
+
+    fn whatsapp(index: usize) -> SiteLeadFields {
+        SiteLeadFields {
+            whatsapp: format!("629{index:08}"),
+            ..fields()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_new_person_becomes_a_card_of_the_owner_with_consent_as_legal_basis() {
+        for (intent, role) in [
+            (LeadIntent::Buy, PartyRole::Buyer),
+            (LeadIntent::Sell, PartyRole::Seller),
+        ] {
+            let setup = setup(intent, InMemorySiteLeadRepository::default());
+            let sent = SiteLeadFields {
+                email: Some(" ".into()),
+                campaign: Some(format!("a\nb{}", "c".repeat(200))),
+                ..fields()
+            };
+            setup.send("192.0.2.1", sent).await.unwrap();
+
+            let arrivals = setup.repository.take_arrivals();
+            let [
+                Arrival::NewCard {
+                    card,
+                    possible_duplicate: false,
+                },
+            ] = arrivals.as_slice()
+            else {
+                panic!("expected one new card");
+            };
+            let contact = card.contact.as_ref().unwrap();
+            assert_eq!(contact.data().source, Some(LeadSource::Site));
+            assert_eq!(contact.data().legal_basis, LegalBasis::Consent);
+            assert!(contact.data().email.is_none());
+            assert_eq!(card.deal.data().assignees, [setup.owner.user_id]);
+            assert_eq!(card.deal.data().parties[0].role, role);
+            assert_eq!(card.deal.data().parties[0].contact_id, contact.id());
+            let lead = card.lead.data();
+            assert_eq!(
+                (lead.contact_id, lead.deal_id),
+                (contact.id(), card.deal.id())
+            );
+            assert_eq!((lead.intent, lead.source), (intent, Some(LeadSource::Site)));
+            assert_eq!(lead.campaign.as_ref().unwrap().chars().count(), SHORT);
+        }
+    }
+
+    #[tokio::test]
+    async fn one_known_whatsapp_is_reused_and_several_make_a_marked_new_contact() {
+        let [ana, bia, deal] = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+        let arrive = async |known: Vec<Uuid>, open_deal| {
+            let repository = InMemorySiteLeadRepository::knowing(known, open_deal);
+            let setup = setup(LeadIntent::Buy, repository);
+            setup.send("192.0.2.1", fields()).await.unwrap();
+            setup.repository.take_arrivals().remove(0)
+        };
+
+        let Arrival::Joined(lead) = arrive(vec![ana], Some(deal)).await else {
+            panic!("expected to join the open deal");
+        };
+        assert_eq!((lead.data().contact_id, lead.data().deal_id), (ana, deal));
+
+        let Arrival::NewCard {
+            card,
+            possible_duplicate,
+        } = arrive(vec![ana], None).await
+        else {
+            panic!("expected a new card");
+        };
+        assert!(card.contact.is_none() && !possible_duplicate);
+        assert_eq!(card.deal.data().parties[0].contact_id, ana);
+
+        let Arrival::NewCard {
+            card,
+            possible_duplicate,
+        } = arrive(vec![ana, bia], None).await
+        else {
+            panic!("expected a new card");
+        };
+        assert!(card.contact.is_some() && possible_duplicate);
+    }
+
+    #[tokio::test]
+    async fn invalid_fields_are_422_and_neither_store_nor_count() {
+        let setup = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+        type Change = fn(&mut SiteLeadFields);
+        let changes: [(&str, Change); 9] = [
+            ("consent", |fields| fields.consent = false),
+            ("consent_version", |fields| fields.consent_version = 2),
+            ("consent_version", |fields| fields.consent_version = 0),
+            ("name", |fields| fields.name = " ".into()),
+            ("whatsapp", |fields| fields.whatsapp = "123".into()),
+            ("email", |fields| fields.email = Some("ana".into())),
+            ("message", |fields| fields.message = Some("a".repeat(2_001))),
+            ("down_payment_cents", |fields| {
+                fields.down_payment_cents = Some(-1)
+            }),
+            ("page_url", |fields| {
+                fields.page_url = "https://outro.example/".into()
+            }),
+        ];
+        for (field, change) in changes {
+            let mut sent = fields();
+            change(&mut sent);
+            let error = setup.send("192.0.2.1", sent).await.unwrap_err();
+            assert_eq!(error.status().as_u16(), 422);
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+        assert!(setup.repository.take_arrivals().is_empty());
+        for index in 0..5 {
+            setup.send("192.0.2.1", whatsapp(index)).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn the_trap_and_a_repeated_submission_are_accepted_and_store_nothing() {
+        let setup = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+        let trapped = SiteLeadFields {
+            trap: Some("x".into()),
+            ..SiteLeadFields::default()
+        };
+        for _ in 0..10 {
+            setup.send("192.0.2.1", trapped.clone()).await.unwrap();
+        }
+        assert!(setup.repository.take_arrivals().is_empty());
+
+        let first = fields();
+        for _ in 0..10 {
+            setup.send("192.0.2.1", first.clone()).await.unwrap();
+        }
+        assert_eq!(setup.repository.take_arrivals().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn each_limit_holds_and_only_the_one_of_the_whatsapp_is_silent() {
+        let by_ip = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+        for index in 0..5 {
+            by_ip.send("192.0.2.1", whatsapp(index)).await.unwrap();
+        }
+        let refused = by_ip.send("192.0.2.1", whatsapp(5)).await.unwrap_err();
+        assert_eq!(refused.status().as_u16(), 429);
+        by_ip.send("192.0.2.2", whatsapp(5)).await.unwrap();
+
+        let by_person = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+        for index in 0..5 {
+            let client = format!("192.0.2.{index}");
+            by_person.send(&client, fields()).await.unwrap();
+        }
+        assert_eq!(by_person.repository.take_arrivals().len(), 3);
+
+        let by_form = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+        for index in 0..200 {
+            by_form
+                .send(&index.to_string(), whatsapp(index))
+                .await
+                .unwrap();
+        }
+        let refused = by_form.send("x", whatsapp(200)).await.unwrap_err();
+        assert!(refused.retry_after_seconds().is_some());
+    }
+}

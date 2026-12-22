@@ -14,6 +14,7 @@ export const deal = (id: string, stage_id: string, more: Partial<DealCard> = {})
   next_action: null,
   due_on: null,
   is_late: false,
+  possible_duplicate: false,
   stopped_days: null,
   updated_at: "2026-12-20T15:00:00Z",
   ...more,

@@ -39,8 +39,11 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.follow_ups,
     customers.labels,
     customers.deal_checklist_items,
-    customers.contact_documents
+    customers.contact_documents,
+    customers.lead_forms,
+    customers.lead_submissions
     TO imobflix_app;
+GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
     customers.deal_parties,
     customers.deal_assignees,

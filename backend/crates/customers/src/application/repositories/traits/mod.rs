@@ -5,7 +5,9 @@ mod contact_repository;
 mod deal_repository;
 mod follow_up_repository;
 mod label_repository;
+mod lead_form_repository;
 mod lead_repository;
+mod site_lead_repository;
 mod stage_repository;
 
 pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
@@ -20,5 +22,9 @@ pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
+pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
+pub use site_lead_repository::{
+    Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,
+};
 pub use stage_repository::StageRepository;

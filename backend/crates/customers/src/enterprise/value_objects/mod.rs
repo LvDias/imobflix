@@ -5,6 +5,7 @@ mod missing;
 mod options;
 mod placement;
 mod rg;
+mod site_address;
 pub mod text;
 mod uploaded_file;
 mod whatsapp;
@@ -18,5 +19,6 @@ pub use options::{
 };
 pub use placement::Placement;
 pub use rg::Rg;
+pub use site_address::SiteAddress;
 pub use uploaded_file::{MAX_FILE_BYTES, UploadedFile};
 pub use whatsapp::WhatsApp;

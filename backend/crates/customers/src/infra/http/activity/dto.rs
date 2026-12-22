@@ -197,37 +197,6 @@ enum TimelineChangeDto {
     },
 }
 
-impl TimelineChangeDto {
-    fn new(change: HistoryChange, name: String) -> Self {
-        match change {
-            HistoryChange::DealCreated => Self::DealCreated,
-            HistoryChange::StageChanged { from, to } => Self::StageChanged { from, to },
-            HistoryChange::ValueChanged { from, to } => Self::ValueChanged { from, to },
-            HistoryChange::AssigneeAdded { .. } => Self::AssigneeAdded { name },
-            HistoryChange::AssigneeRemoved { .. } => Self::AssigneeRemoved { name },
-            HistoryChange::PartyAdded { role, .. } => Self::PartyAdded {
-                name,
-                role: role.into(),
-            },
-            HistoryChange::PartyRemoved { role, .. } => Self::PartyRemoved {
-                name,
-                role: role.into(),
-            },
-            HistoryChange::PartyRoleChanged { from, to, .. } => Self::PartyRoleChanged {
-                name,
-                from: from.into(),
-                to: to.into(),
-            },
-            HistoryChange::DealClosed { .. } => Self::DealClosed,
-            HistoryChange::DealLost { reason, text } => Self::DealLost {
-                reason: reason.into(),
-                text,
-            },
-            HistoryChange::DealReopened { reason } => Self::DealReopened { reason },
-        }
-    }
-}
-
 #[derive(Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum TimelineContentDto {
@@ -240,6 +209,56 @@ enum TimelineContentDto {
     History {
         change: TimelineChangeDto,
     },
+    SiteForm {
+        form_name: String,
+        text: Option<String>,
+    },
+}
+
+impl TimelineContentDto {
+    fn history(change: HistoryChange, name: String) -> Self {
+        let change = match change {
+            HistoryChange::DealCreated => TimelineChangeDto::DealCreated,
+            HistoryChange::StageChanged { from, to } => {
+                TimelineChangeDto::StageChanged { from, to }
+            }
+            HistoryChange::ValueChanged { from, to } => {
+                TimelineChangeDto::ValueChanged { from, to }
+            }
+            HistoryChange::AssigneeAdded { .. } => TimelineChangeDto::AssigneeAdded { name },
+            HistoryChange::AssigneeRemoved { .. } => TimelineChangeDto::AssigneeRemoved { name },
+            HistoryChange::PartyAdded { role, .. } => TimelineChangeDto::PartyAdded {
+                name,
+                role: role.into(),
+            },
+            HistoryChange::PartyRemoved { role, .. } => TimelineChangeDto::PartyRemoved {
+                name,
+                role: role.into(),
+            },
+            HistoryChange::PartyRoleChanged { from, to, .. } => {
+                TimelineChangeDto::PartyRoleChanged {
+                    name,
+                    from: from.into(),
+                    to: to.into(),
+                }
+            }
+            HistoryChange::DealClosed { .. } => TimelineChangeDto::DealClosed,
+            HistoryChange::DealLost { reason, text } => TimelineChangeDto::DealLost {
+                reason: reason.into(),
+                text,
+            },
+            HistoryChange::DealReopened { reason } => TimelineChangeDto::DealReopened { reason },
+            HistoryChange::SiteForm {
+                form_name, message, ..
+            } => {
+                return Self::SiteForm {
+                    form_name,
+                    text: message,
+                };
+            }
+        };
+        Self::History { change }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -272,12 +291,7 @@ impl From<TimelineEntry> for TimelineEntryDto {
             },
             ActivityContent::History { change, .. } => {
                 let name = entry.assignee.or(entry.item.contact_name);
-                TimelineContentDto::History {
-                    change: TimelineChangeDto::new(
-                        change,
-                        name.unwrap_or_else(|| REMOVED_PERSON.into()),
-                    ),
-                }
+                TimelineContentDto::history(change, name.unwrap_or_else(|| REMOVED_PERSON.into()))
             }
         };
         Self {
