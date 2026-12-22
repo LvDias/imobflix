@@ -1,13 +1,14 @@
 "use client";
 
+import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
-import { staleVersion } from "@/components/shared/messages";
+import { staleVersion, submitFailed } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -25,6 +26,11 @@ export type Removal = {
 
 const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
 const isStale = (error: Error) => isConflict(error) && error.detail?.code !== "refused";
+
+function failureMessage(error: Error) {
+  if (!isConflict(error)) return failureText(error);
+  return isStale(error) ? staleVersion : (error.detail?.message ?? submitFailed);
+}
 
 export function RecordForm<Input extends FieldValues, Output, Saved>({
   form,
@@ -48,6 +54,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
   children: React.ReactNode;
 }) {
   const client = useQueryClient();
+  const element = useRef<HTMLFormElement>(null);
+  const sending = useRef(false);
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const save = useMutation({ mutationFn: onSave, onSuccess: reload });
@@ -56,16 +64,22 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
 
+  const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
+
   const settleFailure = async (failure: unknown) => {
-    if (!(failure instanceof ApiError) || isStale(failure)) return;
+    sending.current = false;
+    const gone = failure instanceof ApiError && failure.status === 404;
+    const closed = isClosed();
+    if (gone) toast.error(recordGone);
+    else if (closed && failure instanceof Error) toast.error(failureMessage(failure));
+    if (!closed && (!(failure instanceof ApiError) || isStale(failure))) return;
     await reload();
-    if (failure.status !== 404) return;
-    toast.error(recordGone);
-    onClose();
+    if (gone && !isClosed()) onClose();
   };
 
-  const submit = form.handleSubmit(async (values) => {
-    if (saving || removing) return;
+  const send = async (values: Output) => {
+    if (sending.current) return;
+    sending.current = true;
     remove.reset();
     let saved: Saved;
     try {
@@ -75,11 +89,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
       return settleFailure(failure);
     }
     toast.success(done);
-    onSaved(saved);
-  });
+    if (!isClosed()) onSaved(saved);
+  };
 
   const confirmRemoval = async () => {
-    if (saving || removing) return;
+    if (sending.current) return;
+    sending.current = true;
     save.reset();
     try {
       await remove.mutateAsync();
@@ -87,11 +102,11 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
       return settleFailure(failure);
     }
     if (removal) toast.success(removal.done);
-    onClose();
+    if (!isClosed()) onClose();
   };
 
   return (
-    <form noValidate method="post" onSubmit={submit} className="space-y-6">
+    <form ref={element} noValidate method="post" onSubmit={(event) => void form.handleSubmit(send)(event)} className="space-y-6">
       {error && (
         <WriteFailure
           error={error}
@@ -127,12 +142,11 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
 
 function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
   if (!isConflict(error)) return <SaveFailure error={error} />;
-  const stale = isStale(error);
   return (
     <div ref={focusOnMount} tabIndex={-1}>
       <FormAlert>
-        <p>{stale ? staleVersion : error.detail?.message}</p>
-        {stale && (
+        <p>{failureMessage(error)}</p>
+        {isStale(error) && (
           <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
             Recarregar
           </Button>

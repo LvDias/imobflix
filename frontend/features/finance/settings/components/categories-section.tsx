@@ -44,7 +44,7 @@ export function CategoriesSection({ book, headingRef }: Props) {
       errorText="Não foi possível carregar os ajustes."
       skeleton={<RowsSkeleton />}
     >
-      {(catalog) => <CategoryGroups book={book} catalog={catalog} headingRef={headingRef} />}
+      {(catalog) => <CategoryGroups key={book.id} book={book} catalog={catalog} headingRef={headingRef} />}
     </FinanceBlock>
   );
 }
@@ -83,8 +83,15 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
       </div>
       {groupIds.map((group) => {
         const inGroup = categories.filter((category) => category.group === group);
+        const records = subcategories.filter(({ category }) => inGroup.some(({ id }) => id === category));
         return (
-          <Group key={group} title={entryGroups[group].label} count={inGroup.length} startsOpen={group === "expense"}>
+          <Group
+            key={group}
+            title={entryGroups[group].label}
+            count={inGroup.length}
+            size={inGroup.length + records.length}
+            startsOpen={group === "expense"}
+          >
             {inGroup.length === 0 && (
               <p className="text-sm text-muted-foreground">Nenhuma categoria neste grupo.</p>
             )}
@@ -143,17 +150,24 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
 function Group({
   title,
   count,
+  size,
   startsOpen,
   children,
 }: {
   title: string;
   count: number;
+  size: number;
   startsOpen: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
   const wide = useMediaQuery("(min-width: 768px)");
   const [open, setOpen] = useState(startsOpen);
+  const [lastSize, setLastSize] = useState(size);
+  if (size !== lastSize) {
+    setLastSize(size);
+    if (size > lastSize) setOpen(true);
+  }
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-semibold">

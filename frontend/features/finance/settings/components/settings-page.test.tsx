@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
@@ -181,6 +181,57 @@ describe("books", () => {
     expect(bodies[1]).toEqual(bodies[0]);
   });
 
+  it("asks for another book when the content changes after a lost answer", async () => {
+    open("?secao=livros&novo=1");
+    const bodies: Schemas["RegisterBookBody"][] = [];
+    server.use(
+      http.post(base, async ({ request }) => {
+        bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
+        return HttpResponse.error();
+      }),
+    );
+    const dialog = await sheet("Criar livro");
+    const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
+    for (const kind of ["Empresa (PJ)", "Pessoal (PF)", "Empresa (PJ)"]) {
+      const sentBefore = bodies.length;
+      await userEvent.click(within(dialog).getByRole("radio", { name: kind }));
+      await submit();
+      await waitFor(() => expect(bodies).toHaveLength(sentBefore + 1));
+      await within(dialog).findByText(/Verifique sua conexão/);
+    }
+    expect(bodies[1].action_id).not.toBe(bodies[0].action_id);
+    expect(bodies[2]).toEqual(bodies[0]);
+  });
+
+  it("shows a refused suggestion and sends only the ones that still exist", async () => {
+    open("?secao=livros&novo=1");
+    const bodies: Schemas["RegisterBookBody"][] = [];
+    const problem = "Uma das categorias não existe mais.";
+    server.use(
+      http.post(base, async ({ request }) => {
+        bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
+        if (bodies.length > 1) return HttpResponse.json({ data: { id: "novo" } });
+        server.use(
+          http.get("*/api/finance/starting-categories", () =>
+            HttpResponse.json({ data: [{ name: "Vendas diretas", group: "income" }] }),
+          ),
+        );
+        return refuse(422, "validation_error", problem, "left_out_categories");
+      }),
+    );
+    const dialog = await sheet("Criar livro");
+    const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Empresa (PJ)" }));
+    await press("Ver as 2 categorias");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
+    await submit();
+    expect(await screen.findByText(problem)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Marketing" })).not.toBeInTheDocument());
+    await submit();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/financeiro?livro=novo"));
+    expect(bodies.map((body) => body.left_out_categories)).toEqual([["Marketing"], []]);
+  });
+
   it("saves name and access together and warns about a personal book", async () => {
     open("?secao=livros");
     server.use(http.put(`${base}/pessoal`, record("pessoal")));
@@ -191,7 +242,7 @@ describe("books", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: "Caio Exemplo · Corretor" }));
     expect(screen.getByText(/Este é um livro pessoal/)).toBeInTheDocument();
     await save();
-    expect(await screen.findByText("Acesso atualizado.")).toBeInTheDocument();
+    expect(await screen.findByText("Livro atualizado.")).toBeInTheDocument();
     expect(sent[0].body).toEqual({ name: "Pessoal Exemplo", member_ids: ["caio"], version: 1 });
     await waitFor(() => expect(screen.getByRole("button", { name: "Gerenciar Pessoal Exemplo" })).toHaveFocus());
   });
@@ -292,6 +343,48 @@ describe("accounts and cards", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it.each(["save", "remove"])("tells why it failed after the sheet was closed (%s)", async (action) => {
+    open("?secao=cartoes&livro=empresa");
+    const reason = "Este cartão tem lançamentos aguardando.";
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const handler = async () => {
+      sent.push({ method: action, path: "cartao", body: null });
+      await answered;
+      return refuse(409, "refused", reason);
+    };
+    server.use(http.put(`${inBook}/cards/cartao`, handler), http.delete(`${inBook}/cards/cartao`, handler));
+    await press("Cartão Azul");
+    if (action === "save") await save();
+    else {
+      await press("Excluir");
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir" }));
+    }
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+  });
+
+  it("sends once when submitted twice in the same instant", async () => {
+    open("?secao=contas&livro=empresa");
+    const put = record("conta");
+    server.use(
+      http.put(`${inBook}/accounts/conta`, async (info) => {
+        const response = await put(info);
+        await delay(50);
+        return response;
+      }),
+    );
+    await press("Conta Exemplo");
+    const form = (await screen.findByLabelText("Nome da conta bancária")).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByText("Conta bancária salva.");
+    expect(sent).toHaveLength(1);
+  });
+
   it("says that a record is gone and reloads the list", async () => {
     open("?secao=contas&livro=empresa");
     server.use(
@@ -350,6 +443,28 @@ describe("categories", () => {
     await press("Investimento (1)");
     expect(screen.getByRole("button", { name: "Reserva" })).toBeInTheDocument();
     expect(screen.getByText("Risco baixo")).toBeInTheDocument();
+  });
+
+  it("opens a closed group on the phone when a category enters it", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList,
+    );
+    open("?secao=categorias&livro=empresa");
+    server.use(
+      http.post(`${inBook}/categories`, () => {
+        const created = { id: "acoes", name: "Ações", group: "investment", risk: "high", version: 1 } as const;
+        catalog = { ...catalog, categories: [...catalog.categories, created] };
+        return HttpResponse.json({ data: created });
+      }),
+    );
+    expect(await screen.findByRole("button", { name: "Investimento (1)" })).toHaveAttribute("aria-expanded", "false");
+    await press("Nova categoria");
+    await type("Nome", "Ações");
+    await userEvent.selectOptions(screen.getByLabelText("Grupo"), "Investimento");
+    await userEvent.selectOptions(screen.getByLabelText("Risco"), "Alto");
+    await save();
+    expect(await screen.findByRole("button", { name: "Ações" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Investimento (2)" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("creates a subcategory for every category", async () => {

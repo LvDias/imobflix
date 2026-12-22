@@ -46,7 +46,7 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
     <RecordForm
       form={form}
       onSave={({ name, member_ids }) => saveBook(opened, { name, member_ids: stillThere(member_ids) })}
-      done="Acesso atualizado."
+      done="Livro atualizado."
       removal={{
         label: "Excluir livro",
         title: `Excluir ${opened.name}?`,
@@ -87,7 +87,7 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
             </>
           )}
         />
-        <p role="status" className="text-sm font-semibold empty:hidden">
+        <p role="status" className="text-sm font-semibold empty:sr-only">
           {opened.kind === "personal" &&
             stillThere(chosen).length > 0 &&
             "Este é um livro pessoal. A pessoa verá seus gastos, dívidas e patrimônio."}

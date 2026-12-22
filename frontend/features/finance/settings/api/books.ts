@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { Role } from "@/components/shared/role-labels";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -22,12 +22,11 @@ export const saveBook = (opened: Book, body: Omit<Schemas["UpdateBookBody"], "ve
 export const removeBook = (book_id: string) =>
   answered(api.DELETE("/api/finance/books/{book_id}", { params: { path: { book_id } } }));
 
-export function useStartingCategories(kind: Book["kind"]) {
-  return useQuery({
+export const startingCategories = (kind: Book["kind"]) =>
+  queryOptions({
     queryKey: [...financeKey("starting-categories"), kind],
     queryFn: () => answered(api.GET("/api/finance/starting-categories", { params: { query: { kind } } })),
   });
-}
 
 async function readRoles() {
   const roles = new Map<string, Role>();

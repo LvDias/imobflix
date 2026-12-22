@@ -151,7 +151,7 @@ function OpeningBalanceForm({
         control={form.control}
         name="sign"
         render={({ field: { onChange, ...props } }) => (
-          <RadioField {...props} legend="O saldo era" options={signOptions} onValueChange={onChange} />
+          <RadioField {...props} legend="O saldo era" options={signOptions} onValueChange={onChange} className="gap-0" />
         )}
       />
     </RecordForm>

@@ -2,11 +2,13 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
+import { FieldProblem } from "@/components/shared/field-problem";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -17,7 +19,8 @@ import { bookKinds } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
-import { createBook, useStartingCategories } from "../api/books";
+import { useActionId } from "../../shared/components/use-action-id";
+import { createBook, startingCategories } from "../api/books";
 import { newBookSchema } from "../schemas/settings";
 import { TextField } from "./text-field";
 
@@ -33,7 +36,8 @@ const defaultValues: { kind: Kind | ""; name: string; left_out_categories: strin
 
 export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; onClose: () => void }) {
   const router = useRouter();
-  const [actionId] = useState(() => crypto.randomUUID());
+  const client = useQueryClient();
+  const actionId = useActionId();
   const form = useForm({ resolver: zodResolver(newBookSchema), defaultValues });
   const kind = useWatch({ control: form.control, name: "kind" });
 
@@ -47,7 +51,16 @@ export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; o
   return (
     <RecordForm
       form={form}
-      onSave={(values) => createBook({ ...values, action_id: actionId })}
+      onSave={(values) => {
+        const suggested = client.getQueryData(startingCategories(values.kind).queryKey);
+        const body = {
+          ...values,
+          left_out_categories: values.left_out_categories.filter((leftOut) =>
+            suggested?.some(({ name }) => name === leftOut),
+          ),
+        };
+        return createBook({ ...body, action_id: actionId(body) });
+      }}
       done="Livro criado."
       saveLabel="Criar livro"
       headingRef={headingRef}
@@ -64,6 +77,7 @@ export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; o
               legend="Tipo"
               options={kindOptions}
               error={error?.message}
+              className="gap-0"
               onValueChange={(chosen) => {
                 onChange(chosen);
                 chooseKind(chosen as Kind);
@@ -78,8 +92,11 @@ export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; o
         <Controller
           control={form.control}
           name="left_out_categories"
-          render={({ field: { value, onChange } }) => (
-            <StartingCategories kind={kind} leftOut={value} onChange={onChange} />
+          render={({ field: { value, onChange }, fieldState: { error } }) => (
+            <div className="space-y-2">
+              <StartingCategories kind={kind} leftOut={value} onChange={onChange} />
+              {error && <FieldProblem>{error.message}</FieldProblem>}
+            </div>
           )}
         />
       )}
@@ -107,7 +124,7 @@ function StartingCategories({
         Categorias sugeridas
       </FieldLegend>
       <FinanceBlock
-        query={useStartingCategories(kind)}
+        query={useQuery(startingCategories(kind))}
         errorText="Não foi possível carregar as categorias sugeridas."
         skeleton={<Skeleton className="h-11 w-full" />}
       >
