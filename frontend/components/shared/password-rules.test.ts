@@ -8,8 +8,19 @@ describe("passwordError", () => {
     expect(passwordError(password)).toBe(noSpecial);
   });
 
-  it("accepts a long password with a special character", () => {
-    expect(passwordError("senhalonga1!")).toBeUndefined();
+  it.each(["senhalonga٣", "senhalonga½", "senhalonga\u00a01", "senhalonga\ufeff1"])(
+    "does not take another digit or space for a special character in %j, like the backend",
+    (password) => expect(passwordError(password)).toBe(noSpecial),
+  );
+
+  it.each(["senhalonga1!", "senhalonga_1", "senhalonga€1", "senhalonga🏠1"])("accepts %s, like the backend", (password) => {
+    expect(passwordError(password)).toBeUndefined();
+  });
+
+  it("counts characters and not UTF-16 units", () => {
+    expect(passwordError("senha12🏠")).toBe("Use pelo menos 10 caracteres.");
+    expect(passwordError("senha1234🏠")).toBeUndefined();
+    expect(passwordError("🏠".repeat(128))).toBeUndefined();
   });
 
   it("checks the 10 and 128 limits and the empty value", () => {

@@ -6,8 +6,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
-import { replaceDocument, signInPath, useCurrentUser } from "@/lib/session";
-import { useAccountEntry } from "../api/use-account-entry";
+import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/lib/session";
 
 export function SessionGuard({ children }: { children: React.ReactNode }) {
   const { data: user, error, refetch } = useCurrentUser();

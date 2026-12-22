@@ -74,6 +74,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The route guard runs in the browser and is only for navigation; the API is what protects the data.
   - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
   - The Configurações rows follow the permissions of `GET /api/me`, not the role name.
+- **Sign-up screens (F1), all reversible.** frontend-dev.
+  - "Corrigir meus dados" gets the name from memory only, never from browser storage. After a reload the e-mail and phone come back from the API and the name is empty. The password never comes back and leaves memory when the page is left.
+  - A sign-up refused by the daily limit says "tente de novo amanhã" instead of a wait in minutes. It is the same text for IP, e-mail and phone.
+  - The links to the legal pages sit under the terms checkbox, with the version, so tapping one never ticks the box. The marketing checkbox comes after them and carries "(opcional)".
+  - An incomplete code is refused on the screen ("Digite os 6 números do código."), so it does not spend an attempt.
+  - "Código enviado para…" shows only while a code is out; after a failed send only the address shows.
+  - When the last confirmation gets no answer, the screen reads the sign-up again and then `GET /api/me`: signed in goes on, signed out goes to `/entrar`. If the sign-up is still open, it stays on the page with the error.
 
 - **Password change and recovery (A6), all reversible.** backend-dev.
   - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
