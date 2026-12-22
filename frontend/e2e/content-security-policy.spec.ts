@@ -44,7 +44,7 @@ for (const path of ["/", "/termos", "/componentes", "/nao-existe"]) {
   });
 }
 
-for (const path of ["/entrar", "/cadastro", "/cadastro/verificacao", "/criar-conta", "/configuracoes/perfil", "/configuracoes/membros"]) {
+for (const path of ["/entrar", "/recuperar-senha", "/redefinir-senha", "/cadastro", "/cadastro/verificacao", "/criar-conta", "/configuracoes/perfil", "/configuracoes/membros"]) {
   test(`${path} loads without a refused script`, async ({ page }) => {
     const refused = await watchRefused(page);
     if (path === "/entrar") await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
