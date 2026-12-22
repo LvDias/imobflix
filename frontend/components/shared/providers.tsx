@@ -7,6 +7,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
 import { currentUserKey } from "@/lib/session";
+import { PersonWatch } from "./person-watch";
 
 const desktopQuery = "(min-width: 1024px)";
 
@@ -43,7 +44,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <NuqsAdapter>{children}</NuqsAdapter>
+        <PersonWatch>
+          <NuqsAdapter>{children}</NuqsAdapter>
+        </PersonWatch>
         <Toaster
           position={desktop ? "bottom-right" : "bottom-center"}
           offset={desktop ? undefined : { bottom: 88 }}

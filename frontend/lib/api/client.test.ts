@@ -1,5 +1,5 @@
-import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { delay, http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { api, ApiError } from "./client";
 
@@ -86,6 +86,30 @@ describe("session refresh", () => {
   ])("fails without an API answer when the refresh gets a %s", async (_name, refresh) => {
     expiredAccess({ refresh });
     await expect(api.GET("/api/me")).rejects.toThrow();
+  });
+
+  it("a refresh that never answers does not hold the sign-out", async () => {
+    const limits: (number | undefined)[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
+      limits.push(limit);
+      const controller = new AbortController();
+      if (limits.length === 1) setTimeout(() => controller.abort(new DOMException("", "TimeoutError")), 50);
+      return controller.signal;
+    });
+    server.use(
+      http.get("*/api/me", unauthorized),
+      http.post("*/api/sessions/refresh", async () => {
+        await delay("infinite");
+        return noContent();
+      }),
+      http.post("*/api/sign-out", noContent),
+    );
+    const stuck = expect(api.GET("/api/me")).rejects.toThrow();
+    await vi.waitFor(() => expect(limits).toEqual([10_000]));
+    expect((await api.POST("/api/sign-out")).response.status).toBe(204);
+    await stuck;
+    expect(limits).toEqual([10_000, 15_000]);
+    timeout.mockRestore();
   });
 
   it("never refreshes on a wrong password", async () => {

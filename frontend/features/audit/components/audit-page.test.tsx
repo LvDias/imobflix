@@ -153,6 +153,20 @@ describe("AuditPage", () => {
     expect(onUrlUpdate).toHaveBeenCalledWith(expect.objectContaining({ queryString: "", options: expect.objectContaining({ history: "replace" }) }));
   });
 
+  it("removes the rows already on screen when access is refused", async () => {
+    server.use(
+      http.get(url, ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "1"
+          ? list([record], 45)
+          : HttpResponse.json({ error: { code: "forbidden", message: "Sem permissão" } }, { status: 403 }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("keeps the previous rows when the next page fails", async () => {
     server.use(
       http.get(url, ({ request }) =>

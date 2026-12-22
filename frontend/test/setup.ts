@@ -6,7 +6,8 @@ import { server } from "./server";
 let lock: Promise<unknown> = Promise.resolve();
 Object.defineProperty(navigator, "locks", {
   value: {
-    request: (_name: string, callback: () => unknown) => {
+    request: (_name: string, ...rest: unknown[]) => {
+      const callback = rest.at(-1) as () => unknown;
       const held = lock.then(callback);
       lock = held.catch(() => {});
       return held;

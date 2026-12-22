@@ -5,13 +5,21 @@ import { expect, owner, test } from "./test";
 
 const password = "senhalonga1!";
 
+const bia = {
+  ...owner,
+  id: "0193e0a0-0000-7000-8000-000000000003",
+  name: "Bia Exemplo",
+  email: "bia@exemplo.com",
+  workspace: { id: "0193e0a0-0000-7000-8000-000000000004", role: "assistant", permissions: ["member:read"] },
+};
+
 const unauthorized = (route: Route) =>
   route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "Entre", field: null } } });
 
 async function fakeSession(context: BrowserContext, start: { access: boolean; refresh: boolean }) {
-  const session = { ...start, refreshes: 0 };
+  const session = { ...start, refreshes: 0, user: owner };
   await context.route("**/api/me", (route) =>
-    session.access ? route.fulfill({ json: { data: owner } }) : unauthorized(route),
+    session.access ? route.fulfill({ json: { data: session.user } }) : unauthorized(route),
   );
   await context.route("**/api/sessions/refresh", async (route) => {
     session.refreshes++;
@@ -23,6 +31,7 @@ async function fakeSession(context: BrowserContext, start: { access: boolean; re
   await context.route("**/api/sign-in", (route) => {
     if (route.request().postDataJSON().password !== password) return unauthorized(route);
     session.access = session.refresh = true;
+    session.user = route.request().postDataJSON().email === bia.email ? bia : owner;
     return route.fulfill({ json: { data: { status: "signed_in" } } });
   });
   await context.route("**/api/sign-out", (route) => {
@@ -130,6 +139,58 @@ test("tabs opened together after the access expired refresh one at a time and st
   await Promise.all(pages.map((page) => page.goto("/clientes")));
   for (const page of pages) await expect(heading(page, "Clientes")).toBeVisible();
   expect(session.refreshes).toBe(1);
+});
+
+async function openAnaAudit(page: Page, context: BrowserContext) {
+  const session = await fakeSession(context, { access: true, refresh: true });
+  const record = {
+    id: "0193e0a0-0000-7000-8000-000000000005",
+    actor_id: owner.id,
+    channel: "web",
+    action: "created",
+    entity: "registro-da-ana",
+    entity_id: "0193e0a0-0000-7000-8000-000000000006",
+    changes: {},
+    occurred_at: "2026-12-21T17:05:00Z",
+  };
+  await context.route("**/api/audit-records?**", (route) =>
+    session.user === owner
+      ? route.fulfill({ json: { data: [record], meta: { page: 1, per_page: 20, total: 1 } } })
+      : route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "Sem permissão" } } }),
+  );
+  await page.goto("/configuracoes/auditoria");
+  const rows = page.getByText(record.entity).filter({ visible: true });
+  await expect(rows).toHaveCount(1);
+  return { session, rows };
+}
+
+test("an open page drops Ana's data when she leaves and Bia signs in in a second tab", async ({ page, context }) => {
+  const { rows } = await openAnaAudit(page, context);
+  const second = await context.newPage();
+  await second.goto("/configuracoes");
+  await second.getByRole("button", { name: "Sair" }).click();
+  await expect(second).toHaveURL("/entrar");
+  await expect(rows).toHaveCount(0);
+  await expect(page).toHaveURL("/entrar");
+
+  await second.getByLabel("E-mail").fill(bia.email);
+  await second.getByLabel("Senha", { exact: true }).fill(password);
+  await second.keyboard.press("Enter");
+  await expect(second).toHaveURL("/");
+  await page.goto("/configuracoes");
+  await expect(page.getByText("Bia Exemplo")).toBeVisible();
+  await expect(page.getByText("Ana Exemplo")).toHaveCount(0);
+});
+
+test("an open page drops Ana's data on focus even if it missed the notice from the other tab", async ({
+  page,
+  context,
+}) => {
+  const { session, rows } = await openAnaAudit(page, context);
+  session.user = bia;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(rows).toHaveCount(0);
+  await expect(page).toHaveURL("/");
 });
 
 test("a session ended elsewhere closes the page when the person comes back to it", async ({ page, context }) => {

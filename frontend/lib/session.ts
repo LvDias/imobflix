@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
+import { confirmPerson } from "@/lib/api/send";
 
 export const currentUserKey = ["current-user"];
 
@@ -16,6 +17,7 @@ export function useCurrentUser() {
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/me");
       if (!data) throw new ApiError(response, error);
+      confirmPerson(data.data);
       return data.data;
     },
   });

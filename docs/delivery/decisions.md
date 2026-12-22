@@ -67,6 +67,8 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Session on the web (F2), all reversible.** frontend-dev.
   - One refresh across tabs: the refresh runs inside a Web Lock, and a tab skips it when `localStorage` shows another tab has just done it. Only the time of the last refresh is stored there, never a token.
   - Sign-in, sign-out and an ended session load a full page instead of using the router, so no data or typed password of the previous person stays in memory.
+  - One page belongs to one person and workspace. A sign-in or sign-out in another tab makes every open page drop its content and start over at `/`; so does a `GET /api/me` that answers with somebody else. Every write asks `GET /api/me` first, under the lock that sign-in and sign-out also take, and is not sent if the person changed. The cost is one more request per write.
+  - A refresh gives up after 10 s and sign-in or sign-out after 15 s, so a stuck request in one tab does not hold the others.
   - The route guard runs in the browser and is only for navigation; the API is what protects the data.
   - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
   - The Configurações rows follow the permissions of `GET /api/me`, not the role name.

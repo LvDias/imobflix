@@ -29,7 +29,8 @@ export function AuditPage() {
   const query = useAuditRecords(page);
   const [lastData, setLastData] = useState<AuditData>();
   if (query.data && query.data !== lastData) setLastData(query.data);
-  const data = query.data ?? (query.isError ? lastData : undefined);
+  const refused = isRefused(query.error);
+  const data = refused ? undefined : (query.data ?? (query.isError ? lastData : undefined));
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const goTo = (next: number) => {
@@ -89,8 +90,12 @@ export function AuditPage() {
   );
 }
 
+function isRefused(error: Error | null) {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 function QueryError({ error, retrying, onRetry }: { error: Error; retrying: boolean; onRetry: () => void }) {
-  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+  if (isRefused(error)) {
     return (
       <ErrorState
         title="Acesso não permitido"

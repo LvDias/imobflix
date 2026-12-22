@@ -15,6 +15,11 @@ vi.mock("@/lib/session", async (original) => ({
   replaceDocument: vi.fn(),
 }));
 
+vi.mock("@/lib/api/send", async (original) => ({
+  ...(await original<typeof import("@/lib/api/send")>()),
+  confirmPerson: vi.fn(),
+}));
+
 const user: components["schemas"]["CurrentUserDto"] = {
   id: "0193e0a0-0000-7000-8000-000000000001",
   name: "Ana Exemplo",
