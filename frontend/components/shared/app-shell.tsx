@@ -13,7 +13,9 @@ import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
 const primaryMobile = navItems.slice(0, 4);
 const moreMobile = navItems.slice(4);
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+type Counters = Partial<Record<string, React.ReactNode>>;
+
+export function AppShell({ counters = {}, children }: { counters?: Counters; children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: user, isPending } = useCurrentUser();
   const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
@@ -27,7 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Pular para o conteúdo
       </a>
-      <Sidebar pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} />
+      <Sidebar pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} />
       <header className="sticky top-0 z-40 flex h-14 items-center border-b bg-background px-4 lg:hidden">
         <Link href="/" className="text-base font-semibold">
           {brandName}
@@ -36,14 +38,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} />
+      <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} counters={counters} />
     </div>
   );
 }
 
-type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean };
+type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean; counters: Counters };
 
-function Sidebar({ pathname, items, allowed }: NavProps) {
+function Sidebar({ pathname, items, allowed, counters }: NavProps) {
   const main = items.slice(0, -1);
   const settings = items[items.length - 1];
   return (
@@ -55,7 +57,9 @@ function Sidebar({ pathname, items, allowed }: NavProps) {
         <ul className="flex flex-1 flex-col gap-1">
           {main.map((item) => (
             <li key={item.href} aria-hidden={!allowed(item)} className="min-h-9">
-              {allowed(item) && <SidebarLink item={item} active={isActive(pathname, item.href)} />}
+              {allowed(item) && (
+                <SidebarLink item={item} active={isActive(pathname, item.href)} counter={counters[item.href]} />
+              )}
             </li>
           ))}
           <li className="mt-auto border-t border-sidebar-border pt-3">
@@ -67,7 +71,7 @@ function Sidebar({ pathname, items, allowed }: NavProps) {
   );
 }
 
-function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
+function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean; counter?: React.ReactNode }) {
   const Icon = item.icon;
   return (
     <Link
@@ -80,7 +84,10 @@ function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
       )}
     >
       <Icon className="size-5" aria-hidden />
-      {item.label}
+      <span>
+        {item.label}
+        {counter}
+      </span>
     </Link>
   );
 }
@@ -90,7 +97,7 @@ const bottomItemClass =
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
-function BottomBar({ pathname, items, allowed }: NavProps) {
+function BottomBar({ pathname, items, allowed, counters }: NavProps) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   const moreActive = moreMobile.some((item) => isActive(pathname, item.href));
@@ -155,7 +162,10 @@ function BottomBar({ pathname, items, allowed }: NavProps) {
                         )}
                       >
                         <Icon className="size-5" aria-hidden />
-                        {item.label}
+                        <span>
+                          {item.label}
+                          {counters[item.href]}
+                        </span>
                       </Link>
                     </li>
                   );

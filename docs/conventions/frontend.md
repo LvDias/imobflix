@@ -16,3 +16,16 @@ Shared fields keep text in the form; the schema of the feature turns it into wha
 - **Phone of a customer:** `InternationalPhoneField`, with `Controller`. The value is E.164 (`+5562999990000`) or `""`. Check with `isValidInternationalPhone`; show with `formatInternationalPhone`.
 - **Form in a sheet:** `FormSheet` with `FormSheetFooter` as the last item inside the `<form>`. Pass `dirty` to the footer, and closing asks before discarding. After a save, close it by changing `open`.
 - **Masked personal data:** `SensitiveField`. `recordId` is the id of the person shown: when it changes, a revealed value is forgotten.
+
+## Finance area
+
+Everything shared is in `features/finance/shared`; an area imports from there and never from another area. Behavior: `docs/product/screens/phase-3-shared.md`.
+
+- **Page:** `FinancePage` gives title, book, period, area navigation and the states without a book, and hands `{ book, period }` to its children. `period` is `"month"`, `"month-or-year"` (Lançamentos) or `"year"`; leave it out where the page has none. Pages without a single book in the address (Ajustes, Comissões, Conciliação) build on `FinanceHeader`, `BookPicker`, `PeriodPicker`, `NoBooks` and `BookNotFound`.
+- **Data:** query keys start with `financeKey(book.id)`: the "Mostrando…" announcement waits for them. Use `placeholderData: keepWithinBook(book.id)`, so the old month stays dimmed but another book's numbers never show. After any change, invalidate `["finance"]`.
+- **Block:** `FinanceBlock` draws skeleton, error and dimmed states of one query, one per part of the page. A 404 becomes "Livro não encontrado", so use it for the book's own routes, not for one record.
+- **Links:** `useFinanceAddress().href(path, params)` carries book and period. A filter that belongs to a book must be in `withoutBookFilters`, or it survives a change of book.
+- **Amounts:** `Money` shows cents; a negative number is red, because only a result or a balance can be negative. The amount of an entry is positive and gets its sign from `entryGroups`. `formatShare` cuts percentages. Forms use `amountSchema` and `dateSchema`.
+- **States:** `StatusBadge` with the maps in `statuses.ts`.
+- **Chart:** `MonthlyChart`, with `fact` as the sentence screen readers hear. `accumulated` with an opening balance is never all zeros: a page whose year has no entries shows its own text.
+- **Page title:** children of `/financeiro` get "· Financeiro" from the layout; `/financeiro` itself must write it.
