@@ -271,3 +271,21 @@ test("without the permission there is no way to a number or a file", async ({ pa
   await expect(region(page, "Arquivos")).toHaveCount(0);
   expect(asked.filter((url) => url.includes("contact-documents"))).toEqual([]);
 });
+
+test("an error under a focused field stays clear of the sheet footer at 360x800", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/clientes?novo=1");
+  const sheet = page.getByRole("dialog", { name: "Novo cliente" });
+  await sheet.getByRole("button", { name: "Mais dados" }).press("Enter");
+  const email = sheet.getByLabel("E-mail", { exact: false }).first();
+  await email.fill("x");
+  await sheet.getByRole("button", { name: "Salvar" }).press("Enter");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await sheet.locator(".overflow-y-auto").evaluate((element) => element.scrollTo(0, 0));
+  await email.focus();
+  const ids = ((await email.getAttribute("aria-describedby")) ?? "").split(" ");
+  const lastLine = await sheet.locator(`[id="${ids.at(-1)}"]`).boundingBox();
+  const footer = await sheet.getByRole("button", { name: "Cancelar" }).locator("..").boundingBox();
+  expect((footer?.y ?? 0) - ((lastLine?.y ?? 0) + (lastLine?.height ?? 0))).toBeGreaterThanOrEqual(24);
+});

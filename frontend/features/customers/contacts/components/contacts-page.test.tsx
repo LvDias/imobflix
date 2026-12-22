@@ -105,6 +105,17 @@ describe("list", () => {
     expect(search()).toHaveValue("529.982.247-25");
   });
 
+  it("keeps every prefix of a CPF typed slowly out of the address and the query", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    open("", broker, onUrlUpdate);
+    await screen.findByRole("table");
+    const user = userEvent.setup({ delay: 400 });
+    await user.type(search(), "529.982.247-25");
+    await waitFor(() => expect(searches).toEqual([{ document: "529.982.247-25", page: 1, per_page: 20 }]));
+    expect(onUrlUpdate.mock.calls.map(([{ queryString }]) => queryString).filter((q) => /\d/.test(q))).toEqual([]);
+    expect(asked.map((query) => query.get("text")).filter((text) => /\d/.test(text ?? ""))).toEqual([]);
+  }, 15_000);
+
   it.each(["529.982.247", "529.982.247-26", "Bia 529.982.247-25"])("asks nothing about %s", async (text) => {
     open();
     await screen.findByRole("table");
