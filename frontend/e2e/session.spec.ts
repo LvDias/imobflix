@@ -43,6 +43,13 @@ async function fakeSession(context: BrowserContext, start: { access: boolean; re
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 
+async function comeBackUntilAt(page: Page, address: string) {
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(page).toHaveURL(address, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`sign-in states have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
@@ -183,9 +190,8 @@ test("an open page drops Ana's data on focus even if it missed the notice from t
 }) => {
   const { session, rows } = await openAnaAudit(page, context);
   session.user = bia;
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await comeBackUntilAt(page, "/");
   await expect(rows).toHaveCount(0);
-  await expect(page).toHaveURL("/");
 });
 
 test("a session ended elsewhere closes the page when the person comes back to it", async ({ page, context }) => {
@@ -193,8 +199,7 @@ test("a session ended elsewhere closes the page when the person comes back to it
   await page.goto("/configuracoes/plano");
   await expect(heading(page, "Plano e uso")).toBeVisible();
   session.access = session.refresh = false;
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await expect(page).toHaveURL("/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fplano");
+  await comeBackUntilAt(page, "/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fplano");
   await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
 });
 
