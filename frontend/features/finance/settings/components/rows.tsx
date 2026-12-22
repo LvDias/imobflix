@@ -35,7 +35,7 @@ export function RowButton(props: React.ComponentProps<"button">) {
   );
 }
 
-export function NewButton({ children, ...props }: React.ComponentProps<"button">) {
+export function NewButton({ children, ...props }: React.ComponentProps<typeof Button>) {
   return (
     <Button {...props} className="h-11 max-md:w-full md:h-9">
       {children}

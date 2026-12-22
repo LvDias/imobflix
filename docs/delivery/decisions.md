@@ -214,6 +214,15 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Totals are calculated from the entries on each reading, not stored: nothing to keep in step when an entry changes.
 - The opening balances screen lists the current year and those with an entry or a typed balance, not every year in between.
 
+### Finance settings (3W1), all reversible. frontend-dev.
+
+- Without `?secao=`, the list of sections takes the full width also on the desktop. With a section open, from lg on, the list goes to the left and the link "← Ajustes" disappears, because the list does the same.
+- Accounts, cards, categories and balances are one list at every width, not a table from md on: few rows, two or three facts each.
+- "Nova conta bancária" and "Novo cartão" stay above the list and are not repeated in the empty state, so the focus always has where to return.
+- "Voltar ao calculado" is inside "Alterar" and asks for confirmation, because it discards a typed amount.
+- A carried opening balance shows Total and Efetivado, as the rest of the area. A typed one is the same in both and shows one amount.
+- Groups of categories are `h3`, under the `h2` of the section.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

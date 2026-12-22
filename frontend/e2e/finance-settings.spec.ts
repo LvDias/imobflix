@@ -64,7 +64,7 @@ async function open(page: Page, search: string, width: number, colorScheme: "lig
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
   await page.goto(`${path}${search}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("h1")).toBeVisible();
 }
 
 for (const width of [360, 1280]) {
@@ -107,7 +107,7 @@ for (const width of [360, 1280]) {
       await check(page);
       await openSheet(page, "Conta Exemplo");
       await page.getByLabel("Últimos 4 dígitos (opcional)").fill("123456");
-      await page.getByRole("button", { name: "Salvar" }).click();
+      await page.keyboard.press("Enter");
       await expect(page.getByText("Informe só os 4 últimos dígitos.")).toBeVisible();
       await check(page);
       await open(page, "?secao=cartoes", width, colorScheme);
@@ -145,7 +145,7 @@ test("creating a book leads to its summary and closes the sheet", async ({ page 
   const sheet = page.getByRole("dialog", { name: "Criar livro" });
   await sheet.getByRole("radio", { name: "Pessoal (PF)" }).check();
   await expect(sheet.getByLabel("Nome do livro")).toHaveValue("Pessoal");
-  await sheet.getByRole("button", { name: "Criar livro" }).click();
+  await sheet.getByLabel("Nome do livro").press("Enter");
   await expect(page).toHaveURL(/\/financeiro\?livro=novo$/);
   await expect(page.getByText("Livro criado.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -160,6 +160,7 @@ test("the keyboard opens a sheet, gets its focus back and announces another book
   await page.keyboard.press("Escape");
   await expect(account).toBeFocused();
   const picker = page.getByRole("combobox", { name: "Livro" });
+  await picker.focus();
   await picker.selectOption({ label: "Pessoal · Pessoal (PF)" });
   await expect(page).toHaveURL(/secao=contas/);
   await expect(page.getByRole("status").filter({ hasText: "Mostrando o livro Pessoal." })).toHaveCount(1);

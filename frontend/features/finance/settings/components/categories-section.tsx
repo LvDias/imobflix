@@ -75,7 +75,7 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
         <RecordSheet {...sheet} trigger={<NewButton>Nova categoria</NewButton>} title="Nova categoria">
           {(close) => <CategoryForm book={book} headingRef={headingRef} onClose={close} />}
         </RecordSheet>
-        <RecordSheet {...sheet} trigger={<NewButton>Nova subcategoria</NewButton>} title="Nova subcategoria">
+        <RecordSheet {...sheet} trigger={<NewButton variant="outline">Nova subcategoria</NewButton>} title="Nova subcategoria">
           {(close) => (
             <SubcategoryForm book={book} categories={categories} headingRef={headingRef} onClose={close} />
           )}
