@@ -6,7 +6,7 @@ import { LoadFailure } from "./load-failure";
 import { useLoadMore } from "./use-load-more";
 
 export function LoadMore({
-  query: { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage },
+  query,
   listRef,
   children,
 }: {
@@ -16,7 +16,8 @@ export function LoadMore({
   listRef: React.RefObject<HTMLElement | null>;
   children: string;
 }) {
-  const load = useLoadMore(fetchNextPage, () =>
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError } = query;
+  const load = useLoadMore(query, () =>
     [...(listRef.current?.children ?? [])].filter((row) => row instanceof HTMLElement),
   );
 
