@@ -5,6 +5,8 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { RadioField } from "@/components/shared/radio-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,8 +14,6 @@ import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { useReloadPeople, useRemoveMember, useUpdateMember, type Member } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
-import { FormSheet } from "./form-sheet";
-import { RadioField } from "./radio-field";
 import { acceptsFinanceGrant, roleOptions } from "./roles";
 
 type ManageProps = { member: Member; isOwner: boolean; listHeadingRef: React.RefObject<HTMLHeadingElement | null> };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { invalidDocument, isValidDocument } from "@/components/shared/document-number";
-import { tagsSchema } from "./tags";
+import { tagsSchema } from "@/components/shared/tags";
 
 const text = (max: number) =>
   z

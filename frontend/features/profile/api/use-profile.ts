@@ -100,14 +100,12 @@ export function useRemoveFile(kind: FileKind) {
   return useProfileWrite<void>(() => api.DELETE(`/api/profile/${kind}`));
 }
 
+export async function reveal(field: RevealedField) {
+  const { data, error, response } = await api.POST("/api/profile/reveals", { body: { field } });
+  if (!data) throw new ApiError(response, error);
+  return data.data.value;
+}
+
 export function useReveal() {
-  return useMutation({
-    networkMode: "always",
-    gcTime: 0,
-    mutationFn: async (field: RevealedField) => {
-      const { data, error, response } = await api.POST("/api/profile/reveals", { body: { field } });
-      if (!data) throw new ApiError(response, error);
-      return data.data.value;
-    },
-  });
+  return useMutation({ networkMode: "always", gcTime: 0, mutationFn: reveal });
 }

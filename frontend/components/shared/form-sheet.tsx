@@ -1,0 +1,110 @@
+"use client";
+
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { LeaveDialog } from "./leave-dialog";
+import { SubmitButton } from "./submit-button";
+
+const ReportDirty = createContext<(dirty: boolean) => void>(() => {});
+
+export function FormSheet({
+  trigger,
+  title,
+  description,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  children,
+}: {
+  trigger?: React.ReactElement;
+  title: string;
+  description?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  children: React.ReactNode;
+}) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState(false);
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && dirty) setAsking(true);
+        else onOpenChange(next);
+      }}
+    >
+      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
+      <SheetContent
+        side={wide ? "right" : "bottom"}
+        className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
+        onCloseAutoFocus={onCloseAutoFocus}
+        {...(!description && { "aria-describedby": undefined })}
+      >
+        <SheetHeader className="pr-14">
+          <SheetTitle ref={titleRef} tabIndex={-1} className="wrap-anywhere">
+            {title}
+          </SheetTitle>
+          {description && <SheetDescription>{description}</SheetDescription>}
+        </SheetHeader>
+        <div className="min-h-0 scroll-pb-24 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
+          <ReportDirty value={setDirty}>{children}</ReportDirty>
+        </div>
+        <LeaveDialog
+          open={asking}
+          onStay={() => setAsking(false)}
+          onLeave={() => {
+            setAsking(false);
+            onOpenChange(false);
+          }}
+          fallbackFocus={titleRef}
+          title="Descartar o que você digitou?"
+          description="O que você digitou será perdido."
+          leaveLabel="Descartar"
+        />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export function FormSheetFooter({
+  dirty,
+  pending,
+  pendingLabel = "Salvando…",
+  children = "Salvar",
+}: {
+  dirty: boolean;
+  pending: boolean;
+  pendingLabel?: string;
+  children?: React.ReactNode;
+}) {
+  const reportDirty = useContext(ReportDirty);
+  useEffect(() => {
+    reportDirty(dirty);
+    return () => reportDirty(false);
+  }, [dirty, reportDirty]);
+  return (
+    <div className="sticky -bottom-6 -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4">
+      <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+        {children}
+      </SubmitButton>
+      <SheetClose asChild>
+        <Button variant="outline" type="button" className="h-11 w-full">
+          Cancelar
+        </Button>
+      </SheetClose>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { allTags, tagProblem, tagsSchema, toTags } from "@/components/shared/tags";
 import { bankDetailsSchema, contactSchema, creciSchema, identificationSchema } from "./steps";
-import { allTags, tagProblem, tagsSchema, toTags } from "./tags";
 
 const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
   result.error?.issues.map(({ message }) => message) ?? [];

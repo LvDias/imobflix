@@ -2,11 +2,11 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
-import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { allTags, isListed, tagProblem, toTags, type Tags } from "../schemas/tags";
-import { focusField } from "./steps";
+import { focusField } from "./focus-field";
+import { FormField } from "./form-field";
+import { allTags, isListed, tagProblem, toTags, type Tags } from "./tags";
 
 export function TagField({
   label,

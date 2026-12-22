@@ -3,10 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
+import { OptionSelect, StateSelect } from "@/components/shared/option-select";
 import { Input } from "@/components/ui/input";
 import { creciSchema } from "../schemas/steps";
 import { FieldsGroup } from "./fields-group";
-import { OptionSelect, StateSelect } from "./option-select";
 import { PhotoField, PrivatePhoto } from "./photo-field";
 import { purposes } from "./purposes";
 import { StepForm, type StepProps } from "./step-form";

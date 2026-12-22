@@ -1,0 +1,72 @@
+"use client";
+
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useId } from "react";
+import { CircleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Delayed } from "./delayed";
+
+export function HomeBlock({
+  title,
+  count,
+  empty,
+  query,
+  headingRef,
+  action,
+  children,
+}: {
+  title: string;
+  count: number | undefined;
+  empty: string;
+  query: Pick<UseQueryResult, "isLoadingError" | "refetch">;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="h-full">
+      <Card className="h-full gap-4 p-4">
+        <h2 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+          {title}{" "}
+          {count !== undefined && <span className="tabular-nums">({count})</span>}
+        </h2>
+        {count === undefined && !query.isLoadingError && <LoadingRows />}
+        {count === undefined && query.isLoadingError && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+            <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+            Não foi possível carregar.
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              onClick={() => {
+                headingRef.current?.focus();
+                void query.refetch();
+              }}
+            >
+              Tentar de novo
+            </Button>
+          </div>
+        )}
+        {count === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+        {Boolean(count) && children}
+        {action && <div className="mt-auto">{action}</div>}
+      </Card>
+    </section>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <Delayed>
+      <div aria-busy="true" className="space-y-2">
+        <span className="sr-only">Carregando…</span>
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+      </div>
+    </Delayed>
+  );
+}

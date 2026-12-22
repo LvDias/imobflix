@@ -2,18 +2,19 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
+import { focusField } from "@/components/shared/focus-field";
 import { FormField } from "@/components/shared/form-field";
 import { formatInput } from "@/components/shared/format-input";
+import { StateSelect } from "@/components/shared/option-select";
 import { formatPhone, PhoneField } from "@/components/shared/phone-field";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { contactSchema } from "../schemas/steps";
 import { FieldsGroup } from "./fields-group";
-import { StateSelect } from "./option-select";
 import { purposes } from "./purposes";
 import { StepForm, type StepProps } from "./step-form";
-import { focusField, neededToPublish } from "./steps";
+import { neededToPublish } from "./steps";
 
 const maxPhones = 5;
 const maxSocialLinks = 10;

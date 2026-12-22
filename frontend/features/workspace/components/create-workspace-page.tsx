@@ -11,6 +11,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
+import { RadioField } from "@/components/shared/radio-field";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportContact } from "@/components/shared/support-contact";
@@ -19,7 +20,6 @@ import { ApiError } from "@/lib/api/client";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
 import { useCreateWorkspace } from "../api/use-create-workspace";
 import { profilePath } from "./profile-path";
-import { RadioField } from "./radio-field";
 
 const name = z
   .string()

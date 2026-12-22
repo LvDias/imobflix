@@ -39,11 +39,17 @@ export function LeaveDialog({
   onStay,
   onLeave,
   fallbackFocus,
+  title,
+  description,
+  leaveLabel,
 }: {
   open: boolean;
   onStay: () => void;
   onLeave: () => void;
   fallbackFocus: React.RefObject<HTMLElement | null>;
+  title: string;
+  description: string;
+  leaveLabel: string;
 }) {
   const cameFrom = useRef<Element | null>(null);
   const leaving = useRef(false);
@@ -63,8 +69,8 @@ export function LeaveDialog({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Sair sem salvar?</AlertDialogTitle>
-          <AlertDialogDescription>As alterações desta etapa serão perdidas.</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className="h-11 md:h-9">Continuar editando</AlertDialogCancel>
@@ -76,7 +82,7 @@ export function LeaveDialog({
               onLeave();
             }}
           >
-            Sair sem salvar
+            {leaveLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

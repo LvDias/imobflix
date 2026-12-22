@@ -5,13 +5,14 @@ import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { DocumentField } from "@/components/shared/document-field";
 import { FormField } from "@/components/shared/form-field";
+import { OptionSelect } from "@/components/shared/option-select";
 import { PhoneField } from "@/components/shared/phone-field";
+import { SensitiveField } from "@/components/shared/sensitive-field";
 import { Input } from "@/components/ui/input";
+import { reveal } from "../api/use-profile";
 import { bankDetailsSchema, pixTypes, type PixType } from "../schemas/steps";
 import { FieldsGroup } from "./fields-group";
-import { OptionSelect } from "./option-select";
 import { purposes } from "./purposes";
-import { SensitiveField } from "./sensitive-field";
 import { StepForm, type StepProps } from "./step-form";
 
 const accountTypes = [
@@ -26,6 +27,11 @@ const pixLabels: Record<PixType, string> = {
   random: "Chave aleatória",
 };
 const pixOptions = pixTypes.map((value) => ({ value, label: pixLabels[value] }));
+
+async function revealAccountType() {
+  const type = await reveal("bank_account_type");
+  return accountTypes.find(({ value }) => value === type)?.label ?? type;
+}
 
 const toPixType = (type: string | null | undefined) => pixTypes.find((known) => known === type) ?? "";
 
@@ -49,8 +55,10 @@ export function BankDetailsStep(props: StepProps) {
 
   type BankField = "bank_name" | "bank_branch" | "bank_account" | "bank_account_type";
   const sensitive = (field: BankField, label: string) => ({
+    recordId: "profile",
     label,
-    field,
+    name: field,
+    reveal: () => reveal(field),
     saved: own[field],
     editing: values[field] !== null,
     onEdit: () => setValue(field, "", { shouldDirty: true }),
@@ -112,7 +120,7 @@ export function BankDetailsStep(props: StepProps) {
             )}
           </SensitiveField>
         </div>
-        <SensitiveField {...sensitive("bank_account_type", "Tipo de conta")}>
+        <SensitiveField {...sensitive("bank_account_type", "Tipo de conta")} reveal={revealAccountType}>
           {(autoFocus) => (
             <FormField label="Tipo de conta" error={errors.bank_account_type?.message}>
               {(field) => (
@@ -128,7 +136,9 @@ export function BankDetailsStep(props: StepProps) {
         </SensitiveField>
         <SensitiveField
           label={savedPixType ? `Chave Pix (${pixLabels[savedPixType]})` : "Chave Pix"}
-          field="pix_key"
+          recordId="profile"
+          name="pix_key"
+          reveal={() => reveal("pix_key")}
           saved={own.pix_key}
           editing={values.pix_key !== null}
           onEdit={() => changePix(savedPixType, "")}
