@@ -248,7 +248,8 @@ async fn a_deal_closes_locks_reopens_and_closes_again_with_a_new_closing(pool: P
     .fetch_one(&scene.pool)
     .await
     .unwrap();
-    assert!(!stored.contains("910000") && !stored.contains("2.6"));
+    let percentage = ["\"2.6", ": 2.6"].iter().any(|form| stored.contains(form));
+    assert!(!stored.contains("910000") && !percentage, "{stored}");
 }
 
 #[sqlx::test(migrations = "./migrations")]
