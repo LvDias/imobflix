@@ -5,12 +5,13 @@ use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget,
 };
+use aws_lc_rs::hmac;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, InMemoryStorage, outbox};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, InMemoryStorage, clock, outbox};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -967,4 +968,112 @@ async fn changed_contacts_reach_neither_the_outbox_nor_the_audit_records_unmaske
     ] {
         assert!(!stored.contains(original), "{original}");
     }
+}
+
+fn totp(secret: &str) -> String {
+    let mut bits = 0_u64;
+    let mut key = Vec::new();
+    for (index, character) in secret.bytes().enumerate() {
+        let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+            .iter()
+            .position(|candidate| *candidate == character)
+            .unwrap();
+        bits = bits << 5 | digit as u64;
+        if index % 8 == 7 {
+            key.extend_from_slice(&bits.to_be_bytes()[3..]);
+            bits = 0;
+        }
+    }
+    let step = clock::now().unix_timestamp() / 30;
+    let key = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, &key);
+    let tag = hmac::sign(&key, &step.to_be_bytes());
+    let offset = usize::from(tag.as_ref()[19] & 0x0f);
+    let number = u32::from_be_bytes(tag.as_ref()[offset..offset + 4].try_into().unwrap());
+    format!("{:06}", (number & 0x7fff_ffff) % 1_000_000)
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
+    const PASSWORD: &str = "senhalonga1!";
+    const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
+    migrate(&pool).await.unwrap();
+    let [user_id, workspace_id] = [Uuid::now_v7(), Uuid::now_v7()];
+    sqlx::query(
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', $2, now(), now(), now(), now())",
+    )
+    .bind(user_id)
+    .bind(PASSWORD_HASH)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
+         VALUES ($1, 'Imobiliária Inventada', 'cpf', '52998224725', now(), now())",
+    )
+    .bind(workspace_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'owner', now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let router = router(pool.clone(), None);
+    let password = json!({ "email": "ana@example.com", "password": PASSWORD });
+
+    let (session, _) = send(&router, "POST", "/api/sign-in", "", password.clone()).await;
+    let body = json!({ "current_password": PASSWORD });
+    let (_, setup) = send(&router, "POST", "/api/two-factor", &session, body).await;
+    let secret = setup["data"]["secret"].as_str().unwrap();
+    let app_code = totp(secret);
+    let body = json!({ "code": app_code });
+    let (_, confirmed) = send(&router, "POST", "/api/two-factor/confirm", &session, body).await;
+    let codes: Vec<String> =
+        serde_json::from_value(confirmed["data"]["recovery_codes"].clone()).unwrap();
+    let (pending, _) = send(&router, "POST", "/api/sign-in", "", password).await;
+    let body = json!({ "code": codes[0] });
+    send(&router, "POST", "/api/sign-in/second-step", &pending, body).await;
+    let body = json!({ "current_password": PASSWORD, "code": codes[1] });
+    send(&router, "POST", "/api/two-factor/disable", &session, body).await;
+
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let audited: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT action, changes FROM audit.records \
+         WHERE entity = 'two_factor' AND workspace_id = $1 AND actor_id = $2 ORDER BY occurred_at",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        audited,
+        [
+            ("created".to_string(), json!({})),
+            ("updated".to_string(), json!({ "recovery_code": "used" })),
+            ("deleted".to_string(), json!({})),
+        ]
+    );
+    let stored: String = sqlx::query_scalar(
+        "SELECT (SELECT string_agg(payload::text, ' ') FROM kernel.outbox) \
+         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let stored = stored.to_lowercase();
+    for original in codes.iter().map(String::as_str).chain([secret, PASSWORD]) {
+        assert!(!stored.contains(&original.to_lowercase()));
+        assert!(!stored.contains(&original.replace('-', "").to_lowercase()));
+    }
+    assert!(!stored.contains(PASSWORD_HASH));
 }

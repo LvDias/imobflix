@@ -10,22 +10,29 @@ For a person who lost both the phone and the recovery codes. There is no self-se
 
 ## 2. Reset
 
-Run with `psql`, replacing the e-mail (lower case). It turns the feature off, ends every session and writes the audit record when the person has a workspace. If the e-mail has no two-step verification, `psql` says `no rows returned for \gset`: stop there and `ROLLBACK`.
+Run with `psql`, replacing the e-mail with the one shown in the account (case does not matter; keep dots and anything after a `+`). It is one statement: it turns the feature off, ends every session and writes the audit record when the person has a workspace.
 
 ```sql
-\set email 'pessoa@example.com'
-BEGIN;
-DELETE FROM auth.two_factors t USING auth.users u
- WHERE t.user_id = u.id AND u.email_normalized = :'email'
-   AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL
-RETURNING t.id AS two_factor_id, t.user_id \gset
-\echo reset :user_id
-UPDATE auth.sessions SET ended_at = now() WHERE user_id = :'user_id' AND ended_at IS NULL;
-INSERT INTO audit.records (id, event_id, workspace_id, actor_id, channel, action, entity, entity_id, changes, occurred_at)
-SELECT uuidv7(), uuidv7(), workspace_id, user_id, 'web', 'deleted', 'two_factor', :'two_factor_id', '{"by": "support"}', now()
-  FROM auth.members WHERE user_id = :'user_id' AND deleted_at IS NULL;
-COMMIT;
+WITH reset AS (
+    DELETE FROM auth.two_factors t USING auth.users u
+     WHERE t.user_id = u.id AND lower(u.email) = lower('pessoa@example.com')
+       AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL
+    RETURNING t.id, t.user_id
+), ended AS (
+    UPDATE auth.sessions s SET ended_at = now() FROM reset
+     WHERE s.user_id = reset.user_id AND s.ended_at IS NULL
+    RETURNING s.id
+), audited AS (
+    INSERT INTO audit.records (id, event_id, workspace_id, actor_id, channel, action, entity, entity_id, changes, occurred_at)
+    SELECT uuidv7(), uuidv7(), m.workspace_id, m.user_id, 'system', 'deleted', 'two_factor', reset.id, '{"by": "support"}', now()
+      FROM reset JOIN auth.members m ON m.user_id = reset.user_id AND m.deleted_at IS NULL
+    RETURNING id
+)
+SELECT reset.user_id, (SELECT count(*) FROM ended) AS sessions_ended, (SELECT count(*) FROM audited) AS audited
+  FROM reset;
 ```
+
+One row means it is done. No row means nothing changed: the e-mail is not the one of a verified account, or two-step verification is already off.
 
 ## 3. Afterwards
 

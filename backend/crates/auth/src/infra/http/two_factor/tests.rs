@@ -372,3 +372,50 @@ async fn secret_and_codes_are_in_no_table_and_changes_are_audited(pool: PgPool) 
             .all(|entry| entry["actor_id"] == enabled.user_id.to_string())
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn wrong_codes_when_turning_it_off_share_the_limit_of_the_second_step(pool: PgPool) {
+    let mut enabled = enable(&pool).await;
+    for _ in 0..5 {
+        let body = json!({ "current_password": PASSWORD, "code": "abc" });
+        let reply = post(&mut enabled.browser, "/two-factor/disable", body).await;
+        assert_eq!(reply.status, 422);
+    }
+
+    let body = json!({ "current_password": PASSWORD, "code": enabled.next_code() });
+    let limited = post(&mut enabled.browser, "/two-factor/disable", body).await;
+    assert_eq!((limited.status, limited.retry_after), (429, true));
+    let mut pending = at_second_step(&pool).await;
+    let limited = verify(&mut pending, &enabled.next_code()).await;
+    assert_eq!((limited.status, limited.retry_after), (429, true));
+    let status = enabled.browser.get("/two-factor").await;
+    assert_eq!(status.body["data"]["enabled"], true);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn wrong_codes_during_the_setup_are_limited_and_a_new_secret_does_not_reset_them(
+    pool: PgPool,
+) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    insert_user(&pool, EMAIL, "62900000001").await;
+    let mut browser = Browser::new(&pool);
+    browser.sign_in(EMAIL, PASSWORD).await;
+    start(&mut browser).await;
+    for _ in 0..5 {
+        let wrong = post(
+            &mut browser,
+            "/two-factor/confirm",
+            json!({ "code": "abc" }),
+        )
+        .await;
+        assert_eq!(wrong.status, 422);
+    }
+
+    let secret = start(&mut browser).await;
+    let code = AwsLcTotp::code(&secret, clock::now().unix_timestamp() / 30);
+    let limited = post(&mut browser, "/two-factor/confirm", json!({ "code": code })).await;
+
+    assert_eq!((limited.status, limited.retry_after), (429, true));
+    let status = browser.get("/two-factor").await;
+    assert_eq!(status.body["data"]["enabled"], false);
+}
