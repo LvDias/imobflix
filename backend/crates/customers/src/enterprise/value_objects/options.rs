@@ -1,3 +1,5 @@
+use shared_kernel::UseCaseError;
+
 macro_rules! options {
     ($($name:ident { $($variant:ident = $value:literal),+ $(,)? })+) => {
         $(
@@ -75,9 +77,30 @@ options! {
     }
 }
 
+impl LeadSource {
+    pub fn chosen_by_person(source: Option<Self>) -> Result<Option<Self>, UseCaseError> {
+        if source == Some(Self::Site) {
+            return Err(UseCaseError::validation(
+                "source",
+                "A origem Site é só para quem vem do formulário do site.",
+            ));
+        }
+        Ok(source)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_site_form_uses_the_source_site() {
+        for source in LeadSource::ALL {
+            let chosen = LeadSource::chosen_by_person(Some(*source));
+            assert_eq!(chosen.is_err(), *source == LeadSource::Site);
+        }
+        assert_eq!(LeadSource::chosen_by_person(None).unwrap(), None);
+    }
 
     #[test]
     fn options_round_trip_and_refuse_unknown_values() {

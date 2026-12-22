@@ -1,3 +1,4 @@
+mod options;
 mod stage;
 
 use axum::Router;
