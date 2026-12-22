@@ -16,8 +16,10 @@ import { useFollowUps, type FollowUp } from "./follow-ups";
 export function FollowUpItem({
   followUp,
   headingRef,
+  handOver = false,
 }: {
   followUp: FollowUp;
+  handOver?: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const reader = useCurrentMember();
@@ -26,7 +28,7 @@ export function FollowUpItem({
   const landingRef = useRef<HTMLElement>(null);
   const { action, assignee, contact, deal, due_on } = followUp;
 
-  function start(kind: "edit" | "complete", button: HTMLElement) {
+  function start(kind: "edit" | "complete" | "handOver", button: HTMLElement) {
     const next = rowRef.current && rowAfter(rowRef.current);
     open({ kind, followUp }, () => {
       const target = button.isConnected ? button : next?.isConnected ? next : headingRef.current;
@@ -73,7 +75,7 @@ export function FollowUpItem({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-md:*:flex-1">
         <Button
           variant="outline"
           type="button"
@@ -84,6 +86,17 @@ export function FollowUpItem({
           <Circle aria-hidden />
           Concluir
         </Button>
+        {handOver && (
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            aria-label={`Passar para…: ${action}`}
+            onClick={(event) => start("handOver", event.currentTarget)}
+          >
+            Passar para…
+          </Button>
+        )}
         <Button
           variant="outline"
           type="button"

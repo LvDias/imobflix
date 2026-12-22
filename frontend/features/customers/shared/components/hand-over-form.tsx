@@ -1,0 +1,72 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { useAllMembers } from "../api/use-members";
+import { followUpSchema } from "../schemas/follow-up";
+import type { FollowUpValues } from "./follow-up-form";
+import type { FollowUp } from "./follow-ups";
+import { isGone } from "./is-gone";
+import { MemberPicker } from "./member-picker";
+import { SaveFailure, showFieldFailure } from "./save-failure";
+
+export function HandOverForm({
+  followUp: { action, due_on, due_time, contact, deal },
+  onSave,
+  onSaved,
+  onGone,
+}: {
+  followUp: FollowUp;
+  onSave: (values: FollowUpValues) => Promise<unknown>;
+  onSaved: (name: string) => void;
+  onGone: () => Promise<void>;
+}) {
+  const { data: members = [] } = useAllMembers();
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm({
+    resolver: zodResolver(followUpSchema.pick({ assignee_id: true })),
+    defaultValues: { assignee_id: "" },
+  });
+  const { control, formState } = form;
+
+  const submit = form.handleSubmit(async ({ assignee_id }) => {
+    setFailure(undefined);
+    try {
+      await onSave({
+        action,
+        due_on,
+        due_time: due_time ?? null,
+        assignee_id,
+        contact_id: contact.id,
+        deal_id: deal?.id ?? null,
+      });
+    } catch (error) {
+      if (isGone(error)) await onGone();
+      else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      return;
+    }
+    onSaved(members.find(({ id }) => id === assignee_id)?.name ?? "");
+  });
+
+  return (
+    <form noValidate className="space-y-6" onSubmit={submit}>
+      {failure && <SaveFailure error={failure} />}
+      <Controller
+        control={control}
+        name="assignee_id"
+        render={({ field }) => (
+          <MemberPicker
+            ref={field.ref}
+            legend="Passar para"
+            value={field.value}
+            onChange={field.onChange}
+            error={formState.errors.assignee_id?.message}
+          />
+        )}
+      />
+      <FormSheetFooter dirty={formState.isDirty} pending={formState.isSubmitting} />
+    </form>
+  );
+}

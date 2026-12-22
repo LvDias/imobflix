@@ -1,6 +1,5 @@
 "use client";
 
-import type { UseQueryResult } from "@tanstack/react-query";
 import { useId } from "react";
 import { CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,7 @@ export function HomeBlock({
   title: string;
   count: number | undefined;
   empty: string;
-  query: Pick<UseQueryResult, "isLoadingError" | "refetch">;
+  query: { isLoadingError: boolean; refetch: () => unknown };
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   action?: React.ReactNode;
   children: React.ReactNode;

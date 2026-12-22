@@ -1,8 +1,20 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import {
+  BirthdaysBlock,
+  FirstCustomer,
+  StoppedDealsBlock,
+  TodayBlock,
+} from "@/features/customers/agenda/components/home-blocks";
+import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 
 export const metadata: Metadata = { title: "Início" };
 
+const entries: HomeEntry[] = [
+  { id: "today", permission: "customer:read", block: <TodayBlock /> },
+  { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
+  { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
+];
+
 export default function Page() {
-  return <PlaceholderPage href="/" />;
+  return <HomePage entries={entries} start={<FirstCustomer />} />;
 }

@@ -53,6 +53,15 @@ Taken by the developer of the task; all reversible. Contract in `docs/convention
 - **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
 - **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
 
+## 2026-12-22 — Phase 2, agenda and Início (W5)
+
+Taken by the developer of the task; all reversible.
+
+- **When the filter "De quem" hides everything,** the agenda says "Nada encontrado com estes filtros" with "Limpar filtros", and keeps "Nenhum follow-up" for the person's own list.
+- **An address with someone who is no longer a member,** or with "Sem responsável" for who cannot manage, shows the person's own follow-ups.
+- **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
+- **"Comece pelo primeiro cliente" appears while there is no customer at all.**
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)
