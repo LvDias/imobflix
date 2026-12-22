@@ -14,6 +14,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `lib/session.ts` | `useCurrentUser`, `useAccountEntry` (where someone without a workspace goes), `signOut`, `signInPath` (notice and return page), `replaceDocument` (its second argument is a notice the next page shows as a toast) |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |
+| `e2e-stack/` | Playwright against the real Compose stack (`make e2e-stack`), no mocks |
 
 Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it.
 

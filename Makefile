@@ -4,8 +4,9 @@ export DATABASE_URL
 COMPOSE := docker compose --env-file .env -f deploy/compose.dev.yml
 
 E2E_PORT ?= 3200
+E2E_STACK_PORT ?= 3400
 
-.PHONY: dev down check check-backend check-frontend openapi e2e e2e-run clean
+.PHONY: dev down check check-backend check-frontend openapi e2e e2e-run e2e-stack e2e-stack-up e2e-stack-run e2e-stack-down clean
 
 dev:
 	$(COMPOSE) up -d --build --wait
@@ -52,6 +53,27 @@ e2e-run:
 		kill -0 $$pid; tries=$$((tries + 1)); [ $$tries -lt 60 ]; sleep 0.5; \
 	done; \
 	env -u CI E2E_PORT=$(E2E_PORT) pnpm test:e2e --reporter=line
+
+# Six ports from E2E_STACK_PORT on. Own project, volumes and network: it never touches `make dev`.
+e2e-stack-%: export WEB_PORT := $(E2E_STACK_PORT)
+e2e-stack-%: export API_PORT := $(shell expr $(E2E_STACK_PORT) + 1)
+e2e-stack-%: export POSTGRES_PORT := $(shell expr $(E2E_STACK_PORT) + 2)
+e2e-stack-%: export RUSTFS_PORT := $(shell expr $(E2E_STACK_PORT) + 3)
+e2e-stack-%: export MAILPIT_SMTP_PORT := $(shell expr $(E2E_STACK_PORT) + 4)
+e2e-stack-%: export MAILPIT_UI_PORT := $(shell expr $(E2E_STACK_PORT) + 5)
+E2E_COMPOSE := docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml
+
+e2e-stack:
+	@trap '$(MAKE) e2e-stack-down' EXIT; $(MAKE) e2e-stack-up && $(MAKE) e2e-stack-run
+
+e2e-stack-up:
+	$(E2E_COMPOSE) up -d --build --wait
+
+e2e-stack-run:
+	cd frontend && pnpm exec playwright install chromium && pnpm exec playwright test -c playwright.stack.config.ts
+
+e2e-stack-down:
+	$(E2E_COMPOSE) down -v
 
 clean:
 	$(COMPOSE) down -v
