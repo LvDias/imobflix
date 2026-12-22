@@ -461,7 +461,7 @@ async fn a_client_that_disconnects_cannot_suppress_the_notice(pool: PgPool) {
             "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
              WHERE datname = current_database() AND wait_event_type = 'Lock')",
         )
-        .fetch_one(&mut *lock)
+        .fetch_one(&pool)
         .await
         .unwrap();
         if is_storing {
