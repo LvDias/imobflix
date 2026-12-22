@@ -7,6 +7,7 @@ mod profile;
 mod profile_steps;
 mod session;
 mod sign_up;
+mod two_factor;
 mod user;
 mod verification_code;
 
@@ -23,6 +24,7 @@ pub use profile_steps::{
 };
 pub use session::{RefreshTokenState, Session};
 pub use sign_up::{MARKETING_CONSENT_VERSION, SignUp, SignUpData, TERMS_VERSION};
+pub use two_factor::{RecoveryCode, SecondFactor, TwoFactor};
 pub use user::{User, UserData};
 pub use verification_code::{CodeState, ResendBlock, VerificationCode, VerificationCodeData};
 pub use workspace::Workspace;

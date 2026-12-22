@@ -15,6 +15,11 @@ pub const SIGN_UP: PendingFlow = PendingFlow {
     lifetime: Duration::days(7),
 };
 
+pub const SECOND_STEP: PendingFlow = PendingFlow {
+    cookie: "second_step",
+    lifetime: Duration::minutes(10),
+};
+
 impl PendingFlow {
     pub fn issue(&self, secrets: &dyn Secrets, user_id: Uuid, now: OffsetDateTime) -> String {
         let claim = format!(

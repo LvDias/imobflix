@@ -105,6 +105,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Writing the current e-mail in another way (capitals, or dots and `+` in Gmail) is refused as "Este já é o seu e-mail."
   - The notice has the date and time, as in the password one, and never shows the new address. It is sent after the commit; a failed send is logged and does not undo the change.
   - Other sessions stay open after an e-mail or phone change: no criterion asks to end them.
+- **Two-step verification (A5), all reversible.** backend-dev.
+  - TOTP is the common profile (SHA-1, 6 digits, 30 s), the only one every authenticator app reads, written over `aws-lc-rs` and tested with the RFC 6238 vectors: no new dependency. One step early or late is accepted.
+  - The API returns the secret and the `otpauth://` URI, and the frontend draws the QR code with a local library.
+  - A recovery code is 12 hexadecimal characters (48 bits), shown as `a1b2-c3d4-e5f6`. One `code` field takes app and recovery codes.
+  - Codes older than the last one used are refused too, and the code that turned the feature on does not sign in.
+  - Turning it off deletes the secret and the recovery codes instead of a soft delete: a secret nobody uses should not stay stored. The audit record remains.
+  - Audited, when the person has a workspace: on, off and each recovery code used. An unfinished setup is not.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

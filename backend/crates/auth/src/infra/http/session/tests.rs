@@ -21,21 +21,21 @@ const PASSWORD: &str = "senhalonga1!";
 const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
 #[derive(Clone)]
-struct Browser {
-    router: Router,
-    cookies: Vec<(String, String)>,
-    ip: [u8; 4],
+pub struct Browser {
+    pub router: Router,
+    pub cookies: Vec<(String, String)>,
+    pub ip: [u8; 4],
 }
 
-struct Reply {
-    status: u16,
-    body: Value,
-    set_cookies: Vec<String>,
-    retry_after: bool,
+pub struct Reply {
+    pub status: u16,
+    pub body: Value,
+    pub set_cookies: Vec<String>,
+    pub retry_after: bool,
 }
 
 impl Browser {
-    fn new(pool: &PgPool) -> Self {
+    pub fn new(pool: &PgPool) -> Self {
         let context = context(pool.clone());
         let business = Router::new().route(
             "/business",
@@ -48,14 +48,14 @@ impl Browser {
         }
     }
 
-    fn cookie(&self, name: &str) -> Option<&str> {
+    pub fn cookie(&self, name: &str) -> Option<&str> {
         self.cookies
             .iter()
             .find(|(key, _)| key.strip_prefix("__Host-") == Some(name))
             .map(|(_, value)| value.as_str())
     }
 
-    async fn send(&mut self, request: request::Builder, body: Option<Value>) -> Reply {
+    pub async fn send(&mut self, request: request::Builder, body: Option<Value>) -> Reply {
         let cookies: Vec<String> = self
             .cookies
             .iter()
@@ -98,11 +98,11 @@ impl Browser {
         }
     }
 
-    async fn get(&mut self, uri: &str) -> Reply {
+    pub async fn get(&mut self, uri: &str) -> Reply {
         self.send(Request::get(uri), None).await
     }
 
-    async fn write(&mut self, method: &str, uri: &str, body: Option<Value>) -> Reply {
+    pub async fn write(&mut self, method: &str, uri: &str, body: Option<Value>) -> Reply {
         let request = Request::builder()
             .method(method)
             .uri(uri)
@@ -110,7 +110,7 @@ impl Browser {
         self.send(request, body).await
     }
 
-    async fn sign_in(&mut self, email: &str, password: &str) -> Reply {
+    pub async fn sign_in(&mut self, email: &str, password: &str) -> Reply {
         let body = json!({ "email": email, "password": password });
         self.write("POST", "/sign-in", Some(body)).await
     }

@@ -1,0 +1,214 @@
+use std::sync::Arc;
+
+use shared_kernel::UseCaseError;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::application::limits::AuthLimits;
+use crate::application::ports::{HashPurpose, Secrets, Totp};
+use crate::application::rate_limiter::{RateLimiter, Reservation};
+use crate::enterprise::entities::{RecoveryCode, SecondFactor, TwoFactor};
+
+pub const RECOVERY_CODES: usize = 10;
+const RECOVERY_CODE_LENGTH: usize = 12;
+const RECOVERY: HashPurpose<'static> = HashPurpose::Code("recovery");
+
+#[derive(Clone)]
+pub struct TwoFactorCodes {
+    secrets: Arc<dyn Secrets>,
+    totp: Arc<dyn Totp>,
+    rate_limiter: Arc<RateLimiter>,
+    limits: AuthLimits,
+}
+
+impl TwoFactorCodes {
+    pub fn new(
+        secrets: Arc<dyn Secrets>,
+        totp: Arc<dyn Totp>,
+        rate_limiter: Arc<RateLimiter>,
+        limits: AuthLimits,
+    ) -> Self {
+        Self {
+            secrets,
+            totp,
+            rate_limiter,
+            limits,
+        }
+    }
+
+    pub async fn reserve_attempt(
+        &self,
+        user_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Reservation, UseCaseError> {
+        self.rate_limiter
+            .reserve(
+                &[(
+                    self.limits.wrong_second_factors_per_user,
+                    &user_id.to_string(),
+                )],
+                now,
+            )
+            .await
+    }
+
+    pub async fn release_attempt(&self, reservation: Reservation) -> Result<(), UseCaseError> {
+        self.rate_limiter.release(reservation).await
+    }
+
+    pub fn start(&self, user_id: Uuid) -> Result<(TwoFactor, String), UseCaseError> {
+        let id = Uuid::now_v7();
+        let secret = self.totp.generate_secret()?;
+        let encrypted = self.secrets.encrypt(&secret_context(id), &secret)?;
+        Ok((TwoFactor::new(id, user_id, encrypted), secret))
+    }
+
+    pub fn totp_step(
+        &self,
+        two_factor: &TwoFactor,
+        code: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<i64>, UseCaseError> {
+        let secret = self.secrets.decrypt(
+            &secret_context(two_factor.id()),
+            two_factor.encrypted_secret(),
+        )?;
+        self.totp.matching_step(&secret, &normalized(code), now)
+    }
+
+    pub fn find(
+        &self,
+        two_factor: &TwoFactor,
+        code: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<SecondFactor>, UseCaseError> {
+        if let Some(step) = self.totp_step(two_factor, code, now)? {
+            return Ok(Some(SecondFactor::Totp { step }));
+        }
+        let code = normalized(code);
+        Ok(two_factor
+            .unused_recovery_codes()
+            .iter()
+            .find(|stored| {
+                self.secrets
+                    .verify(RECOVERY, &format!("{}:{code}", stored.id), &stored.hash)
+            })
+            .map(|stored| SecondFactor::RecoveryCode { id: stored.id }))
+    }
+
+    pub fn generate_recovery_codes(
+        &self,
+    ) -> Result<(Vec<String>, Vec<RecoveryCode>), UseCaseError> {
+        let mut shown = Vec::with_capacity(RECOVERY_CODES);
+        let mut stored = Vec::with_capacity(RECOVERY_CODES);
+        for _ in 0..RECOVERY_CODES {
+            let id = Uuid::now_v7();
+            let mut code = self.secrets.generate_token()?;
+            code.truncate(RECOVERY_CODE_LENGTH);
+            stored.push(RecoveryCode {
+                id,
+                hash: self.secrets.hash(RECOVERY, &format!("{id}:{code}")),
+            });
+            code.insert(8, '-');
+            code.insert(4, '-');
+            shown.push(code);
+        }
+        Ok((shown, stored))
+    }
+}
+
+fn secret_context(id: Uuid) -> String {
+    format!("two_factors.encrypted_secret:{id}")
+}
+
+fn normalized(code: &str) -> String {
+    code.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|character| character.to_ascii_lowercase())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+
+    use super::*;
+    use crate::application::repositories::fakes::InMemoryRateLimitRepository;
+    use crate::infra::crypto::AwsLcTotp;
+    use crate::test_support::secrets;
+
+    fn codes() -> TwoFactorCodes {
+        let limiter = RateLimiter::new(Arc::new(InMemoryRateLimitRepository::default()), secrets());
+        TwoFactorCodes::new(
+            secrets(),
+            Arc::new(AwsLcTotp),
+            Arc::new(limiter),
+            AuthLimits::default(),
+        )
+    }
+
+    fn enabled(started: &TwoFactor, recovery_codes: Vec<RecoveryCode>) -> TwoFactor {
+        TwoFactor::restore(
+            started.id(),
+            started.user_id(),
+            started.encrypted_secret().to_vec(),
+            true,
+            recovery_codes,
+        )
+    }
+
+    #[test]
+    fn recovery_codes_are_distinct_and_ignore_case_spaces_and_hyphens() {
+        let codes = codes();
+        let (started, _) = codes.start(Uuid::now_v7()).unwrap();
+        let (shown, stored) = codes.generate_recovery_codes().unwrap();
+        let two_factor = enabled(&started, stored.clone());
+
+        let distinct: std::collections::HashSet<&String> = shown.iter().collect();
+        assert_eq!(distinct.len(), 10);
+        for (code, stored) in shown.iter().zip(&stored) {
+            assert_eq!(code.len(), 14);
+            assert!(!stored.hash.contains(&code.replace('-', "")));
+            for typed in [
+                code.clone(),
+                code.to_uppercase(),
+                code.replace('-', " "),
+                format!(" {} ", code.replace('-', "")),
+            ] {
+                assert_eq!(
+                    codes.find(&two_factor, &typed, clock::now()).unwrap(),
+                    Some(SecondFactor::RecoveryCode { id: stored.id })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_recovery_hash_is_worthless_under_another_id() {
+        let codes = codes();
+        let (started, _) = codes.start(Uuid::now_v7()).unwrap();
+        let (shown, stored) = codes.generate_recovery_codes().unwrap();
+        let moved = RecoveryCode {
+            id: Uuid::now_v7(),
+            hash: stored[0].hash.clone(),
+        };
+
+        let found = codes.find(&enabled(&started, vec![moved]), &shown[0], clock::now());
+
+        assert_eq!(found.unwrap(), None);
+    }
+
+    #[test]
+    fn a_secret_cannot_be_read_from_another_row() {
+        let codes = codes();
+        let (started, _) = codes.start(Uuid::now_v7()).unwrap();
+        let swapped = TwoFactor::new(
+            Uuid::now_v7(),
+            started.user_id(),
+            started.encrypted_secret().to_vec(),
+        );
+
+        assert!(codes.totp_step(&started, "", clock::now()).is_ok());
+        assert!(codes.totp_step(&swapped, "", clock::now()).is_err());
+    }
+}

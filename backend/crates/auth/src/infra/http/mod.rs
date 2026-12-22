@@ -10,6 +10,7 @@ mod protection;
 mod session;
 pub mod session_cookies;
 mod sign_up;
+mod two_factor;
 pub mod workspace;
 
 use axum::{Router, middleware};
@@ -40,6 +41,7 @@ impl OpenApi for ApiDoc {
             .merge_from(password::ApiDoc::openapi())
             .merge_from(profile::ApiDoc::openapi())
             .merge_from(contact_change::ApiDoc::openapi())
+            .merge_from(two_factor::ApiDoc::openapi())
     }
 }
 
@@ -54,6 +56,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(password::router(&context))
         .merge(profile::router(&context))
         .merge(contact_change::router(&context))
+        .merge(two_factor::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,
