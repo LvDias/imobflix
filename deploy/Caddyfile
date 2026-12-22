@@ -1,13 +1,20 @@
 {
 	admin off
 	persist_config off
+	servers {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		timeouts {
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}
+	}
 }
 
-:80 {
-	encode
-
+(security_headers) {
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
@@ -16,11 +23,58 @@
 		-X-Powered-By
 	}
 
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+:80 {
+	@https header X-Forwarded-Proto https
+	import security_headers
+
+	handle /api/webhooks* {
+		respond 404
+	}
+
 	handle /api/* {
-		reverse_proxy api:8080
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy api:8080 {
+			header_up X-Forwarded-For {client_ip}
+			transport http {
+				response_header_timeout 60s
+			}
+		}
 	}
 
 	handle {
+		encode
 		reverse_proxy web:3000
+	}
+
+	handle_errors {
+		import security_headers
+		respond {err.status_code}
+	}
+}
+
+:9000 {
+	@https header X-Forwarded-Proto https
+	import security_headers
+
+	@file {
+		method GET HEAD
+		path /imobflix-private/*
+	}
+	handle @file {
+		reverse_proxy rustfs:9000
+	}
+
+	handle {
+		respond 404
+	}
+
+	handle_errors {
+		import security_headers
+		respond {err.status_code}
 	}
 }

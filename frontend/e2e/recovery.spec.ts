@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { brandName } from "../lib/brand";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 const password = "senhalonga1!";
@@ -41,16 +41,6 @@ const openSecondStep = (context: BrowserContext) =>
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 
-async function expectAccessible(page: Page, width: number, colorScheme: string) {
-  await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-}
-
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`recovery and second step have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
@@ -62,23 +52,23 @@ for (const width of [360, 1280]) {
       await expect(page).toHaveTitle(`Recuperar senha · ${brandName}`);
       await page.getByRole("button", { name: "Enviar link" }).click();
       await expect(page.getByText("Informe um e-mail válido, como nome@exemplo.com.")).toBeVisible();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
       await page.getByLabel("E-mail").fill(`${"a".repeat(60)}@exemplo.com`);
       await page.keyboard.press("Enter");
       await expect(heading(page, "Confira seu e-mail")).toBeFocused();
       await page.getByRole("button", { name: "Enviar de novo" }).click();
       await expect(page.getByText("Pedido enviado.")).toBeVisible();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
 
       await page.goto("/redefinir-senha#token=vencido");
       await page.getByLabel("Nova senha").fill("curta");
       await page.keyboard.press("Enter");
       await expect(page.getByText("Use pelo menos 10 caracteres.")).toBeVisible();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
       await page.getByLabel("Nova senha").fill(password);
       await page.keyboard.press("Enter");
       await expect(heading(page, "Este link não vale mais")).toBeFocused();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
 
       await openSecondStep(context);
       await page.goto("/entrar/verificacao");
@@ -86,10 +76,10 @@ for (const width of [360, 1280]) {
       await page.getByRole("textbox", { name: "Código do aplicativo" }).fill("000000");
       await page.keyboard.press("Enter");
       await expect(page.getByText(/^Código incorreto\./)).toBeVisible();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
       await page.getByRole("button", { name: "Usar um código de recuperação" }).click();
       await expect(page.getByRole("textbox", { name: "Código de recuperação" })).toBeFocused();
-      await expectAccessible(page, width, colorScheme);
+      await expectAccessible(page, width);
     });
   }
 }

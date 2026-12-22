@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
+import { headers } from "next/headers";
 import { Providers } from "@/components/shared/providers";
 import { brandName } from "@/lib/brand";
 import "./globals.css";
@@ -10,11 +11,14 @@ export const metadata: Metadata = {
   title: { template: `%s · ${brandName}`, default: brandName },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const instant = false;
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="pt-BR" className={`${geist.variable} antialiased`} suppressHydrationWarning>
       <body>
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   );

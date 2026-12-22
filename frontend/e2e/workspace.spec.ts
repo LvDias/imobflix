@@ -1,23 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
 const refuse = (route: Route, status: number, field: string | null = null, message = "Erro") =>
   route.fulfill({ status, json: { error: { code: "error", field, message } } });
-
-async function expectAccessible(page: Page, width: number) {
-  const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
-  await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-}
 
 async function view(page: Page, width: number, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });

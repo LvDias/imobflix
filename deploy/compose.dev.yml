@@ -4,6 +4,7 @@ services:
   postgres:
     image: postgres:18.7
     container_name: imobflix-postgres
+    command: ["-c", "max_connections=300"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -59,8 +60,6 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
       APP_ENV: ${APP_ENV:?}
       APP_ADDR: 0.0.0.0:8080
-      DEV_WORKSPACE_ID: ${DEV_WORKSPACE_ID:?}
-      DEV_USER_ID: ${DEV_USER_ID:?}
       AUTH_HMAC_KEY: ${AUTH_HMAC_KEY:?}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?}
       AUTH_JWT_KEY: ${AUTH_JWT_KEY:?}
@@ -79,6 +78,7 @@ services:
       PHONE_CODE_DAILY_CEILING_CENTS: ${PHONE_CODE_DAILY_CEILING_CENTS:-2000}
       PHONE_CODE_PRICE_MILLS: ${PHONE_CODE_PRICE_MILLS:-35}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
+      NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
@@ -95,6 +95,9 @@ services:
       context: ../frontend
       args:
         NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
+    environment:
+      WEB_URL: ${WEB_URL:?}
+      S3_PUBLIC_ENDPOINT: http://localhost:${RUSTFS_PORT:-9000}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

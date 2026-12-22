@@ -17,7 +17,9 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 
 Session: `features/session/components/session-guard.tsx` wraps every `(app)` page, so `useCurrentUser().data` is there and has a workspace. Whatever starts, ends or changes the session (sign-in, sign-out, creating or joining a workspace) navigates with `replaceDocument`, never the router: Next keeps hidden pages, typed passwords and cached data alive between routes.
 
-`e2e/test.ts` exports a `test` signed in as the owner; import it instead of `@playwright/test`.
+`e2e/test.ts` exports a `test` signed in as the owner; import it instead of `@playwright/test`. For axe, call `expectAccessible` of `e2e/axe.ts`: it waits for the theme, fonts and transitions.
+
+`proxy.ts` sets the page CSP with a nonce per request, so the root layout renders every page on request (`instant = false`). Never put a `<Suspense>` above `<html>`: React rebuilds the element and the theme class is lost. Next puts the nonce on its own scripts; an inline script of ours needs the `x-nonce` request header. A new external origin for images goes in that policy. `instrumentation-client.ts` turns off Zod's `eval` probe, which the policy would report on every form.
 
 Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` (starts its own dev server on `E2E_PORT`, default 3100), `pnpm gen:api` (after `openapi.json` changes).
 

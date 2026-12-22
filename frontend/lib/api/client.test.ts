@@ -112,6 +112,29 @@ describe("session refresh", () => {
     timeout.mockRestore();
   });
 
+  it("a slow resend of a sign-up code does not hold a confirmation", async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post("*/api/sign-ups/current/phone/codes", async () => {
+        await slow;
+        return HttpResponse.json({ data: { completed: false } });
+      }),
+      http.post("*/api/sign-ups/current/email/confirm", () => HttpResponse.json({ data: { completed: false } })),
+    );
+    const locked = vi.spyOn(navigator.locks, "request");
+    const resend = api.POST("/api/sign-ups/current/{channel}/codes", { params: { path: { channel: "phone" } } });
+    const confirm = await api.POST("/api/sign-ups/current/{channel}/confirm", {
+      params: { path: { channel: "email" } },
+      body: { code: "123456" },
+    });
+    expect(confirm.response.status).toBe(200);
+    expect(locked).toHaveBeenCalledTimes(1);
+    release();
+    expect((await resend).response.status).toBe(200);
+    locked.mockRestore();
+  });
+
   it("never refreshes on a wrong password", async () => {
     const { calls } = expiredAccess({ refresh: noContent });
     server.use(http.post("*/api/sign-in", unauthorized));

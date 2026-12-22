@@ -11,7 +11,7 @@ make dev
 
 `make dev` returns when every service is healthy. It builds the API and web images and starts everything (the first build takes a few minutes).
 
-Open `http://localhost:3000`. Caddy (`deploy/Caddyfile`) answers there: `/api/*` goes to the API and everything else to the web app, the same layout as production. Check it with `curl http://localhost:3000/api/health`.
+Open `http://localhost:3000`. Caddy (`deploy/Caddyfile`) answers there: `/api/*` goes to the API and everything else to the web app, the same layout as production (`deploy.md`). Check it with `curl http://localhost:3000/api/health`.
 
 The web container runs the production build, so it does not reload on code changes: run `make dev` again to rebuild. For hot reload, keep the stack up and run `pnpm install` once, then `pnpm dev --port 3001` in `frontend/`; Next sends `/api/*` to `API_URL` (default `http://localhost:8080`).
 
