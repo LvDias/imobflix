@@ -5,6 +5,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::postgres_position_repository::read;
+use crate::application::calculation::away_from_requests;
 use crate::application::repositories::traits::NetWorthRepository;
 use crate::enterprise::entities::{Loan, LoanData, NetWorth, RiskTotal};
 use crate::enterprise::value_objects::Risk;
@@ -67,7 +68,8 @@ impl NetWorthRepository for PostgresNetWorthRepository {
         .collect::<Result<Vec<_>, UseCaseError>>()?;
         let loans = read::<LoanData>(&mut tx, workspace_id, book_id, None).await?;
         tx.commit().await?;
-        let outstanding = loans.iter().map(Loan::outstanding).sum();
+        let outstanding =
+            away_from_requests(move || loans.iter().map(Loan::outstanding).sum()).await?;
         Ok(NetWorth::new(assets, &risks, outstanding, card_debts))
     }
 }

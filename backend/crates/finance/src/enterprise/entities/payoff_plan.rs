@@ -1,9 +1,10 @@
 use std::cmp::Reverse;
 
+use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use super::CardDebt;
-use crate::enterprise::value_objects::{Amount, MonthlyRate};
+use crate::enterprise::value_objects::{Amount, interest_on};
 
 const MAX_MONTHS: u16 = 600;
 
@@ -26,7 +27,7 @@ pub struct PayoffPlan {
 
 struct OpenDebt {
     id: Uuid,
-    rate: MonthlyRate,
+    fraction: Decimal,
     payment: i64,
     balance: i64,
     interest: i64,
@@ -39,7 +40,7 @@ impl OpenDebt {
         let data = debt.data();
         Self {
             id: debt.id(),
-            rate: data.monthly_rate,
+            fraction: data.monthly_rate.fraction(),
             payment: data.monthly_payment.cents(),
             balance: data.balance.cents(),
             interest: 0,
@@ -54,7 +55,7 @@ impl OpenDebt {
 
     fn add_interest(&mut self) {
         if self.is_moving() {
-            let interest = self.rate.interest_on(self.balance);
+            let interest = interest_on(self.balance, self.fraction);
             self.balance += interest;
             self.interest += interest;
         }
@@ -100,7 +101,9 @@ impl PayoffPlan {
                 left += debt.payment - debt.receive(debt.payment);
             }
             for debt in &mut open {
-                left -= debt.receive(left);
+                if !debt.is_beyond_the_limit {
+                    left -= debt.receive(left);
+                }
                 debt.close_month(month);
             }
         }
@@ -148,6 +151,7 @@ impl PayoffPlan {
 mod tests {
     use super::*;
     use crate::enterprise::entities::CardDebtData;
+    use crate::enterprise::value_objects::MonthlyRate;
     use crate::test_support::{card_debt_data, cents};
 
     fn debt(balance: i64, rate: &str, payment: i64) -> CardDebt {
@@ -199,6 +203,11 @@ mod tests {
             [(runaway.id(), None), (calm.id(), payoff(10, 0))]
         );
         assert_eq!(plan.total(), None);
+        let with_extra = PayoffPlan::new(&[runaway.clone(), calm.clone()], 100);
+        assert_eq!(
+            with_extra.debts(),
+            [(runaway.id(), None), (calm.id(), payoff(6, 0))]
+        );
     }
 
     #[test]

@@ -229,6 +229,12 @@ async fn a_repeated_action_writes_once_and_a_card_removed_meanwhile_is_refused(p
         ids.push(id.unwrap());
     }
     assert_eq!(ids[0], ids[1]);
+    let find = async |action: &Action| {
+        let positions: &dyn PositionRepository<AssetData> = scene.positions.as_ref();
+        positions.registered_by(action).await.unwrap()
+    };
+    assert_eq!(find(&action).await, Some(ids[0]));
+    assert_eq!(find(&scene.action::<AssetData>()).await, None);
     assert_eq!(scene.list::<AssetData>().await.len(), 1);
     assert_eq!(scene.count("kernel.outbox").await, 1);
 
@@ -237,11 +243,14 @@ async fn a_repeated_action_writes_once_and_a_card_removed_meanwhile_is_refused(p
         ..card_debt_data()
     };
     let debt = scene.create(with_card.clone()).await.unwrap();
+    let without_card = scene.create(card_debt_data()).await.unwrap();
     sqlx::query("UPDATE finance.cards SET deleted_at = now()")
         .execute(&scene.pool)
         .await
         .unwrap();
     let refused = scene.create(with_card.clone()).await;
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    let refused = scene.update(&without_card, with_card.clone()).await;
     assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
     let kept = CardDebtData {
         balance: cents(5),

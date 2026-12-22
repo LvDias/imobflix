@@ -5,7 +5,7 @@ use sqlx::postgres::{PgArguments, Postgres};
 use sqlx::query::QueryAs;
 use uuid::Uuid;
 
-use super::entry_store::{EntryRow, entry_columns};
+use super::entry_store::{EntryRow, claimed_records, entry_columns};
 use crate::application::action::Action;
 use crate::application::repositories::traits::{EntryFilter, EntryListRepository, EntryPage};
 use crate::enterprise::entities::{Entry, Installment};
@@ -75,16 +75,7 @@ fn filtered<'q, O>(
 #[async_trait]
 impl EntryListRepository for PostgresEntryListRepository {
     async fn registered_by(&self, action: &Action) -> Result<Option<Vec<Uuid>>, UseCaseError> {
-        Ok(sqlx::query_scalar(
-            "SELECT record_ids FROM finance.actions \
-             WHERE workspace_id = $1 AND user_id = $2 AND operation = $3 AND id = $4",
-        )
-        .bind(action.workspace_id)
-        .bind(action.user_id)
-        .bind(action.operation)
-        .bind(action.id)
-        .fetch_optional(&self.pool)
-        .await?)
+        claimed_records(&self.pool, action).await
     }
 
     async fn list(

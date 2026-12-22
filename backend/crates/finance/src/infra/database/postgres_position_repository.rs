@@ -10,7 +10,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{AssertSqlSafe, FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::entry_store::claim_action;
+use super::entry_store::{claim_action, claimed_records};
 use super::references::{Reference, hold_references};
 use crate::application::action::Action;
 use crate::application::position_data::PositionData;
@@ -145,6 +145,11 @@ impl<D: StoredPosition> PositionRepository<D> for PostgresPositionRepository {
         Ok(read(&mut conn, workspace_id, book_id, Some(id))
             .await?
             .pop())
+    }
+
+    async fn registered_by(&self, action: &Action) -> Result<Option<Uuid>, UseCaseError> {
+        let records = claimed_records(&self.pool, action).await?;
+        Ok(records.and_then(|ids| ids.first().copied()))
     }
 
     async fn create(

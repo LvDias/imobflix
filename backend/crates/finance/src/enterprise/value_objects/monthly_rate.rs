@@ -36,10 +36,6 @@ impl MonthlyRate {
         self.0
     }
 
-    pub fn interest_on(self, cents: i64) -> i64 {
-        whole_cents(Decimal::from(cents) * self.fraction())
-    }
-
     pub fn present_value(self, installment: i64, remaining: u16) -> i64 {
         let factor = Decimal::ONE + self.fraction();
         let mut value = Decimal::from(installment);
@@ -51,7 +47,7 @@ impl MonthlyRate {
         whole_cents(sum)
     }
 
-    fn fraction(self) -> Decimal {
+    pub fn fraction(self) -> Decimal {
         self.0 / Decimal::ONE_HUNDRED
     }
 
@@ -61,6 +57,10 @@ impl MonthlyRate {
             "Informe uma taxa de 0 a 100%, com até 4 casas decimais.",
         )
     }
+}
+
+pub fn interest_on(cents: i64, fraction: Decimal) -> i64 {
+    whole_cents(Decimal::from(cents) * fraction)
 }
 
 fn whole_cents(value: Decimal) -> i64 {
@@ -124,7 +124,7 @@ mod tests {
             ("100", Amount::MAX_CENTS, Amount::MAX_CENTS),
         ] {
             let rate = MonthlyRate::parse("monthly_rate", rate).unwrap();
-            assert_eq!(rate.interest_on(cents), expected, "{rate}");
+            assert_eq!(interest_on(cents, rate.fraction()), expected, "{rate}");
         }
     }
 

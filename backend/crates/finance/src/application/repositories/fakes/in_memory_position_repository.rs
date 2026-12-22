@@ -90,6 +90,12 @@ impl<D: PositionData> PositionRepository<D> for InMemoryPositionRepository<D> {
         Ok(records.into_iter().find(|record| record.id() == id))
     }
 
+    async fn registered_by(&self, action: &Action) -> Result<Option<Uuid>, UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let done = state.actions.iter().find(|(done, _)| done == action);
+        Ok(done.map(|(_, id)| *id))
+    }
+
     async fn create(
         &self,
         record: &BookRecord<D>,

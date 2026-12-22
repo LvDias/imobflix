@@ -1,6 +1,7 @@
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::calculation::away_from_requests;
 use crate::application::usecases::position::{PositionDesk, PositionDetails};
 use crate::enterprise::entities::{CardDebtData, PayoffPlan, sort_by_payoff_order};
 
@@ -29,9 +30,14 @@ impl ListCardDebtsUseCase {
         request: ListCardDebtsRequest,
     ) -> Result<ListCardDebtsResponse, UseCaseError> {
         let mut debts = self.desk.list(actor, request.book_id).await?;
-        sort_by_payoff_order(&mut debts);
+        let (debts, plan) = away_from_requests(move || {
+            sort_by_payoff_order(&mut debts);
+            let plan = PayoffPlan::new(&debts, 0);
+            (debts, plan)
+        })
+        .await?;
         Ok(ListCardDebtsResponse {
-            plan: PayoffPlan::new(&debts, 0),
+            plan,
             total: debts.iter().map(|debt| debt.data().balance.cents()).sum(),
             data: self.desk.details(actor, request.book_id, debts).await?,
         })

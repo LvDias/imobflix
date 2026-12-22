@@ -196,8 +196,17 @@ async fn a_debt_takes_an_active_card_of_its_book_and_keeps_one_removed_later() {
     };
     let foreign = scene.register(&desk, with_card(scene.personal.card)).await;
     assert_eq!(field(foreign).as_deref(), Some("card"));
-    let debt = scene.register(&desk, with_card(scene.company.card)).await;
-    let debt = debt.unwrap();
+    let action_id = Uuid::now_v7();
+    let send = async || {
+        let request = RegisterPositionRequest {
+            book_id: scene.book_id(),
+            action_id,
+            data: with_card(scene.company.card),
+        };
+        let use_case = RegisterPositionUseCase::new(desk.clone());
+        use_case.handle(&scene.owner, request).await
+    };
+    let debt = send().await.unwrap().data.record;
 
     let card = &scene.company.book.cards[0];
     scene.entries.set_catalog(BookCatalog {
@@ -213,6 +222,7 @@ async fn a_debt_takes_an_active_card_of_its_book_and_keeps_one_removed_later() {
     });
     let refused = scene.register(&desk, with_card(scene.company.card)).await;
     assert_eq!(field(refused).as_deref(), Some("card"));
+    assert_eq!(send().await.unwrap().data.record, debt);
     let kept = CardDebtData {
         balance: cents(1),
         ..with_card(scene.company.card)

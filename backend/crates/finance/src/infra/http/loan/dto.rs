@@ -4,7 +4,7 @@ use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::application::usecases::loan::list::ListLoansResponse;
+use crate::application::usecases::loan::list::{ListLoansResponse, ListedLoan};
 use crate::application::usecases::loan::pay::PayLoanRequest;
 use crate::enterprise::entities::{Loan, LoanData, LoanPayment};
 use crate::enterprise::value_objects::{Amount, BillingDay, MonthlyRate};
@@ -31,8 +31,8 @@ pub struct LoanDto {
     external_reference: Option<String>,
 }
 
-impl From<&Loan> for LoanDto {
-    fn from(loan: &Loan) -> Self {
+impl LoanDto {
+    fn new(loan: &Loan, outstanding: i64) -> Self {
         let data = loan.data().clone();
         Self {
             id: loan.id(),
@@ -44,7 +44,7 @@ impl From<&Loan> for LoanDto {
             remaining_installments: loan.remaining(),
             next_due_on: data.next_due_on,
             monthly_rate: data.monthly_rate.map(|rate| rate.to_string()),
-            outstanding: loan.outstanding(),
+            outstanding,
             external_reference: data.external_reference,
         }
     }
@@ -57,7 +57,9 @@ pub struct LoanResponse {
 
 impl From<&Loan> for LoanResponse {
     fn from(loan: &Loan) -> Self {
-        Self { data: loan.into() }
+        Self {
+            data: LoanDto::new(loan, loan.outstanding()),
+        }
     }
 }
 
@@ -70,7 +72,11 @@ pub struct LoanListResponse {
 impl From<ListLoansResponse> for LoanListResponse {
     fn from(response: ListLoansResponse) -> Self {
         Self {
-            data: response.data.iter().map(Into::into).collect(),
+            data: response
+                .data
+                .iter()
+                .map(|ListedLoan { loan, outstanding }| LoanDto::new(loan, *outstanding))
+                .collect(),
             total: response.total,
         }
     }

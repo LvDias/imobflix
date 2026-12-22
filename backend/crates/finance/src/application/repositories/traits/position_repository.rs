@@ -21,6 +21,8 @@ pub trait PositionRepository<D: PositionData>: Send + Sync {
         id: Uuid,
     ) -> Result<Option<BookRecord<D>>, UseCaseError>;
 
+    async fn registered_by(&self, action: &Action) -> Result<Option<Uuid>, UseCaseError>;
+
     async fn create(
         &self,
         record: &BookRecord<D>,

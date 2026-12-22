@@ -32,14 +32,19 @@ impl<D: PositionData> RegisterPositionUseCase<D> {
         request: RegisterPositionRequest<D>,
     ) -> Result<RegisterPositionResponse<D>, UseCaseError> {
         let book = self.desk.book_access.open(actor, request.book_id).await?;
-        self.desk
-            .check_card(actor, book.id(), &request.data, None)
-            .await?;
-        let record = BookRecord::new(actor.workspace_id(), book.id(), request.data)?;
-        let event = audit::created(actor, D::ENTITY, record.id(), audit_fields(&record))?;
         let action = Action::new(actor, D::REGISTER, request.action_id);
         let repository = &self.desk.position_repository;
-        let id = repository.create(&record, &action, &event).await?;
+        let id = match repository.registered_by(&action).await? {
+            Some(id) => id,
+            None => {
+                self.desk
+                    .check_card(actor, book.id(), &request.data, None)
+                    .await?;
+                let record = BookRecord::new(actor.workspace_id(), book.id(), request.data)?;
+                let event = audit::created(actor, D::ENTITY, record.id(), audit_fields(&record))?;
+                repository.create(&record, &action, &event).await?
+            }
+        };
         let record = repository
             .find(actor.workspace_id(), book.id(), id)
             .await?

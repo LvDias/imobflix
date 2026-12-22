@@ -1,6 +1,7 @@
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::calculation::away_from_requests;
 use crate::application::usecases::position::PositionDesk;
 use crate::enterprise::entities::{CardDebtData, PayoffPlan, Saving};
 use crate::enterprise::value_objects::Amount;
@@ -41,8 +42,13 @@ impl SimulatePayoffUseCase {
                 "Informe um valor de zero até o limite.",
             ));
         }
-        let without_extra = PayoffPlan::new(&debts, 0);
-        let with_extra = PayoffPlan::new(&debts, request.extra);
+        let (without_extra, with_extra) = away_from_requests(move || {
+            (
+                PayoffPlan::new(&debts, 0),
+                PayoffPlan::new(&debts, request.extra),
+            )
+        })
+        .await?;
         Ok(SimulatePayoffResponse {
             data: PayoffSimulation {
                 saving: with_extra.saving_over(&without_extra),

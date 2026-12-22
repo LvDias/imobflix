@@ -191,8 +191,21 @@ async fn a_loan_is_paid_only_from_its_own_book_by_who_opens_it() {
     let request = || ListLoansRequest {
         book_id: scene.book_id(),
     };
+    loans.register().await;
     let listed = use_case.handle(&scene.owner, request()).await.unwrap();
-    assert_eq!(listed.total, listed.data[0].outstanding());
+    let owed: Vec<i64> = listed
+        .data
+        .iter()
+        .map(|listed| listed.outstanding)
+        .collect();
+    let expected: Vec<i64> = listed
+        .data
+        .iter()
+        .map(|listed| listed.loan.outstanding())
+        .collect();
+    assert_eq!(owed, expected);
+    assert_ne!(owed[0], owed[1]);
+    assert_eq!(listed.total, owed[0] + owed[1]);
     let refused = use_case.handle(&scene.outsider, request()).await;
     assert_eq!(status(refused), 404);
 }
