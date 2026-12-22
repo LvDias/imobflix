@@ -1,5 +1,6 @@
 mod config;
 mod dispatcher;
+mod finance_members;
 mod gateways;
 mod healthcheck;
 mod http;
@@ -93,7 +94,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     audit::migrate(pool).await?;
     auth::migrate(pool).await?;
     billing::migrate(pool).await?;
-    customers::migrate(pool).await
+    customers::migrate(pool).await?;
+    finance::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

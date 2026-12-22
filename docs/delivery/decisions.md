@@ -95,6 +95,16 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **F27. Starting categories of Resgate,** one per risk, in PJ and PF: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco". Without them a new book has no category for its first redemption. The names differ from those of Investimento because active names are unique in a book. Accepted by the Maestro on 2026-12-22.
 - **F28. A redemption carries only the amount invested; the yield is a Receita,** so the gain enters Resultado. In this phase a statement line that joins the two stays out of the import and is entered by hand, with a warning on the screen. Accepted by the Maestro on 2026-12-22.
 
+### Finance base (3B), all reversible. backend-dev.
+
+- Access to a book belongs to the membership, not to the user, so an invitation after a removal starts from zero without finance listening to `auth`.
+- The group is stored in the entry too, tied to the category by a foreign key. The database itself then refuses to change the group of a category in use; an entry already removed counts as use.
+- A new entry on something removed a moment before gets 409, instead of entering a removed card or book.
+- A payment of an invoice cannot be undone after its card was removed: the entries would wait on a card that is no longer there (criterion 14).
+- The id of an action belongs to who sent it and to the kind of action, and is kept without an expiry date: one small row per creation.
+- An entry has a date from 1900 to 2199, a description of up to 200 characters, "(1/N)" included, and a note of up to 2,000. Names have up to 60. A monthly rate goes from 0 to 100% with 4 places.
+- The audit of an entry has its values, description included, because only the owner reads it. Of the note, it only says that it changed.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

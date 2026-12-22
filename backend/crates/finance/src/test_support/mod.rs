@@ -1,0 +1,253 @@
+pub mod fictional_year;
+
+use shared_kernel::{Actor, Channel};
+use sqlx::PgPool;
+use time::macros::date;
+use uuid::Uuid;
+
+use crate::application::ports::FinanceMember;
+use crate::enterprise::entities::{
+    Account, AccountData, Book, BookCatalog, Card, CardData, Category, CategoryData, EntryData,
+    Subcategory, SubcategoryData,
+};
+use crate::enterprise::value_objects::{
+    Amount, BillingDay, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, LastDigits,
+    PaymentMethod, Risk,
+};
+
+pub async fn migrated(pool: &PgPool) {
+    shared_kernel::migrate(pool).await.unwrap();
+    crate::migrate(pool).await.unwrap();
+}
+
+pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
+    let permissions = permissions.iter().map(ToString::to_string).collect();
+    Actor::new(Uuid::now_v7(), workspace_id, permissions, Channel::Web)
+}
+
+pub fn owner(workspace_id: Uuid) -> Actor {
+    actor(workspace_id, &["finance:access", "finance:manage"])
+}
+
+pub fn member(user_id: Uuid) -> FinanceMember {
+    FinanceMember {
+        id: Uuid::now_v7(),
+        user_id,
+        name: "Pessoa Inventada".into(),
+        is_owner: false,
+    }
+}
+
+pub fn cents(cents: i64) -> Amount {
+    Amount::new("amount", cents).unwrap()
+}
+
+pub struct Catalog {
+    pub book: BookCatalog,
+    pub subcategory: Uuid,
+    pub account: Uuid,
+    pub card: Uuid,
+}
+
+impl Catalog {
+    pub fn new() -> Self {
+        Self::for_book(Uuid::now_v7(), Uuid::now_v7())
+    }
+
+    pub fn for_book(workspace_id: Uuid, book_id: Uuid) -> Self {
+        let categories = EntryGroup::ALL
+            .iter()
+            .map(|group| {
+                let data = CategoryData {
+                    name: format!("Categoria {}", group.as_str()),
+                    group: *group,
+                    risk: group.has_risk().then_some(Risk::Low),
+                    external_reference: None,
+                };
+                Category::new(workspace_id, book_id, data).unwrap()
+            })
+            .collect();
+        let data = SubcategoryData {
+            category_id: None,
+            name: "Subcategoria".into(),
+        };
+        let subcategory = Subcategory::new(workspace_id, book_id, data).unwrap();
+        let data = AccountData {
+            name: "Conta".into(),
+            bank: Some("Banco Exemplo".into()),
+            last_digits: Some(LastDigits::parse("0042").unwrap()),
+        };
+        let account = Account::new(workspace_id, book_id, data).unwrap();
+        let card = Card::new(workspace_id, book_id, card("Cartão", 1_000_000, 25, 5)).unwrap();
+        Self {
+            subcategory: subcategory.id(),
+            account: account.id(),
+            card: card.id(),
+            book: BookCatalog {
+                workspace_id,
+                book_id,
+                categories,
+                subcategories: vec![subcategory],
+                accounts: vec![account],
+                cards: vec![card],
+            },
+        }
+    }
+
+    pub async fn stored(pool: &PgPool, workspace_id: Uuid) -> Self {
+        let book = insert_book(pool, workspace_id, "Empresa", BookKind::Business).await;
+        let catalog = Self::for_book(workspace_id, book.id());
+        insert_catalog(pool, &catalog.book).await.unwrap();
+        catalog
+    }
+
+    pub fn category(&self, group: EntryGroup) -> Uuid {
+        self.book
+            .categories
+            .iter()
+            .find(|category| category.data().group == group)
+            .unwrap()
+            .id()
+    }
+
+    pub fn entry(&self, group: EntryGroup) -> EntryData {
+        entry_data(self.category(group))
+    }
+
+    pub fn card_entry(&self) -> EntryData {
+        EntryData {
+            payment_method: PaymentMethod::CreditCard,
+            card_id: Some(self.card),
+            ..self.entry(EntryGroup::Expense)
+        }
+    }
+}
+
+pub fn card(name: &str, limit: i64, closing_day: i64, due_day: i64) -> CardData {
+    CardData {
+        name: name.into(),
+        limit: cents(limit),
+        closing_day: BillingDay::new("closing_day", closing_day).unwrap(),
+        due_day: BillingDay::new("due_day", due_day).unwrap(),
+        last_digits: None,
+        external_reference: None,
+    }
+}
+
+pub fn entry_data(category_id: Uuid) -> EntryData {
+    EntryData {
+        date: date!(2026 - 01 - 15),
+        description: "Lançamento".into(),
+        category_id,
+        subcategory_id: None,
+        payment_method: PaymentMethod::Pix,
+        account_id: None,
+        card_id: None,
+        amount: cents(10_000),
+        status: EntryStatus::Pending,
+        frequency: Frequency::Once,
+        note: None,
+        external_reference: None,
+        origin: EntryOrigin::Manual,
+        transfer_id: None,
+        invoice_payment_id: None,
+    }
+}
+
+pub async fn insert_book(pool: &PgPool, workspace_id: Uuid, name: &str, kind: BookKind) -> Book {
+    let book = Book::new(workspace_id, name, kind).unwrap();
+    sqlx::query(
+        "INSERT INTO finance.books (id, workspace_id, name, kind, version) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(book.id())
+    .bind(workspace_id)
+    .bind(book.name())
+    .bind(kind.as_str())
+    .bind(book.version())
+    .execute(pool)
+    .await
+    .unwrap();
+    book
+}
+
+pub async fn grant(pool: &PgPool, book: &Book, member_id: Uuid) {
+    sqlx::query(
+        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",
+    )
+    .bind(book.workspace_id())
+    .bind(book.id())
+    .bind(member_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+pub async fn insert_catalog(pool: &PgPool, catalog: &BookCatalog) -> Result<(), sqlx::Error> {
+    for category in &catalog.categories {
+        let data = category.data();
+        sqlx::query(
+            "INSERT INTO finance.categories (id, workspace_id, book_id, name, entry_group, risk, external_reference, version) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(category.id())
+        .bind(catalog.workspace_id)
+        .bind(catalog.book_id)
+        .bind(&data.name)
+        .bind(data.group.as_str())
+        .bind(data.risk.map(Risk::as_str))
+        .bind(&data.external_reference)
+        .bind(category.version())
+        .execute(pool)
+        .await?;
+    }
+    for subcategory in &catalog.subcategories {
+        sqlx::query(
+            "INSERT INTO finance.subcategories (id, workspace_id, book_id, category_id, name, version) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(subcategory.id())
+        .bind(catalog.workspace_id)
+        .bind(catalog.book_id)
+        .bind(subcategory.data().category_id)
+        .bind(&subcategory.data().name)
+        .bind(subcategory.version())
+        .execute(pool)
+        .await?;
+    }
+    for account in &catalog.accounts {
+        let data = account.data();
+        sqlx::query(
+            "INSERT INTO finance.accounts (id, workspace_id, book_id, name, bank, last_digits, version) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(account.id())
+        .bind(catalog.workspace_id)
+        .bind(catalog.book_id)
+        .bind(&data.name)
+        .bind(&data.bank)
+        .bind(data.last_digits.as_ref().map(LastDigits::as_str))
+        .bind(account.version())
+        .execute(pool)
+        .await?;
+    }
+    for card in &catalog.cards {
+        let data = card.data();
+        sqlx::query(
+            "INSERT INTO finance.cards (id, workspace_id, book_id, name, limit_cents, closing_day, due_day, last_digits, external_reference, version) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(card.id())
+        .bind(catalog.workspace_id)
+        .bind(catalog.book_id)
+        .bind(&data.name)
+        .bind(data.limit.cents())
+        .bind(i16::from(data.closing_day.get()))
+        .bind(i16::from(data.due_day.get()))
+        .bind(data.last_digits.as_ref().map(LastDigits::as_str))
+        .bind(&data.external_reference)
+        .bind(card.version())
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
