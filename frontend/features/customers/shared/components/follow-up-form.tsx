@@ -1,0 +1,274 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { isValidDate } from "@/components/shared/business-date";
+import { DateField } from "@/components/shared/date-field";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useCurrentMember } from "../api/use-members";
+import { followUpSchema } from "../schemas/follow-up";
+import { isValidTime } from "../schemas/text";
+import { ContactSearch } from "./contact-search";
+import { isLate, type DueDate } from "./dates";
+import type { DealRef } from "./deal-link";
+import type { FollowUpSource } from "./follow-ups";
+import { isGone } from "./is-gone";
+import { LoadFailure } from "./load-failure";
+import { MemberPicker } from "./member-picker";
+import { timeInput } from "./time-value";
+
+export type FollowUpValues = Required<DueDate> & {
+  action: string;
+  assignee_id: string;
+  contact_id: string;
+  deal_id: string | null;
+};
+export type FollowUpStart = Partial<DueDate> & {
+  action?: string;
+  contact?: { id: string; name: string };
+  deal?: DealRef | null;
+  assignee?: { id: string; name: string } | null;
+};
+
+export function FollowUpForm({
+  source,
+  fixed,
+  start,
+  onSave,
+  onSaved,
+  onGone,
+}: {
+  source: Pick<FollowUpSource, "searchContacts" | "openDeals">;
+  fixed?: Pick<FollowUpStart, "contact" | "deal">;
+  start: FollowUpStart;
+  onSave: (values: FollowUpValues) => Promise<unknown>;
+  onSaved: () => void;
+  onGone?: () => Promise<void>;
+}) {
+  const { id: currentMemberId } = useCurrentMember();
+  const [contact, setContact] = useState(start.contact);
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm({
+    resolver: zodResolver(followUpSchema),
+    defaultValues: {
+      action: start.action ?? "",
+      due_on: start.due_on ?? "",
+      due_time: start.due_time?.slice(0, 5) ?? "",
+      assignee_id: start.assignee?.id ?? "",
+      contact_id: start.contact?.id ?? "",
+      deal_id: start.deal?.id ?? "",
+    },
+  });
+  const { control, formState, getValues, register, resetField, setValue } = form;
+  const { errors, isDirty, isSubmitting } = formState;
+  const dueOn = useWatch({ control, name: "due_on" });
+  const chooseSelf = start.assignee === undefined;
+  const dueTime = useWatch({ control, name: "due_time" });
+  const past = isValidDate(dueOn) && isLate({ due_on: dueOn, due_time: isValidTime(dueTime) ? dueTime : null });
+
+  useEffect(() => {
+    if (chooseSelf && currentMemberId && !getValues("assignee_id")) {
+      resetField("assignee_id", { defaultValue: currentMemberId });
+    }
+  }, [chooseSelf, currentMemberId, getValues, resetField]);
+
+  function chooseContact(next: { id: string; name: string } | undefined) {
+    setContact(next);
+    setValue("contact_id", next?.id ?? "", { shouldDirty: true, shouldValidate: next !== undefined });
+    setValue("deal_id", next && next.id === start.contact?.id ? (start.deal?.id ?? "") : "", { shouldDirty: true });
+  }
+
+  const submit = form.handleSubmit(async ({ due_time, deal_id, ...values }) => {
+    setFailure(undefined);
+    try {
+      await onSave({ ...values, due_time: due_time || null, deal_id: deal_id || null });
+    } catch (error) {
+      if (onGone && isGone(error)) await onGone();
+      else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      return;
+    }
+    onSaved();
+  });
+
+  return (
+    <form noValidate className="space-y-6" onSubmit={submit}>
+      {failure && <SaveFailure error={failure} />}
+      <FormField label="O que fazer?" error={errors.action?.message}>
+        {(field) => <Input {...field} {...register("action")} autoComplete="off" autoFocus />}
+      </FormField>
+      <Controller
+        control={control}
+        name="due_time"
+        render={({ field: time }) => (
+          <Controller
+            control={control}
+            name="due_on"
+            render={({ field: date }) => (
+              <DateField
+                {...date}
+                label="Data"
+                shortcuts
+                help={past ? "Esta data já passou. O follow-up vai aparecer como atrasado." : undefined}
+                error={errors.due_on?.message}
+                time={{
+                  label: "Horário (opcional)",
+                  help: "Sem horário, só fica atrasado no dia seguinte.",
+                  error: errors.due_time?.message,
+                  ref: time.ref,
+                  ...timeInput(time.value, time.onChange),
+                }}
+              />
+            )}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="assignee_id"
+        render={({ field }) => (
+          <MemberPicker
+            ref={field.ref}
+            legend="Responsável"
+            value={field.value}
+            onChange={field.onChange}
+            error={errors.assignee_id?.message}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="contact_id"
+        render={({ field }) => (
+          <ContactChoice
+            contact={contact}
+            fixed={Boolean(fixed?.contact)}
+            search={source.searchContacts}
+            onChange={chooseContact}
+            error={errors.contact_id?.message}
+            inputRef={field.ref}
+          />
+        )}
+      />
+      {fixed?.deal && <FixedValue label="Negócio">{fixed.deal.property_title || "Imóvel não informado"}</FixedValue>}
+      {contact && !fixed?.deal && (
+        <DealSelect
+          {...register("deal_id")}
+          key={contact.id}
+          contactId={contact.id}
+          current={contact.id === start.contact?.id ? start.deal : undefined}
+          openDeals={source.openDeals}
+          error={errors.deal_id?.message}
+        />
+      )}
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+    </form>
+  );
+}
+
+function FixedValue({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-semibold">{label}</p>
+      <p className="wrap-anywhere">{children}</p>
+    </div>
+  );
+}
+
+function ContactChoice({
+  contact,
+  fixed,
+  search,
+  onChange,
+  error,
+  inputRef,
+}: {
+  contact: { id: string; name: string } | undefined;
+  fixed: boolean;
+  search: FollowUpSource["searchContacts"];
+  onChange: (contact: { id: string; name: string } | undefined) => void;
+  error?: string;
+  inputRef: React.Ref<HTMLInputElement>;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const focusControl = () =>
+    requestAnimationFrame(() => groupRef.current?.querySelector<HTMLElement>("input, button")?.focus());
+  if (contact && fixed) return <FixedValue label="Cliente">{contact.name}</FixedValue>;
+  return (
+    <div ref={groupRef} role="group" aria-label="Cliente">
+      {contact ? (
+        <div className="flex items-end justify-between gap-2">
+          <FixedValue label="Cliente">{contact.name}</FixedValue>
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            onClick={() => {
+              onChange(undefined);
+              focusControl();
+            }}
+          >
+            Trocar{" "}<span className="sr-only">cliente: {contact.name}</span>
+          </Button>
+        </div>
+      ) : (
+        <ContactSearch
+          ref={inputRef}
+          search={search}
+          error={error}
+          onPick={(picked) => {
+            onChange(picked);
+            focusControl();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DealSelect({
+  contactId,
+  current,
+  openDeals,
+  error,
+  ...props
+}: Omit<React.ComponentProps<"select">, "size"> & {
+  contactId: string;
+  current: DealRef | null | undefined;
+  openDeals: FollowUpSource["openDeals"];
+  error?: string;
+}) {
+  const query = useQuery({
+    queryKey: ["customers", "open-deals", contactId],
+    queryFn: ({ signal }) => openDeals(contactId, signal),
+  });
+  const deals = [...(query.data ?? [])];
+  if (current && !deals.some(({ id }) => id === current.id)) deals.unshift(current);
+  return (
+    <div className="space-y-2">
+      <FormField label="Negócio (opcional)" error={error}>
+        {(control) => (
+          <NativeSelect {...control} {...props} aria-busy={query.isPending}>
+            <NativeSelectOption value="">Nenhum</NativeSelectOption>
+            {deals.map(({ id, property_title }) => (
+              <NativeSelectOption key={id} value={id}>
+                {property_title || "Imóvel não informado"}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      {query.isLoadingError && (
+        <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
+          Não foi possível carregar os negócios.
+        </LoadFailure>
+      )}
+    </div>
+  );
+}

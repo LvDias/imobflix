@@ -1,0 +1,188 @@
+import type { Page } from "@playwright/test";
+import { businessDate } from "../components/shared/business-date";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const ana = { id: "0193e0a0-0000-7000-8000-00000000000a", name: "Ana Exemplo" };
+const caio = { id: "0193e0a0-0000-7000-8000-00000000000c", name: "Caio Exemplo de Nome Bastante Comprido" };
+const stage = { id: "0193e0a0-0000-7000-8000-0000000000f1", kind: "open", name: "Visita" };
+
+const followUp = (id: string, action: string, days: number, more = {}): Schemas["FollowUpDto"] => ({
+  id,
+  action,
+  due_on: businessDate(days),
+  due_time: null,
+  contact: { id: "bia", name: "Bia Inventada" },
+  deal: { id: "negocio", property_title: "Apartamento Exemplo no Residencial Inventado" },
+  assignee: ana,
+  ...more,
+});
+
+const birthdays: Schemas["BirthdayDto"][] = [0, 1, 9].map((days) => ({
+  id: `aniversario-${days}`,
+  name: `Cliente Inventado ${days}`,
+  whatsapp: "+5562999990000",
+  birth_date: "1984-02-29",
+  birthday_on: businessDate(days),
+  turns: 42,
+}));
+
+const deals = Array.from({ length: 7 }, (_, index) => ({
+  id: `negocio-${index}`,
+  assignees: [ana],
+  checklist: { done: 0, total: 0 },
+  customer: { contact_id: "bia", name: `Comprador Inventado ${index}` },
+  is_late: false,
+  labels: [],
+  property_title: index === 1 ? null : `Casa Exemplo ${index}`,
+  stage_id: stage.id,
+  stopped_days: 20 - index,
+  updated_at: "2026-12-01T12:00:00Z",
+  version: 1,
+}));
+
+async function serve(page: Page, { contacts = 1 } = {}) {
+  let followUps = [
+    followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
+    followUp("proposta", "Enviar a proposta", 0),
+    followUp("caio", "Levar as chaves", 0, { assignee: caio }),
+    followUp("sobrou", "Retomar a conversa", -3, { assignee: null, deal: null }),
+    ...Array.from({ length: 23 }, (_, index) => followUp(`novo-${index}`, `Conversa ${index}`, 2)),
+  ];
+  const list = (url: URL, rows: unknown[]) => {
+    const current = Number(url.searchParams.get("page") ?? 1);
+    const per_page = Number(url.searchParams.get("per_page") ?? 20);
+    return { data: rows.slice((current - 1) * per_page, current * per_page), meta: { page: current, per_page, total: rows.length } };
+  };
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/api/", "");
+    const id = path.split("/")[1];
+    if (path === "me") return route.fallback();
+    if (path === "members") {
+      const members = [caio, ana].map((member) => ({
+        ...member,
+        email: null,
+        role: "broker",
+        finance_granted: false,
+        is_current_user: member === ana,
+      }));
+      return route.fulfill({ json: list(url, members) });
+    }
+    if (path === "stages") return route.fulfill({ json: { data: [stage] } });
+    if (path === "deals") return route.fulfill({ json: list(url, deals) });
+    if (path === "contacts") return route.fulfill({ json: list(url, Array(contacts).fill({})) });
+    if (path === "contacts/birthdays") return route.fulfill({ json: list(url, birthdays) });
+    if (path === "follow-ups") {
+      const [when, assignee] = [url.searchParams.get("when"), url.searchParams.get("assignee")];
+      const wanted = { me: ana.id, nobody: undefined }[assignee ?? ""] ?? (assignee === "nobody" ? undefined : assignee);
+      const rows = followUps
+        .filter(({ due_on }) => !when || (when === "next") === due_on > businessDate())
+        .filter((row) => !assignee || row.assignee?.id === wanted);
+      return route.fulfill({ json: list(url, rows) });
+    }
+    if (path.startsWith("follow-ups/")) {
+      const [data] = followUps.filter((row) => row.id === id);
+      followUps = followUps.filter((row) => row.id !== id);
+      return route.fulfill({ json: { data } });
+    }
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
+  });
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`Início has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { contacts: 0 });
+      await open(page, "/", width, colorScheme);
+      await expect(region(page, "Para hoje (2)")).toBeVisible();
+      await expect(region(page, "Negócios parados (7)")).toBeVisible();
+      await expect(region(page, "Aniversários de hoje (1)")).toBeVisible();
+      await expect(page.getByText("Comece pelo primeiro cliente")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the agenda has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, "/agenda", width, colorScheme);
+      await expect(region(page, "Próximos (23)")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("link", { name: "Aniversários" }).click();
+      await expect(region(page, "Amanhã")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`handing over has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, "/agenda?responsavel=sem-responsavel", width, colorScheme);
+      await expect(page.getByText("Estes follow-ups eram de quem saiu da conta.")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Passar para…: Retomar a conversa" }).click();
+      await expect(page.getByRole("radio", { name: caio.name })).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`empty and failed blocks have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.route("**/api/follow-ups?*", (route) => route.fulfill({ status: 404, json: {} }));
+      await open(page, "/", width, colorScheme);
+      await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
+      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.goto("/agenda");
+      await expect(page.getByText("Não foi possível carregar sua agenda.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("follow-ups are completed on Início by keyboard, with the focus on the next one", async ({ page }) => {
+  await serve(page);
+  await open(page, "/", 360);
+  await page.getByRole("button", { name: "Concluir: Ligar para confirmar a visita de sábado" }).press("Enter");
+  await page.getByRole("dialog", { name: "Concluir follow-up" }).getByRole("button", { name: "Concluir" }).press("Enter");
+  await expect(region(page, "Para hoje (1)")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Enviar a proposta" })).toBeFocused();
+  await page.getByRole("link", { name: "Ver agenda" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Agenda" })).toBeFocused();
+});
+
+test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
+  await serve(page);
+  await open(page, `/agenda?responsavel=${ana.id}`, 1280);
+  await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+  await page.getByRole("combobox", { name: "De quem" }).selectOption("todos");
+  await expect(page.getByText("27 follow-ups.")).toBeAttached();
+  const birthdaysLink = page.getByRole("link", { name: "Aniversários" });
+  await birthdaysLink.press("Enter");
+  await expect(page).toHaveURL("/agenda?ver=aniversarios&responsavel=todos");
+  await expect(page.getByText("3 aniversários.")).toBeAttached();
+  await expect(birthdaysLink).toBeFocused();
+  await page.getByRole("link", { name: "Follow-ups" }).press("Enter");
+  await expect(page).toHaveURL("/agenda?responsavel=todos");
+  await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("todos");
+  await page.getByRole("button", { name: "Carregar mais" }).press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
+});
+
+test("the agenda is closed to who cannot read customers", async ({ page }) => {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions: ["finance:access"] } } } }),
+  );
+  await open(page, "/agenda", 360);
+  await expect(page.getByText("Você não tem permissão para ver esta página.")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText("Disponível em breve")).toBeVisible();
+});

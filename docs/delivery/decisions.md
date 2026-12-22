@@ -9,6 +9,123 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, closing (C6)
+
+Taken by the developer of the task; all reversible.
+
+- **Anyone who works on customers can mark a deal as lost;** only who has `deal:close` closes and reopens.
+- **Full address is CEP, street, number, district, city and state.** The complement is optional. The issuer of the RG is not required.
+- **Only the typed fee is stored;** the other is always calculated from the sale value.
+- **Someone without `deal:close` can lower the value below the fee.** Refusing would reveal the fee. The closing checks it again.
+- **The contract link, the due date, the description and the people in charge can change in a closed deal.** The rest of what was agreed is locked.
+- **The reason text belongs only to "Outro",** and stays only in the history.
+- **A repeated closing answers 409,** without a second event: the page reloads and shows the closed deal.
+- **Days to close count from the first contact of the main customer.**
+
+## 2026-12-22 — Phase 2, board (C2)
+
+Taken by the developer of the task; all reversible.
+
+- **A new card made for someone who wants to sell enters with the role `seller`,** as in the public form. Quick creation keeps `buyer` (A23).
+- **A new contact made by a card gets the source chosen for the card.**
+- **Moving never closes, loses or reopens.** Those need data or a reason and have their own routes (C6); the move answers 409 with what to do.
+- **What makes a deal "stopped" (A6):** calls, messages, visits, proposals, notes, stage changes and completed follow-ups count as movement. Changing value, people in charge or parties does not.
+- **A new participant who is not registered yet is saved first as a contact,** in a separate request, and stays registered if adding to the deal fails.
+- **Interests (leads) carry their own version,** so that editing one does not conflict with editing the deal. One from the site can be edited, except for its source.
+- **Saving the list of people in charge drops who already left the workspace;** until then they are only hidden. The history keeps both.
+- **Two administrators changing the stages at the same moment:** the second gets 409, whatever the change.
+
+## 2026-12-22 — Phase 2, labels and checklist (C5)
+
+Taken by the developer of the task; all reversible.
+
+- **A checklist item has up to 200 characters,** in one line. The spec does not say.
+- **Each checklist item has its own version,** so that two people ticking different items never conflict, and two editing the same one get 409. Changing only its place moves no version.
+- **Labels of a contact or a deal are saved as what enters and what leaves,** not as the whole list, so that two people never undo each other. It moves no version of the contact or the deal.
+- **Labels have no version:** the last save wins, and an omitted field stays. Two saves at the same instant give 409 to the second.
+- **The audit says that a label name or an item text changed, without the text,** because people write names there and audit records cannot be erased.
+- **"Desfazer" adds the item again,** as a new item with the same text, tick and place, as the screen spec says.
+- **The checklist does not count as movement** and is not in the deal history (A6 and criterion 40 do not list it).
+
+## 2026-12-22 — Phase 2, contacts (C1)
+
+Taken by the developer of the task, except the first; all reversible.
+
+- **A number that is both a mobile and a valid CPF** is searched as document or WhatsApp. Without `customer:document` only the WhatsApp is searched, and nothing tells that a document exists. Decided by the Maestro.
+- **The issuer of the RG follows the RG:** writing it needs `customer:document`.
+- **Matches never mention the document,** only WhatsApp, e-mail and name.
+- **Birthdays go from today to 30 days ahead,** without companies. Who was born on February 29 also turns a year older on the 28th in common years, so that the record and the agenda agree.
+- **Saving without changing anything** writes no version and no audit record.
+
+## 2026-12-22 — Phase 2, files (C4)
+
+Taken by the developer of the task; all reversible.
+
+- **The keys of the file kinds are the ones of the frontend** (`proof_of_address`, `proof_of_income`). The table changed, because nothing had written to it yet.
+- **The file name goes in a header, not in the address,** so that it does not reach a log.
+- **Opening a file is only for the web channel and limited to 60 per person per hour,** like the reveal of CPF and RG (30), and counted apart.
+- **Removing a file also erases its name,** because the screen promises that it is erased for good.
+- **The cleanup deletes unused files after 12 hours, every 6 hours,** so that even one failed attempt fits in the day of criterion 58.
+- **The proxy accepts bodies up to 21 MB** (it was 11 MB). Each route keeps its own limit in the API.
+- **Open:** a file sent only to a deal stays in the bucket after the deal is removed, out of reach.
+
+## 2026-12-22 — Phase 2, customers base (C0)
+
+Taken by the developer of the task; all reversible.
+
+- **The base also creates the tables of follow-ups, labels, checklist and files,** only as schema. The board and the contact list read them while their owners are still being built.
+- **A stage list is not paginated:** the board needs all of them and a workspace has at most 20.
+- **The seven first stages have no audit record.** Nobody chose them, and the public form creates them without an `Actor`.
+- **The audit of a contact says that the name changed, without the name,** because audit records cannot be erased and an anonymized person must not remain there.
+- **WhatsApp accepts the same numbers as the client:** Brazilian mobiles and landlines, and any E.164 number with a known country code.
+
+## 2026-12-22 — Phase 2, activities and follow-ups (C3)
+
+Taken by the developer of the task; all reversible. Contract in `docs/conventions/customers-activities.md`.
+
+- **The action of a follow-up has up to 200 characters,** in one line.
+- **A follow-up with a time is late once that minute passes,** on the board, in the agenda and on the screen alike.
+- **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
+- **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
+- **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
+- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+
+## 2026-12-22 — Phase 2, agenda and Início (W5)
+
+Taken by the developer of the task; all reversible.
+
+- **When the filter "De quem" hides everything,** the agenda says "Nada encontrado com estes filtros" with "Limpar filtros", and keeps "Nenhum follow-up" for the person's own list.
+- **An address with someone who is no longer a member,** or with "Sem responsável" for who cannot manage, shows the person's own follow-ups.
+- **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
+- **"Comece pelo primeiro cliente" appears while there is no customer at all.**
+
+## 2026-12-22 — Phase 2, contacts screens (W1)
+
+Taken by the developer of the task; all reversible.
+
+- **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
+- **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
+- **A search by document ignores the filters,** because the API takes none there, and the page says so.
+- **The role of the customer in each deal is read from the deal itself,** one request per deal shown (10 at a time): `GET /deals?contact_id=` does not return it.
+- **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
+- **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
+- **A revealed number is hidden again after any change to the documents.**
+
+## 2026-12-22 — Phase 2, board (W2)
+
+Taken by the developer of the task; all reversible.
+
+- **Fechado and Perdido do not take a card yet.** The screens to close, lose and reopen are of W4; until then these stages refuse the drop and are absent from "Mover para".
+- **By keyboard the card stays where it is until dropped,** with an outline, and a gap with the customer's name shows where it goes. The focus never leaves the handle.
+- **Entering another column by keyboard starts at its first position,** and coming back returns to the original one.
+- **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.
+- **"Buscar por cliente" refuses a CPF or CNPJ, also half typed:** the search is only by name, and the number would go to the address.
+- **A name of a person, label or stage that no longer exists in the address is ignored,** as if there were no filter.
+- **The column that refuses the card loses its 60% opacity while it is the destination,** so that "Não aceita este cartão." is readable; the other refusing columns stay faded.
+- **"Mover para" waits for the answer before closing,** and says "Negócio de {cliente} movido para {etapa}." in a toast, because at 360 px the card leaves the screen.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)
@@ -72,6 +189,86 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **F24. No account or card numbers.** Only the last 4 digits, optional, so there is no bank data to encrypt.
 - **F25. Opening balance** of a year is typed or, if not, the accumulated of the previous December. Investments made before using Imobflix enter as entries of an earlier year, with the opening balance of the first year typed so that they do not lower it.
 - **F26. (Replaced on 2026-12-22 by Luan: Resgate group, Phase 3 criterion 95.) No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
+- **F27. Starting categories of Resgate,** one per risk, in PJ and PF: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco". Without them a new book has no category for its first redemption. The names differ from those of Investimento because active names are unique in a book. Accepted by the Maestro on 2026-12-22.
+- **F28. A redemption carries only the amount invested; the yield is a Receita,** so the gain enters Resultado. In this phase a statement line that joins the two stays out of the import and is entered by hand, with a warning on the screen. Accepted by the Maestro on 2026-12-22.
+- **Books and lists (3B1), all reversible.** backend-dev.
+  - Giving `finance:access` back returns the books the person had, as F3 says. The owner can see which ones before giving it. Saving who sees a book clears whoever is not on the list, also who has no finance access at that moment, so "Só você" stays true later.
+  - Name and access of a book are saved together, with one version, as in the screen's single button.
+  - A subcategory never changes category (422): the person removes it and creates another. A change made while an entry is being saved would leave the entry with a subcategory of another category.
+  - Removing a category takes its subcategories out of the choices too.
+  - The old days of a card are kept only if it already has an entry: with none there is no closed invoice to protect, and a typing mistake in a new card would stay forever in past invoices.
+  - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.
+  - The audit says that the bank and the last 4 digits of an account or card changed, not what they are.
+
+- **Invoices (3B4), all reversible.** backend-dev.
+  - An invoice is identified by its closing date. The month of the due date is only its name, because two invoices can be due in the same month (closing 30 and due 31, in February and March).
+  - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
+  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
+  - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - An invoice that closed with nothing in it has no state.
+  - Two payments of the same invoice are undone one at a time.
+  - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
+  - The entries of an invoice come all at once, without pages, because it is paid as a whole.
+
+### Finance base (3B), all reversible. backend-dev.
+
+- Access to a book belongs to the membership, not to the user, so an invitation after a removal starts from zero without finance listening to `auth`.
+- The group is stored in the entry too, tied to the category by a foreign key. The database itself then refuses to change the group of a category in use; an entry already removed counts as use.
+- A new entry on something removed a moment before gets 409, instead of entering a removed card or book.
+- A payment of an invoice cannot be undone after its card was removed: the entries would wait on a card that is no longer there (criterion 14).
+- The id of an action belongs to who sent it and to the kind of action, and is kept without an expiry date: one small row per creation.
+- An entry has a date from 1900 to 2199, a description of up to 200 characters, "(1/N)" included, and a note of up to 2,000. Names have up to 60. A monthly rate goes from 0 to 100% with 4 places.
+- The audit of an entry has its values, description included, because only the owner reads it. Of the note, it only says that it changed.
+
+### Entries (3B2), all reversible. backend-dev.
+
+- Saving an entry sends the whole form (`PUT`), and a field left out is refused instead of erased. The external reference is not in the form, so a change keeps it.
+- An entry controlled by another action also keeps its description, form of payment, account and frequency: only category of the same group, subcategory and note change in it (criterion 24).
+- "This one and the next ones" skips whatever is not pending, the chosen part included, and is refused when nothing is left to remove.
+- Removing also takes the version on the screen, so nobody deletes a change they have not seen.
+- Marking as Efetivado is only for an entry Aguardando. One Cancelado comes back through the form.
+- Who opens only one side of a transfer does not see its description, note or external reference, because they may name the other book, and the search does not find it by them. Not even category or note can be changed (criterion 34).
+- The search ignores accents and case, in description and note.
+
+### Finance results (3B5), all reversible. backend-dev.
+
+- A carried opening balance has one value per column: the counted accumulated of December and the settled one. With a single value, pending entries of last year would enter "Efetivado" of this year. A typed one is the same in both.
+- Whoever opens a book may type its opening balance: access to a book is reading and writing (F3).
+- Totals are calculated from the entries on each reading, not stored: nothing to keep in step when an entry changes.
+- The opening balances screen lists the current year and those with an entry or a typed balance, not every year in between.
+
+### Finance settings (3W1), all reversible. frontend-dev.
+
+- Without `?secao=`, the list of sections takes the full width also on the desktop. With a section open, from lg on, the list goes to the left and the link "← Ajustes" disappears, because the list does the same.
+- Accounts, cards, categories and balances are one list at every width, not a table from md on: few rows, two or three facts each.
+- "Nova conta bancária" and "Novo cartão" stay above the list and are not repeated in the empty state, so the focus always has where to return.
+- "Voltar ao calculado" is inside "Alterar" and asks for confirmation, because it discards a typed amount.
+- A carried opening balance shows Total and Efetivado, as the rest of the area. A typed one is the same in both and shows one amount.
+- Groups of categories are `h3`, under the `h2` of the section.
+
+### Recurring charges (3B6), all reversible. backend-dev.
+
+- **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
+- A person in two workspaces gets one e-mail from each, because an e-mail never mixes accounts.
+- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from that day.
+- The next due date is always the first one after "pago até", also when the due day changes.
+- "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
+- A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
+- Paying is refused while the category, subcategory or card of the charge is removed: the person edits the charge first.
+- A payment on a credit card whose invoice is paid is undone only after the invoice, and one whose expense is paired with another book only after the pair.
+- The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
+- A charge is ended and never removed. Its book then cannot be removed either.
+
+### Debts, assets and net worth (3B8), all reversible. backend-dev.
+
+- The expense of a loan installment has the form of payment "Outro", because the sheet does not ask for it, and the description "Carro (13/48)".
+- A loan goes up to 600 installments, the same limit as the payoff plan.
+- A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
+- The number of paid installments may be corrected by hand, but not below the last one recorded here.
+- The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+- In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty. While it is within that amount it still takes the extra when it comes first.
+- A removed card stays, with its name, in the debt that already used it.
+- Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
 
 ## 2026-12-21 — Phase 1 GO
 

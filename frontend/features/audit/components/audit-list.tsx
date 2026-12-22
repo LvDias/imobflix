@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { actionLabel, channelLabel, formatDate, hasChanges, shortId, type AuditRecord } from "./format";
+import { actionLabel, channelLabel, entityLabel, formatDate, hasChanges, shortId, type AuditRecord } from "./format";
 
 export function AuditList({ records, caption }: { records: AuditRecord[]; caption: string }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -51,7 +51,7 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
                       <Badge variant="secondary">{channelLabel(r.channel)}</Badge>
                     </TableCell>
                     <TableCell>{actionLabel(r.action)}</TableCell>
-                    <TableCell>{r.entity}</TableCell>
+                    <TableCell>{entityLabel(r.entity)}</TableCell>
                     <TableCell>
                       <ShortId id={r.entity_id} />
                     </TableCell>
@@ -82,7 +82,7 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
               <Card className="gap-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold break-all">
-                    {actionLabel(r.action)} · {r.entity}
+                    {actionLabel(r.action)} · {entityLabel(r.entity)}
                   </p>
                   <Badge variant="secondary">{channelLabel(r.channel)}</Badge>
                 </div>
@@ -155,7 +155,7 @@ function ChangesToggle({
       className={className}
       aria-expanded={open}
       aria-controls={panelId}
-      aria-label={`${verb} de ${actionLabel(record.action)} ${record.entity} em ${formatDate(record.occurred_at)}`}
+      aria-label={`${verb} de ${actionLabel(record.action)} ${entityLabel(record.entity)} em ${formatDate(record.occurred_at)}`}
       onClick={onToggle}
     >
       {verb}

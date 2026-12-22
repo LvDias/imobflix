@@ -1,0 +1,54 @@
+import { formatMoney } from "@/components/shared/money";
+
+export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
+export type PartyRole = keyof typeof partyRoleLabels;
+
+const lossReasonLabels = {
+  price: "Preço",
+  credit_denied: "Crédito não aprovado",
+  bought_elsewhere: "Comprou com outra pessoa",
+  gave_up: "Desistiu",
+  no_answer: "Sem resposta",
+  other: "Outro",
+};
+
+export type HistoryChange =
+  | { kind: "deal_created" }
+  | { kind: "stage_changed"; from: string; to: string }
+  | { kind: "value_changed"; from: number | null; to: number | null }
+  | { kind: "assignee_added" | "assignee_removed"; name: string }
+  | { kind: "party_added" | "party_removed"; name: string; role: PartyRole }
+  | { kind: "party_role_changed"; name: string; from: PartyRole; to: PartyRole }
+  | { kind: "deal_closed" }
+  | { kind: "deal_lost"; reason: keyof typeof lossReasonLabels; text?: string | null }
+  | { kind: "deal_reopened"; reason?: string | null };
+
+export const reais = (cents: number) => `R$ ${formatMoney(cents)}`;
+const optionalReais = (cents: number | null) => (cents === null ? "Não informado" : reais(cents));
+
+export function historyText(change: HistoryChange) {
+  switch (change.kind) {
+    case "deal_created":
+      return "Negócio criado";
+    case "stage_changed":
+      return `Etapa: ${change.from} → ${change.to}`;
+    case "value_changed":
+      return `Valor: ${optionalReais(change.from)} → ${optionalReais(change.to)}`;
+    case "assignee_added":
+      return `Responsável adicionado: ${change.name}`;
+    case "assignee_removed":
+      return `Responsável removido: ${change.name}`;
+    case "party_added":
+      return `Participante adicionado: ${change.name} (${partyRoleLabels[change.role]})`;
+    case "party_removed":
+      return `Participante removido: ${change.name} (${partyRoleLabels[change.role]})`;
+    case "party_role_changed":
+      return `Papel de ${change.name}: ${partyRoleLabels[change.from]} → ${partyRoleLabels[change.to]}`;
+    case "deal_closed":
+      return "Negócio fechado";
+    case "deal_lost":
+      return `Negócio perdido: ${change.text || lossReasonLabels[change.reason]}`;
+    case "deal_reopened":
+      return change.reason ? `Negócio reaberto: ${change.reason}` : "Negócio reaberto";
+  }
+}

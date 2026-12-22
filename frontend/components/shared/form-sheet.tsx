@@ -59,7 +59,7 @@ export function FormSheet({
           </SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 scroll-pb-24 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
+        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
           <ReportDirty value={setDirty}>{children}</ReportDirty>
         </div>
         <LeaveDialog

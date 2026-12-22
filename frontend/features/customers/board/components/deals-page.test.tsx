@@ -1,0 +1,395 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import type { Column } from "../api/use-deals";
+import { DealsPage, type EndingRequest } from "./deals-page";
+import { findSpot, moveCard } from "./moves";
+import { column, deal } from "./test-support";
+
+const labelId = "0193e0a0-0000-7000-8000-0000000000e1";
+let columns: Column[];
+let placed: Record<string, unknown>[];
+let refusal: { status: number; code: string; message: string } | undefined;
+const asked: string[] = [];
+
+const error = ({ status, code, message }: NonNullable<typeof refusal>) =>
+  HttpResponse.json({ error: { code, message, field: null } }, { status });
+
+function serve() {
+  serveMembers([member("0193e0a0-0000-7000-8000-00000000000c", "Caio Teste"), member("ana", "Ana Exemplo", true)]);
+  server.use(
+    http.get("*/api/stages", () => HttpResponse.json({ data: columns.map(({ stage }) => stage) })),
+    http.get("*/api/labels", () =>
+      HttpResponse.json({ data: [{ id: labelId, name: "Urgente", color: "red", contacts: 0, deals: 1 }] }),
+    ),
+    http.get("*/api/deals/board", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json({ data: columns.map(({ stage, total, deals }) => ({ stage, total, deals: deals.slice(0, 30) })) });
+    }),
+    http.get("*/api/deals", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      asked.push(`?${query}`);
+      const rows = columns.flatMap(({ deals }) => deals).filter(({ stage_id }) => !query.get("stage_id") || stage_id === query.get("stage_id"));
+      const [page, per_page] = [Number(query.get("page")), Number(query.get("per_page"))];
+      return HttpResponse.json({
+        data: rows.slice((page - 1) * per_page, page * per_page),
+        meta: { page, per_page, total: rows.length },
+      });
+    }),
+    http.post("*/api/deals/:id/place", async ({ request, params }) => {
+      const body = (await request.json()) as { stage_id: string; place: string; after_deal_id?: string };
+      placed.push({ id: params.id, ...body });
+      if (refusal) return error(refusal);
+      const id = String(params.id);
+      const others = columns.find(({ stage }) => stage.id === body.stage_id)!.deals.filter((card) => card.id !== id);
+      const index =
+        body.place === "first"
+          ? 0
+          : body.place === "last"
+            ? others.length
+            : others.findIndex((card) => card.id === body.after_deal_id) + 1;
+      columns = moveCard(columns, id, { stageId: body.stage_id, index });
+      return HttpResponse.json({ data: { id, version: 2, stage_id: body.stage_id } });
+    }),
+  );
+}
+
+function open(
+  searchParams = "",
+  { permissions = ["customer:read", "customer:write", "deal:close"], EndingSheet, onUrlUpdate }: {
+    permissions?: string[];
+    EndingSheet?: React.ComponentType<EndingRequest>;
+    onUrlUpdate?: OnUrlUpdateFunction;
+  } = {},
+) {
+  return renderSignedIn(
+    <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
+      <DealsPage EndingSheet={EndingSheet} />
+      <Toaster />
+    </NuqsTestingAdapter>,
+    permissions,
+  );
+}
+
+const stageRegion = (name: string) => screen.findByRole("region", { name });
+const names = (region: HTMLElement) => within(region).queryAllByRole("link", { name: /^Cliente/ }).map((link) => link.textContent);
+async function fill(field: HTMLElement, text: string) {
+  await userEvent.click(field);
+  await userEvent.paste(text);
+}
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+describe("DealsPage", () => {
+  beforeEach(() => {
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+    Element.prototype.scrollIntoView = () => {};
+    columns = [
+      column("novo", "new", [deal("a", "novo"), deal("b", "novo"), deal("c", "novo")], "Novo"),
+      column("visita", "open", [deal("d", "visita")], "Visita"),
+      column("fechado", "closed", [deal("e", "fechado")], "Fechado"),
+      column("perdido", "lost", [], "Perdido"),
+    ];
+    placed = [];
+    refusal = undefined;
+    asked.length = 0;
+    serve();
+  });
+
+  it("shows what a card says, with late and stopped in words", async () => {
+    columns[0]!.deals[0] = deal("a", "novo", {
+      property_title: "Casa Exemplo",
+      value_cents: 35000000,
+      is_late: true,
+      stopped_days: 9,
+      labels: ["1", "2", "3", "4", "5"].map((id) => ({ id, name: `Etiqueta ${id}`, color: "blue" })),
+      checklist: { done: 3, total: 7 },
+      assignees: [{ id: "ana", name: "Ana Exemplo" }],
+    });
+    open();
+    const card = within((await stageRegion("Novo")).querySelector<HTMLElement>('[data-deal="a"]')!);
+    for (const text of ["Atrasado", "Parado há 9 dias", "Casa Exemplo", "R$ 350.000", "Sem próxima ação", "e mais 2 etiquetas", "3 de 7 itens feitos", "Responsável: Ana Exemplo"]) {
+      expect(card.getByText(text)).toBeInTheDocument();
+    }
+    expect(card.getByRole("link")).toHaveAttribute("href", "/negocios/a");
+    expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
+  });
+
+  it("moves by keyboard, says each step and keeps the focus on the handle", async () => {
+    open();
+    const region = await stageRegion("Visita");
+    button("Arrastar negócio de Cliente b").focus();
+    await userEvent.keyboard(" ");
+    expect(screen.getByText("Negócio de Cliente b selecionado. Novo, posição 2 de 3.")).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByText("Posição 3 de 3.")).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByText("Visita, posição 1 de 2.")).toBeInTheDocument();
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown} ");
+    expect(screen.getByText("Negócio de Cliente b movido para Visita, posição 2 de 2.")).toBeInTheDocument();
+    await waitFor(() => expect(names(region)).toEqual(["Cliente d", "Cliente b"]));
+    expect(placed).toEqual([{ id: "b", version: 1, stage_id: "visita", place: "after", after_deal_id: "d" }]);
+    await waitFor(() => expect(button("Arrastar negócio de Cliente b")).toHaveFocus());
+  });
+
+  it("holds a second move of a card until the first is saved, so that it never sends an old version", async () => {
+    let answer = () => {};
+    server.use(
+      http.post("*/api/deals/a/place", async ({ request }) => {
+        const body = (await request.json()) as { version: number };
+        placed.push(body);
+        await new Promise<void>((resolve) => (answer = resolve));
+        columns = moveCard(columns, "a", { stageId: "visita", index: 0 });
+        columns[1]!.deals[0]!.version = 2;
+        return HttpResponse.json({ data: { id: "a", version: 2, stage_id: "visita" } });
+      }),
+    );
+    open();
+    const region = await stageRegion("Visita");
+    button("Arrastar negócio de Cliente a").focus();
+    await userEvent.keyboard(" {ArrowRight} ");
+    await waitFor(() => expect(names(region)).toEqual(["Cliente a", "Cliente d"]));
+    await waitFor(() => expect(placed).toHaveLength(1));
+    await userEvent.keyboard(" ");
+    expect(screen.getByText("O movimento anterior ainda está sendo salvo.")).toBeInTheDocument();
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const reads = asked.length;
+    answer();
+    await waitFor(() => expect(asked.length).toBeGreaterThan(reads));
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(placed).toHaveLength(1);
+  });
+
+  it("cancels with Esc and does not drop where the card is not accepted", async () => {
+    open();
+    await stageRegion("Visita");
+    button("Arrastar negócio de Cliente d").focus();
+    await userEvent.keyboard(" {ArrowRight}");
+    expect(screen.getByText("Fechado não aceita este cartão.")).toBeInTheDocument();
+    await userEvent.keyboard(" {Escape}");
+    expect(screen.getByText("Movimento cancelado. O cartão voltou para Visita, posição 1.")).toBeInTheDocument();
+    expect(placed).toEqual([]);
+    expect(button("Arrastar negócio de Cliente d")).toHaveFocus();
+  });
+
+  it.each([
+    [{ status: 409, code: "conflict", message: "x" }, /alterado por outra pessoa/],
+    [{ status: 409, code: "refused", message: "Reabra o negócio antes de mover." }, "Reabra o negócio antes de mover."],
+    [{ status: 500, code: "internal", message: "x" }, /Não foi possível mover/],
+  ])("puts the card back when the API answers %o", async (answer, text) => {
+    refusal = answer;
+    open();
+    const region = await stageRegion("Novo");
+    button("Arrastar negócio de Cliente a").focus();
+    await userEvent.keyboard(" {ArrowRight} ");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    await waitFor(() => expect(names(region)).toEqual(["Cliente a", "Cliente b", "Cliente c"]));
+  });
+
+  it("moves by the sheet to the end of the stage, without the stages that do not accept it", async () => {
+    open();
+    const region = await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["novo", "visita", "first", "last"]);
+    expect(sheet.getByRole("radio", { name: "Novo (etapa atual)" })).toBeChecked();
+    await userEvent.click(sheet.getByRole("radio", { name: "Visita" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Último da etapa" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(placed).toEqual([{ id: "a", version: 1, stage_id: "visita", place: "last" }]);
+    expect(names(region)).toEqual(["Cliente d", "Cliente a"]);
+    await waitFor(() => expect(button("Mover negócio de Cliente a")).toHaveFocus());
+  });
+
+  it("closes the sheet on a conflict and stays open, with the reason, on a failure", async () => {
+    refusal = { status: 500, code: "internal", message: "x" };
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const send = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
+    await send();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    refusal = { status: 404, code: "not_found", message: "x" };
+    await send();
+    expect(await screen.findByText("Este negócio foi removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("hands closing, losing and reopening to who mounts them", async () => {
+    const EndingSheet = ({ ending, deal, stage, onClose }: EndingRequest) => (
+      <button onClick={onClose}>{`${ending} ${deal.id} ${stage.id}`}</button>
+    );
+    open("", { EndingSheet });
+    await stageRegion("Visita");
+    button("Arrastar negócio de Cliente d").focus();
+    await userEvent.keyboard(" {ArrowRight} ");
+    await userEvent.click(button("close d fechado"));
+    expect(button("Mover negócio de Cliente d").closest("li")!.contains(document.activeElement)).toBe(true);
+    button("Arrastar negócio de Cliente e").focus();
+    await userEvent.keyboard(" {ArrowLeft} ");
+    expect(button("reopen e visita")).toBeInTheDocument();
+    expect(placed).toEqual([]);
+  });
+
+  it("creates in a column, clears the form and keeps the focus on the name", async () => {
+    let body: unknown;
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/deals", async ({ request }) => {
+        body = await request.json();
+        columns[1] = { ...columns[1]!, total: 2, deals: [deal("n", "visita"), ...columns[1]!.deals] };
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    expect(region.getByLabelText("Nome")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(await region.findByText("Informe o nome.")).toBeInTheDocument();
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    expect(await region.findByText("Negócio de Bia Inventada criado em Visita.")).toBeInTheDocument();
+    expect(body).toEqual({ name: "Bia Inventada", whatsapp: "+5562999990000", stage_id: "visita", intent: "buy" });
+    expect(region.getByLabelText("Nome")).toHaveFocus();
+    expect(region.getByLabelText("Nome")).toHaveValue("");
+    expect(region.getByLabelText("WhatsApp")).toHaveValue("");
+    expect(names(await stageRegion("Visita"))[0]).toBe("Cliente n");
+    await userEvent.keyboard("{Escape}");
+    expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus();
+  });
+
+  it("uses the record of someone already registered, and says when the filters hide the card", async () => {
+    let body: unknown;
+    server.use(
+      http.post("*/api/contacts/matches", () =>
+        HttpResponse.json({ data: [{ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] }] }),
+      ),
+      http.post("*/api/deals", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "novo" } }, { status: 201 });
+      }),
+    );
+    open("?imovel=casa");
+    await userEvent.click(within(await stageRegion("Novo")).getByRole("button", { name: /Adicionar negócio/ }));
+    await fill(screen.getByLabelText("Nome"), "Beatriz");
+    await fill(screen.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: /Usar este cadastro/ }));
+    expect(await screen.findByText("Negócio criado. Os filtros atuais escondem este cartão.")).toBeInTheDocument();
+    expect(body).toEqual({ contact_id: "bia", stage_id: "novo", intent: "buy" });
+  });
+
+  it("registers the whole deal from the header, with the customer of the address", async () => {
+    const id = "0193e0a0-0000-7000-8000-0000000000b1";
+    let body: unknown;
+    server.use(
+      http.get("*/api/contacts/:id", () => HttpResponse.json({ data: { id, name: "Bia Inventada" } })),
+      http.post("*/api/deals", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "novo" } }, { status: 201 });
+      }),
+    );
+    open(`?novo=1&cliente=${id}`);
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    expect(await sheet.findByText("Bia Inventada")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+    expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000 });
+  });
+
+  it("keeps the filters in the address and never a document", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    open("", { onUrlUpdate });
+    await stageRegion("Novo");
+    await fill(screen.getByLabelText("Buscar por cliente"), "529.982.247-25");
+    expect(await screen.findByText(/CPF e CNPJ não entram nesta busca/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+    await userEvent.selectOptions(screen.getByLabelText("Responsável"), "Eu");
+    await userEvent.selectOptions(screen.getByLabelText("Origem"), "Não informada");
+    await waitFor(() => expect(asked.at(-1)).toBe("?assignee=me&source=none"));
+    expect(onUrlUpdate.mock.lastCall?.[0].queryString).toBe("?responsavel=eu&origem=nao-informada");
+    expect(await screen.findByText("5 negócios encontrados.")).toBeInTheDocument();
+    expect(screen.getByText(/a posição considera só os cartões visíveis/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Lista" })).toHaveAttribute("href", expect.stringContaining("responsavel=eu"));
+  });
+
+  it("loads 30 more, keeps them after a refresh and puts the focus on the first new card", async () => {
+    columns[0] = column("novo", "new", Array.from({ length: 65 }, (_, index) => deal(`${index}`, "novo")), "Novo");
+    open();
+    const region = await stageRegion("Novo");
+    expect(within(region).getByText("Mostrando 30 de 65")).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Carregar mais" }));
+    expect(await within(region).findByText("Mostrando 60 de 65")).toBeInTheDocument();
+    await waitFor(() => expect(region.querySelector('[data-deal="30"]')).toHaveFocus());
+    await userEvent.click(button("Mover negócio de Cliente 40"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(asked.filter((query) => query.includes("page=2"))).toHaveLength(2));
+    expect(within(region).getByText("Mostrando 60 de 65")).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(region.querySelector('[data-deal="60"]')).toHaveFocus());
+    expect(within(region).queryByText(/^Mostrando/)).not.toBeInTheDocument();
+  });
+
+  it("says when a column fails to load more, leaves the focus alone and loads on the next try", async () => {
+    columns[0] = column("novo", "new", Array.from({ length: 40 }, (_, index) => deal(`${index}`, "novo")), "Novo");
+    open();
+    const region = await stageRegion("Novo");
+    server.use(http.get("*/api/deals", () => error({ status: 422, code: "x", message: "x" }), { once: true }));
+    await userEvent.click(within(region).getByRole("button", { name: "Carregar mais" }));
+    expect(await within(region).findByText("Não foi possível carregar mais.")).toBeInTheDocument();
+    expect(within(region).getByText("Mostrando 30 de 40")).toBeInTheDocument();
+    expect(region.querySelector('[data-deal]:focus')).toBeNull();
+    await userEvent.click(within(region).getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(region.querySelector('[data-deal="30"]')).toHaveFocus());
+    expect(within(region).queryByText("Não foi possível carregar mais.")).not.toBeInTheDocument();
+  });
+
+  it("sends the focus to the heading when the focused card leaves the board", async () => {
+    open();
+    await stageRegion("Novo");
+    button("Mover negócio de Cliente a").focus();
+    columns = [{ ...columns[0]!, total: 2, deals: columns[0]!.deals.slice(1) }, ...columns.slice(1)];
+    window.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Novo" })).toHaveFocus());
+    expect(findSpot(columns, "a")).toBeUndefined();
+  });
+
+  it("lists with order and stage, and shows its empty and failed states", async () => {
+    const { unmount } = open("?ver=lista&ordem=maior-valor&pagina=1");
+    const table = await screen.findByRole("table", { name: "Negócios, página 1 de 1" });
+    expect(within(table).getAllByRole("row")).toHaveLength(6);
+    expect(asked.at(-1)).toBe("?sort=highest_value&page=1&per_page=20");
+    unmount();
+    columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
+    const empty = open("?ver=lista");
+    expect(await screen.findByText("Nenhum negócio ainda")).toBeInTheDocument();
+    empty.unmount();
+    server.use(http.get("*/api/deals/board", () => error({ status: 422, code: "x", message: "x" })));
+    open();
+    expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
+  });
+
+  it("invites to the first deal, and says when the filters find nothing", async () => {
+    columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
+    const first = open();
+    expect(within(await stageRegion("Novo")).getByText("Nenhum negócio ainda")).toBeInTheDocument();
+    expect(within(await stageRegion("Visita")).getByText("Nenhum negócio nesta etapa.")).toBeInTheDocument();
+    first.unmount();
+    open(`?etiqueta=${labelId}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument());
+  });
+});

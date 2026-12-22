@@ -1,0 +1,130 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ChevronDown } from "lucide-react";
+import { useId, useState } from "react";
+import { flushSync } from "react-dom";
+import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
+import type { z } from "zod";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { RadioField } from "@/components/shared/radio-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { findMatches } from "@/features/customers/shared/api/contacts";
+import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { useContactWrites } from "../api/use-contacts";
+import { newContactSchema } from "../schemas/contact";
+import { EmailField, NameField, WhatsappField } from "./person-fields";
+import { LabelsField, NotesField, ProfilesField, SourceField } from "./profile-fields";
+
+const types = [
+  { value: "person", label: "Pessoa física" },
+  { value: "company", label: "Pessoa jurídica" },
+];
+
+export function NewContactForm({
+  onCreated,
+  onUse,
+}: {
+  onCreated: (id: string, labelsSaved: boolean) => void;
+  onUse: (id: string) => void;
+}) {
+  const id = useId();
+  const [more, setMore] = useState(false);
+  const [failure, setFailure] = useState<Error>();
+  const { create, changeLabels } = useContactWrites();
+  const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const form = useForm<z.input<typeof newContactSchema>>({
+    resolver: zodResolver(newContactSchema),
+    defaultValues: {
+      contact_type: "person",
+      name: "",
+      whatsapp: "",
+      email: "",
+      profiles: [],
+      labels: [],
+      source: "",
+      notes: "",
+    },
+  });
+  const { control, formState, getValues } = form;
+  const company = useWatch({ control, name: "contact_type" }) === "company";
+
+  const save = (knownToBeNew: boolean) =>
+    form.handleSubmit(async ({ email, source, notes, labels, ...values }) => {
+      setFailure(undefined);
+      try {
+        if (!knownToBeNew && !(await isNew({ ...values, email }))) return;
+        const contact = await create({ ...values, email: email || null, source: source || null, notes: notes || null });
+        const labelsSaved =
+          labels.length === 0 ||
+          (await changeLabels(contact.id, { add: labels, remove: [] }).then(
+            () => true,
+            () => false,
+          ));
+        onCreated(contact.id, labelsSaved);
+      } catch (error) {
+        if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      }
+    });
+
+  function showFilled() {
+    if (getValues("email") || getValues("notes")) flushSync(() => setMore(true));
+  }
+
+  return (
+    <FormProvider {...form}>
+      <form
+        noValidate
+        className="space-y-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (formState.isSubmitting) return;
+          showFilled();
+          void save(false)();
+        }}
+      >
+        {failure && <SaveFailure error={failure} />}
+        <Controller
+          control={control}
+          name="contact_type"
+          render={({ field: { onChange, ...field } }) => (
+            <RadioField {...field} legend="Tipo" options={types} onValueChange={onChange} className="gap-0" />
+          )}
+        />
+        <NameField company={company} onChanged={clear} />
+        <WhatsappField onChanged={clear} />
+        <div className="space-y-6">
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            aria-expanded={more}
+            aria-controls={id}
+            onClick={() => setMore(!more)}
+          >
+            Mais dados
+            <ChevronDown className={more ? "rotate-180" : undefined} aria-hidden />
+          </Button>
+          <div id={id} hidden={!more} className="space-y-6">
+            <EmailField onChanged={clear} />
+            <ProfilesField />
+            <LabelsField />
+            <SourceField />
+            <NotesField />
+          </div>
+        </div>
+        <PossibleMatches
+          matches={matches}
+          pending={formState.isSubmitting}
+          onUse={(match) => onUse(match.id)}
+          onCreateAnyway={() => {
+            showFilled();
+            void save(true)();
+          }}
+        />
+        <FormSheetFooter dirty={formState.isDirty} pending={formState.isSubmitting} />
+      </form>
+    </FormProvider>
+  );
+}

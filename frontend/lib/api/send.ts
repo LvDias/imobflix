@@ -73,6 +73,7 @@ async function writeAsPagePerson(request: Request, transport: Transport) {
 
 async function uploadWithProgress(request: Request, onProgress: (fraction: number) => void) {
   const body = await request.arrayBuffer();
+  request.signal.throwIfAborted();
   return new Promise<Response>((resolve, reject) => {
     const upload = new XMLHttpRequest();
     upload.open(request.method, request.url);
@@ -86,6 +87,8 @@ async function uploadWithProgress(request: Request, onProgress: (fraction: numbe
         }),
       );
     upload.onerror = () => reject(new TypeError("Upload failed"));
+    upload.onabort = () => reject(request.signal.reason);
+    request.signal.addEventListener("abort", () => upload.abort());
     upload.send(body);
   });
 }

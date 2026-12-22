@@ -1,0 +1,46 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use shared_kernel::{UseCaseError, clock};
+use tokio::time::sleep;
+
+use crate::application::ports::ChargeMailer;
+use crate::application::usecases::charge::send_notices::{
+    SendChargeNoticesRequest, SendChargeNoticesUseCase,
+};
+use crate::context::FinanceContext;
+
+const INTERVAL: Duration = Duration::from_secs(300);
+
+pub fn charge_notices(
+    context: &FinanceContext,
+    mailer: Arc<dyn ChargeMailer>,
+) -> SendChargeNoticesUseCase {
+    SendChargeNoticesUseCase::new(context.charge_desk(), mailer)
+}
+
+pub async fn send_charge_notices(context: FinanceContext, mailer: Arc<dyn ChargeMailer>) {
+    let notices = charge_notices(&context, mailer);
+    loop {
+        if let Err(error) = run_once(&notices).await {
+            tracing::error!(%error, "charge notices were not read, will retry");
+        }
+        sleep(INTERVAL).await;
+    }
+}
+
+async fn run_once(notices: &SendChargeNoticesUseCase) -> Result<(), UseCaseError> {
+    if let Err(error) = notices.clean_up(clock::now()).await {
+        tracing::error!(%error, "old charge e-mails were not cleared, will retry");
+    }
+    for workspace_id in notices.workspaces().await? {
+        let request = SendChargeNoticesRequest {
+            workspace_id,
+            now: clock::now(),
+        };
+        if let Err(error) = notices.handle(request).await {
+            tracing::error!(%workspace_id, %error, "charge notices stopped, will retry");
+        }
+    }
+    Ok(())
+}

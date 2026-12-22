@@ -1,0 +1,196 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { createContext, use, useRef, useState } from "react";
+import { toast } from "sonner";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { Button } from "@/components/ui/button";
+import type { SearchContacts } from "./contact-search";
+import type { DealRef } from "./deal-link";
+import type { DueDate } from "./dates";
+import { CompletionForm, type FollowUpResult } from "./completion-form";
+import { HandOverForm } from "./hand-over-form";
+import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
+import { isGone } from "./is-gone";
+
+export type FollowUp = DueDate & {
+  id: string;
+  action: string;
+  contact: { id: string; name: string };
+  deal?: DealRef | null;
+  assignee?: { id: string; name: string } | null;
+};
+
+export type FollowUpSource = {
+  searchContacts: SearchContacts;
+  openDeals: (contactId: string, signal: AbortSignal) => Promise<DealRef[]>;
+  create: (values: FollowUpValues) => Promise<unknown>;
+  update: (id: string, values: FollowUpValues) => Promise<unknown>;
+  complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
+  remove: (id: string) => Promise<unknown>;
+  reload: () => Promise<unknown>;
+};
+
+type Step =
+  | { kind: "create"; start?: FollowUpStart }
+  | { kind: "edit"; followUp: FollowUp }
+  | { kind: "complete" | "handOver"; followUp: FollowUp };
+
+const titles = {
+  create: "Novo follow-up",
+  edit: "Editar follow-up",
+  complete: "Concluir follow-up",
+  handOver: "Passar follow-up",
+};
+
+const FollowUpContext = createContext<{
+  open: (step: Step, returnFocus: () => void) => void;
+  remove: (followUp: FollowUp) => Promise<void>;
+} | null>(null);
+
+export function useFollowUps() {
+  const value = use(FollowUpContext);
+  if (!value) throw new Error("useFollowUps needs a FollowUpProvider above it");
+  return value;
+}
+
+export function FollowUpProvider({
+  source,
+  fixed,
+  children,
+}: {
+  source: FollowUpSource;
+  fixed?: Pick<FollowUpStart, "contact" | "deal">;
+  children: React.ReactNode;
+}) {
+  const [step, setStep] = useState<Step>({ kind: "create" });
+  const [open, setOpen] = useState(false);
+  const shown = useRef<Step>(null);
+  const returnFocus = useRef(() => {});
+
+  function show(next: Step) {
+    shown.current = next;
+    setStep(next);
+    setOpen(true);
+  }
+
+  function close() {
+    shown.current = null;
+    setOpen(false);
+  }
+
+  async function reportGone() {
+    toast.error("Este follow-up já foi concluído ou removido.");
+    await source.reload().catch(() => {});
+  }
+
+  async function remove({ id }: FollowUp) {
+    try {
+      await source.remove(id);
+      toast.success("Follow-up removido.");
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      await reportGone();
+    }
+  }
+
+  function finish(from: Step, then: () => void) {
+    if (shown.current === from) then();
+  }
+
+  return (
+    <FollowUpContext
+      value={{
+        open: (next, onReturn) => {
+          returnFocus.current = onReturn;
+          show(next);
+        },
+        remove,
+      }}
+    >
+      {children}
+      <FormSheet
+        title={titles[step.kind]}
+        description={step.kind === "complete" || step.kind === "handOver" ? step.followUp.action : undefined}
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus.current();
+        }}
+      >
+        {step.kind === "handOver" && (
+          <HandOverForm
+            followUp={step.followUp}
+            onSave={(values) => source.update(step.followUp.id, values)}
+            onSaved={(name) => {
+              toast.success(`Follow-up passado para ${name}.`);
+              finish(step, close);
+            }}
+            onGone={async () => {
+              await reportGone();
+              finish(step, close);
+            }}
+          />
+        )}
+        {step.kind === "complete" && (
+          <CompletionForm
+            onComplete={(result) => source.complete(step.followUp.id, result)}
+            onCompleted={(another) => {
+              toast.success("Follow-up concluído.");
+              const { contact, deal, assignee } = step.followUp;
+              finish(step, () => {
+                if (another) show({ kind: "create", start: { contact, deal, assignee } });
+                else close();
+              });
+            }}
+            onGone={async () => {
+              await reportGone();
+              finish(step, close);
+            }}
+          />
+        )}
+        {(step.kind === "create" || step.kind === "edit") && (
+          <FollowUpForm
+            source={source}
+            fixed={fixed}
+            start={step.kind === "edit" ? step.followUp : { ...step.start, ...fixed }}
+            onSave={(values) => (step.kind === "edit" ? source.update(step.followUp.id, values) : source.create(values))}
+            onSaved={() => {
+              toast.success("Follow-up salvo.");
+              finish(step, close);
+            }}
+            onGone={
+              step.kind === "edit"
+                ? async () => {
+                    await reportGone();
+                    finish(step, close);
+                  }
+                : undefined
+            }
+          />
+        )}
+      </FormSheet>
+    </FollowUpContext>
+  );
+}
+
+export function NewFollowUpButton(props: Omit<React.ComponentProps<typeof Button>, "children" | "onClick">) {
+  const { open } = useFollowUps();
+  return (
+    <Button
+      type="button"
+      className="h-11 md:h-9"
+      {...props}
+      onClick={(event) => {
+        const button = event.currentTarget;
+        open({ kind: "create" }, () => button.focus());
+      }}
+    >
+      <Plus aria-hidden />
+      Novo follow-up
+    </Button>
+  );
+}

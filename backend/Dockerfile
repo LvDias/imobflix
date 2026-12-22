@@ -6,9 +6,11 @@ COPY crates/shared_kernel/Cargo.toml crates/shared_kernel/
 COPY crates/audit/Cargo.toml crates/audit/
 COPY crates/auth/Cargo.toml crates/auth/
 COPY crates/billing/Cargo.toml crates/billing/
-RUN mkdir app/src crates/shared_kernel/src crates/audit/src crates/auth/src crates/billing/src \
+COPY crates/customers/Cargo.toml crates/customers/
+COPY crates/finance/Cargo.toml crates/finance/
+RUN mkdir app/src crates/shared_kernel/src crates/audit/src crates/auth/src crates/billing/src crates/customers/src crates/finance/src \
     && echo 'fn main() {}' > app/src/main.rs \
-    && touch crates/shared_kernel/src/lib.rs crates/audit/src/lib.rs crates/auth/src/lib.rs crates/billing/src/lib.rs \
+    && touch crates/shared_kernel/src/lib.rs crates/audit/src/lib.rs crates/auth/src/lib.rs crates/billing/src/lib.rs crates/customers/src/lib.rs crates/finance/src/lib.rs \
     && cargo build --release --locked -p app
 COPY app app
 COPY crates crates

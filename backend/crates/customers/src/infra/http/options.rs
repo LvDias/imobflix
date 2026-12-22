@@ -1,0 +1,77 @@
+use serde::{Deserialize, Deserializer, Serialize};
+use time::Date;
+use utoipa::ToSchema;
+
+use crate::enterprise::value_objects::{
+    ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
+    LossReason, MaritalStatus, MissingDealField, MissingPartyField, PartyRole, PropertyUse,
+    RecordKind, StageKind,
+};
+
+macro_rules! option_dtos {
+    ($($dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
+        $(
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+            #[serde(rename_all = "snake_case")]
+            pub enum $dto {
+                $($variant),+
+            }
+
+            impl From<$option> for $dto {
+                fn from(option: $option) -> Self {
+                    match option {
+                        $($option::$variant => Self::$variant),+
+                    }
+                }
+            }
+
+            impl From<$dto> for $option {
+                fn from(dto: $dto) -> Self {
+                    match dto {
+                        $($dto::$variant => Self::$variant),+
+                    }
+                }
+            }
+        )+
+    };
+}
+
+option_dtos! {
+    ContactTypeDto = ContactType { Person, Company }
+    ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
+    MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }
+    LegalBasisDto = LegalBasis { Consent, PreContract, LegitimateInterest }
+    LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
+    StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
+    LeadIntentDto = LeadIntent { Buy, Sell }
+    LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
+    PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }
+    DocumentKindDto = DocumentKind {
+        Identity, Cpf, ProofOfAddress, ProofOfIncome, MaritalStatus, Contract, Other
+    }
+    PropertyUseDto = PropertyUse { Residential, Commercial }
+    RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
+    LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
+    MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
+    MissingPartyFieldDto = MissingPartyField { Document, Rg, Address }
+}
+
+time::serde::format_description!(pub iso_date, Date, "[year]-[month]-[day]");
+
+pub fn sent_date<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<Date>>, D::Error> {
+    iso_date::option::deserialize(deserializer).map(Some)
+}
+
+pub fn sent<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
+pub fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}

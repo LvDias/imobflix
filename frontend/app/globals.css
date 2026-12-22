@@ -41,6 +41,15 @@
   --sidebar-accent-foreground: oklch(0.27 0.04 200);
   --sidebar-border: oklch(0.89 0.008 240);
   --sidebar-ring: oklch(0.47 0.08 195);
+  --label-foreground: oklch(0.99 0.003 240);
+  --label-gray: oklch(0.52 0.02 250);
+  --label-red: oklch(0.53 0.19 27);
+  --label-orange: oklch(0.55 0.13 48);
+  --label-mustard: oklch(0.53 0.1 85);
+  --label-green: oklch(0.5 0.12 150);
+  --label-blue: oklch(0.51 0.15 258);
+  --label-purple: oklch(0.53 0.17 300);
+  --label-pink: oklch(0.54 0.18 350);
 }
 
 .dark {
@@ -123,6 +132,15 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-label-foreground: var(--label-foreground);
+  --color-label-gray: var(--label-gray);
+  --color-label-red: var(--label-red);
+  --color-label-orange: var(--label-orange);
+  --color-label-mustard: var(--label-mustard);
+  --color-label-green: var(--label-green);
+  --color-label-blue: var(--label-blue);
+  --color-label-purple: var(--label-purple);
+  --color-label-pink: var(--label-pink);
   --font-sans: var(--font-geist);
 }
 

@@ -33,6 +33,8 @@ pub enum UseCaseError {
     MethodNotAllowed,
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("refused: {0}")]
+    Refused(String),
     #[error("rate limited")]
     RateLimited { retry_after: Duration },
     #[error("daily limit reached")]
@@ -75,7 +77,7 @@ impl UseCaseError {
             UseCaseError::Forbidden | UseCaseError::WorkspaceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
-            UseCaseError::Conflict(_) => StatusCode::CONFLICT,
+            UseCaseError::Conflict(_) | UseCaseError::Refused(_) => StatusCode::CONFLICT,
             UseCaseError::RateLimited { .. }
             | UseCaseError::DailyLimitReached { .. }
             | UseCaseError::SendingUnavailable { .. } => StatusCode::TOO_MANY_REQUESTS,
@@ -140,6 +142,7 @@ impl UseCaseError {
                 "O registro foi alterado ou já existe. Atualize e tente novamente.".into(),
                 None,
             ),
+            UseCaseError::Refused(message) => ("refused", message.clone(), None),
             UseCaseError::RateLimited { .. } => (
                 "rate_limited",
                 "Muitas tentativas. Aguarde um pouco e tente de novo.".into(),
@@ -261,6 +264,12 @@ mod tests {
                 405,
                 "method_not_allowed",
                 "Operação não permitida neste endereço.",
+            ),
+            (
+                UseCaseError::Refused("Esta etapa tem 4 negócios.".into()),
+                409,
+                "refused",
+                "Esta etapa tem 4 negócios.",
             ),
             (
                 UseCaseError::Conflict("stale".into()),

@@ -27,10 +27,19 @@ function masked({ type, ending }: Masked) {
   return `••••${ending}`;
 }
 
-export function revealFailure(error: Error | null) {
+export function revealFailure(error: Error | null, tooMany = tooManyAttempts) {
   if (error instanceof ApiError && error.status === 403) return actionForbidden;
-  if (error instanceof ApiError && error.status === 429) return tooManyAttempts(error.retryAfter);
+  if (error instanceof ApiError && error.status === 429) return tooMany(error.retryAfter);
   return "Não foi possível mostrar. Tente de novo.";
+}
+
+export function MaskedValue({ saved }: { saved: Masked }) {
+  return (
+    <>
+      <span aria-hidden>{masked(saved)}</span>
+      <span className="sr-only">{saved.ending ? `terminado em ${saved.ending}` : "valor oculto"}</span>
+    </>
+  );
 }
 
 type SensitiveFieldProps = {
@@ -42,6 +51,7 @@ type SensitiveFieldProps = {
   onEdit: () => void;
   onCancel: () => void;
   help?: string;
+  tooManyReveals?: (retryAfterSeconds?: number) => string;
   children: (autoFocus: boolean) => React.ReactNode;
 };
 
@@ -58,6 +68,7 @@ function RecordField({
   onEdit,
   onCancel,
   help,
+  tooManyReveals,
   children,
 }: SensitiveFieldProps) {
   const id = useId();
@@ -101,14 +112,7 @@ function RecordField({
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <p aria-live="polite" className="min-w-32 flex-1 wrap-anywhere tabular-nums">
-          {shown ? (
-            readable(saved.type, value)
-          ) : (
-            <>
-              <span aria-hidden>{masked(saved)}</span>
-              <span className="sr-only">{saved.ending ? `terminado em ${saved.ending}` : "valor oculto"}</span>
-            </>
-          )}
+          {shown ? readable(saved.type, value) : <MaskedValue saved={saved} />}
         </p>
         <div className="flex gap-2">
           <Button
@@ -140,7 +144,7 @@ function RecordField({
           </Button>
         </div>
       </div>
-      {error && <FieldProblem>{revealFailure(error)}</FieldProblem>}
+      {error && <FieldProblem>{revealFailure(error, tooManyReveals)}</FieldProblem>}
       <p className="text-sm text-muted-foreground">{auditedNote}</p>
       {help && <p className="text-sm text-muted-foreground">{help}</p>}
     </div>

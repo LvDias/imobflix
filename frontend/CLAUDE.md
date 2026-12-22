@@ -6,6 +6,8 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 |---|---|
 | `app/` | routes only, in groups: `(app)` with the shell, `(access)` for signed-out forms, `(legal)` |
 | `features/<module>/{api,components}` | feature code; never import another feature |
+| `features/finance/shared` | base of the finance area: page frame, navigation, book and period, chart (`docs/conventions/frontend.md`, "Finance area") |
+| `features/home` | frame of Início. Its blocks are listed, in order and with their permission, in `app/(app)/page.tsx`: a module adds one entry there |
 | `components/ui` | shadcn components (only those listed in the design system) |
 | `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, `HomeBlock`, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
@@ -16,7 +18,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `e2e/` | Playwright + axe |
 | `e2e-stack/` | Playwright against the real Compose stack (`make e2e-stack`), no mocks |
 
-Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it.
+Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it. `AppShell` takes `counters`, a number beside an item, drawn only for who can open it.
 
 Session: `features/session/components/session-guard.tsx` wraps every `(app)` page, so `useCurrentUser().data` is there and has a workspace. Whatever starts, ends or changes the session (sign-in, sign-out, creating or joining a workspace) navigates with `replaceDocument`, never the router: Next keeps hidden pages, typed passwords and cached data alive between routes.
 
@@ -26,7 +28,7 @@ Session: `features/session/components/session-guard.tsx` wraps every `(app)` pag
 
 Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` (starts its own dev server on `E2E_PORT`, default 3100), `pnpm gen:api` (after `openapi.json` changes).
 
-`page.e2e.tsx` files are routes only when `E2E_FIXTURES` is set at build time (`make e2e` and CI do it). `/componentes` shows the shared components for axe and keyboard tests.
+`page.e2e.tsx` files are routes only when `E2E_FIXTURES` is set at build time (`make e2e` and CI do it). `/componentes` and `/financeiro/componentes` show the shared components for axe and keyboard tests.
 
 `NEXT_PUBLIC_SUPPORT_EMAIL` is read at build time (a build argument in the `Dockerfile`), only by `components/shared/support-contact.tsx`. While empty, "suporte" is plain text.
 

@@ -1,0 +1,10 @@
+pub mod activity;
+pub mod checklist;
+pub mod closing;
+pub mod contact;
+pub mod contact_document;
+pub mod deal;
+pub mod follow_up;
+pub mod label;
+pub mod lead;
+pub mod stage;

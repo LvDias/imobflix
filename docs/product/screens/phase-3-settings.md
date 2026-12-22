@@ -24,7 +24,7 @@ A section has the link "← Ajustes" and, except for Livros, the book picker. At
 - **"Criar livro"** (Titular only; `&novo=1` opens it). Sheet: radio group "Tipo" (no preselection), "Nome do livro" (starts as "Empresa" or "Pessoal"), and "Categorias sugeridas": checkboxes by group, all ticked, closed behind "Ver as {N} categorias". The type cannot change later, and says so: "Não dá para mudar o tipo depois." Text: "Você pode mudar as categorias quando quiser. Só você verá este livro até liberar o acesso." Toast "Livro criado.", then its Resumo.
 - **"Gerenciar"** (Titular only). Sheet: "Nome do livro" and the fieldset "Quem pode ver e lançar neste livro": one checkbox per member who has finance access, with name and role. Text: "Quem tem acesso pode ler, criar, alterar e excluir lançamentos." The Titular is fixed text, "Você (sempre tem acesso)". A member without finance access is not listed: "Não encontrou alguém? Libere o financeiro em Membros." with a link.
   - Personal book with someone being ticked: "Este é um livro pessoal. A pessoa verá seus gastos, dívidas e patrimônio."
-  - One button, "Salvar". Toast "Acesso atualizado."
+  - One button, "Salvar". Toast "Livro atualizado."
 - **"Excluir livro"** (after a border): `ConfirmDialog` "Excluir {nome}?", "O livro sai da lista para todos.", "Excluir livro". Only an empty book can go (criterion 14); otherwise (409): "Este livro já tem registros e não pode ser excluído."
 
 ## Bank accounts
@@ -37,9 +37,9 @@ Row: name, limit, closing and due days. Sheet: "Nome do cartão", "Limite", "Dia
 
 ## Categories
 
-- One block per group (Receita, Gasto, Investimento, Aporte, Retirada), each with its categories and the subcategories under them. `h2` "Subcategorias para todas as categorias" at the end.
+- One block per group (Receita, Gasto, Investimento, Resgate, Aporte, Retirada), each with its categories and the subcategories under them. `h2` "Subcategorias para todas as categorias" at the end.
 - "Nova categoria": "Nome", "Grupo". "Nova subcategoria": "Nome", "Categoria" with the option "Todas as categorias".
-- In the Investimento group, the field "Risco" (Alto, Médio, Baixo): "Os de baixo risco formam a sua reserva."
+- In the Investimento and Resgate groups, the field "Risco" (Alto, Médio, Baixo). Investimento: "Os de baixo risco formam a sua reserva." Resgate: "Use o mesmo risco do investimento. O resgate diminui o total desse risco."
 - In a category with entries, group and risk are text, not fields: "Esta categoria tem lançamentos. O grupo e o risco não mudam, porque alterariam os totais passados."
 - Repeated name, ignoring case: "Já existe uma categoria com este nome."
 - 360 px: groups closed behind buttons with `aria-expanded` and the count; Gasto starts open. ≥ md: all open.

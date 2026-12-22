@@ -1,0 +1,291 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
+const vip = { id: "0193e0a0-0000-7000-8000-0000000000e1", name: "VIP", color: "blue", contacts: 1, deals: 0 };
+const bia: Schemas["ContactDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  version: 3,
+  contact_type: "person",
+  name: longName,
+  whatsapp: "+5562999990000",
+  email: "bia.inventada.com.endereco.comprido@exemplo.com",
+  document: { type: "cpf", ending: "25" },
+  rg: { ending: "67" },
+  rg_issuer: "SSP-GO",
+  birth_date: "1985-03-12",
+  age: 41,
+  marital_status: "married",
+  profession: "Arquiteta",
+  zip_code: "74000000",
+  street: "Rua Exemplo",
+  number: "10",
+  complement: null,
+  district: "Centro",
+  city: "Goiânia",
+  state: "GO",
+  profiles: ["buyer", "investor"],
+  labels: [{ id: vip.id, name: vip.name, color: vip.color }],
+  source: "agency_list",
+  first_contact_on: "2026-12-01",
+  legal_basis: "pre_contract",
+  external_reference: null,
+  notes: "Gosta de varanda.",
+};
+const deal = {
+  id: "0193e0a0-0000-7000-8000-0000000000d1",
+  property_title: "Apartamento Exemplo no Residencial Inventado",
+  stage_id: "visita",
+  value_cents: 35_000_000,
+  updated_at: "2026-12-01T15:00:00Z",
+  parties: [{ contact_id: bia.id, role: "buyer", name: longName, whatsapp: bia.whatsapp, is_main: true }],
+};
+
+async function serve(page: Page, { total = 45 } = {}) {
+  const addresses: string[] = [];
+  const searches: unknown[] = [];
+  let contact = bia;
+  let files = ["primeiro", "segundo"].map((name) => ({
+    id: name,
+    kind: "contract",
+    file_name: `${name}-contrato-de-compra-e-venda-assinado.pdf`,
+    content_type: "application/pdf",
+    size_bytes: 1_572_864,
+    created_at: "2026-12-01T15:00:00Z",
+    contact_id: bia.id,
+    deal_id: name === "primeiro" ? deal.id : null,
+  }));
+  const row = (index: number) => ({ ...bia, id: index ? `cliente-${index}` : bia.id, name: index ? `Cliente ${index}` : longName });
+  const rows = Array.from({ length: total }, (_, index) => row(index));
+  page.on("request", (request) => addresses.push(request.url()));
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/api/", "");
+    const method = request.method();
+    const list = (all: unknown[]) => {
+      const current = Number(url.searchParams.get("page") ?? 1);
+      const per_page = Number(url.searchParams.get("per_page") ?? 20);
+      const data = all.slice((current - 1) * per_page, current * per_page);
+      return route.fulfill({ json: { data, meta: { page: current, per_page, total: all.length } } });
+    };
+    if (path === "me") return route.fallback();
+    if (path === "contacts" && method === "GET") return list(rows);
+    if (path === "contacts" && method === "POST") return route.fulfill({ status: 201, json: { data: contact } });
+    if (path === "contacts/matches") return route.fulfill({ json: { data: [] } });
+    if (path === "contacts/searches") {
+      searches.push(request.postDataJSON());
+      return list([row(7)]);
+    }
+    if (path === `contacts/${bia.id}/timeline`) return list([]);
+    if (path === `contacts/${bia.id}/reveals`) return route.fulfill({ json: { data: { value: "52998224725" } } });
+    if (path === `contacts/${bia.id}`) {
+      if (method === "PATCH") contact = { ...contact, ...request.postDataJSON(), version: contact.version + 1 };
+      return route.fulfill({ json: { data: contact } });
+    }
+    if (path === "deals") return list([deal]);
+    if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
+    if (path === "labels") return route.fulfill({ json: { data: [vip] } });
+    if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
+    if (path === "follow-ups" || path === "members") return list([]);
+    if (path === "contact-documents") return route.fulfill({ json: { data: files } });
+    if (path.startsWith("contact-documents/") && method === "DELETE") {
+      const [data] = files.filter(({ id }) => path.endsWith(id));
+      files = files.filter((file) => file !== data);
+      return route.fulfill({ json: { data } });
+    }
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
+  });
+  return { addresses, searches };
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+const record = `/clientes/${bia.id}`;
+const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the list and the new form have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, "/clientes", width, colorScheme);
+      await expect(page.getByRole("link", { name: longName })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Novo cliente" }).click();
+      const dialog = page.getByRole("dialog", { name: "Novo cliente" });
+      await dialog.getByRole("button", { name: "Mais dados" }).click();
+      await dialog.getByRole("button", { name: "Salvar" }).click();
+      await expect(dialog.getByText("Informe o nome.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the record has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, record, width, colorScheme);
+      await expect(region(page, "Negócios").getByText("Visita · Comprador")).toBeVisible();
+      await expect(region(page, "Arquivos").getByText("1,5 MB").first()).toBeVisible();
+      await expectAccessible(page, width);
+      for (const section of ["Documentos pessoais", "Endereço", "Perfil e origem"]) {
+        await page.getByRole("button", { name: `Editar ${section}` }).click();
+        const dialog = page.getByRole("dialog", { name: `Editar ${section}` });
+        await expect(dialog).toBeVisible();
+        await expectAccessible(page, width);
+        await dialog.getByRole("button", { name: "Cancelar" }).click();
+        await expect(dialog).toBeHidden();
+      }
+    });
+
+    test(`empty, failed and missing have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { total: 0 });
+      await open(page, "/clientes", width, colorScheme);
+      await expect(page.getByText("Nenhum cliente ainda")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.goto("/clientes/nao-existe");
+      await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.route("**/api/contacts?*", (route) => route.fulfill({ status: 404, json: {} }));
+      await page.goto("/clientes");
+      await expect(page.getByText("Não foi possível carregar seus clientes.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("a CPF never reaches an address, and leaves with the page", async ({ page }) => {
+  const { addresses, searches } = await serve(page);
+  await open(page, "/clientes?busca=cliente", 1280);
+  const search = page.getByRole("searchbox");
+  await expect(search).toHaveValue("cliente");
+  await search.fill("");
+  await search.pressSequentially("529.982.247-25", { delay: 60 });
+  await expect(page.getByText("1 cliente encontrado.")).toBeAttached();
+  expect(searches).toContainEqual({ document: "529.982.247-25", page: 1, per_page: 20 });
+  expect(page.url()).not.toMatch(/529|982|247/);
+  expect(addresses.filter((address) => /529\D*982|982\D*247/.test(decodeURIComponent(address)))).toEqual([]);
+});
+
+test("a document typed slowly never goes in a GET, whole, wrong or beside a name", async ({ page }) => {
+  test.slow();
+  const { addresses, searches } = await serve(page);
+  await open(page, "/clientes", 360);
+  const search = page.getByRole("searchbox");
+  for (const text of ["529.982.247-26", "Bia 529.982.247-25", "12ABC34501DE3"]) {
+    await search.fill("");
+    await search.pressSequentially(text, { delay: 400 });
+    await expect(page.getByText("Digite o CPF ou CNPJ completo, sem outras palavras.")).toBeVisible();
+  }
+  expect(searches).toEqual([]);
+  await search.fill("");
+  await search.pressSequentially("529.982.247-25", { delay: 400 });
+  await expect(page.getByText("1 cliente encontrado.")).toBeAttached();
+  expect(searches).toEqual([{ document: "529.982.247-25", page: 1, per_page: 20 }]);
+  const texts = addresses.map((address) => new URL(address).searchParams.get("text") ?? "");
+  expect(texts.filter((text) => text.replace(/\D/g, "").length >= 9)).toEqual([]);
+  expect(texts.filter((text) => /^[\da-z]{9,}$/i.test(text))).toEqual([]);
+});
+
+for (const width of [768, 1024, 1280]) {
+  test(`the table fits at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/clientes", width);
+    const table = page.getByRole("table");
+    await expect(table).toBeVisible();
+    expect(await table.evaluate(({ scrollWidth, parentElement }) => scrollWidth - (parentElement?.clientWidth ?? 0))).toBeLessThanOrEqual(0);
+  });
+}
+
+test("filters are in a sheet on the phone, and Back returns to the page before", async ({ page }) => {
+  await serve(page);
+  await open(page, "/clientes", 360);
+  await page.getByRole("button", { name: "Filtros" }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Filtros" });
+  await sheet.getByRole("combobox", { name: "Origem" }).selectOption("Lista da imobiliária");
+  await expect(sheet.getByRole("combobox", { name: "Etiqueta" }).getByRole("option", { name: "VIP" })).toBeAttached();
+  await sheet.getByRole("button", { name: "Ver resultados" }).press("Enter");
+  await expect(page).toHaveURL("/clientes?origem=lista-da-imobiliaria");
+  await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeFocused();
+  await page.getByRole("button", { name: /próxima/i }).press("Enter");
+  await expect(page).toHaveURL(/pagina=2/);
+  await expect(page.getByRole("heading", { name: "Lista de clientes" })).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL("/clientes?origem=lista-da-imobiliaria");
+});
+
+test("a customer is created by keyboard and the record takes the focus", async ({ page }) => {
+  await serve(page);
+  await open(page, "/clientes?novo=1", 360);
+  const dialog = page.getByRole("dialog", { name: "Novo cliente" });
+  await dialog.getByLabel("Nome").fill(longName);
+  await dialog.getByLabel("WhatsApp").fill("62999990000");
+  await dialog.getByLabel("WhatsApp").press("Enter");
+  await expect(page).toHaveURL(record);
+  await expect(page.getByRole("heading", { level: 1, name: longName })).toBeFocused();
+  await expect(page.getByText("Cliente cadastrado.")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/clientes");
+  await expect(dialog).toBeHidden();
+});
+
+test("a section is edited, a number revealed and a file removed by keyboard", async ({ page }) => {
+  await serve(page);
+  await open(page, record, 360);
+  await page.getByRole("combobox", { name: "Ir para" }).selectOption("Arquivos");
+  await page.getByRole("button", { name: "Ir para a seção" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Arquivos" })).toBeFocused();
+  await page.getByRole("button", { name: /^Remover primeiro/ }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(1);
+  await expect(region(page, "Arquivos").getByRole("listitem")).toBeFocused();
+
+  await page.getByRole("button", { name: "Mostrar CPF" }).press("Enter");
+  await expect(page.getByText("529.982.247-25")).toBeVisible();
+
+  const edit = page.getByRole("button", { name: "Editar Sobre a pessoa" });
+  await edit.press("Enter");
+  await page.getByLabel("Profissão (opcional)").fill("Engenheira");
+  await page.getByLabel("Profissão (opcional)").press("Enter");
+  await expect(region(page, "Sobre a pessoa").getByText("Engenheira")).toBeVisible();
+  await expect(edit).toBeFocused();
+});
+
+test("without the permission there is no way to a number or a file", async ({ page }) => {
+  await serve(page);
+  const permissions = ["customer:read", "customer:write"];
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions } } } }),
+  );
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url()));
+  await open(page, record, 1280);
+  await expect(page.getByText("Você não tem acesso aos documentos.")).toBeVisible();
+  await expect(region(page, "Negócios").getByText("Visita · Comprador")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Mostrar/ })).toHaveCount(0);
+  await expect(region(page, "Arquivos")).toHaveCount(0);
+  expect(asked.filter((url) => url.includes("contact-documents"))).toEqual([]);
+});
+
+test("an error under a focused field stays clear of the sheet footer at 360x800", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/clientes?novo=1");
+  const sheet = page.getByRole("dialog", { name: "Novo cliente" });
+  await sheet.getByRole("button", { name: "Mais dados" }).press("Enter");
+  const email = sheet.getByLabel("E-mail", { exact: false }).first();
+  await email.fill("x");
+  await sheet.getByRole("button", { name: "Salvar" }).press("Enter");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await sheet.locator(".overflow-y-auto").evaluate((element) => element.scrollTo(0, 0));
+  await email.focus();
+  const ids = ((await email.getAttribute("aria-describedby")) ?? "").split(" ");
+  const lastLine = await sheet.locator(`[id="${ids.at(-1)}"]`).boundingBox();
+  const footer = await sheet.getByRole("button", { name: "Cancelar" }).locator("..").boundingBox();
+  expect((footer?.y ?? 0) - ((lastLine?.y ?? 0) + (lastLine?.height ?? 0))).toBeGreaterThanOrEqual(24);
+});

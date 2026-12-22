@@ -1,0 +1,81 @@
+"use client";
+
+import { Wallet } from "lucide-react";
+import { parseAsString, useQueryState } from "nuqs";
+import { EmptyState } from "@/components/shared/empty-state";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { Button } from "@/components/ui/button";
+import type { Book } from "../../shared/api/use-books";
+import { bookKinds } from "../../shared/components/book-picker";
+import { focusHeadingIfLost, RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
+import { ManageBookForm } from "./manage-book-form";
+import { NewBookForm } from "./new-book-form";
+import { NewButton, Rows } from "./rows";
+
+function accessText(memberIds: string[]) {
+  if (memberIds.length === 0) return "Só você";
+  return `Você e mais ${memberIds.length} ${memberIds.length === 1 ? "pessoa" : "pessoas"}`;
+}
+
+export function BooksSection({
+  books,
+  managesBooks,
+  headingRef,
+}: {
+  books: Book[];
+  managesBooks: boolean;
+  headingRef: HeadingRef;
+}) {
+  const [creating, setCreating] = useQueryState("novo", parseAsString);
+  const closeNew = () => void setCreating(null);
+  return (
+    <div className="space-y-4">
+      {managesBooks && (
+        <FormSheet
+          trigger={<NewButton>Criar livro</NewButton>}
+          title="Criar livro"
+          open={creating === "1"}
+          onOpenChange={(open) => void setCreating(open ? "1" : null)}
+          onCloseAutoFocus={() => focusHeadingIfLost(headingRef)}
+        >
+          <NewBookForm headingRef={headingRef} onClose={closeNew} />
+        </FormSheet>
+      )}
+      {books.length === 0 && (
+        <EmptyState
+          icon={Wallet}
+          title="Comece criando um livro"
+          description="Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um."
+        />
+      )}
+      {books.length > 0 && (
+        <Rows>
+          {books.map((book) => (
+            <li key={book.id} className="flex items-center justify-between gap-3 px-4 py-2">
+              <div className="min-w-0 py-1 text-sm">
+                <p className="text-base font-semibold wrap-anywhere md:text-sm">{book.name}</p>
+                <p className="text-muted-foreground">
+                  {[bookKinds[book.kind], book.member_ids && accessText(book.member_ids)].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              {managesBooks && (
+                <RecordSheet
+                  trigger={
+                    <Button variant="outline" className="h-11 md:h-9" aria-label={`Gerenciar ${book.name}`}>
+                      Gerenciar
+                    </Button>
+                  }
+                  title={book.name}
+                  description={bookKinds[book.kind]}
+                  headingRef={headingRef}
+                >
+                  {(close) => <ManageBookForm book={book} headingRef={headingRef} onClose={close} />}
+                </RecordSheet>
+              )}
+            </li>
+          ))}
+        </Rows>
+      )}
+    </div>
+  );
+}

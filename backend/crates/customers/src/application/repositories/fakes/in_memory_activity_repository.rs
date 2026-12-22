@@ -1,0 +1,120 @@
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
+
+#[derive(Default)]
+pub struct InMemoryActivityRepository {
+    items: Mutex<Vec<TimelineItem>>,
+    events: Mutex<Vec<OutboxEvent>>,
+}
+
+fn is_record(activity: &Activity) -> bool {
+    matches!(activity.data().content, ActivityContent::Record { .. })
+}
+
+fn is_about(activity: &Activity, target: ActivityTarget) -> bool {
+    match (target, &activity.data().content) {
+        (ActivityTarget::Deal(id), _) => activity.deal_id() == Some(id),
+        (target, ActivityContent::Record { target: of, .. }) => *of == target,
+        _ => false,
+    }
+}
+
+impl InMemoryActivityRepository {
+    pub fn with(self, item: TimelineItem) -> Self {
+        self.items.lock().unwrap().push(item);
+        self
+    }
+
+    pub fn activities(&self) -> Vec<Activity> {
+        let items = self.items.lock().unwrap();
+        items.iter().map(|item| item.activity.clone()).collect()
+    }
+
+    pub fn events(&self) -> Vec<OutboxEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    fn position(&self, activity: &Activity) -> Result<usize, UseCaseError> {
+        self.activities()
+            .iter()
+            .position(|saved| {
+                saved.workspace_id() == activity.workspace_id() && saved.id() == activity.id()
+            })
+            .ok_or(UseCaseError::NotFound("activity"))
+    }
+}
+
+#[async_trait]
+impl ActivityRepository for InMemoryActivityRepository {
+    async fn find_record(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Activity>, UseCaseError> {
+        Ok(self.activities().into_iter().find(|activity| {
+            activity.workspace_id() == workspace_id && activity.id() == id && is_record(activity)
+        }))
+    }
+
+    async fn timeline(
+        &self,
+        workspace_id: Uuid,
+        target: ActivityTarget,
+        filter: Option<TimelineFilter>,
+        _page: PageRequest,
+    ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
+        let items: Vec<TimelineItem> = self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|item| {
+                item.activity.workspace_id() == workspace_id && is_about(&item.activity, target)
+            })
+            .cloned()
+            .collect();
+        if items.is_empty() {
+            return Err(UseCaseError::NotFound("timeline"));
+        }
+        let items: Vec<TimelineItem> = items
+            .into_iter()
+            .filter(|item| {
+                filter.is_none_or(|filter| {
+                    (filter == TimelineFilter::Records) == is_record(&item.activity)
+                })
+            })
+            .collect();
+        let total = items.len() as u64;
+        Ok((items, total))
+    }
+
+    async fn insert(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.items.lock().unwrap().push(TimelineItem {
+            activity: activity.clone(),
+            contact_name: None,
+            property_title: None,
+        });
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+
+    async fn update(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        let position = self.position(activity)?;
+        self.items.lock().unwrap()[position].activity = activity.clone();
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+
+    async fn remove(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        let position = self.position(activity)?;
+        self.items.lock().unwrap().remove(position);
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+}

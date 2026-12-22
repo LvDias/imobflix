@@ -1,0 +1,412 @@
+use serde::{Deserialize, Serialize};
+use shared_kernel::UseCaseError;
+use sqlx::PgConnection;
+use sqlx::types::Json;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::stored;
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange,
+};
+use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+
+pub const COLUMNS: &str = "id, workspace_id, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
+
+#[derive(sqlx::FromRow)]
+pub struct ActivityRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    contact_id: Option<Uuid>,
+    deal_id: Option<Uuid>,
+    author_id: Option<Uuid>,
+    kind: String,
+    body: Option<String>,
+    amount_cents: Option<i64>,
+    details: Option<Json<Details>>,
+    occurred_at: OffsetDateTime,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Details {
+    Values {
+        from_cents: Option<i64>,
+        to_cents: Option<i64>,
+    },
+    Change {
+        from: String,
+        to: String,
+    },
+    User {
+        user_id: Uuid,
+    },
+    Role {
+        role: String,
+    },
+    Reason {
+        reason: String,
+    },
+}
+
+#[derive(Default)]
+struct Columns<'a> {
+    kind: &'static str,
+    contact_id: Option<Uuid>,
+    deal_id: Option<Uuid>,
+    body: Option<&'a str>,
+    amount_cents: Option<i64>,
+    details: Option<Details>,
+}
+
+impl<'a> From<&'a ActivityContent> for Columns<'a> {
+    fn from(content: &'a ActivityContent) -> Self {
+        let (deal_id, change) = match content {
+            ActivityContent::Record {
+                target,
+                kind,
+                text,
+                amount_cents,
+            } => {
+                let (contact_id, deal_id) = match *target {
+                    ActivityTarget::Contact(id) => (Some(id), None),
+                    ActivityTarget::Deal(id) => (None, Some(id)),
+                };
+                return Self {
+                    kind: kind.as_str(),
+                    contact_id,
+                    deal_id,
+                    body: text.as_deref(),
+                    amount_cents: *amount_cents,
+                    details: None,
+                };
+            }
+            ActivityContent::History { deal_id, change } => (Some(*deal_id), change),
+        };
+        let base = Self {
+            deal_id,
+            ..Self::default()
+        };
+        let party = |kind, contact_id: &Uuid, details| Self {
+            kind,
+            contact_id: Some(*contact_id),
+            deal_id,
+            details: Some(details),
+            ..Self::default()
+        };
+        let role = |role: &PartyRole| Details::Role {
+            role: role.as_str().into(),
+        };
+        match change {
+            HistoryChange::DealCreated => Self {
+                kind: "deal_created",
+                ..base
+            },
+            HistoryChange::StageChanged { from, to } => Self {
+                kind: "stage_changed",
+                details: Some(Details::Change {
+                    from: from.clone(),
+                    to: to.clone(),
+                }),
+                ..base
+            },
+            HistoryChange::ValueChanged { from, to } => Self {
+                kind: "value_changed",
+                details: Some(Details::Values {
+                    from_cents: *from,
+                    to_cents: *to,
+                }),
+                ..base
+            },
+            HistoryChange::AssigneeAdded { user_id } => Self {
+                kind: "assignee_added",
+                details: Some(Details::User { user_id: *user_id }),
+                ..base
+            },
+            HistoryChange::AssigneeRemoved { user_id } => Self {
+                kind: "assignee_removed",
+                details: Some(Details::User { user_id: *user_id }),
+                ..base
+            },
+            HistoryChange::PartyAdded {
+                contact_id,
+                role: added,
+            } => party("party_added", contact_id, role(added)),
+            HistoryChange::PartyRemoved {
+                contact_id,
+                role: removed,
+            } => party("party_removed", contact_id, role(removed)),
+            HistoryChange::PartyRoleChanged {
+                contact_id,
+                from,
+                to,
+            } => party(
+                "party_role_changed",
+                contact_id,
+                Details::Change {
+                    from: from.as_str().into(),
+                    to: to.as_str().into(),
+                },
+            ),
+            HistoryChange::DealClosed { sale_value_cents } => Self {
+                kind: "deal_closed",
+                amount_cents: Some(*sale_value_cents),
+                ..base
+            },
+            HistoryChange::DealLost { reason, text } => Self {
+                kind: "deal_lost",
+                body: text.as_deref(),
+                details: Some(Details::Reason {
+                    reason: reason.as_str().into(),
+                }),
+                ..base
+            },
+            HistoryChange::DealReopened { reason } => Self {
+                kind: "deal_reopened",
+                body: reason.as_deref(),
+                ..base
+            },
+        }
+    }
+}
+
+impl TryFrom<ActivityRow> for Activity {
+    type Error = UseCaseError;
+
+    fn try_from(row: ActivityRow) -> Result<Self, Self::Error> {
+        let content = stored("activities", content(&row))?;
+        let data = ActivityData {
+            author_id: row.author_id,
+            occurred_at: row.occurred_at,
+            content,
+        };
+        Ok(Activity::restore(row.id, row.workspace_id, data))
+    }
+}
+
+fn content(row: &ActivityRow) -> Option<ActivityContent> {
+    if let Some(kind) = RecordKind::parse(&row.kind) {
+        let target = match row.deal_id {
+            Some(deal_id) => ActivityTarget::Deal(deal_id),
+            None => ActivityTarget::Contact(row.contact_id?),
+        };
+        return Some(ActivityContent::Record {
+            target,
+            kind,
+            text: row.body.clone(),
+            amount_cents: row.amount_cents,
+        });
+    }
+    let details = row.details.as_ref().map(|details| &details.0);
+    let change = match (row.kind.as_str(), details) {
+        ("deal_created", None) => HistoryChange::DealCreated,
+        ("stage_changed", Some(Details::Change { from, to })) => HistoryChange::StageChanged {
+            from: from.clone(),
+            to: to.clone(),
+        },
+        (
+            "value_changed",
+            Some(Details::Values {
+                from_cents,
+                to_cents,
+            }),
+        ) => HistoryChange::ValueChanged {
+            from: *from_cents,
+            to: *to_cents,
+        },
+        ("assignee_added", Some(Details::User { user_id })) => {
+            HistoryChange::AssigneeAdded { user_id: *user_id }
+        }
+        ("assignee_removed", Some(Details::User { user_id })) => {
+            HistoryChange::AssigneeRemoved { user_id: *user_id }
+        }
+        ("party_added", Some(Details::Role { role })) => HistoryChange::PartyAdded {
+            contact_id: row.contact_id?,
+            role: PartyRole::parse(role)?,
+        },
+        ("party_removed", Some(Details::Role { role })) => HistoryChange::PartyRemoved {
+            contact_id: row.contact_id?,
+            role: PartyRole::parse(role)?,
+        },
+        ("party_role_changed", Some(Details::Change { from, to })) => {
+            HistoryChange::PartyRoleChanged {
+                contact_id: row.contact_id?,
+                from: PartyRole::parse(from)?,
+                to: PartyRole::parse(to)?,
+            }
+        }
+        ("deal_closed", None) => HistoryChange::DealClosed {
+            sale_value_cents: row.amount_cents?,
+        },
+        ("deal_lost", Some(Details::Reason { reason })) => HistoryChange::DealLost {
+            reason: LossReason::parse(reason)?,
+            text: row.body.clone(),
+        },
+        ("deal_reopened", None) => HistoryChange::DealReopened {
+            reason: row.body.clone(),
+        },
+        _ => return None,
+    };
+    Some(ActivityContent::History {
+        deal_id: row.deal_id?,
+        change,
+    })
+}
+
+pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), UseCaseError> {
+    let data = activity.data();
+    let columns = Columns::from(&data.content);
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
+         amount_cents, details, occurred_at, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())",
+    )
+    .bind(activity.id())
+    .bind(activity.workspace_id())
+    .bind(columns.contact_id)
+    .bind(columns.deal_id)
+    .bind(data.author_id)
+    .bind(columns.kind)
+    .bind(columns.body)
+    .bind(columns.amount_cents)
+    .bind(columns.details.map(Json))
+    .bind(data.occurred_at)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn update(conn: &mut PgConnection, activity: &Activity) -> Result<bool, UseCaseError> {
+    let data = activity.data();
+    let columns = Columns::from(&data.content);
+    let updated = sqlx::query(
+        "UPDATE customers.activities SET kind = $3, body = $4, amount_cents = $5, occurred_at = $6, \
+         updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(activity.workspace_id())
+    .bind(activity.id())
+    .bind(columns.kind)
+    .bind(columns.body)
+    .bind(columns.amount_cents)
+    .bind(data.occurred_at)
+    .execute(conn)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::test_support::{activities_of_deal, insert_contact, insert_deal};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn every_kind_round_trips_and_none_joins_two_workspaces(pool: PgPool) {
+        let [ana, bia] = [Uuid::now_v7(), Uuid::now_v7()];
+        let contact = insert_contact(&pool, ana, "Ana Inventada").await;
+        let deal = insert_deal(&pool, &[&contact]).await;
+        let (contact_id, deal_id, user_id) = (contact.id(), deal.id(), Uuid::now_v7());
+        let [buyer, seller] = [PartyRole::Buyer, PartyRole::Seller];
+        let changes = [
+            HistoryChange::StageChanged {
+                from: "Novo".into(),
+                to: "Visita".into(),
+            },
+            HistoryChange::ValueChanged {
+                from: None,
+                to: Some(35_000_000),
+            },
+            HistoryChange::ValueChanged {
+                from: Some(1),
+                to: None,
+            },
+            HistoryChange::AssigneeAdded { user_id },
+            HistoryChange::AssigneeRemoved { user_id },
+            HistoryChange::PartyAdded {
+                contact_id,
+                role: buyer,
+            },
+            HistoryChange::PartyRemoved {
+                contact_id,
+                role: seller,
+            },
+            HistoryChange::PartyRoleChanged {
+                contact_id,
+                from: buyer,
+                to: seller,
+            },
+            HistoryChange::DealClosed {
+                sale_value_cents: 35_000_000,
+            },
+            HistoryChange::DealLost {
+                reason: LossReason::Other,
+                text: Some("Mudou de cidade".into()),
+            },
+            HistoryChange::DealReopened {
+                reason: Some("Voltou".into()),
+            },
+        ];
+        let records = RecordKind::ALL.iter().map(|kind| ActivityContent::Record {
+            target: ActivityTarget::Deal(deal_id),
+            kind: *kind,
+            text: Some("Falamos\nhoje".into()),
+            amount_cents: (*kind == RecordKind::Proposal).then_some(10),
+        });
+        let contents = changes
+            .into_iter()
+            .map(|change| ActivityContent::History { deal_id, change })
+            .chain(records);
+        let now = clock::now();
+        let mut conn = pool.acquire().await.unwrap();
+        let mut stored = Vec::new();
+        for content in contents {
+            let data = ActivityData {
+                author_id: Some(user_id),
+                occurred_at: now,
+                content,
+            };
+            let foreign = Activity::new(bia, data.clone(), now).unwrap();
+            assert!(insert(&mut conn, &foreign).await.is_err());
+            let activity = Activity::new(ana, data, now).unwrap();
+            insert(&mut conn, &activity).await.unwrap();
+            stored.push(activity);
+        }
+
+        let found = activities_of_deal(&pool, ana, deal_id).await;
+
+        assert!(found[1..] == stored);
+        assert!(activities_of_deal(&pool, bia, deal_id).await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_record_of_a_contact_keeps_its_target(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let contact = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let now = clock::now();
+        let data = ActivityData {
+            author_id: None,
+            occurred_at: now,
+            content: ActivityContent::Record {
+                target: ActivityTarget::Contact(contact.id()),
+                kind: RecordKind::Call,
+                text: None,
+                amount_cents: None,
+            },
+        };
+        let activity = Activity::new(workspace_id, data, now).unwrap();
+        insert(&mut pool.acquire().await.unwrap(), &activity)
+            .await
+            .unwrap();
+
+        let row: ActivityRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM customers.activities WHERE contact_id = $1"
+        )))
+        .bind(contact.id())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(Activity::try_from(row).unwrap() == activity);
+    }
+}

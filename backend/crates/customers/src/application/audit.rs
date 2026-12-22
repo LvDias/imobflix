@@ -1,0 +1,539 @@
+use serde_json::{Value, json};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::LabelTarget;
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, Stage,
+};
+use crate::enterprise::value_objects::{LeadSource, PropertyUse};
+
+pub fn contact_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Contact>,
+    after: &Contact,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = contact_changes(before, after);
+    AuditEntry::new(actor, action, "contact", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn contact_revealed(
+    actor: &Actor,
+    contact_id: Uuid,
+    field: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("field", field);
+    AuditEntry::new(actor, AuditAction::Revealed, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn stage_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Stage>,
+    after: &Stage,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new();
+    if before.map(Stage::name) != Some(after.name()) {
+        changes = changes.value("name", after.name());
+    }
+    if before.map(Stage::position) != Some(after.position()) {
+        changes = changes.value("position", after.position());
+    }
+    AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn deal_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Deal>,
+    after: &Deal,
+) -> Result<OutboxEvent, UseCaseError> {
+    let old = before.map(Deal::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    let parties = |parties: &[DealParty]| -> Value {
+        parties
+            .iter()
+            .map(|party| json!({ "contact_id": party.contact_id, "role": party.role.as_str() }))
+            .collect()
+    };
+    for (field, old, new) in [
+        (
+            "stage_id",
+            old.map(|data| json!(data.stage_id)),
+            json!(new.stage_id),
+        ),
+        (
+            "value_cents",
+            old.map(|data| json!(data.value_cents)),
+            json!(new.value_cents),
+        ),
+        (
+            "due_on",
+            old.map(|data| json!(data.due_on.map(|date| date.to_string()))),
+            json!(new.due_on.map(|date| date.to_string())),
+        ),
+        (
+            "closed_on",
+            before.map(|deal| json!(closed_on(deal))),
+            json!(closed_on(after)),
+        ),
+        (
+            "loss_reason",
+            old.map(|data| json!(loss_reason(data))),
+            json!(loss_reason(new)),
+        ),
+        (
+            "property_use",
+            old.map(|data| json!(data.property.property_use.map(PropertyUse::as_str))),
+            json!(new.property.property_use.map(PropertyUse::as_str)),
+        ),
+        (
+            "assignees",
+            old.map(|data| json!(data.assignees)),
+            json!(new.assignees),
+        ),
+        (
+            "parties",
+            old.map(|data| parties(&data.parties)),
+            parties(&new.parties),
+        ),
+    ] {
+        if old.unwrap_or(Value::Null) != new {
+            changes = changes.value(field, new);
+        }
+    }
+    for (field, old, new) in [
+        (
+            "property_title",
+            old.map(|data| &data.property.title),
+            &new.property.title,
+        ),
+        (
+            "development",
+            old.map(|data| &data.property.development),
+            &new.property.development,
+        ),
+        (
+            "floor_plan",
+            old.map(|data| &data.property.floor_plan),
+            &new.property.floor_plan,
+        ),
+        (
+            "property_type",
+            old.map(|data| &data.property.property_type),
+            &new.property.property_type,
+        ),
+        (
+            "description",
+            old.map(|data| &data.description),
+            &new.description,
+        ),
+        (
+            "contract_url",
+            old.map(|data| &data.contract_url),
+            &new.contract_url,
+        ),
+    ] {
+        if old.unwrap_or(&None) != new {
+            changes = changes.changed(field);
+        }
+    }
+    if old.and_then(|data| data.fee) != new.fee {
+        changes = changes.changed("fee");
+    }
+    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+}
+
+fn closed_on(deal: &Deal) -> Option<String> {
+    deal.closing().map(|closing| closing.closed_on.to_string())
+}
+
+fn loss_reason(data: &DealData) -> Option<&'static str> {
+    match data.ending {
+        Some(DealEnding::Lost(reason)) => Some(reason.as_str()),
+        _ => None,
+    }
+}
+
+pub fn lead_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Lead>,
+    after: &Lead,
+) -> Result<OutboxEvent, UseCaseError> {
+    let old = before.map(Lead::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    if old.map(|data| data.intent) != Some(new.intent) {
+        changes = changes.value("intent", new.intent.as_str());
+    }
+    if old.and_then(|data| data.source) != new.source {
+        changes = changes.value("source", new.source.map(LeadSource::as_str));
+    }
+    for (field, changed) in [
+        (
+            "campaign",
+            old.and_then(|data| data.campaign.as_ref()) != new.campaign.as_ref(),
+        ),
+        (
+            "utm",
+            old.map(|data| data.utm.clone()).unwrap_or_default() != new.utm,
+        ),
+        (
+            "property_of_interest",
+            old.and_then(|data| data.property_of_interest.as_ref())
+                != new.property_of_interest.as_ref(),
+        ),
+        (
+            "down_payment_cents",
+            old.and_then(|data| data.down_payment_cents) != new.down_payment_cents,
+        ),
+        (
+            "desired_installment_cents",
+            old.and_then(|data| data.desired_installment_cents) != new.desired_installment_cents,
+        ),
+        (
+            "message",
+            old.and_then(|data| data.message.as_ref()) != new.message.as_ref(),
+        ),
+    ] {
+        if changed {
+            changes = changes.changed(field);
+        }
+    }
+    AuditEntry::new(actor, action, "lead", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn activity_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Activity>,
+    after: &Activity,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = changed_fields(before.map(activity_fields), activity_fields(after), "text");
+    AuditEntry::new(actor, action, "activity", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn follow_up_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&FollowUp>,
+    after: &FollowUp,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = changed_fields(
+        before.map(follow_up_fields),
+        follow_up_fields(after),
+        "action",
+    );
+    AuditEntry::new(actor, action, "follow_up", after.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+type Fields = Vec<(&'static str, Value)>;
+
+fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> AuditChanges {
+    let before = before.unwrap_or_default();
+    after
+        .into_iter()
+        .filter(|(field, value)| {
+            let old = before.iter().find(|(name, _)| name == field);
+            old.map_or(&Value::Null, |(_, old)| old) != value
+        })
+        .fold(AuditChanges::new(), |changes, (field, value)| {
+            if field == free_text {
+                changes.changed(field)
+            } else {
+                changes.value(field, value)
+            }
+        })
+}
+
+fn activity_fields(activity: &Activity) -> Fields {
+    let data = activity.data();
+    let ActivityContent::Record {
+        target,
+        kind,
+        text,
+        amount_cents,
+    } = &data.content
+    else {
+        return Vec::new();
+    };
+    let target = match target {
+        ActivityTarget::Contact(id) => ("contact_id", json!(id)),
+        ActivityTarget::Deal(id) => ("deal_id", json!(id)),
+    };
+    vec![
+        target,
+        ("kind", json!(kind.as_str())),
+        ("occurred_at", json!(data.occurred_at.format(&Rfc3339).ok())),
+        ("amount_cents", json!(amount_cents)),
+        ("text", json!(text)),
+    ]
+}
+
+fn follow_up_fields(follow_up: &FollowUp) -> Fields {
+    let data = follow_up.data();
+    vec![
+        ("contact_id", json!(data.contact_id)),
+        ("deal_id", json!(data.deal_id)),
+        ("assignee_id", json!(data.assignee_id)),
+        ("action", json!(data.action)),
+        ("due_on", json!(data.due_on.to_string())),
+        (
+            "due_time",
+            json!(data.due_time.map(|time| time.to_string())),
+        ),
+        (
+            "completed",
+            follow_up
+                .completed_at()
+                .map_or(Value::Null, |_| json!(true)),
+        ),
+    ]
+}
+
+pub fn contact_document_event(
+    actor: &Actor,
+    action: AuditAction,
+    document: &ContactDocument,
+) -> Result<OutboxEvent, UseCaseError> {
+    let data = document.data();
+    let mut changes = AuditChanges::new().value("kind", data.kind.as_str());
+    for (field, id) in [("contact_id", data.contact_id), ("deal_id", data.deal_id)] {
+        if let Some(id) = id {
+            changes = changes.value(field, id.to_string());
+        }
+    }
+    AuditEntry::new(actor, action, "contact_document", document.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn label_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Label>,
+    after: &Label,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new();
+    if before.map(Label::name) != Some(after.name()) {
+        changes = changes.changed("name");
+    }
+    if before.map(Label::color) != Some(after.color()) {
+        changes = changes.value("color", after.color().as_str());
+    }
+    AuditEntry::new(actor, action, "label", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn labels_assigned(
+    actor: &Actor,
+    target: LabelTarget,
+    added: &[Uuid],
+    removed: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let (entity, id) = match target {
+        LabelTarget::Contact(id) => ("contact", id),
+        LabelTarget::Deal(id) => ("deal", id),
+    };
+    let mut changes = AuditChanges::new();
+    for (field, labels) in [("labels_added", added), ("labels_removed", removed)] {
+        if !labels.is_empty() {
+            let labels: Vec<String> = labels.iter().map(Uuid::to_string).collect();
+            changes = changes.value(field, labels);
+        }
+    }
+    AuditEntry::new(actor, AuditAction::Updated, entity, id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn checklist_item_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&ChecklistItem>,
+    after: &ChecklistItem,
+    moved: bool,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new().value("deal_id", after.deal_id().to_string());
+    if before.map(ChecklistItem::text) != Some(after.text()) {
+        changes = changes.changed("text");
+    }
+    if before.map(ChecklistItem::done) != Some(after.done()) {
+        changes = changes.value("done", after.done());
+    }
+    if moved {
+        changes = changes.changed("position");
+    }
+    AuditEntry::new(actor, action, "deal_checklist_item", after.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {
+    let old = before.map(Contact::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    let differs = |same: fn(&ContactData, &ContactData) -> bool, filled: bool| match old {
+        Some(old) => !same(old, new),
+        None => filled,
+    };
+
+    if differs(|a, b| a.contact_type == b.contact_type, true) {
+        changes = changes.value("contact_type", new.contact_type.as_str());
+    }
+    if differs(|a, b| a.whatsapp == b.whatsapp, true) {
+        changes = changes.masked("whatsapp", new.whatsapp.as_e164());
+    }
+    if differs(|a, b| a.email == b.email, new.email.is_some()) {
+        let email = new.email.as_ref().map_or("", |email| email.address());
+        changes = changes.masked("email", email);
+    }
+    if differs(|a, b| a.document == b.document, new.document.is_some()) {
+        let document = new
+            .document
+            .as_ref()
+            .map_or("", |document| document.number());
+        changes = changes.masked("document", document);
+    }
+    if differs(|a, b| a.profiles == b.profiles, !new.profiles.is_empty()) {
+        let profiles: Vec<&str> = new
+            .profiles
+            .iter()
+            .map(|profile| profile.as_str())
+            .collect();
+        changes = changes.value("profiles", profiles);
+    }
+    if differs(|a, b| a.source == b.source, new.source.is_some()) {
+        changes = changes.value("source", new.source.map(|source| source.as_str()));
+    }
+    if differs(|a, b| a.legal_basis == b.legal_basis, true) {
+        changes = changes.value("legal_basis", new.legal_basis.as_str());
+    }
+    if differs(|a, b| a.first_contact_on == b.first_contact_on, true) {
+        changes = changes.value("first_contact_on", new.first_contact_on.to_string());
+    }
+    for (field, changed) in [
+        ("name", differs(|a, b| a.name == b.name, true)),
+        ("rg", differs(|a, b| a.rg == b.rg, new.rg.is_some())),
+        (
+            "rg_issuer",
+            differs(|a, b| a.rg_issuer == b.rg_issuer, new.rg_issuer.is_some()),
+        ),
+        (
+            "birth_date",
+            differs(
+                |a, b| a.birth_date == b.birth_date,
+                new.birth_date.is_some(),
+            ),
+        ),
+        (
+            "marital_status",
+            differs(
+                |a, b| a.marital_status == b.marital_status,
+                new.marital_status.is_some(),
+            ),
+        ),
+        (
+            "profession",
+            differs(
+                |a, b| a.profession == b.profession,
+                new.profession.is_some(),
+            ),
+        ),
+        (
+            "address",
+            differs(
+                |a, b| a.address == b.address,
+                new.address != Default::default(),
+            ),
+        ),
+        (
+            "notes",
+            differs(|a, b| a.notes == b.notes, new.notes.is_some()),
+        ),
+        (
+            "external_reference",
+            differs(
+                |a, b| a.external_reference == b.external_reference,
+                new.external_reference.is_some(),
+            ),
+        ),
+    ] {
+        if changed {
+            changes = changes.changed(field);
+        }
+    }
+    changes
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+
+    use super::*;
+    use crate::enterprise::value_objects::WhatsApp;
+    use crate::test_support::{actor, full_contact_data};
+
+    #[test]
+    fn personal_values_never_appear_and_only_changed_fields_are_listed() {
+        let now = clock::now();
+        let workspace_id = Uuid::now_v7();
+        let full = Contact::new(workspace_id, full_contact_data(), now).unwrap();
+
+        let writer = actor(workspace_id, &[]);
+        let event = contact_event(&writer, AuditAction::Created, None, &full).unwrap();
+
+        assert_eq!(event.workspace_id, workspace_id);
+        assert_eq!(event.payload["entity"], "contact");
+        assert_eq!(event.payload["entity_id"], json!(full.id()));
+        let created = &event.payload["changes"];
+        let text = created.to_string();
+        for secret in [
+            "Ana",
+            "62900000001",
+            "ana@example.com",
+            "52998224725",
+            "1234567",
+            "SSP",
+            "1985",
+            "married",
+            "Arquiteta",
+            "Rua das Flores",
+            "Prefere manhã",
+            "PLANILHA-7",
+        ] {
+            assert!(!text.contains(secret), "{secret}: {text}");
+        }
+        assert_eq!(created.as_object().unwrap().len(), 17);
+
+        let bare = ContactData::named("Ana".into(), WhatsApp::parse("62900000001").unwrap(), now);
+        let bare = Contact::new(workspace_id, bare, now).unwrap();
+        let created = Value::from(contact_changes(None, &bare));
+        let mut fields: Vec<&String> = created.as_object().unwrap().keys().collect();
+        fields.sort();
+        assert_eq!(
+            fields,
+            [
+                "contact_type",
+                "first_contact_on",
+                "legal_basis",
+                "name",
+                "whatsapp"
+            ]
+        );
+
+        let renamed = ContactData {
+            name: "Bia".into(),
+            email: None,
+            ..full_contact_data()
+        };
+        let renamed = full.updated(renamed, now).unwrap();
+        assert_eq!(
+            Value::from(contact_changes(Some(&full), &renamed)),
+            json!({ "name": { "changed": true }, "email": "" })
+        );
+    }
+}

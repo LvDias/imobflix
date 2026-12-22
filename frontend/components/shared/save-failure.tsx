@@ -1,0 +1,56 @@
+import { useMutation } from "@tanstack/react-query";
+import { useId } from "react";
+import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { staleVersion } from "@/components/shared/messages";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+
+export function showFieldFailure<Values extends FieldValues>(
+  form: Pick<UseFormReturn<Values>, "getValues" | "setError">,
+  error: unknown,
+  formNames: Record<string, string> = {},
+) {
+  if (!(error instanceof ApiError) || error.status !== 422) return false;
+  const { field: apiField, message } = error.detail ?? {};
+  const field = apiField && (formNames[apiField] ?? apiField);
+  if (!field || !(field in form.getValues())) return false;
+  form.setError(field as Path<Values>, { message }, { shouldFocus: true });
+  return true;
+}
+
+export function SaveFailure({ error, onReload }: { error: Error; onReload?: () => Promise<unknown> }) {
+  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
+  return (
+    <div ref={focusOnMount} tabIndex={-1}>
+      <FormAlert>{stale && onReload ? <StaleVersion onReload={onReload} /> : failureText(error)}</FormAlert>
+    </div>
+  );
+}
+
+function StaleVersion({ onReload }: { onReload: () => Promise<unknown> }) {
+  const id = useId();
+  const { isError, isPending, mutate } = useMutation({ networkMode: "always", mutationFn: onReload });
+  return (
+    <>
+      <p>{staleVersion}</p>
+      <p id={id}>O que você digitou será perdido.</p>
+      <Button
+        variant="outline"
+        type="button"
+        className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+        aria-disabled={isPending}
+        aria-describedby={id}
+        onClick={() => {
+          if (!isPending) mutate();
+        }}
+      >
+        {isPending ? "Recarregando…" : "Recarregar"}
+      </Button>
+      <p role="status" className="empty:sr-only">
+        {isError && "Não foi possível recarregar. Tente de novo."}
+      </p>
+    </>
+  );
+}

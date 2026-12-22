@@ -1,0 +1,39 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError, outbox};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::LeadRepository;
+use crate::enterprise::entities::Lead;
+use crate::infra::database::leads;
+
+pub struct PostgresLeadRepository {
+    pool: PgPool,
+}
+
+impl PostgresLeadRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl LeadRepository for PostgresLeadRepository {
+    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Lead>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        leads::find(&mut conn, workspace_id, id).await
+    }
+
+    async fn update(
+        &self,
+        before: &Lead,
+        after: &Lead,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        leads::update(&mut tx, before, after).await?;
+        outbox::publish(&mut tx, event).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

@@ -97,7 +97,7 @@ Months not listed equal the tables above.
 
 | Card | Invoice (month it is due) | Entries | Total | State |
 |---|---|---|---|---|
-| Cartão PJ | 12/2025 | Anúncios 12/11, Assinatura do CRM 25/11 (on the closing day) | 1.909,90 | Paga |
+| Cartão PJ | 12/2025 | Anúncios 12/11, Assinatura do CRM 25/11 (on the closing day) | 1.910,00 | Paga |
 | Cartão PJ | 01/2026 | Fotos do imóvel 26/11, Anúncios 12/12 | 2.475,00 | Atrasada |
 | Cartão PJ | 02/2026 | Impressão de placas 26/12 | 412,15 | Aberta |
 | Cartão PF | 12/2025 | Lazer 30/11 (closes on day 30) | 399,99 | Atrasada |

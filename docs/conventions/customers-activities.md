@@ -1,0 +1,50 @@
+# Activities, follow-ups and timeline
+
+Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/api/schema.d.ts`. Used by W1, W3 and W5; C7 adds the site form to the timeline and C8 reads both tables.
+
+## Routes
+
+| Route | What |
+|---|---|
+| `GET /contacts/{id}/timeline`, `GET /deals/{id}/timeline` | `type=record` ("Comentários e contatos"), `type=history` ("Mudanças"), or neither ("Tudo"); `page`, `per_page` (20) |
+| `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal |
+| `PUT`, `DELETE /activities/{id}` | the whole record: an omitted text or amount is erased. The author and the contact or deal stay |
+| `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100) |
+| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased |
+| `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
+
+## Timeline
+
+Each entry has the shape of `TimelineEntry` in `features/customers/shared`: `id`, `type`, `author` (null is the system), `deal` (`id`, `property_title`), `occurred_at`, and then:
+
+- `type: "record"`: `kind`, `text`, `amount_cents`, `can_edit`;
+- `type: "history"`: `change`, with its `kind` and the names already written in.
+
+Newest first; ties by `id`. The timeline of a contact has what is about it and everything of the deals it takes part in now, including the changes of the other people there. A change that added or removed it stays, also after it left the deal. `type: "site_form"` arrives with C7.
+
+## Agenda
+
+- `when`: `late`, `today`, `next`, and `until_today`, which is late and today together, late first (the block "Para hoje"). Order: date, then time, those without a time last. The number of a group is `meta.total`.
+- Late: with a time, once that minute has passed; without one, from the next day on. Same rule in the board (C2) and in `isLate` of the client, always in `America/Sao_Paulo`.
+- `assignee`: `me`, a **member** id, or `nobody`. Without it, everyone's.
+- `nobody` is what was left by who is no longer in the workspace. It needs `customer:manage` (403); hand one over with `PUT` and a new `assignee_id`. In the other lists these come with `assignee: null`.
+
+## Errors
+
+| Answer | When |
+|---|---|
+| 422 on `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id` | follow-up. `action` is one line, 1 to **200** characters |
+| 422 on `kind`, `text` | completing |
+| 422 on `contact_id`, `deal_id`, `kind`, `occurred_at`, `text`, `amount_cents` | activity. `text` up to 2,000 |
+| 403 | changing a record of someone else without `customer:manage` |
+| 404 | the record, contact or deal of the address is not in this workspace or was removed; an automatic entry cannot be changed |
+| 409 | the follow-up was already completed |
+
+An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
+
+## Rules for other areas
+
+- Both leave the screens with what they are about: with the deal when they have one, otherwise with the contact. The rows stay, and `targets::LIVE` is the condition.
+- `targets::hold` locks the contact and then the deal, and gives the 422 above.
+- The audit keeps ids, kind, dates and amount, and only says that `text` or `action` changed. C8 erases `activities.body` and `follow_ups.action`.
+- A completed follow-up with no result leaves no entry in the timeline, but counts as movement of the deal (`completed_at`).

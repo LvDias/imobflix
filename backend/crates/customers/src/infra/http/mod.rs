@@ -1,0 +1,47 @@
+mod activity;
+mod checklist;
+mod closing;
+mod contact;
+mod contact_document;
+mod deal;
+mod follow_up;
+mod label;
+mod lead;
+mod options;
+mod stage;
+
+use axum::Router;
+use utoipa::OpenApi;
+
+use crate::context::CustomersContext;
+
+pub struct ApiDoc;
+
+impl OpenApi for ApiDoc {
+    fn openapi() -> utoipa::openapi::OpenApi {
+        stage::ApiDoc::openapi()
+            .merge_from(contact::ApiDoc::openapi())
+            .merge_from(deal::ApiDoc::openapi())
+            .merge_from(lead::ApiDoc::openapi())
+            .merge_from(activity::ApiDoc::openapi())
+            .merge_from(follow_up::ApiDoc::openapi())
+            .merge_from(contact_document::ApiDoc::openapi())
+            .merge_from(label::ApiDoc::openapi())
+            .merge_from(checklist::ApiDoc::openapi())
+            .merge_from(closing::ApiDoc::openapi())
+    }
+}
+
+pub fn router(context: &CustomersContext) -> Router {
+    Router::new()
+        .merge(stage::router(context))
+        .merge(contact::router(context))
+        .merge(deal::router(context))
+        .merge(lead::router(context))
+        .merge(activity::router(context))
+        .merge(follow_up::router(context))
+        .merge(contact_document::router(context))
+        .merge(label::router(context))
+        .merge(checklist::router(context))
+        .merge(closing::router(context))
+}

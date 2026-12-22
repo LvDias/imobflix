@@ -1,8 +1,12 @@
+mod charge_mailer;
 mod config;
 mod dispatcher;
+mod finance_members;
 mod gateways;
 mod healthcheck;
 mod http;
+mod limits;
+mod members;
 mod storage;
 
 use std::error::Error;
@@ -10,12 +14,18 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use auth::AuthContext;
+use customers::CustomersContext;
+use finance::FinanceContext;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
+use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
+use crate::finance_members::AuthFinanceMembers;
+use crate::limits::AuthLimiter;
+use crate::members::AuthMemberDirectory;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -58,16 +68,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
+    let encryption = config.auth.keys.encryption();
+    let storage = Arc::new(PublicUrlStorage::new(config.storage));
+    let charge_mailer = EmailChargeMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
         config.gateways.email,
         config.gateways.whatsapp,
-        Arc::new(PublicUrlStorage::new(config.storage)),
+        storage.clone(),
     );
+    let customers = CustomersContext {
+        pool: pool.clone(),
+        encryption,
+        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+        deal_stopped_after_days: 7,
+        storage,
+    };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
-    let router = http::router(pool, auth);
+    tokio::spawn(customers::clean_up(customers.clone()));
+    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
+    tokio::spawn(finance::send_charge_notices(
+        finance,
+        Arc::new(charge_mailer),
+    ));
+    let router = http::router(pool, auth, customers);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -80,7 +111,9 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     shared_kernel::migrate(pool).await?;
     audit::migrate(pool).await?;
     auth::migrate(pool).await?;
-    billing::migrate(pool).await
+    billing::migrate(pool).await?;
+    customers::migrate(pool).await?;
+    finance::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

@@ -19,7 +19,7 @@ export const navItems: NavItem[] = [
   { label: "Imóveis", href: "/imoveis", icon: Building2 },
   { label: "Afiliados", href: "/afiliados", icon: Handshake },
   { label: "Publicações", href: "/publicacoes", icon: Megaphone },
-  { label: "Financeiro", href: "/financeiro", icon: Wallet },
+  { label: "Financeiro", href: "/financeiro", icon: Wallet, permission: "finance:access" },
   { label: "Configurações", href: "/configuracoes", icon: Settings },
 ];
 
