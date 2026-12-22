@@ -1,0 +1,84 @@
+# Customers (`/clientes`, `/clientes/{id}`)
+
+Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
+
+## List (`/clientes`)
+
+- Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`).
+- Search `busca`: label "Buscar por nome, WhatsApp ou e-mail"; with `customer:document`, "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ". **A complete CPF or CNPJ never goes to the URL:** it is searched and stays only in the field, so it does not remain in the browser history or in server logs.
+- Filters: "Perfil" (`perfil`), "Etiqueta" (`etiqueta`), "Origem" (`origem`), with the same pattern as the board.
+
+| | Layout |
+|---|---|
+| **≥ md** | `Table`: "Nome" (link), "WhatsApp", "E-mail", "Perfis", "Etiquetas", "Primeiro contato" |
+| **< md** | `<ul>` of cards: name (link), WhatsApp, profiles and labels; the whole card is a target |
+
+By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, "Nenhum cliente ainda", "Cadastre com nome e WhatsApp. O resto pode vir depois.", "Novo cliente". Error: "Não foi possível carregar seus clientes.".
+
+## New customer (`FormSheet`, `?novo=1`)
+
+- "Tipo": radios "Pessoa física" (default) / "Pessoa jurídica".
+- "Nome" ("Nome da empresa" for a company), `InternationalPhoneField`. **Only these are required.**
+- "Mais dados" (`aria-expanded`, closed): e-mail, profiles, source, labels, notes. Every field there is "(opcional)". Documents and address are filled in the record.
+- "Salvar" → `PossibleMatches`; "Usar este cadastro" opens that record and creates nothing. Success goes to the new record, toast "Cliente cadastrado.".
+- Errors: "Informe o nome.", "Informe um WhatsApp válido.", "Informe um e-mail válido, como nome@exemplo.com.".
+
+## Record (`/clientes/{id}`)
+
+**Header:** "← Clientes"; `h1` name; profiles and labels; "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
+
+**Layout.** 360 px: one column, "Ir para" as in the open card. ≥ lg: data on the left (`1fr`), and follow-ups, deals and files on the right (360 px); timeline below the data.
+
+### Data, one section per card, each with "Editar"
+
+| Section | Fields |
+|---|---|
+| "Contato" | name, WhatsApp, e-mail |
+| "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
+| "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
+| "Endereço" | CEP, street, number, complement, district, city, UF |
+| "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
+
+- "Estado civil": "Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)".
+- "Base legal", with help "Por que você pode guardar estes dados (LGPD).": "Consentimento", "Procedimentos para contrato", "Interesse legítimo". One received from the site shows the date and page of the consent.
+- Age is never typed. Birth date in the future: "Informe uma data que já passou.".
+- All sections share the version of the customer; each sends only its own fields.
+
+**Sensitive data.** `SensitiveField`, as in the profile: "•••.•••.•••-12", "Mostrar" and "Alterar", only with `customer:document`. Text: "Cada consulta fica registrada na auditoria.". A value that is shown stays until the person hides it or leaves the page. 429: "Você consultou muitos documentos. Tente de novo em {N} minutos.". Without the permission: the masked value and "Você não tem acesso aos documentos.".
+
+**CPF or CNPJ already registered** (422): on the field, "Este documento já está em outro cadastro: {nome}." with a link to the record and, for owner and admin, "Unir cadastros". This does not break the rule of never revealing existence: it is the person's own workspace.
+
+### Negócios
+
+Rows: property, stage, role of this person, value, date. Link to the card. Empty: "Nenhum negócio ainda." + "Novo negócio".
+
+### Follow-ups
+
+Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
+
+### Linha do tempo
+
+`Timeline` of the customer and of their deals; entries of a deal carry the link "{imóvel ou negócio}".
+
+### Arquivos (only with `customer:document`)
+
+- `<ul>`: kind, file name, size, date, and the deal it belongs to. Buttons "Abrir" and "Remover", with the file's name in the accessible name.
+- **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text: "PDF, JPG, PNG ou WebP, até 20 MB.". One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
+- Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "O arquivo passa de 20 MB.", "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.".
+- **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura fica registrada na auditoria.".
+- "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".
+- Empty: "Nenhum arquivo.". Error: only in this block.
+
+### Dados e privacidade
+
+Last section, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
+
+**Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas.". 409: "Este cliente tem negócios ou arquivos e não pode ser removido." One text for both cases, so it does not tell someone without access that there are files.
+
+## States
+
+Loading: header and section skeletons. 404: shared. The main request failing: "Não foi possível carregar este cliente."; deals, follow-ups, timeline and files fail on their own.
+
+## Keyboard and screen readers
+
+Same as the open card. In the list, the name is the only link of each row. After removing a file, focus goes to the next one, or to the heading of the section.

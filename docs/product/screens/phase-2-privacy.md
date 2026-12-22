@@ -1,0 +1,62 @@
+# Privacy: merge, export, anonymize
+
+Uses `phase-2-shared.md`. Criteria 11, 69 to 72. Owner and admin only (`customer:manage`); for the others the buttons are not rendered. They start at "Dados e privacidade", the last section of the customer's record.
+
+## Unir cadastros
+
+Also reached from "Pode ser repetido" and from "documento já cadastrado", with the other person already chosen. A `FormSheet` with 3 steps, `h3` per step.
+
+**1. "Quem é a mesma pessoa?"** `ContactSearch`, without the current customer.
+
+**2. "Qual cadastro fica?"** Radios with the two names, each with WhatsApp, e-mail, registration date and number of deals. The current one is selected. Below, the result for every field, where something changes:
+
+| Situation | Text |
+|---|---|
+| Only the one that stays has it, or both | the value, "Fica como está" |
+| Only the other has it | the value, "Vem do outro cadastro" |
+| Different values | the value that stays, and "Será descartado: {valor}" |
+
+Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 360 px: a list with the same three parts. Then: "Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.". Changing the radio redoes the list and says "Resultado atualizado.".
+
+**3. Confirm.** `ConfirmDialog` "Unir {nome A} e {nome B}?", "{nome B} deixa de existir como cadastro separado. Não dá para desfazer.", "Unir cadastros". Success: the record that stayed, toast "Cadastros unidos.".
+
+| Refusal | Text |
+|---|---|
+| Different CPF or CNPJ | "Os documentos são diferentes, então parecem ser pessoas diferentes. Se um deles estiver errado, corrija antes de unir." |
+| One buys and the other sells in the same deal | "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir." + link to the deal, when the API names it |
+| Changed meanwhile (409) | "Um dos cadastros mudou. Confira o resultado de novo." and back to step 2 |
+
+## Exportar dados
+
+`FormSheet` "Exportar dados de {nome}": "O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.". Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
+
+Below, "Arquivos desta pessoa": the list with "Abrir", as in the record; the JSON lists them but does not contain them. Text: "A exportação fica registrada na auditoria.".
+
+Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the sheet during the preparation cancels it.
+
+## Anonimizar
+
+`FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed.
+
+- "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
+- "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
+- "Não dá para desfazer. Se a pessoa pediu uma cópia, exporte antes." with the link "Exportar dados".
+- Field "Digite {nome} para confirmar". Case, accents and extra spaces do not matter; pasting is allowed. Wrong: "O nome não confere.". The button is never disabled for this; the error appears on submit.
+- Destructive button "Anonimizar" / "Anonimizando…". No second dialog: typing the name is the confirmation. Success: `/clientes`, toast "Dados apagados.".
+
+**Closed deal under 5 years (409).** The form gives way to: "Ainda não é possível anonimizar", "Este cliente participou de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.", "Entendi". **[confirmar]** the period with the legal review; until then the text does not cite a law.
+
+**An anonymized record** opened by an old link or from a deal: `h1` "Pessoa removida", text "Os dados foram apagados a pedido, em 22/12/2026.", and only its deals. No editing, no buttons.
+
+## States
+
+- **Loading** the comparison: skeleton of the table. **Error:** the shared state inside the sheet.
+- **403, 429, network:** shared copy in the form alert; nothing was changed.
+- **404** (merged or removed meanwhile): shared text, back to the list.
+- Empty: `ContactSearch` has its own.
+
+## Keyboard and screen readers
+
+- Each step moves focus to its `h3`. "Voltar" keeps what was chosen.
+- In the table, "O que acontece" is text, never only a color.
+- The list of what is erased comes before the field, linked to it by `aria-describedby`.

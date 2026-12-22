@@ -1,0 +1,97 @@
+# Open card (`/negocios/{id}`)
+
+Uses `phase-2-shared.md`. Criteria 18, 34 to 40, 45, 48, 49, 57, 59.
+
+## Purpose
+
+Everything about one deal, on a page of its own (not a modal: it has an address, works with "Voltar" on the phone and fits 360 px).
+
+## Layout
+
+- **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
+- **≥ lg:** two columns: main (`1fr`) with what is missing, description, checklist, comments and timeline; side (320 px) with next action, people, data, parties, interest and files.
+- DOM order is the same at every width: header, missing, side blocks, main blocks. Focus follows it.
+
+## Header
+
+- Link "← Negócios" (returns to the board or list as it was).
+- `h1`: main customer's name; under it, the property or "Imóvel não informado".
+- Stage as `Badge`, highlights as on the board, `LabelBadge` list with "Editar etiquetas".
+- Actions: "Mover para" (same sheet as the board, with Fechado and Perdido) and, for an open deal, "Fechar negócio" (`deal:close` only). In a closed deal: "Reabrir". In a lost one: "Mover para" with the open stages.
+- "Pode ser repetido", when marked: `Alert` "Há outros clientes com este WhatsApp. Veja se é a mesma pessoa." with the matches as links, "Não é repetido" (removes the mark) and, for owner and admin, "Unir cadastros" (`phase-2-privacy.md`). For the others: "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros."
+
+## Sections
+
+### Falta para fechar (C39, C41)
+
+List grouped by person, then by deal: "Ana Souza: CPF, RG, endereço", "Negócio: valor de venda, título do imóvel". Each item is a link or button to the field that solves it. Honorários appear only with `deal:close`.
+
+- Before Documentação: collapsed, "Faltam 5 itens para fechar" (`aria-expanded`). From Documentação on, or always if that stage was removed: open, with a `warning` left border and the icon `ListTodo`.
+- Complete: `CircleCheck` "Tudo pronto para fechar.". Closed or lost deal: not rendered.
+- To someone without `customer:document`, CPF and RG are listed with "Peça a quem tem acesso aos documentos.", with no link.
+
+### Próxima ação
+
+Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase-2-agenda.md`). Empty: "Nenhuma próxima ação." + the button.
+
+### Responsáveis e data
+
+- "Responsáveis": names, "Editar" opens `MemberPicker`. None: "Sem responsável".
+- "Prazo": `DateField`, "Sem prazo" when empty, "Atrasado" when past.
+
+### Imóvel e valores
+
+"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all.
+
+For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first contact to closing).
+
+### Participantes
+
+- `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
+- "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked.
+- Each row: "Alterar papel" and "Remover do negócio" (`ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."). The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
+- When the main customer changes, polite: "{nome} agora é o cliente principal.".
+- 20 in the same role: "Este papel já tem o máximo de pessoas.".
+
+### Dados do interesse
+
+One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Ver dados da campanha". Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
+
+### Descrição
+
+Plain text with line breaks. "Editar" turns into a textarea in place, with "Salvar" and "Cancelar". Empty: "Sem descrição." + "Adicionar".
+
+### Checklist
+
+- Heading "Checklist" with "3 de 7". No progress bar.
+- Each item: checkbox with its text as label; buttons "Editar {item}", "Subir {item}", "Descer {item}", "Remover {item}". At 360 px the four sit behind "Opções de {item}", which opens them below the item. No dragging.
+- "Novo item": input + "Adicionar"; Enter adds and keeps the focus. At 50: "A lista chegou a 50 itens.", input hidden.
+- Ticking saves at once and goes back on failure. Moving announces "{item}, posição 2 de 7.". Removing has no confirmation; the toast has "Desfazer", which adds the item again in its place.
+
+### Comentários e histórico
+
+- "Escreva um comentário" (textarea) + "Comentar", always visible at the top. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
+- Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
+
+### Arquivos (only with `customer:document`)
+
+As in `phase-2-contacts.md`, for the deal. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
+
+### Remover negócio
+
+Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
+
+## Closed deal
+
+`Alert` under the header: "Negócio fechado em 22/12/2026. Imóvel, valores e participantes estão bloqueados." with "Reabrir" (`deal:close`). Those sections lose "Editar"; comments, checklist, follow-ups, labels and files keep working. A 409 for a lock, from a page left open, reloads the deal and shows the alert.
+
+## States
+
+- **Loading:** skeleton of the header and four blocks. **404:** shared.
+- **Error:** the main request failing takes the page's error state, "Não foi possível carregar este negócio."; timeline, follow-ups and files fail on their own.
+- **Saving:** only the section being saved is busy. **409:** shared pattern, only in that section.
+- The page refreshes when the window gets the focus back, never over an open form.
+
+## Keyboard and screen readers
+
+Sections are `<section aria-labelledby>` with `h2`. "Ir para" moves focus to the heading of the section. After a section saves, focus returns to its "Editar". Adding a participant focuses the new row.

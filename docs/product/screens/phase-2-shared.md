@@ -1,0 +1,99 @@
+# Phase 2 shared patterns
+
+Applies to every Phase 2 screen, on top of `access-shared.md` (voice, form behavior, shared copy) and `design-system.md`. The other Phase 2 files describe only what differs. Source: `../phase-2.md`; "C41" means its criterion 41.
+
+## Vocabulary (pt-BR)
+
+| Concept | Say | Never |
+|---|---|---|
+| `Contact` | "cliente" | "contato", "party" |
+| `Deal` | "negócio"; its card on the board, "cartão" | "deal" |
+| `Lead` | "interesse" ("Dados do interesse") | "lead" in screens; "leads" stays only in Plano e uso |
+| `Stage` | "etapa" | "coluna", except in keyboard help |
+| `FollowUp` | "follow-up"; the earliest open one, "próxima ação" | "ação" alone: it is also a source |
+| `Label` | "etiqueta" | "tag" |
+| Person in charge | "responsável" | "dono" |
+| `fee` | "honorários" | "comissão" (that belongs to Financeiro) |
+
+Party roles: `buyer` "Comprador", `co_buyer` "Outro comprador", `seller` "Vendedor". Profiles: "Comprador", "Vendedor", "Investidor". Sources: as in C17, empty is "Não informada".
+
+## Formats
+
+| Data | Display |
+|---|---|
+| Money | "R$ 350.000,00", `tabular-nums`, from cents. On the board card without cents when they are zero: "R$ 350.000" |
+| Percentage | up to 4 decimals, no trailing zeros: "2,6%" |
+| Date | "22/12/2026", in `<time>`; near dates in lists: "Hoje", "Amanhã", "Ontem" |
+| Date and time | "22/12/2026 14:05", `America/Sao_Paulo` |
+| Brazilian phone | "(62) 99999-0000" with no country code; others: "+351 912 345 678" |
+| Empty value | "Não informado", `text-muted-foreground`, never a dash alone |
+
+Names wrap; they are never cut in a page heading. In cards and tables they are cut after 2 lines, and the full text stays available to screen readers.
+
+## Navigation by permission
+
+Items the person cannot open are not rendered: Clientes and Negócios need `customer:read`. Without it (Financeiro role), the phone bar shows the items that are left, with the same widths. Opening the address directly shows the shared 403 page. The rows added to Configurações are in `phase-2-settings.md`.
+
+## Editing pattern
+
+- **Read first, edit by section.** Each section of a record shows its data and an "Editar" button (accessible name "Editar {seção}"). It opens a `FormSheet`.
+- **`FormSheet`** (exists in `features/workspace`): from the bottom at 360 px, up to `100dvh`, content scrolls, title and buttons stay visible; from the right, 480 px, from `md`. Buttons "Salvar" and "Cancelar". Esc, outside tap and "Cancelar" with something typed ask: "Descartar o que você digitou?", "Continuar editando" / "Descartar".
+- Every save sends the version. **409:** form alert with the shared text; "Recarregar" fetches the current data and discards what was typed, and the button's description says so: "O que você digitou será perdido.".
+- Fields in a `fieldset disabled` until hydration. Requests go through `api`, never a raw `fetch`.
+- Success closes the sheet, returns focus to the trigger and shows a toast.
+
+## New components
+
+| Component | Behavior |
+|---|---|
+| `MoneyField` | Text input, `inputmode="decimal"`, fixed "R$" prefix (`aria-hidden`; the label says "em reais"). Dot is always thousands and comma is always decimal: "350.000" is 350 thousand. Accepts pasted "R$ 350.000,00". Formats on blur, never while typing. More than 2 decimals or letters: "Informe um valor em reais, como 350.000,00." Sends cents |
+| `DateField` | Native `input type="date"`, optional `time` beside it. The phone's own picker, no calendar library. Error: "Informe uma data válida." With `shortcuts`, buttons below: "Hoje", "Amanhã", "Em 7 dias" |
+| `InternationalPhoneField` | `native-select` "País" (Brasil +55 first and default, then alphabetical) + number. Brasil formats as `PhoneField`; other countries take digits only. A pasted number starting with "+" picks its country. Labels: "País" and "WhatsApp" |
+| `ContactSearch` | Search input, label "Buscar cliente", with results in a list of buttons **below** it, not an ARIA combobox. Starts at 2 characters, waits 300 ms, at most 5 results. Each: name, WhatsApp, main profile. Polite message: "3 clientes encontrados." / "Nenhum cliente encontrado." Last item: "Cadastrar novo cliente" |
+| `PossibleMatches` | See below |
+| `LabelBadge` | Name on the label's color. Always with the name, never a colored bar alone. Up to 40 characters, cut with an ellipsis |
+| `LabelPicker` | List of checkboxes with `LabelBadge`, a search input from 8 labels on, and the link "Gerenciar etiquetas" → `/configuracoes/funil#etiquetas`. Empty: "Nenhuma etiqueta criada." with the same link |
+| `MemberPicker` | List of checkboxes (several) or radios (one) with member names, the person first as "{nome} (você)" |
+| `DocumentUpload` | See "Documents" in `phase-2-contacts.md` |
+| `Timeline` | See below |
+| `FollowUpItem` and `FollowUpSheet` | See `phase-2-agenda.md` |
+
+`SensitiveField`, `TagField`, `RadioField`, `FormSheet` and the option select of the profile move from their features to `components/shared`, because features do not import each other. The behavior does not change.
+
+### PossibleMatches
+
+Shown when a new person looks like someone registered (C5), inside the form, between the fields and the buttons:
+
+- Heading "Esta pessoa já está cadastrada?", then up to 5 rows: name, WhatsApp, e-mail, and why: "Mesmo WhatsApp", "Mesmo e-mail" or "Nome parecido". Button per row: "Usar este cadastro" (accessible name with the person's name).
+- Below: "É outra pessoa: cadastrar mesmo assim" (`variant="outline"`).
+- It appears on the first submit, not while typing. Focus goes to the heading. Changing name, WhatsApp or e-mail removes the list, and the next submit checks again.
+- No match: the form saves at once, with no extra step.
+- If the check fails, nothing is saved: form alert with the shared network text.
+
+### Timeline
+
+`<ol>`, newest first, grouped by day (`h3` "Hoje", "Ontem", "20/12/2026"). Each entry: icon by kind, title, author, time and text (`whitespace-pre-wrap`, plain, links not clickable).
+
+| Kind | Icon | Title |
+|---|---|---|
+| Call | `Phone` | "Ligação" |
+| Message | `MessageCircle` | "Mensagem" |
+| Visit | `MapPin` | "Visita" |
+| Proposal | `FileText` | "Proposta" + amount, when there is one |
+| Note | `StickyNote` | "Comentário" on a deal, "Anotação" on a customer |
+| Automatic | `History` | the change: "Etapa: Visita → Proposta", "Responsável adicionado: Ana", "Valor: R$ 340.000,00 → R$ 350.000,00", "Negócio fechado", "Negócio perdido: Preço", "Negócio reaberto: {motivo}" |
+| Site form | `Globe` | "Novo interesse pelo site" + form name |
+
+- Someone who left keeps the name. A change with no person: "Sistema".
+- "Editar" and "Remover" appear only on entries the person may change (C49). Removing asks with `ConfirmDialog`: "Remover este registro?", "Ele sai da linha do tempo. Não dá para desfazer.". Automatic entries have neither.
+- "Carregar mais" at the end (20 per page); focus goes to the first new entry. No infinite scroll.
+- **Registrar** (`FormSheet`): radios "Ligação", "Mensagem", "Visita", "Proposta", "Anotação"; "Data e hora" (now by default; in the future: "Use uma data que já passou."); "Valor da proposta (opcional)" only for Proposta; "Detalhes (opcional)", required for Anotação. Toast "Registro salvo."
+- Empty: icon `History`, "Nada registrado ainda", "Ligações, visitas e mudanças aparecerão aqui.". Error: the shared state, only in this block.
+
+## Common states
+
+- Loading, empty and error belong to each block; one failing block never takes the page down. Lists say when a filter hides everything: "Nada encontrado com estes filtros" + "Limpar filtros".
+- **404 of a record:** title "Não encontramos este cliente" / "Não encontramos este negócio", text "Ele pode ter sido removido ou unido a outro cadastro.", button back to the list.
+- **403 workspace or permission:** shared copy. **429:** shared copy.
+- Without `deal:close`, the screen says nothing about honorários anywhere except on the refused close (`phase-2-closing.md`). Without `customer:document`, file sections are not rendered, and CPF, CNPJ and RG stay masked with no buttons.
+- Page titles follow the pattern "{Página} · {brand}". A customer's name never goes in the document title, only "Cliente" or "Negócio": titles stay in browser history on shared computers.

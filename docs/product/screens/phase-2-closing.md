@@ -1,0 +1,72 @@
+# Closing, losing and reopening a deal
+
+Uses `phase-2-shared.md`. Criteria 39, 41 to 48, 75. Opened from the board (drop or "Mover para"), the list and the open card; the same component in all of them.
+
+All are a `FormSheet`: at 360 px it takes the full height. Until the main button is pressed **the deal does not change**. Cancelling returns the card to its place, focus included.
+
+## Fechar negócio
+
+Title: "Fechar negócio de {cliente}".
+
+### 1. Dados do fechamento
+
+| Field | Label | Notes |
+|---|---|---|
+| property title | "Título do imóvel" | filled if known |
+| sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. Zero or empty: "Informe o valor de venda." |
+| fee | "Honorários em reais" and "Honorários em %" | below |
+| close date | "Data de fechamento" | today by default; future: "A data não pode ser futura." |
+
+**Honorários, two linked fields** in a `<fieldset>`:
+
+- Typing in one calculates the other on blur. The calculated one shows "Calculado" under it and can be typed over; the last one typed rules.
+- Changing the sale value recalculates the one that was **not** typed, and says so politely: "Honorários recalculados: R$ 9.100,00.".
+- Empty by default, with no suggested rate. Help: "Use o que foi combinado. Se não houver honorários, informe zero.".
+- Percentage: up to 4 decimals, comma: "Use até 4 casas decimais, como 2,6." Above the sale value: "Os honorários não podem passar do valor de venda." Empty: "Informe os honorários ou zero."
+- The calculation is done on integers (cents and ten-thousandths of a point), rounded half up, with the cases of C42 as tests. The values the API returns win.
+
+### 2. Falta para fechar
+
+Only when something is missing. "Complete os dados de quem compra:", then one block per person, with **only the missing fields** of that person: CPF or CNPJ, RG and issuer, address. The person does not leave the sheet or lose what they typed above.
+
+- "Salvar dados de {nome}" saves on that person's record, with its version; it is independent of the closing and stays saved if the closing is cancelled. A line says so: "Estes dados vão para o cadastro do cliente.".
+- When saved, the block becomes `CircleCheck` "{nome}: dados completos", and focus goes to the next block or to "Fechar negócio".
+- CPF already registered to someone else: on the field, "Este CPF já está em outro cadastro: {nome}." with "Usar {nome} neste negócio", which swaps the participant.
+- No buyer: "Este negócio não tem comprador." with "Adicionar comprador" (`ContactSearch` in the same sheet).
+- Sellers and the contract are never listed.
+
+### 3. Confirm
+
+- "Fechar negócio" / "Fechando…". Pressing with items missing does not send: focus goes to the first one, and the form alert says "Faltam 3 itens para fechar.".
+- Under the button: "O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.".
+- Success: toast "Negócio fechado.", card in Fechado. Nothing about Financeiro until Phase 3 has a screen for it.
+- **422 with a list** (something changed meanwhile): section 2 redraws with the API's list. **409:** "Este negócio foi alterado por outra pessoa." + "Recarregar". A repeated click sends nothing.
+
+### Without `deal:close`
+
+"Fechado" does not accept the card and is absent from "Mover para". If the person drops on it anyway, or the API answers 403: toast "Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.", and the card goes back. The text does not mention honorários.
+
+## Marcar como perdido
+
+Title "Marcar negócio de {cliente} como perdido". Radios "Por que não deu certo?": "Preço", "Crédito não aprovado", "Comprou com outra pessoa", "Desistiu", "Sem resposta", "Outro". None selected: "Escolha um motivo." "Outro" shows "Conte o que aconteceu", required.
+
+Button "Marcar como perdido". Text: "O negócio sai das etapas abertas. Você pode voltar com ele quando quiser.". Toast: "Negócio marcado como perdido.". Going back to an open stage asks nothing.
+
+## Reabrir negócio (`deal:close`)
+
+Title "Reabrir negócio de {cliente}". "Motivo" (textarea, required: "Conte por que está reabrindo."), "Voltar para a etapa" (`native-select` of the open stages; from a drop, the column it was dropped on; otherwise the last one before Fechado). Text: "O fechamento de 22/12/2026 deixa de valer. Para concluir, será preciso fechar de novo.".
+
+Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the history.
+
+## States
+
+- **Loading** (checking what is missing): skeleton of section 2; the fields above already work, and "Fechar negócio" waits. **Error:** "Não foi possível verificar o que falta." + "Tentar de novo".
+- **Network failure on confirm:** form alert with the shared text; the sheet stays. Trying again is safe.
+- Empty: not applicable.
+
+## Keyboard and screen readers
+
+- Opening from a keyboard drop ends the drag first: "Solto em Fechado. Confirme os dados para concluir.". Focus goes to the title.
+- The two fee fields are linked by a description: "Preencha um; o outro é calculado.".
+- Enter in a field of section 2 saves that person, never the closing: each block is its own `<form>`, beside the main one and not inside it.
+- Closing the sheet returns focus to the card, or to the button that opened it.

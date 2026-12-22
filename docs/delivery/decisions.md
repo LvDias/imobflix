@@ -2,6 +2,39 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-22 — Phase 2 spec
+
+### Assumed by Maestro (Luan may revisit)
+
+Recommendations of the PO for what the brief leaves open. All reversible. Details in `docs/product/phase-2.md`.
+
+- **A1. Every card is a deal and starts from a lead.** Leads have no list of their own: they are the cards in Novo, also for "Quero vender".
+- **A2. WhatsApp and e-mail can repeat between contacts**, because couples share them. CPF and CNPJ cannot. The system shows likely matches and the user decides.
+- **A3. "Unir cadastros" exists from this phase**, for owner and admin. Without it, a duplicate found late would have no way out. It cannot be undone.
+- **A4. Sources:** the five of the brief plus Site and Outro.
+- **A5. Funnel:** at most 20 stages; a stage is removed only when empty.
+- **A6. A deal is "stopped" after 7 days** without activity, stage change or completed follow-up. In configuration.
+- **A7. A deal accepts several people in charge.** The brief says "responsável" on the card and "responsáveis" inside it.
+- **A8. Sellers' documents and the contract file are not required to close.** Property title, sale value, fee and close date are.
+- **A9. The fee accepts amount or percentage; the amount in cents rules.** Zero is accepted when typed and creates no commission.
+- **A10. A closed deal can be reopened, with a reason,** by whoever can close it. Closed data is locked until then, so that finance never disagrees with the deal.
+- **A11. Loss reasons are a fixed list:** Preço, Crédito não aprovado, Comprou com outra pessoa, Desistiu, Sem resposta, Outro.
+- **A12. No e-mail notices from customers yet,** neither for follow-ups nor for a new lead. They appear on Início, agenda and board.
+- **A13. Files:** PDF, JPG, PNG or WebP, 20 MB, 50 per contact or deal.
+- **A14. A site lead with a known WhatsApp joins the existing contact** without changing its data, and joins the open deal of the same intent. With several matches it creates a new contact marked "Pode ser repetido".
+- **A15. Site form limits:** 5 per IP per hour, 3 per WhatsApp per form per day, 200 per form per day. In configuration. No CAPTCHA.
+- **A16. Legal basis (LGPD):** consent for form leads, pre-contract procedures by default for contacts registered by the user, legitimate interest as an option. **[confirmar]** with whoever writes the legal texts.
+- **A17. A contact in a closed deal cannot be anonymized for 5 years.** **[confirmar]** against Lei 9.613/98 and the COFECI rules before the deploy.
+- **A18. Permissions:** the assistant works on customers and deals but sees neither documents nor the fee; the finance role sees no customers; only owner and admin merge, export, anonymize and change the funnel and the forms.
+- **A19. Everyone with access to customers sees every deal of the workspace.**
+- **A20. `deal.closed` and `deal.reopened` are the only contract between customers and finance,** keyed by `closing_id`. The outbox dispatcher takes only event types that have a consumer, so closings made before Phase 3 wait for it.
+- **A21. Site forms come as ready HTML to paste into the site.** Imobflix hosts no form page.
+- **A22. Início starts in this phase** with follow-ups, stopped deals and birthdays; each later module adds its own block.
+- **A23. Quick creation assumes the person wants to buy;** the role changes in the card. A deal always keeps at least one participant.
+- **A24. Labels:** 8 fixed colors, names up to 40 characters, 50 per workspace, managed by whoever works on customers.
+- **A25. Closed and lost deals are never "late" or "stopped",** and a lost deal goes back to an open stage before closing.
+- **A26. Customer names stay out of page titles and exported file names,** and a CPF or CNPJ typed in the search stays out of addresses and logs, because both remain in browser history. Site addresses of a form are https only.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
