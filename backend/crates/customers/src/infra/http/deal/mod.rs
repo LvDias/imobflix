@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ pub fn router(context: &CustomersContext) -> Router {
         .with_state(state)
 }
 
-fn deal_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+pub fn deal_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
     id.map(|Path(id)| id)
         .map_err(|_| UseCaseError::NotFound("deal"))
 }
@@ -215,9 +215,9 @@ async fn create_deal(
     responses(
         (status = 200, description = "Saved, with the new version", body = SavedDealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 403, description = "No permission, no workspace yet, fee without deal:close, or contract_url without customer:document", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Changed by someone else meanwhile", body = ErrorBody),
+        (status = 409, description = "conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked", body = ErrorBody),
         (status = 422, description = "Invalid field, a person in charge who is not a member, or a contact that is not registered", body = ErrorBody),
     )
 )]
@@ -232,7 +232,7 @@ async fn update_deal(
     let request = UpdateDealRequest {
         id,
         version: body.version,
-        changes: body.into(),
+        changes: body.try_into()?,
     };
     let response = state.update.handle(&actor, request).await?;
     Ok(Json(response.data.into()))

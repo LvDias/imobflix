@@ -5,18 +5,21 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::ports::Member;
-use crate::application::queries::{CardLabel, DealSort, NextAction, PartyDetail, SourceFilter};
+use crate::application::queries::{
+    CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
+};
 use crate::application::usecases::deal::board::BoardColumn;
 use crate::application::usecases::deal::get::DealView;
 use crate::application::usecases::deal::place::PlaceDealRequest;
 use crate::application::usecases::deal::register::{CardCustomer, RegisterDealRequest};
 use crate::application::usecases::deal::update::DealChanges;
 use crate::application::usecases::deal::{AssigneeChoice, CardView, DealSearch};
-use crate::enterprise::entities::{Deal, DealParty};
-use crate::enterprise::value_objects::{LeadIntent, LeadSource, Placement};
+use crate::enterprise::entities::{Deal, DealEnding, DealParty};
+use crate::enterprise::value_objects::{Fee, FeePercentage, LeadIntent, LeadSource, Placement};
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::options::{
-    LeadIntentDto, LeadSourceDto, PartyRoleDto, PropertyUseDto, iso_date, sent, sent_date,
+    LeadIntentDto, LeadSourceDto, LossReasonDto, MissingDealFieldDto, MissingPartyFieldDto,
+    PartyRoleDto, PropertyUseDto, iso_date, sent, sent_date,
 };
 use crate::infra::http::stage::StageDto;
 
@@ -105,6 +108,9 @@ pub struct DealCardDto {
     property_title: Option<String>,
     value_cents: Option<i64>,
     #[serde(with = "iso_date::option")]
+    closed_on: Option<Date>,
+    loss_reason: Option<LossReasonDto>,
+    #[serde(with = "iso_date::option")]
     due_on: Option<Date>,
     labels: Vec<CardLabelDto>,
     next_action: Option<NextActionDto>,
@@ -120,6 +126,7 @@ pub struct DealCardDto {
 impl From<CardView> for DealCardDto {
     fn from(view: CardView) -> Self {
         let card = view.card;
+        let (closed_on, loss_reason) = ended(card.ending);
         Self {
             id: card.id,
             version: card.version,
@@ -130,6 +137,8 @@ impl From<CardView> for DealCardDto {
             },
             property_title: card.property_title,
             value_cents: card.value_cents,
+            closed_on,
+            loss_reason,
             due_on: card.due_on,
             labels: card.labels.into_iter().map(Into::into).collect(),
             next_action: card.next_action.map(Into::into),
@@ -142,6 +151,14 @@ impl From<CardView> for DealCardDto {
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
         }
+    }
+}
+
+fn ended(ending: Option<DealEnding>) -> (Option<Date>, Option<LossReasonDto>) {
+    match ending {
+        Some(DealEnding::Closed(closing)) => (Some(closing.closed_on), None),
+        Some(DealEnding::Lost(reason)) => (None, Some(reason.into())),
+        None => (None, None),
     }
 }
 
@@ -184,7 +201,94 @@ struct DealPartyDto {
     is_main: bool,
 }
 
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum TypedFeeDto {
+    AmountCents,
+    Percentage,
+}
+
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "typed is the one that rules; the other is calculated from value_cents, and is null while it cannot be"
+)]
+struct FeeDto {
+    typed: TypedFeeDto,
+    amount_cents: Option<i64>,
+    #[schema(example = "2.6000")]
+    percentage: Option<String>,
+}
+
+impl FeeDto {
+    fn new(fee: Fee, value_cents: Option<i64>) -> Self {
+        Self {
+            typed: match fee {
+                Fee::Amount(_) => TypedFeeDto::AmountCents,
+                Fee::Percentage(_) => TypedFeeDto::Percentage,
+            },
+            amount_cents: fee.cents(value_cents),
+            percentage: fee
+                .percentage(value_cents)
+                .map(|percentage| percentage.to_string()),
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(description = "Only the one that was typed; percentage is a text such as 2.6")]
+pub enum FeeBody {
+    AmountCents(i64),
+    Percentage(String),
+}
+
+impl TryFrom<FeeBody> for Fee {
+    type Error = UseCaseError;
+
+    fn try_from(body: FeeBody) -> Result<Self, Self::Error> {
+        Ok(match body {
+            FeeBody::AmountCents(cents) => Self::Amount(cents),
+            FeeBody::Percentage(value) => Self::Percentage(FeePercentage::parse(&value)?),
+        })
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct MissingPartyDto {
+    contact_id: Uuid,
+    name: String,
+    fields: Vec<MissingPartyFieldDto>,
+}
+
+impl From<MissingParty> for MissingPartyDto {
+    fn from(missing: MissingParty) -> Self {
+        Self {
+            contact_id: missing.contact_id,
+            name: missing.name,
+            fields: missing.fields.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MissingToCloseDto {
+    deal: Vec<MissingDealFieldDto>,
+    contacts: Vec<MissingPartyDto>,
+}
+
+impl From<MissingToClose> for MissingToCloseDto {
+    fn from(missing: MissingToClose) -> Self {
+        Self {
+            deal: missing.deal.into_iter().map(Into::into).collect(),
+            contacts: missing.contacts.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer"
+)]
 pub struct DealDto {
     id: Uuid,
     version: i64,
@@ -195,6 +299,18 @@ pub struct DealDto {
     property_use: Option<PropertyUseDto>,
     property_type: Option<String>,
     value_cents: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<FeeDto>)]
+    fee: Option<Option<FeeDto>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    contract_url: Option<Option<String>>,
+    #[serde(with = "iso_date::option")]
+    closed_on: Option<Date>,
+    #[schema(example = 84)]
+    days_to_close: Option<i64>,
+    loss_reason: Option<LossReasonDto>,
+    missing: Option<MissingToCloseDto>,
     description: Option<String>,
     #[serde(with = "iso_date::option")]
     due_on: Option<Date>,
@@ -213,7 +329,15 @@ pub struct DealDto {
 
 impl From<DealView> for DealDto {
     fn from(view: DealView) -> Self {
-        let DealView { detail, card } = view;
+        let DealView {
+            detail,
+            card,
+            missing,
+            shows_fee,
+            shows_contract,
+        } = view;
+        let days_to_close = detail.days_to_close();
+        let (closed_on, loss_reason) = ended(detail.deal.data().ending);
         let main = detail.deal.main_contact_id();
         let data = detail.deal.data().clone();
         let party = |detail: PartyDetail| DealPartyDto {
@@ -233,6 +357,12 @@ impl From<DealView> for DealDto {
             property_use: data.property.property_use.map(Into::into),
             property_type: data.property.property_type,
             value_cents: data.value_cents,
+            fee: shows_fee.then(|| data.fee.map(|fee| FeeDto::new(fee, data.value_cents))),
+            contract_url: shows_contract.then_some(data.contract_url),
+            closed_on,
+            days_to_close,
+            loss_reason,
+            missing: missing.map(Into::into),
             description: data.description,
             due_on: data.due_on,
             parties: detail.parties.into_iter().map(party).collect(),
@@ -468,6 +598,12 @@ pub struct UpdateDealBody {
     #[schema(value_type = Option<i64>, minimum = 0)]
     value_cents: Option<Option<i64>>,
     #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<FeeBody>)]
+    fee: Option<Option<FeeBody>>,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<String>, max_length = 2000, example = "https://exemplo.com/contrato")]
+    contract_url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<String>)]
     description: Option<Option<String>>,
     #[serde(default, deserialize_with = "sent_date")]
@@ -481,15 +617,23 @@ pub struct UpdateDealBody {
     parties: Option<Option<Vec<DealPartyBody>>>,
 }
 
-impl From<UpdateDealBody> for DealChanges {
-    fn from(body: UpdateDealBody) -> Self {
-        Self {
+impl TryFrom<UpdateDealBody> for DealChanges {
+    type Error = UseCaseError;
+
+    fn try_from(body: UpdateDealBody) -> Result<Self, Self::Error> {
+        let fee = body
+            .fee
+            .map(|fee| fee.map(TryInto::try_into).transpose())
+            .transpose()?;
+        Ok(Self {
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,
             property_use: body.property_use.map(|value| value.map(Into::into)),
             property_type: body.property_type,
             value_cents: body.value_cents,
+            fee,
+            contract_url: body.contract_url,
             description: body.description,
             due_on: body.due_on,
             assignee_ids: body.assignee_ids.map(Option::unwrap_or_default),
@@ -503,7 +647,7 @@ impl From<UpdateDealBody> for DealChanges {
                     })
                     .collect()
             }),
-        }
+        })
     }
 }
 

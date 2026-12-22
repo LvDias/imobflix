@@ -9,6 +9,19 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, closing (C6)
+
+Taken by the developer of the task; all reversible.
+
+- **Anyone who works on customers can mark a deal as lost;** only who has `deal:close` closes and reopens.
+- **Full address is CEP, street, number, district, city and state.** The complement is optional. The issuer of the RG is not required.
+- **Only the typed fee is stored;** the other is always calculated from the sale value.
+- **Someone without `deal:close` can lower the value below the fee.** Refusing would reveal the fee. The closing checks it again.
+- **The contract link, the due date, the description and the people in charge can change in a closed deal.** The rest of what was agreed is locked.
+- **The reason text belongs only to "Outro",** and stays only in the history.
+- **A repeated closing answers 409,** without a second event: the page reloads and shows the closed deal.
+- **Days to close count from the first contact of the main customer.**
+
 ## 2026-12-22 — Phase 2, board (C2)
 
 Taken by the developer of the task; all reversible.

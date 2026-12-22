@@ -321,6 +321,9 @@ fn openapi_documents_every_route() {
         "/api/deals/board",
         "/api/deals/{id}",
         "/api/deals/{id}/place",
+        "/api/deals/{id}/close",
+        "/api/deals/{id}/lose",
+        "/api/deals/{id}/reopen",
         "/api/leads/{id}",
         "/api/contacts/{id}/timeline",
         "/api/deals/{id}/timeline",
@@ -2144,5 +2147,101 @@ async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_memb
         let answer = answer.to_string();
         assert!(!answer.contains("@example.com") && !answer.contains("+5562"));
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_closing_waits_for_finance_and_each_role_reaches_only_its_part(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let session = owner.sign_in(&router).await;
+    let api = async |method: &str, uri: &str, body: Value| {
+        call(&router, &session, method, uri, body).await
+    };
+    let person = json!({
+        "name": "Cliente Inventado",
+        "whatsapp": "62900000009",
+        "document": { "type": "cpf", "value": "52998224725" },
+        "rg": "1234567",
+        "zip_code": "74000000",
+        "street": "Rua das Flores",
+        "number": "10",
+        "district": "Centro",
+        "city": "Goiânia",
+        "state": "GO",
+    });
+    let (_, contact) = api("POST", "/api/contacts", person).await;
+    let (_, stages) = api("GET", "/api/stages", json!({})).await;
+    let open_stage = stages["data"][1]["id"].clone();
+
+    for (role, closes) in [
+        ("owner", true),
+        ("admin", true),
+        ("broker", true),
+        ("assistant", false),
+        ("finance", false),
+    ] {
+        let card = json!({ "contact_id": contact["data"]["id"] });
+        sqlx::query("UPDATE auth.members SET role = 'owner' WHERE user_id = $1")
+            .bind(owner.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (_, created) = api("POST", "/api/deals", card).await;
+        let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
+        sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(owner.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let expected = if closes { 200 } else { 403 };
+        let close = json!({
+            "version": 1,
+            "property_title": "Casa Inventada",
+            "sale_value_cents": 35_000_000,
+            "fee": { "amount_cents": 910_000 },
+            "closed_on": "2026-12-20",
+        });
+        let (status, answer) = api("POST", &format!("{uri}/close"), close).await;
+        assert_eq!(status, expected, "{role}: {answer}");
+        let (status, _) = api("DELETE", &uri, json!({})).await;
+        let removal = match role {
+            "finance" => 403,
+            "assistant" => 200,
+            _ => 409,
+        };
+        assert_eq!(status, removal, "{role}");
+        let reopen = json!({ "version": 2, "stage_id": open_stage, "reason": "Engano" });
+        let (status, _) = api("POST", &format!("{uri}/reopen"), reopen).await;
+        assert_eq!(status, expected, "{role}");
+        let lose = json!({ "version": 3, "reason": "gave_up" });
+        let (status, _) = api("POST", &format!("{uri}/lose"), lose).await;
+        let loss = match role {
+            "finance" => 403,
+            "assistant" => 404,
+            _ => 200,
+        };
+        assert_eq!(status, loss, "{role}");
+    }
+
+    while dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app))
+        .await
+        .unwrap()
+        > 0
+    {}
+    let waiting: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT event_type, count(*) FROM kernel.outbox \
+         WHERE processed_at IS NULL AND failed_at IS NULL AND attempts = 0 AND workspace_id = $1 \
+         GROUP BY event_type ORDER BY event_type",
+    )
+    .bind(owner.workspace_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        waiting,
+        [("deal.closed".into(), 3), ("deal.reopened".into(), 3)]
+    );
     app.close().await;
 }

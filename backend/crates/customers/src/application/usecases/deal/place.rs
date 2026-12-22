@@ -78,6 +78,7 @@ impl PlaceDealUseCase {
         }
         let after = before.updated(DealData {
             stage_id: request.stage_id,
+            ending: before.data().ending.filter(|_| !moves),
             ..before.data().clone()
         })?;
         let event = moves

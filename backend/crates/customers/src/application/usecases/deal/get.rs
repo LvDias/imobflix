@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use super::CardView;
 use crate::application::ports::MemberDirectory;
-use crate::application::queries::{DealDetail, DealQuery};
+use crate::application::queries::{DealDetail, DealQuery, MissingToClose};
+use crate::enterprise::value_objects::MissingDealField;
 
 pub struct GetDealRequest {
     pub id: Uuid,
@@ -15,6 +16,9 @@ pub struct GetDealRequest {
 pub struct DealView {
     pub detail: DealDetail,
     pub card: CardView,
+    pub missing: Option<MissingToClose>,
+    pub shows_fee: bool,
+    pub shows_contract: bool,
 }
 
 pub struct GetDealResponse {
@@ -60,8 +64,23 @@ impl GetDealUseCase {
             self.stopped_after,
         );
 
+        let shows_fee = actor.require("deal:close").is_ok();
+        let missing = detail.deal.data().ending.is_none().then(|| {
+            let mut missing = detail.missing_to_close(detail.deal.data());
+            missing
+                .deal
+                .retain(|field| shows_fee || *field != MissingDealField::Fee);
+            missing
+        });
+
         Ok(GetDealResponse {
-            data: DealView { detail, card },
+            data: DealView {
+                detail,
+                card,
+                missing,
+                shows_fee,
+                shows_contract: actor.require("customer:document").is_ok(),
+            },
         })
     }
 }

@@ -87,6 +87,9 @@ impl RegisterDealUseCase {
                     ..Property::default()
                 },
                 value_cents: request.value_cents,
+                fee: None,
+                contract_url: None,
+                ending: None,
                 description: None,
                 due_on: None,
                 assignees: vec![actor.user_id()],

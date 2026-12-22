@@ -256,6 +256,27 @@ pub async fn hold(
     }
 }
 
+pub async fn hold_unchanged(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    seen: &[(Uuid, i64)],
+) -> Result<(), UseCaseError> {
+    let ids: Vec<Uuid> = seen.iter().map(|(id, _)| *id).collect();
+    let held: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT id, version FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    if seen.iter().all(|contact| held.contains(contact)) {
+        Ok(())
+    } else {
+        Err(UseCaseError::Conflict("contact".into()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use shared_kernel::clock;

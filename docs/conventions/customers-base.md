@@ -22,7 +22,7 @@
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
 - Foreign keys carry `workspace_id` (`(workspace_id, contact_id)`), so a row can never point to another workspace. Do the same in new tables, and give the parent `UNIQUE (workspace_id, id)`.
 - `customers.search_key(text)` drops case, accents and repeated spaces. `contacts.name_key`, `stages.name_key` and `labels.name_key` are generated with it; compare with `customers.search_key($1)`.
-- Columns left for their owner: fee, closing, loss reason and contract link (C6); "Pode ser repetido", forms and consent (C7).
+- Fee, closing, loss reason and contract link are in `customers-closing.md` (C6). Columns left for their owner: "Pode ser repetido", forms and consent (C7).
 
 ## Writing (`infra/database/*.rs`)
 
@@ -53,7 +53,7 @@ These functions take a connection, so that an area composes them in its own tran
 - **Search:** `GET /contacts` takes text and never compares it with a document. `POST /contacts/searches` takes `{ document }`, which needs `customer:document`, or `{ document_or_whatsapp }`, for a number that is both a valid mobile and a valid CPF. The second is open to every reader; without `customer:document` the document does not even reach the query, so answer, time and errors are the same whether it exists or not.
 - **Matches:** `POST /contacts/matches` (`{ name, whatsapp, email }`) gives `reasons` among `whatsapp`, `email` and `name`. Never the document. The card (C2) asks the same route.
 - **Removal** is refused only by a live deal or file. Follow-ups, activities and labels stay on the removed contact: whoever lists them joins `contacts` with `deleted_at IS NULL`.
-- The deals of the record come from `GET /deals?contact_id=` (C2), and labels are written by C5. Days to close ("prazo") needs the close date and belongs to C6.
+- The deals of the record come from `GET /deals?contact_id=` (C2), and labels are written by C5. Days to close ("prazo") is `days_to_close` of `GET /deals/{id}`, from the first contact of the main customer (C6).
 
 ## Files (C4)
 

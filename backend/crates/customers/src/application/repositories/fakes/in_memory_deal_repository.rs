@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{DealRepository, NewCard};
-use crate::enterprise::entities::{Contact, Deal, Lead};
+use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::Placement;
 
 #[derive(Default)]
@@ -14,6 +14,7 @@ pub struct InMemoryDealRepository {
     contacts: Mutex<Vec<Contact>>,
     leads: Mutex<Vec<Lead>>,
     placements: Mutex<Vec<Placement>>,
+    outcomes: Mutex<Vec<HistoryChange>>,
     events: Mutex<Vec<OutboxEvent>>,
 }
 
@@ -37,6 +38,10 @@ impl InMemoryDealRepository {
 
     pub fn placements(&self) -> Vec<Placement> {
         self.placements.lock().unwrap().clone()
+    }
+
+    pub fn outcomes(&self) -> Vec<HistoryChange> {
+        self.outcomes.lock().unwrap().clone()
     }
 
     pub fn events(&self) -> Vec<OutboxEvent> {
@@ -99,6 +104,21 @@ impl DealRepository for InMemoryDealRepository {
         self.replace(before, Some(after))?;
         self.placements.lock().unwrap().push(placement);
         self.events.lock().unwrap().extend(event.cloned());
+        Ok(())
+    }
+
+    async fn conclude(
+        &self,
+        outcome: DealOutcome<'_>,
+        _author_id: Uuid,
+    ) -> Result<(), UseCaseError> {
+        self.replace(outcome.before, Some(outcome.after))?;
+        self.placements.lock().unwrap().push(Placement::First);
+        self.outcomes.lock().unwrap().push(outcome.change);
+        self.events
+            .lock()
+            .unwrap()
+            .extend_from_slice(outcome.events);
         Ok(())
     }
 

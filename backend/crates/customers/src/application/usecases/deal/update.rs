@@ -9,7 +9,7 @@ use crate::application::audit::deal_event;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::DealRepository;
 use crate::enterprise::entities::{Deal, DealData, DealParty, Property};
-use crate::enterprise::value_objects::PropertyUse;
+use crate::enterprise::value_objects::{Fee, PropertyUse};
 
 #[derive(Default)]
 pub struct DealChanges {
@@ -19,6 +19,8 @@ pub struct DealChanges {
     pub property_use: Option<Option<PropertyUse>>,
     pub property_type: Option<Option<String>>,
     pub value_cents: Option<Option<i64>>,
+    pub fee: Option<Option<Fee>>,
+    pub contract_url: Option<Option<String>>,
     pub description: Option<Option<String>>,
     pub due_on: Option<Option<Date>>,
     pub assignee_ids: Option<Vec<Uuid>>,
@@ -57,6 +59,14 @@ impl UpdateDealUseCase {
         request: UpdateDealRequest,
     ) -> Result<UpdateDealResponse, UseCaseError> {
         actor.require("customer:write")?;
+        let changes = request.changes;
+        let sees_fee = actor.require("deal:close").is_ok();
+        if changes.fee.is_some() && !sees_fee {
+            return Err(UseCaseError::Forbidden);
+        }
+        if changes.contract_url.is_some() {
+            actor.require("customer:document")?;
+        }
 
         let before = self
             .deal_repository
@@ -66,7 +76,6 @@ impl UpdateDealUseCase {
         if before.version() != request.version {
             return Err(UseCaseError::Conflict("deal".into()));
         }
-        let changes = request.changes;
         let assignees = match changes.assignee_ids {
             Some(ids) => {
                 let members = self.members.list(actor.workspace_id()).await?;
@@ -84,6 +93,8 @@ impl UpdateDealUseCase {
                 property_type: changes.property_type.unwrap_or(old.property.property_type),
             },
             value_cents: changes.value_cents.unwrap_or(old.value_cents),
+            fee: changes.fee.unwrap_or(old.fee),
+            contract_url: changes.contract_url.unwrap_or(old.contract_url),
             description: changes.description.unwrap_or(old.description),
             due_on: changes.due_on.unwrap_or(old.due_on),
             assignees: assignees.unwrap_or(old.assignees),
@@ -92,6 +103,17 @@ impl UpdateDealUseCase {
         })?;
         if after.data() == before.data() {
             return Ok(UpdateDealResponse { data: before });
+        }
+        if before.has_locked_changes(after.data()) {
+            return Err(UseCaseError::Refused(
+                "Este negócio está fechado. Reabra para mudar imóvel, valor ou participantes."
+                    .into(),
+            ));
+        }
+        let (old, new) = (before.data(), after.data());
+        let repriced = old.value_cents != new.value_cents || old.fee != new.fee;
+        if let Some(fee) = new.fee.filter(|_| sees_fee && repriced) {
+            fee.within(new.value_cents)?;
         }
         let event = deal_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.deal_repository

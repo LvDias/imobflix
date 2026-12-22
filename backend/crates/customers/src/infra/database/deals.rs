@@ -1,3 +1,4 @@
+use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
@@ -5,9 +6,10 @@ use uuid::Uuid;
 
 use super::{activities, contacts, stored};
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, Deal, DealData, DealParty, HistoryChange, Property,
+    Activity, ActivityContent, ActivityData, Closing, Deal, DealData, DealEnding, DealParty,
+    HistoryChange, Property,
 };
-use crate::enterprise::value_objects::{PartyRole, PropertyUse};
+use crate::enterprise::value_objects::{Fee, FeePercentage, LossReason, PartyRole, PropertyUse};
 
 #[derive(sqlx::FromRow)]
 struct DealRow {
@@ -22,6 +24,12 @@ struct DealRow {
     property_use: Option<String>,
     property_type: Option<String>,
     value_cents: Option<i64>,
+    fee_cents: Option<i64>,
+    fee_percentage: Option<Decimal>,
+    contract_url: Option<String>,
+    closing_id: Option<Uuid>,
+    closed_on: Option<Date>,
+    loss_reason: Option<String>,
     description: Option<String>,
     due_on: Option<Date>,
     external_reference: Option<String>,
@@ -43,6 +51,9 @@ impl TryFrom<DealRow> for Deal {
                     .map(|role| DealParty { contact_id, role })
             })
             .collect::<Result<_, _>>()?;
+        let percentage = row
+            .fee_percentage
+            .map(|percentage| Fee::Percentage(FeePercentage::restore(percentage)));
         let data = DealData {
             stage_id: row.stage_id,
             position: row.position,
@@ -57,6 +68,9 @@ impl TryFrom<DealRow> for Deal {
                 property_type: row.property_type,
             },
             value_cents: row.value_cents,
+            fee: row.fee_cents.map(Fee::Amount).or(percentage),
+            contract_url: row.contract_url,
+            ending: ending(row.closing_id, row.closed_on, row.loss_reason.as_deref())?,
             description: row.description,
             due_on: row.due_on,
             assignees: row.assignees,
@@ -64,6 +78,47 @@ impl TryFrom<DealRow> for Deal {
             external_reference: row.external_reference,
         };
         Ok(Deal::restore(row.id, row.workspace_id, row.version, data))
+    }
+}
+
+pub fn ending(
+    closing_id: Option<Uuid>,
+    closed_on: Option<Date>,
+    loss_reason: Option<&str>,
+) -> Result<Option<DealEnding>, UseCaseError> {
+    if let Some((id, closed_on)) = closing_id.zip(closed_on) {
+        return Ok(Some(DealEnding::Closed(Closing { id, closed_on })));
+    }
+    loss_reason
+        .map(|value| stored("deals.loss_reason", LossReason::parse(value)).map(DealEnding::Lost))
+        .transpose()
+}
+
+struct ClosingColumns {
+    fee_cents: Option<i64>,
+    fee_percentage: Option<Decimal>,
+    closing: Option<Closing>,
+    loss_reason: Option<&'static str>,
+}
+
+impl From<&DealData> for ClosingColumns {
+    fn from(data: &DealData) -> Self {
+        let (fee_cents, fee_percentage) = match data.fee {
+            Some(Fee::Amount(cents)) => (Some(cents), None),
+            Some(Fee::Percentage(percentage)) => (None, Some(percentage.decimal())),
+            None => (None, None),
+        };
+        let (closing, loss_reason) = match data.ending {
+            Some(DealEnding::Closed(closing)) => (Some(closing), None),
+            Some(DealEnding::Lost(reason)) => (None, Some(reason.as_str())),
+            None => (None, None),
+        };
+        Self {
+            fee_cents,
+            fee_percentage,
+            closing,
+            loss_reason,
+        }
     }
 }
 
@@ -80,7 +135,8 @@ pub async fn find(
 ) -> Result<Option<Deal>, UseCaseError> {
     sqlx::query_as::<_, DealRow>(
         "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_title, d.development, \
-         d.floor_plan, d.property_use, d.property_type, d.value_cents, d.description, d.due_on, \
+         d.floor_plan, d.property_use, d.property_type, d.value_cents, d.fee_cents, \
+         d.fee_percentage, d.contract_url, d.closing_id, d.closed_on, d.loss_reason, d.description, d.due_on, \
          d.external_reference, \
          ARRAY(SELECT a.user_id FROM customers.deal_assignees a \
                WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
@@ -124,11 +180,14 @@ pub async fn insert(
     let data = deal.data();
     hold_parties(conn, deal.workspace_id(), &data.parties).await?;
     hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
+    let columns = ClosingColumns::from(data);
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
          development, floor_plan, property_use, property_type, value_cents, description, due_on, \
-         external_reference, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)",
+         external_reference, created_at, updated_at, fee_cents, fee_percentage, contract_url, closing_id, \
+         closed_on, loss_reason) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $16, $17, $18, \
+         $19, $20, $21)",
     )
     .bind(deal.id())
     .bind(deal.workspace_id())
@@ -145,6 +204,12 @@ pub async fn insert(
     .bind(data.due_on)
     .bind(&data.external_reference)
     .bind(now)
+    .bind(columns.fee_cents)
+    .bind(columns.fee_percentage)
+    .bind(&data.contract_url)
+    .bind(columns.closing.map(|closing| closing.id))
+    .bind(columns.closing.map(|closing| closing.closed_on))
+    .bind(columns.loss_reason)
     .execute(&mut *conn)
     .await?;
     insert_parties(conn, deal).await?;
@@ -179,11 +244,14 @@ pub async fn update(
     }
     history.extend(outcome);
     let stays = before.data().stage_id == data.stage_id && before.data().position == data.position;
+    let columns = ClosingColumns::from(data);
     let updated = sqlx::query(
         "UPDATE customers.deals SET version = $4, stage_id = $5, \
          position = coalesce($6, position), property_title = $7, \
          development = $8, floor_plan = $9, property_use = $10, property_type = $11, value_cents = $12, \
-         description = $13, due_on = $14, external_reference = $15, updated_at = $16 \
+         description = $13, due_on = $14, external_reference = $15, updated_at = $16, \
+         fee_cents = $17, fee_percentage = $18, contract_url = $19, closing_id = $20, closed_on = $21, \
+         loss_reason = $22 \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
@@ -202,6 +270,12 @@ pub async fn update(
     .bind(data.due_on)
     .bind(&data.external_reference)
     .bind(now)
+    .bind(columns.fee_cents)
+    .bind(columns.fee_percentage)
+    .bind(&data.contract_url)
+    .bind(columns.closing.map(|closing| closing.id))
+    .bind(columns.closing.map(|closing| closing.closed_on))
+    .bind(columns.loss_reason)
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 0 {
@@ -414,6 +488,9 @@ mod tests {
                     property_type: Some("Casa".into()),
                 },
                 value_cents: Some(35_000_000),
+                fee: Some(Fee::Percentage(FeePercentage::parse("2.6").unwrap())),
+                contract_url: Some("https://exemplo.com/contrato".into()),
+                ending: None,
                 description: Some("Texto".into()),
                 due_on: Some(date!(2027 - 01 - 10)),
                 assignees: vec![Uuid::now_v7(), Uuid::now_v7()],

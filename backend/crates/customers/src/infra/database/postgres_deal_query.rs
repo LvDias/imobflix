@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use serde::Deserialize;
-use shared_kernel::{PageRequest, UseCaseError};
+use shared_kernel::{DocumentType, PageRequest, UseCaseError};
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
@@ -13,7 +13,8 @@ use crate::application::queries::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
     NextAction, PartyDetail, SourceFilter,
 };
-use crate::enterprise::value_objects::{StageKind, WhatsApp};
+use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
+use crate::enterprise::value_objects::{ContactType, StageKind, WhatsApp};
 use crate::infra::database::{deals, leads};
 
 const LAST_MOVEMENT: &str = "greatest(d.created_at, \
@@ -50,6 +51,9 @@ struct CardRow {
     customer_name: String,
     property_title: Option<String>,
     value_cents: Option<i64>,
+    closing_id: Option<Uuid>,
+    closed_on: Option<Date>,
+    loss_reason: Option<String>,
     due_on: Option<Date>,
     labels: Json<Vec<LabelRow>>,
     next_id: Option<Uuid>,
@@ -85,6 +89,7 @@ impl TryFrom<CardRow> for DealCard {
             customer_name: row.customer_name,
             property_title: row.property_title,
             value_cents: row.value_cents,
+            ending: deals::ending(row.closing_id, row.closed_on, row.loss_reason.as_deref())?,
             due_on: row.due_on,
             labels: row
                 .labels
@@ -102,6 +107,57 @@ impl TryFrom<CardRow> for DealCard {
             checklist_total: row.checklist_total,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
+        })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct PartyRow {
+    id: Uuid,
+    name: String,
+    whatsapp: String,
+    version: i64,
+    first_contact_on: Date,
+    contact_type: String,
+    document_type: Option<String>,
+    has_rg: bool,
+    zip_code: Option<String>,
+    street: Option<String>,
+    street_number: Option<String>,
+    complement: Option<String>,
+    district: Option<String>,
+    city: Option<String>,
+    state: Option<String>,
+}
+
+impl PartyRow {
+    fn into_detail(self, party: DealParty) -> Result<PartyDetail, UseCaseError> {
+        Ok(PartyDetail {
+            party,
+            name: self.name,
+            whatsapp: WhatsApp::restore(self.whatsapp),
+            version: self.version,
+            first_contact_on: self.first_contact_on,
+            identity: PartyIdentity {
+                contact_type: stored(
+                    "contacts.contact_type",
+                    ContactType::parse(&self.contact_type),
+                )?,
+                document_type: self
+                    .document_type
+                    .map(|value| stored("contacts.document_type", DocumentType::parse(&value)))
+                    .transpose()?,
+                has_rg: self.has_rg,
+                address: Address {
+                    zip_code: self.zip_code,
+                    street: self.street,
+                    number: self.street_number,
+                    complement: self.complement,
+                    district: self.district,
+                    city: self.city,
+                    state: self.state,
+                },
+            },
         })
     }
 }
@@ -217,7 +273,7 @@ async fn cards(
 ) -> Result<Vec<DealCard>, UseCaseError> {
     let sql = format!(
         "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
-         main.name AS customer_name, d.property_title, d.value_cents, d.due_on, \
+         main.name AS customer_name, d.property_title, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
          (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) \
           ORDER BY l.name_key, l.id), '[]') FROM customers.deal_labels dl \
           JOIN customers.labels l ON l.workspace_id = dl.workspace_id AND l.id = dl.label_id \
@@ -347,30 +403,26 @@ impl DealQuery for PostgresDealQuery {
             .iter()
             .map(|party| party.contact_id)
             .collect();
-        let people: Vec<(Uuid, String, String)> = sqlx::query_as(
-            "SELECT id, name, whatsapp FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)",
+        let people: Vec<PartyRow> = sqlx::query_as(
+            "SELECT id, name, whatsapp, version, first_contact_on, contact_type, document_type, \
+             rg IS NOT NULL AS has_rg, zip_code, street, street_number, complement, district, city, state \
+             FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)",
         )
         .bind(workspace_id)
         .bind(contact_ids)
         .fetch_all(&mut *conn)
         .await?;
-        let mut people: HashMap<Uuid, (String, String)> = people
-            .into_iter()
-            .map(|(id, name, whatsapp)| (id, (name, whatsapp)))
-            .collect();
+        let mut people: HashMap<Uuid, PartyRow> =
+            people.into_iter().map(|row| (row.id, row)).collect();
         let parties = deal
             .data()
             .parties
             .iter()
             .filter_map(|party| {
-                let (name, whatsapp) = people.remove(&party.contact_id)?;
-                Some(PartyDetail {
-                    party: *party,
-                    name,
-                    whatsapp: WhatsApp::restore(whatsapp),
-                })
+                let row = people.remove(&party.contact_id)?;
+                Some(row.into_detail(*party))
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         let created_at = sqlx::query_scalar(
             "SELECT created_at FROM customers.deals WHERE workspace_id = $1 AND id = $2",
         )
