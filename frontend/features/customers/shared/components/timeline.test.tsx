@@ -50,8 +50,10 @@ function Example({
   const [entries, setEntries] = useState(first);
   const [loaded, setLoaded] = useState(false);
   const fetchNextPage = async () => {
-    setEntries((shown) => [...shown, ...(more ?? [])]);
-    setLoaded(true);
+    setTimeout(() => {
+      setEntries((shown) => [...shown, ...(more ?? [])]);
+      setLoaded(true);
+    }, 50);
     return {} as never;
   };
   return (

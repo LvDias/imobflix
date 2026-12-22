@@ -3,6 +3,7 @@
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { LoadFailure } from "./load-failure";
+import { useLoadMore } from "./use-load-more";
 
 export function LoadMore({
   query: { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage },
@@ -16,14 +17,9 @@ export function LoadMore({
   listRef: React.RefObject<HTMLElement | null>;
   children: string;
 }) {
-  async function load() {
-    const shown = listRef.current?.children.length ?? 0;
-    await fetchNextPage();
-    requestAnimationFrame(() => {
-      const row = listRef.current?.children[shown];
-      if (row instanceof HTMLElement) row.focus();
-    });
-  }
+  const load = useLoadMore(fetchNextPage, () =>
+    [...(listRef.current?.children ?? [])].filter((row) => row instanceof HTMLElement),
+  );
 
   if (!hasNextPage) return null;
   if (isFetchNextPageError && !isFetchingNextPage) {
