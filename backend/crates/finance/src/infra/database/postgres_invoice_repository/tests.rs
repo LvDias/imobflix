@@ -603,3 +603,22 @@ async fn a_forgotten_move_stays_forgotten_when_the_old_date_or_card_returns(pool
         assert_eq!(billed_on().await, CLOSING);
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_entry_leaves_the_used_limit_and_the_invoice(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let removed = scene.buy(CLOSING, 100).await;
+    scene.buy(CLOSING, 70).await;
+    let batch = EntryBatch::new(&scene.actor).remove(removed);
+    scene.entries.save(&batch).await.unwrap();
+    let book = &scene.catalog.book;
+    let billed = scene
+        .invoices
+        .billed_days(book.workspace_id, book.book_id)
+        .await
+        .unwrap();
+    assert_eq!(billed.iter().map(|day| day.totals.pending).sum::<i64>(), 70);
+    let period = scene.period(CLOSING);
+    let entries = scene.invoices.entries(scene.card(), &period).await;
+    assert_eq!(entries.unwrap().len(), 1);
+}

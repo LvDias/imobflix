@@ -72,7 +72,7 @@ mod tests {
 
     use super::*;
     use crate::application::usecases::invoice::scene::{Scene, TODAY, status};
-    use crate::enterprise::entities::{EntryData, InvoiceStatus};
+    use crate::enterprise::entities::{BillingDays, EntryData, InvoiceStatus, PreviousBillingDays};
     use crate::enterprise::value_objects::EntryStatus;
     use crate::test_support::{card, owner};
 
@@ -116,6 +116,25 @@ mod tests {
         let after = scene.invoice(date!(2025 - 12 - 25)).await.unwrap();
         assert_eq!(after.summary, before.summary);
         assert_eq!(after.next.closing_on, date!(2026 - 02 - 10));
+        assert_eq!(status(scene.invoice(date!(2025 - 12 - 10)).await), 404);
+    }
+
+    #[tokio::test]
+    async fn the_old_days_of_another_card_change_nothing_in_this_one() {
+        let scene = Scene::new();
+        let other = card("Outro", 1_000_000, 10, 20);
+        let days = BillingDays {
+            closing: other.closing_day,
+            due: other.due_day,
+        };
+        let previous = PreviousBillingDays {
+            valid_until: date!(2026 - 01 - 14),
+            days,
+        };
+        scene
+            .invoices
+            .set_previous_days(vec![(Uuid::now_v7(), previous)]);
+        assert!(scene.invoice(date!(2025 - 12 - 25)).await.is_ok());
         assert_eq!(status(scene.invoice(date!(2025 - 12 - 10)).await), 404);
     }
 
