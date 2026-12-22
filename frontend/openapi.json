@@ -3678,6 +3678,9 @@
       },
       "CreateSignUpBody": {
         "type": "object",
+        "required": [
+          "terms_version"
+        ],
         "properties": {
           "email": {
             "type": "string"
@@ -4034,7 +4037,8 @@
       "MarketingConsentBody": {
         "type": "object",
         "required": [
-          "granted"
+          "granted",
+          "version"
         ],
         "properties": {
           "granted": {

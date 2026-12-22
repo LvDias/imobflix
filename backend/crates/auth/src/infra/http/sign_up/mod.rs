@@ -113,7 +113,7 @@ struct CreateSignUpBody {
     #[serde(default)]
     terms: bool,
     #[serde(default)]
-    #[schema(example = "0.1")]
+    #[schema(example = "0.1", required = true)]
     terms_version: String,
     #[serde(default)]
     marketing_consent: bool,
@@ -139,7 +139,7 @@ struct ChangePhoneBody {
 struct MarketingConsentBody {
     granted: bool,
     #[serde(default)]
-    #[schema(example = "0.1")]
+    #[schema(example = "0.1", required = true)]
     version: String,
 }
 

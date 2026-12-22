@@ -823,7 +823,7 @@ export interface components {
             phone?: string;
             terms?: boolean;
             /** @example 0.1 */
-            terms_version?: string;
+            terms_version: string;
         };
         CreateWorkspaceBody: {
             document?: string;
@@ -913,7 +913,7 @@ export interface components {
         MarketingConsentBody: {
             granted: boolean;
             /** @example 0.1 */
-            version?: string;
+            version: string;
         };
         MarketingConsentDto: {
             granted: boolean;
