@@ -1,4 +1,4 @@
-use shared_kernel::{AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
+use shared_kernel::{AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::MembershipRepository;
@@ -14,7 +14,7 @@ mod fixture;
 
 async fn two_factor_event(
     memberships: &dyn MembershipRepository,
-    action: &str,
+    action: AuditAction,
     user_id: Uuid,
     two_factor_id: Uuid,
     changes: AuditChanges,

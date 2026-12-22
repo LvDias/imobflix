@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, UseCaseError, clock};
+use shared_kernel::{AuditAction, AuditChanges, UseCaseError, clock};
 
 use super::two_factor_event;
 use crate::application::ports::Secrets;
@@ -82,7 +82,7 @@ impl VerifySecondStepUseCase {
         let event = if is_recovery_code {
             two_factor_event(
                 self.membership_repository.as_ref(),
-                "updated",
+                AuditAction::Updated,
                 user_id,
                 two_factor.id(),
                 AuditChanges::new().value("recovery_code", "used"),

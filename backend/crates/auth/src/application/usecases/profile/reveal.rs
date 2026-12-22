@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{Actor, AuditChanges, Channel, Storage, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, AuditChanges, Channel, Storage, UseCaseError, clock};
 
 use super::{audit, find, signed_url};
 use crate::application::rate_limiter::RateLimiter;
@@ -79,7 +79,7 @@ impl RevealProfileFieldUseCase {
 
         let changes = AuditChanges::new().value("field", request.field.as_str());
         self.profile_repository
-            .record_reveal(audit(actor, "reveal", changes)?)
+            .record_reveal(audit(actor, AuditAction::Revealed, changes)?)
             .await?;
 
         Ok(RevealProfileFieldResponse { data: value })
@@ -144,7 +144,7 @@ mod tests {
 
         assert_eq!(revealed.data, "52998224725");
         let audit = fixture.last_audit();
-        assert_eq!(audit["action"], "reveal");
+        assert_eq!(audit["action"], "revealed");
         assert_eq!(audit["changes"], serde_json::json!({ "field": "document" }));
     }
 

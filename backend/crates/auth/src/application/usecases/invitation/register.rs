@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError, clock};
 use uuid::Uuid;
 
 use super::{InvitationToken, send_invitation, workspace_of};
@@ -86,8 +86,8 @@ impl RegisterInvitationUseCase {
             )
             .into_event(workspace_id)
         };
-        let created = audit("created")?;
-        let deleted = audit("deleted")?;
+        let created = audit(AuditAction::Created)?;
+        let deleted = audit(AuditAction::Deleted)?;
 
         let reservation = self
             .rate_limiter

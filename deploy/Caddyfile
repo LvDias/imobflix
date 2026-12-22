@@ -2,7 +2,7 @@
 	admin off
 	persist_config off
 	servers {
-		trusted_proxies static private_ranges
+		trusted_proxies static {$EASYPANEL_PROXY:private_ranges}
 		trusted_proxies_strict
 		timeouts {
 			read_header 10s

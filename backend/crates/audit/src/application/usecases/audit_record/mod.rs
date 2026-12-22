@@ -38,7 +38,7 @@ pub(crate) mod test_support {
             workspace_id,
             actor_id: Uuid::now_v7(),
             channel: Channel::Web,
-            action: "update".into(),
+            action: "updated".into(),
             entity: entity.into(),
             entity_id: Uuid::now_v7(),
             changes: serde_json::json!({ "title": ["Casa", "Casa térrea"] }),

@@ -10,13 +10,13 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `clippy.toml` | allows `unwrap`/`expect` in tests only; disallows `OffsetDateTime::now_utc`, `UtcDateTime::now` and `SystemTime::now` outside `shared_kernel::clock`, tests included |
 | `deny.toml` | `cargo deny` policy: advisories, permissive licenses, duplicate versions warn |
 | `Dockerfile` | multi-stage build, base images pinned by digest, distroless non-root runtime (build context: `backend/`). Dependencies are cached by building stub sources first, no BuildKit needed; a new crate needs its manifest `COPY` and stub there |
-| `app/` | binary: config from env, Axum router under `/api` (every answer is `no-store`), outbox dispatcher, `auth` background jobs, migrations on startup, OpenAPI |
-| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`; every event name is a constant of `event_types!`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Document` (CPF/CNPJ), `Encryption` (AES-256-GCM), `ClientIp`, `Storage` (S3 + in-memory) |
+| `app/` | binary: config from env, Axum router under `/api` (every answer is `no-store`), outbox dispatcher, `auth` background jobs, `migrate` subcommand, `grants.sql` (what the API role may do, table by table), OpenAPI |
+| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`; every event name is a constant of `event_types!`), `AuditEntry` with `AuditAction` (the only actions allowed; the audit screen translates each one) and `AuditChanges` (masks sensitive values), `Document` (CPF/CNPJ), `Encryption` (AES-256-GCM), `ClientIp`, `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
 | `crates/auth/` | users, workspaces, members, invitations, limits ; broker profile |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
 
-A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app` runs them in order at startup.
+A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app migrate` runs them in order, as the owner role, then applies `app/src/grants.sql`. The API connects as `imobflix_app` and never migrates. **A new table needs its line in `grants.sql`**: a test fails without it.
 
 ## Key flows
 
@@ -34,6 +34,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres cargo test --workspace
 cargo deny check
+cargo run -p app -- migrate                        # needs MIGRATION_DATABASE_URL and the roles of deploy/postgres/roles.sh
 cargo run -p app                                   # needs the vars in ../.env.example
 cargo run -q -p app -- healthcheck                 # exit 0 if /api/health on the APP_ADDR port returns 200, else 1
 cargo run -q -p app -- openapi > ../frontend/openapi.json

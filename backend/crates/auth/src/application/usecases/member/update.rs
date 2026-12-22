@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
@@ -67,7 +67,7 @@ impl UpdateMemberUseCase {
                 vec![before.finance_granted(), after.finance_granted()],
             );
         }
-        let event = AuditEntry::new(actor, "updated", "member", after.id(), changes)
+        let event = AuditEntry::new(actor, AuditAction::Updated, "member", after.id(), changes)
             .into_event(actor.workspace_id())?;
         if !self
             .member_repository

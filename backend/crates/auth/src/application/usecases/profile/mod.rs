@@ -7,7 +7,9 @@ pub mod upload_file;
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, OutboxEvent, Storage, UseCaseError};
+use shared_kernel::{
+    Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, Storage, UseCaseError,
+};
 
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{Profile, StoredFile};
@@ -60,7 +62,11 @@ async fn discard(storage: &Arc<dyn Storage>, file: Option<StoredFile>) {
     }
 }
 
-fn audit(actor: &Actor, action: &str, changes: AuditChanges) -> Result<OutboxEvent, UseCaseError> {
+fn audit(
+    actor: &Actor,
+    action: AuditAction,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
     AuditEntry::new(actor, action, "profile", actor.user_id(), changes)
         .into_event(actor.workspace_id())
 }

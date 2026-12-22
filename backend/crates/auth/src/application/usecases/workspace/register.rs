@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use serde_json::json;
 use shared_kernel::{
-    AuditChanges, AuditEntry, Channel, OutboxEvent, SignedInUser, UseCaseError, WORKSPACE_CREATED,
-    clock,
+    AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, SignedInUser, UseCaseError,
+    WORKSPACE_CREATED, clock,
 };
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
@@ -71,7 +71,7 @@ impl RegisterWorkspaceUseCase {
             created_event(&workspace)?,
             AuditEntry::new(
                 &owner.actor(request.channel),
-                "created",
+                AuditAction::Created,
                 "workspace",
                 workspace.id(),
                 AuditChanges::new()

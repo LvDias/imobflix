@@ -12,7 +12,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
 use shared_kernel::{
-    Actor, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
+    Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
     InMemoryStorage, OutboxEvent, UseCaseError, clock, outbox,
 };
 use sqlx::PgPool;
@@ -21,7 +21,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use crate::{dispatcher, healthcheck, http, migrate};
+use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 const PASSWORD: &str = "senhalonga1!";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
@@ -307,7 +307,7 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let event = AuditEntry::new(
         &writer,
-        "create",
+        AuditAction::Created,
         "property",
         Uuid::now_v7(),
         AuditChanges::new().value("title", "Casa"),
@@ -391,7 +391,7 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let good = AuditEntry::new(
         &writer,
-        "create",
+        AuditAction::Created,
         "property",
         Uuid::now_v7(),
         AuditChanges::new(),
@@ -426,7 +426,7 @@ async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let event = AuditEntry::new(
         &writer,
-        "create",
+        AuditAction::Created,
         "property",
         Uuid::now_v7(),
         AuditChanges::new(),
@@ -471,7 +471,7 @@ async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events
     }
     let good = AuditEntry::new(
         &writer,
-        "create",
+        AuditAction::Created,
         "property",
         Uuid::now_v7(),
         AuditChanges::new(),
@@ -647,9 +647,15 @@ async fn finance_audit_records_exist_only_for_the_owner(pool: PgPool) {
     let mut tx = pool.begin().await.unwrap();
     for entity in ["finance.entry", "property"] {
         let changes = AuditChanges::new().value("amount_cents", 12_345);
-        let event = AuditEntry::new(&writer, "created", entity, Uuid::now_v7(), changes)
-            .into_event(bia.workspace_id)
-            .unwrap();
+        let event = AuditEntry::new(
+            &writer,
+            AuditAction::Created,
+            entity,
+            Uuid::now_v7(),
+            changes,
+        )
+        .into_event(bia.workspace_id)
+        .unwrap();
         outbox::publish(&mut tx, &event).await.unwrap();
     }
     tx.commit().await.unwrap();
@@ -828,7 +834,7 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
         vec![(
             workspace_id,
             "system".into(),
-            "create".into(),
+            "created".into(),
             "subscription".into()
         )]
     );
@@ -1277,4 +1283,83 @@ async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool:
         assert!(!stored.contains(&original.replace('-', "").to_lowercase()));
     }
     assert!(!stored.contains(PASSWORD_HASH));
+}
+
+async fn app_role_pool(pool: &PgPool) -> PgPool {
+    migrate(pool).await.unwrap();
+    sqlx::raw_sql(
+        "DO $$ BEGIN CREATE ROLE imobflix_app; \
+         EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    grant_app_role(pool).await.unwrap();
+    let options = (*pool.connect_options())
+        .clone()
+        .options([("role", "imobflix_app")]);
+    PgPoolOptions::new().connect_with(options).await.unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    sqlx::raw_sql("GRANT UPDATE, DELETE ON audit.records TO imobflix_app")
+        .execute(&app)
+        .await
+        .unwrap();
+    for statement in [
+        "UPDATE audit.records SET action = 'x'",
+        "DELETE FROM audit.records",
+        "TRUNCATE audit.records",
+        "DELETE FROM kernel.outbox",
+        "UPDATE kernel.outbox SET payload = '{}'",
+        "UPDATE billing.plans SET monthly_price_cents = 0",
+        "SELECT * FROM auth._sqlx_migrations",
+        "ALTER TABLE audit.records ADD COLUMN x INT",
+        "ALTER TABLE audit.records DISABLE TRIGGER ALL",
+        "DROP TABLE auth.users",
+        "CREATE TABLE audit.x (id INT)",
+        "CREATE TABLE public.x (id INT)",
+        "CREATE SCHEMA x",
+        "CREATE ROLE imobflix_other",
+    ] {
+        let error = sqlx::raw_sql(statement).execute(&app).await.unwrap_err();
+        let code = error.as_database_error().and_then(|error| error.code());
+        assert_eq!(code.as_deref(), Some("42501"), "{statement}: {error}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_app_role_signs_in_and_delivers_the_audit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let router = router(app.clone());
+    let session = ana.sign_in(&router).await;
+
+    let delivered = dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app)).await;
+
+    assert_eq!(delivered.unwrap(), 1);
+    let (status, body) = get_as(&router, &session, "/api/audit-records").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"][0]["action"], "created");
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let forgotten: Vec<String> = sqlx::query_scalar(
+        "SELECT oid::regclass::text FROM pg_class \
+         WHERE relkind IN ('r', 'p') AND relname <> '_sqlx_migrations' \
+         AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
+         AND NOT has_table_privilege('imobflix_app', oid, 'SELECT')",
+    )
+    .fetch_all(&app)
+    .await
+    .unwrap();
+
+    assert_eq!(forgotten, Vec::<String>::new());
+    app.close().await;
 }

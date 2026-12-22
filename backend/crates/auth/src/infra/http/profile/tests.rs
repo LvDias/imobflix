@@ -348,7 +348,7 @@ async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool
     assert_eq!(audits.len(), 7);
     for (workspace_id, payload) in &audits {
         assert_eq!(*workspace_id, ana_workspace_id);
-        assert_eq!(payload["action"], "reveal");
+        assert_eq!(payload["action"], "revealed");
         assert_eq!(payload["actor_id"], json!(ana.user_id));
     }
     assert_eq!(audits[0].1["changes"], json!({ "field": "document" }));

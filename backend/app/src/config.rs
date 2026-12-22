@@ -1,4 +1,5 @@
 use std::env;
+use std::net::{IpAddr, Ipv4Addr};
 
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use axum::http::Uri;
@@ -180,7 +181,14 @@ fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, S
         })
         .collect::<Result<Vec<auth::IpNet>, String>>()?;
     let is_wide = |network: &auth::IpNet| {
-        network.prefix_len() < if network.addr().is_ipv4() { 24 } else { 64 }
+        network.prefix_len()
+            < match network.addr() {
+                IpAddr::V4(_) => 24,
+                IpAddr::V6(address) if address.to_ipv4_mapped().is_some() => 120,
+                IpAddr::V6(_) => 64,
+            }
+            || network.contains(&IpAddr::V6(Ipv4Addr::UNSPECIFIED.to_ipv6_mapped()))
+                && network.prefix_len() < 120
     };
     if !development && (networks.is_empty() || networks.iter().any(is_wide)) {
         return Err("TRUSTED_PROXIES must list only the production proxy, in networks of /24 (IPv4) or /64 (IPv6) at most".to_string());
@@ -264,6 +272,7 @@ mod tests {
     #[test]
     fn trusted_proxies_is_a_list_of_networks_required_outside_development() {
         assert_eq!(trusted_proxies("", true).unwrap(), vec![]);
+        assert!(trusted_proxies("::ffff:10.0.0.0/120", false).is_ok());
         for development in [true, false] {
             let networks = trusted_proxies("172.18.0.0/24, fd00::/64", development);
             assert_eq!(networks.unwrap().len(), 2);
@@ -275,6 +284,9 @@ mod tests {
             "0.0.0.0/1",
             "10.0.0.0/23",
             "172.18.0.2/32, fd00::/63",
+            "::ffff:0.0.0.0/96",
+            "::ffff:10.0.0.0/119",
+            "::/64",
         ] {
             assert!(trusted_proxies(value, false).is_err(), "{value}");
         }

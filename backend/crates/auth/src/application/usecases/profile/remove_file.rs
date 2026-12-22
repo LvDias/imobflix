@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
 
 use super::{ProfileView, audit, discard, find, view};
 use crate::application::repositories::traits::ProfileRepository;
@@ -39,7 +39,7 @@ impl RemoveProfileFileUseCase {
                 .await?;
             let event = audit(
                 actor,
-                "update",
+                AuditAction::Updated,
                 AuditChanges::new().value(request.file.as_str(), None::<String>),
             )?;
             let previous = self

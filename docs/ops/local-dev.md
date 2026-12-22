@@ -19,6 +19,10 @@ E-mails and WhatsApp codes land in Mailpit, at `http://localhost:8025` (see `gat
 
 RustFS creates the private bucket `imobflix-private` on startup from `deploy/rustfs/bootstrap`. Its console is off.
 
+`migrate` and `rustfs-key` run once and stop: the first applies the migrations, the second creates the API's bucket key. The API connects as `imobflix_app`, which cannot change the schema (`deploy.md`, "The database roles"). `DATABASE_URL` in `.env` is the superuser, which the tests need to create databases. To run the API outside Compose: `cargo run -p app -- migrate`, then `cargo run -p app`.
+
+**Database created before these roles existed:** copy the new variables from `.env.example` to `.env`. `make dev` then stops at `migrate`: run `docker exec imobflix-postgres /docker-entrypoint-initdb.d/roles.sh` and `make dev` again. `make clean` also works, and deletes the data.
+
 ## Ports
 
 All bind to `127.0.0.1`. If another project uses one, change the variable in `.env`.

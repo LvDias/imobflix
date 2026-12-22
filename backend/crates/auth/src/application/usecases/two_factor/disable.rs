@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, SignedInUser, UseCaseError, clock};
+use shared_kernel::{AuditAction, AuditChanges, SignedInUser, UseCaseError, clock};
 
 use super::get::TwoFactorStatus;
 use super::two_factor_event;
@@ -86,7 +86,7 @@ impl DisableTwoFactorUseCase {
         };
         let event = two_factor_event(
             self.membership_repository.as_ref(),
-            "deleted",
+            AuditAction::Deleted,
             user.id(),
             two_factor.id(),
             AuditChanges::new(),

@@ -16,8 +16,7 @@ Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP co
 1. DNS: `app.` and `files.` point to the server. They must be different hosts.
 2. HSTS covers every subdomain of the site's host for a year. Use a host whose subdomains are all https.
 3. Resend domain verified, and the WhatsApp number or Meta template ready (`gateways.md`).
-4. The API still connects to Postgres as a superuser, and runs the migrations with the same user. The checklist asks for a separate role before real users; it needs a backend change first.
-5. The network `10.231.77.0/24` is free on the server (`ip route`). If not, change the subnet, Caddy's address and `TRUSTED_PROXIES` together in the Compose file.
+4. The network `10.231.77.0/24` is free on the server (`ip route`). If not, change the subnet, Caddy's address and `TRUSTED_PROXIES` together in the Compose file.
 
 ## 2. Create the service
 
@@ -36,9 +35,10 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 |---|---|
 | `WEB_URL` | `https://app.example.com`, no final slash |
 | `S3_PUBLIC_ENDPOINT` | `https://files.example.com`, no final slash |
-| `POSTGRES_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | secrets; only letters and digits, because they go inside a URL |
-| `RUSTFS_ACCESS_KEY` | a name of your choice, not the development one |
-| `RUSTFS_SECRET_KEY` | secret |
+| `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
+| `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
+| `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
 | `ALERT_EMAIL` | who receives the spending alert |
@@ -61,7 +61,7 @@ No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. The API runs the migrations when it starts, and refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `migrate` applies the migrations and the database permissions, and `rustfs-key` creates the API's key. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
 
@@ -89,37 +89,84 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 1. `/entrar`: 200, `strict-transport-security`, and a `content-security-policy` with a `nonce-` that changes on each call and with `https://files.example.com`.
 2. `/api/health`: 200 and `default-src 'none'; frame-ancestors 'none'`.
 3. The webhook: 404. The bucket: 403. The RustFS administration: 404.
-4. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-5. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy.
+4. The database and storage protections are on:
 
-## 5. Update
+   ```
+   docker exec <postgres container> psql -U imobflix -c "SELECT rolname, rolsuper, has_table_privilege(rolname, 'audit.records', 'UPDATE, DELETE') AS rewrites_audit FROM pg_roles WHERE rolname = 'imobflix_app'" -c "SELECT DISTINCT usename FROM pg_stat_activity WHERE client_addr IS NOT NULL" -c "SHOW log_error_verbosity"
+   ```
+
+   `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
+5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
+6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy.
+
+## 5. Tell Caddy which address is EasyPanel's
+
+`TRUSTED_PROXIES`, in the API, is already right: it is Caddy's fixed address. **Do not change it.** What depends on your server is whom **Caddy** believes: by default, any private address. To restrict it to EasyPanel's proxy (Traefik):
+
+1. Keep the site open and reloading in a browser, and on the server run:
+
+   ```
+   docker exec <caddy container> netstat -tn | grep ':80 ' | grep -v 127.0.0.1
+   ```
+
+   The fifth column is who connects to Caddy, as `::ffff:<address>:<port>`. You need only the address. The lines left out are the health check.
+2. Confirm that this address is Traefik's. This lists the addresses of every container named after it. If it lists nothing, look for the address with `docker network inspect <network>`:
+
+   ```
+   docker ps -q --filter name=traefik | xargs docker inspect -f '{{.Name}} {{range $name, $net := .NetworkSettings.Networks}}{{$name}}={{$net.IPAddress}} {{end}}'
+   ```
+
+3. Set `EASYPANEL_PROXY` to that address with `/32`, such as `10.11.0.5/32`, press **Deploy** and repeat check 6.
+
+The address can change when EasyPanel or the server restarts. Then Caddy stops believing the proxy and **every visitor shares one IP limit**, so sign-ins start to be refused. After each EasyPanel update, repeat check 6; if it fails, find the address again or remove the variable. If only Imobflix runs on this server, leaving the variable out is acceptable.
+
+If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop and ask: Docker is hiding the visitor's address before it reaches us.
+
+## 6. Update
 
 1. Read the PRs since the last deploy for new variables and migrations.
-2. Back up (section 7).
+2. Back up (section 8).
 3. Press **Deploy**. The site is unavailable for a moment while the containers change.
-4. Repeat checks 1 to 3.
+4. Repeat checks 1 to 4.
 
-## 6. Go back
+## 7. Go back
 
 Choose the previous commit as the Git ref and press **Deploy**. Migrations are not undone: if the previous version does not start on the new schema, restore the backup from before the update, which **loses what was written since**.
 
-## 7. Backup
+## 8. Backup
 
-Daily, copied off the server, and tested by restoring it once before real users:
-
-```
-docker exec <postgres container> pg_dump -U imobflix -Fc imobflix > imobflix.dump
-docker run --rm -v <project>_rustfs-data:/data:ro postgres:18.7 tar cz -C /data . > rustfs.tgz
-```
-
-`docker volume ls` shows the exact volume name. The files hold personal data: encrypt them before they leave the server.
-
-To restore the files, extract the archive into an empty volume with RustFS stopped. To restore the database into an empty one: `docker exec -i <postgres container> pg_restore -U imobflix -d imobflix --clean --if-exists < imobflix.dump`.
+Daily, encrypted, copied off the server, and tested by restoring it once before real users. The commands to back up, restore and test are in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
+
+## The database roles
+
+| Role | Who uses it | What it can do |
+|---|---|---|
+| `imobflix` | you, for backup and support | superuser |
+| `imobflix_owner` | the `migrate` service only | owns the tables, changes the schema |
+| `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete the audit |
+
+`deploy/postgres/roles.sh` creates the last two. It may run again at any time.
+
+- **New database:** nothing to do. Postgres runs it when the volume is empty.
+- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**; `migrate` fails, because Postgres does not know them yet. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
+
+  ```
+  docker exec <postgres container> /docker-entrypoint-initdb.d/roles.sh
+  ```
+
+- **Postgres outside this Compose (managed):** `roles.sh` needs a real superuser, which most providers do not give, and was only tested with this Compose: ask for a development task first. Whatever the provider, set `log_error_verbosity` to `terse` in its panel **before the first sign-up** and confirm with `SHOW log_error_verbosity`. If it does not allow that, do not use it: its logs would keep CPFs, e-mails and phones.
+
+## Container restrictions
+
+Our services and both databases run with a read-only disk, no Linux capability and `no-new-privileges`. They write only to their volumes and to memory. Exceptions:
+
+- `caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
+- `evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
 
 ## Decisions behind this setup
 
 - **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://api:8080` directly, so the webhook works without being public. It also checks a JWT.
-- **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. Once you know the address of EasyPanel's proxy, put it in `trusted_proxies` instead of `private_ranges`.
+- **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

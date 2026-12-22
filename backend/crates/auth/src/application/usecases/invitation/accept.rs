@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, AuditEntry, Channel, SignedInUser, UseCaseError, clock};
+use shared_kernel::{
+    AuditAction, AuditChanges, AuditEntry, Channel, SignedInUser, UseCaseError, clock,
+};
 
 use super::InvitationToken;
 use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase};
@@ -68,7 +70,7 @@ impl AcceptInvitationUseCase {
         })?;
         let event = AuditEntry::new(
             &member.actor(request.channel),
-            "created",
+            AuditAction::Created,
             "member",
             member.id(),
             AuditChanges::new()

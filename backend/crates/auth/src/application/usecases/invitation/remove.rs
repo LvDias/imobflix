@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::InvitationRepository;
@@ -40,7 +40,7 @@ impl RemoveInvitationUseCase {
 
         let event = AuditEntry::new(
             actor,
-            "deleted",
+            AuditAction::Deleted,
             "invitation",
             invitation.id(),
             AuditChanges::new()

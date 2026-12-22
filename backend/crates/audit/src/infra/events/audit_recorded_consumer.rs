@@ -53,7 +53,7 @@ impl AuditRecordedConsumer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared_kernel::{AuditChanges, outbox};
+    use shared_kernel::{AuditAction, AuditChanges, outbox};
 
     #[sqlx::test(migrations = false)]
     async fn sensitive_values_never_reach_the_outbox_or_the_audit_records(pool: PgPool) {
@@ -75,9 +75,15 @@ mod tests {
             })
             .changed("address")
             .value("professional_name", "Corretora Exemplo");
-        let event = AuditEntry::new(&writer, "update", "profile", Uuid::now_v7(), changes)
-            .into_event(workspace_id)
-            .unwrap();
+        let event = AuditEntry::new(
+            &writer,
+            AuditAction::Updated,
+            "profile",
+            Uuid::now_v7(),
+            changes,
+        )
+        .into_event(workspace_id)
+        .unwrap();
         let mut tx = pool.begin().await.unwrap();
         outbox::publish(&mut tx, &event).await.unwrap();
         tx.commit().await.unwrap();

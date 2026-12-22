@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, Channel, SignedInUser, UseCaseError, clock};
+use shared_kernel::{AuditAction, AuditChanges, Channel, SignedInUser, UseCaseError, clock};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{MembershipRepository, SessionRepository};
@@ -39,7 +39,7 @@ impl EndSessionUseCase {
         let event = session_event(
             self.membership_repository.as_ref(),
             Channel::Web,
-            "deleted",
+            AuditAction::Deleted,
             user.user_id,
             request.id,
             AuditChanges::new(),
