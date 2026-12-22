@@ -339,3 +339,59 @@ async fn changes_inside_a_workspace_are_audited_without_secrets(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_changes_with_the_same_current_password_at_once_apply_only_one(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+
+    let candidates = ["primeiranova1!", "segundanova2!"];
+    let mut changes = JoinSet::new();
+    for new in candidates {
+        let (client, session) = (client.clone(), session.clone());
+        changes.spawn(async move { (new, client.change(&session, OLD, new).await) });
+    }
+    let replies = changes.join_all().await;
+
+    let winners: Vec<&str> = replies
+        .iter()
+        .filter(|(_, reply)| reply.status == 204)
+        .map(|(new, _)| *new)
+        .collect();
+    assert_eq!(winners.len(), 1, "{replies:?}");
+    for (_, reply) in replies.iter().filter(|(_, reply)| reply.status != 204) {
+        assert_eq!(reply.status, 422);
+        assert_eq!(reply.body["error"]["field"], "current_password");
+    }
+    assert_eq!(client.sign_in(winners[0]).await.status, 200);
+    let loser = candidates.iter().find(|new| **new != winners[0]).unwrap();
+    assert_eq!(client.sign_in(loser).await.status, 401);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn change_and_reset_apply_the_shared_password_rule_cases(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let token = client.recovery_token().await;
+
+    for weak in ["senhalonga1", "sénhalonga1", "senha longa 1"] {
+        let changed = client.change(&session, OLD, weak).await;
+        assert_eq!(
+            (changed.status, changed.body["error"]["field"].as_str()),
+            (422, Some("password")),
+            "{weak}"
+        );
+        let reset = client.reset(&token, weak).await;
+        assert_eq!(
+            (reset.status, reset.body["error"]["field"].as_str()),
+            (422, Some("password")),
+            "{weak}"
+        );
+    }
+    assert_eq!(client.sign_in(OLD).await.status, 200);
+
+    assert_eq!(client.reset(&token, NEW).await.status, 204);
+    assert_eq!(client.sign_in(NEW).await.status, 200);
+}
