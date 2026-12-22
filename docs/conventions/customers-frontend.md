@@ -16,6 +16,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `ActivitySheet` | `onSave`. "Registrar contato", and editing with `saved` |
 | `FollowUpProvider` | `source` with every call (`reload` returns the promise of the refetch, and the sheet closes after it), and `fixed` when the page is of a customer or a deal |
 | `useFollowUpSource` | nothing: the `source` of `FollowUpProvider` over the API of C1–C3, the same for the record, the card and the agenda. After a write it waits only for the lists whose key starts with `followUpsKey`, and refreshes the rest of `["customers"]` in the background |
+| `useStages`, `useLabels`, `searchContacts`, `findMatches` (`shared/api`) | nothing: the calls of C1, C2 and C5 |
 | `FollowUpItem`, `NewFollowUpButton` | used under the provider. `handOver` adds "Passar para…", only for the list "Sem responsável" |
 | `DocumentUpload` | `upload({ file, kind }, { onProgress, signal })`: use `sendWithProgress(onProgress)` and pass `signal`. Reload the list when it settles, also after a cancel: the file may have arrived. "De quem é?" goes in `children` |
 | `TaxDocumentField`, `RgField`, `RgIssuerField`, `AddressFields` | a `FormProvider` with the names of `schemas/identity.ts` |
@@ -43,6 +44,18 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Consents (C7):** go below "Base legal" in `ProfileSection`. Show `page_url` as text, never as a link.
 - **Privacy actions (W7):** go in `Privacy`, in `contact-page.tsx`, before "Remover cliente".
 - **New deal (W2):** the record links to `/negocios?novo=1&cliente={id}`.
+
+## Board (W2)
+
+`features/customers/board`: `/negocios`, board and list.
+
+- **Moving a card:** `shared/api/place-deal.ts` sends it, `passage(from, to, canClose)` in `shared/components/stage-rules.ts` says what each stage accepts, and `MoveSheet` is "Mover para". The open card (W3) uses the same three. After any change to a deal, refresh with `useRefreshDeals` or invalidate `["customers", "board"]` and `["customers", "deals"]`.
+- **Closing, losing, reopening (W4):** pass `EndingSheet` to `DealsPage`. It gets `{ ending, deal, stage, onClose }`, where `ending` is `close`, `lose` or `reopen` and `stage` is where the card was dropped or sent. The card has not moved; `onClose` returns the focus; refresh the deals before calling it. While there is no `EndingSheet`, those stages refuse the card and are absent from "Mover para".
+- **Close date and loss reason (W4):** `closed_on` and `loss_reason` already come in the card and are not shown yet. They go in `DealDetails`, where a card of an ended stage shows no next action.
+- **"Pode ser repetido" (C7)** goes in `Highlights`, neutral and without the border of `highlightBorder`. Text of a visitor is never a link.
+- **New deal from another page:** `/negocios?novo=1&cliente={contact id}`.
+- **A page at full width** puts `data-full-width` on its root element.
+- **The board refreshes by itself** only while nothing is held, open or being saved. Never write to its cache outside `useBoardCache`: a refresh already on its way would undo the change, so `pause()` comes first.
 
 ## To confirm when the routes exist
 

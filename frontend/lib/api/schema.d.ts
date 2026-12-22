@@ -557,7 +557,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listCardUsage"];
         put?: never;
         post: operations["registerFinanceCard"];
         delete?: never;
@@ -577,6 +577,54 @@ export interface paths {
         put: operations["updateFinanceCard"];
         post?: never;
         delete: operations["removeFinanceCard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/cards/{id}/invoice-payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["undoInvoicePayment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payInvoice"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -769,6 +817,22 @@ export interface paths {
         put: operations["updateEntry"];
         post?: never;
         delete: operations["removeEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/entries/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEntryInvoice"];
+        put: operations["moveEntryToInvoice"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1837,6 +1901,26 @@ export interface components {
         CardResponse: {
             data: components["schemas"]["CardDto"];
         };
+        /** @description In cents. used is everything pending on the card, future installments included; available is negative when the limit is exceeded. invoice is the oldest one with something pending or, with nothing pending, the open one */
+        CardUsageDto: {
+            /** Format: int64 */
+            available: number;
+            /** Format: int32 */
+            closing_day: number;
+            /** Format: int32 */
+            due_day: number;
+            /** Format: uuid */
+            id: string;
+            invoice: components["schemas"]["InvoiceSummaryDto"];
+            /** Format: int64 */
+            limit: number;
+            name: string;
+            /** Format: int64 */
+            used: number;
+        };
+        CardUsageListResponse: {
+            data: components["schemas"]["CardUsageDto"][];
+        };
         CashFlowDto: {
             months: components["schemas"]["CashFlowMonthDto"][];
             opening_balance: components["schemas"]["OpeningBalanceDto"];
@@ -2405,6 +2489,15 @@ export interface components {
              */
             number: number;
         };
+        /** @description The invoice of a card entry. previous and next are the ones it can be moved to, null when it cannot */
+        EntryInvoiceDto: {
+            current: components["schemas"]["InvoicePeriodDto"];
+            next?: components["schemas"]["InvoicePeriodDto"] | null;
+            previous?: components["schemas"]["InvoicePeriodDto"] | null;
+        };
+        EntryInvoiceResponse: {
+            data: components["schemas"]["EntryInvoiceDto"];
+        };
         EntryListResponse: {
             data: components["schemas"]["EntryDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -2537,6 +2630,60 @@ export interface components {
         };
         /** @enum {string} */
         InvitationViewerDto: "signed_out" | "recipient" | "other_email";
+        /** @description entries has every purchase, newest first and cancelled ones included; never paginated. payments has more than one when something entered after the first */
+        InvoiceDto: {
+            card: components["schemas"]["EntryReferenceDto"];
+            entries: components["schemas"]["EntryDto"][];
+            next: components["schemas"]["InvoicePeriodDto"];
+            payments: components["schemas"]["InvoicePaymentDto"][];
+            previous: components["schemas"]["InvoicePeriodDto"];
+            summary: components["schemas"]["InvoiceSummaryDto"];
+        };
+        /** @description total is in cents and entry_count says how many entries it settled */
+        InvoicePaymentDto: {
+            account: components["schemas"]["EntryReferenceDto"];
+            /** Format: date */
+            closing_on: string;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            entry_count: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            total: number;
+        };
+        InvoicePaymentResponse: {
+            data: components["schemas"]["InvoicePaymentDto"];
+        };
+        /** @description closing_on identifies an invoice of a card in the addresses. The name of the invoice is the month of due_on */
+        InvoicePeriodDto: {
+            /** Format: date */
+            closing_on: string;
+            /** Format: date */
+            due_on: string;
+        };
+        InvoiceResponse: {
+            data: components["schemas"]["InvoiceDto"];
+        };
+        /** @enum {string} */
+        InvoiceStatusDto: "open" | "closed" | "late" | "paid";
+        /** @description In cents, without what is cancelled. total = pending + settled. Only closed and late can be paid, and what is paid is pending. status is null when the invoice closed with nothing in it */
+        InvoiceSummaryDto: {
+            /** Format: date */
+            closing_on: string;
+            /** Format: date */
+            due_on: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: int64 */
+            settled: number;
+            status?: components["schemas"]["InvoiceStatusDto"] | null;
+            /** Format: int64 */
+            total: number;
+        };
         JoinedWorkspaceDto: {
             /** Format: uuid */
             id: string;
@@ -2684,6 +2831,10 @@ export interface components {
             contacts: components["schemas"]["MissingPartyDto"][];
             deal: components["schemas"]["MissingDealFieldDto"][];
         };
+        MoveEntryBody: {
+            /** Format: date */
+            closing_on: string;
+        };
         NextActionDto: {
             action: string;
             /** Format: date */
@@ -2738,6 +2889,17 @@ export interface components {
             date: string;
             /** Format: date */
             due_date: string;
+        };
+        /** @description total is the pending amount the person was looking at, in cents: it is never paid in part */
+        PayInvoiceBody: {
+            /** Format: uuid */
+            account: string;
+            /** Format: uuid */
+            action_id: string;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            total: number;
         };
         /** @enum {string} */
         PaymentMethodDto: "pix" | "boleto" | "transfer" | "credit_card" | "debit_card" | "cash" | "other";
@@ -6357,6 +6519,55 @@ export interface operations {
             };
         };
     };
+    listCardUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cards of the book, by name, with the limit used; never paginated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardUsageListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     registerFinanceCard: {
         parameters: {
             query?: never;
@@ -6550,6 +6761,193 @@ export interface operations {
             };
             /** @description It has pending entries (refused) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoInvoicePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The card */
+                id: string;
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment undone: exactly the entries it settled are pending again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePaymentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a payment of a book this person can open, or already undone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the card was removed. conflict: something changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The card */
+                id: string;
+                closing_on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a card of a book this person can open, or closing_on is not a closing date of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    payInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The card */
+                id: string;
+                closing_on: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayInvoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Everything pending is settled; no entry is created and no date changes. The client makes action_id; repeating it gives the same payment and pays nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePaymentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an invoice of a book this person can open, or the payment of this action_id was undone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: still open, nothing pending, card removed, or the total changed, and the message says the new one. conflict: the card, the account or an entry changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field: account, or date after today */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7715,6 +8113,128 @@ export interface operations {
                 };
             };
             /** @description Without version, or scope=following on an entry that is not an installment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getEntryInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryInvoiceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a card entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    moveEntryToInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveEntryBody"];
+            };
+        };
+        responses: {
+            /** @description In the invoice that closes on closing_on: the one of its date, the one before or the next. The date of the entry stays; changing it, or the card, later undoes the move */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryInvoiceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or a transfer with a book this person cannot open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a card entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: in a paid invoice, or the card was removed. conflict: something changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description closing_on is another invoice */
             422: {
                 headers: {
                     [name: string]: unknown;

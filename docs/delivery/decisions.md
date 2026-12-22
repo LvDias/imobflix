@@ -113,6 +113,19 @@ Taken by the developer of the task; all reversible.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
 
+## 2026-12-22 — Phase 2, board (W2)
+
+Taken by the developer of the task; all reversible.
+
+- **Fechado and Perdido do not take a card yet.** The screens to close, lose and reopen are of W4; until then these stages refuse the drop and are absent from "Mover para".
+- **By keyboard the card stays where it is until dropped,** with an outline, and a gap with the customer's name shows where it goes. The focus never leaves the handle.
+- **Entering another column by keyboard starts at its first position,** and coming back returns to the original one.
+- **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.
+- **"Buscar por cliente" refuses a CPF or CNPJ, also half typed:** the search is only by name, and the number would go to the address.
+- **A name of a person, label or stage that no longer exists in the address is ignored,** as if there were no filter.
+- **The column that refuses the card loses its 60% opacity while it is the destination,** so that "Não aceita este cartão." is readable; the other refusing columns stay faded.
+- **"Mover para" waits for the answer before closing,** and says "Negócio de {cliente} movido para {etapa}." in a toast, because at 360 px the card leaves the screen.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)
@@ -186,6 +199,16 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - The old days of a card are kept only if it already has an entry: with none there is no closed invoice to protect, and a typing mistake in a new card would stay forever in past invoices.
   - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.
   - The audit says that the bank and the last 4 digits of an account or card changed, not what they are.
+
+- **Invoices (3B4), all reversible.** backend-dev.
+  - An invoice is identified by its closing date. The month of the due date is only its name, because two invoices can be due in the same month (closing 30 and due 31, in February and March).
+  - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
+  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
+  - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - An invoice that closed with nothing in it has no state.
+  - Two payments of the same invoice are undone one at a time.
+  - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
+  - The entries of an invoice come all at once, without pages, because it is paid as a whole.
 
 ### Finance base (3B), all reversible. backend-dev.
 

@@ -30,7 +30,7 @@ Area `entry` of `crates/finance` (3B2): `/finance/books/{book_id}/entries`. Read
 
 ## Transfers with a book the person cannot open
 
-The entry comes with `has_hidden_side`, the description "Transferência com outro livro" and no note, external reference or `transfer_id`; the search does not look at the hidden text, and any change is 403. All of it comes from the rows of `finance.entries` with the same `transfer_id`, so 3B3 has nothing to do here. `EntryDesk` (`usecases/entry/mod.rs`) is where it is decided. Whatever else shows an entry to a person has to hide the same fields.
+The entry comes with `has_hidden_side`, the description "Transferência com outro livro" and no note, external reference or `transfer_id`; the search does not look at the hidden text, and any change is 403. All of it comes from the rows of `finance.entries` with the same `transfer_id`, so 3B3 has nothing to do here. `EntryDesk` (`usecases/entry/mod.rs`) decides it for this area. Whatever else shows an entry to a person builds `EntryDetails::new(&catalog, entry, has_hidden_side)` (`application/entry_details.rs`), which hides these fields, and answers with `EntryDto` (`infra/http/entry_dto.rs`); both belong to the base.
 
 ## Database
 

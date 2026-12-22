@@ -2,6 +2,7 @@ pub mod fictional_year;
 
 use shared_kernel::{Actor, Channel};
 use sqlx::PgPool;
+use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
@@ -209,6 +210,30 @@ pub async fn grant(pool: &PgPool, book: &Book, member_id: Uuid) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+pub async fn insert_invoice_payment(
+    pool: &PgPool,
+    card: &Card,
+    account_id: Uuid,
+    closing_on: Date,
+) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO finance.invoice_payments \
+         (id, workspace_id, book_id, card_id, closing_on, paid_on, account_id) \
+         VALUES ($1, $2, $3, $4, $5, $5, $6)",
+    )
+    .bind(id)
+    .bind(card.workspace_id())
+    .bind(card.book_id())
+    .bind(card.id())
+    .bind(closing_on)
+    .bind(account_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
 }
 
 pub async fn insert_catalog(pool: &PgPool, catalog: &BookCatalog) -> Result<(), sqlx::Error> {
