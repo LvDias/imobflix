@@ -68,6 +68,8 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Password change and recovery (A6), all reversible.** backend-dev.
   - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
   - A failed send still counts in the limit of 3 per hour; otherwise known and unknown e-mails would be limited differently.
+  - Besides the 3 per e-mail of criterion 14, recovery requests stop at 10 per IP in 1 h (security-qa A6 #1), counted the same for any e-mail.
+  - Pending, not in any criterion: an e-mail telling the person that the password changed (security-qa A6 #2, low).
   - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
   - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
   - An expired, used, replaced or invalid link returns the same 404.

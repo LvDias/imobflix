@@ -55,6 +55,7 @@ pub fn router(context: &AuthContext) -> Router {
         request_recovery: Arc::new(RequestPasswordRecoveryUseCase {
             rate_limiter: context.rate_limiter.clone(),
             emails_per_address: context.config.limits.recovery_emails_per_email,
+            requests_per_ip: context.config.limits.recovery_requests_per_ip,
         }),
         send_recovery_link: Arc::new(SendRecoveryLinkUseCase {
             user_repository: users,
@@ -144,17 +145,21 @@ async fn change_password(
         (status = 204, description = "Request accepted; same answer whether or not the e-mail has a login"),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 422, description = "Invalid e-mail", body = ErrorBody),
-        (status = 429, description = "Too many requests for this e-mail", body = ErrorBody),
+        (status = 429, description = "Too many requests for this e-mail or from this address", body = ErrorBody),
     )
 )]
 async fn request_password_recovery(
     State(state): State<PasswordState>,
+    client_ip: ClientIp,
     body: Result<Json<RequestPasswordRecoveryBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
     let email = state
         .request_recovery
-        .handle(RequestPasswordRecoveryRequest { email: body.email })
+        .handle(RequestPasswordRecoveryRequest {
+            email: body.email,
+            ip_subject: client_ip.limit_subject(),
+        })
         .await?
         .data;
     tokio::spawn(async move {
