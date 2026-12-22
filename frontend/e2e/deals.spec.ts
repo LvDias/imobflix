@@ -366,3 +366,14 @@ test("filters stay in the address and when the view changes", async ({ page }) =
   await page.getByLabel("Etapa").selectOption("Novo");
   await expect(page).not.toHaveURL(/pagina/);
 });
+
+test("at 1024px the filters are wide enough to read the choice", async ({ page }) => {
+  await serve(page);
+  await open(page, "/negocios?ver=lista", 1024);
+  await expect(card(page, 1)).toBeVisible();
+  for (const name of ["Responsável", "Etiqueta", "Origem", "Etapa"]) {
+    const box = await page.getByLabel(name, { exact: true }).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(96);
+  }
+  await expectAccessible(page, 1024);
+});

@@ -26,7 +26,7 @@ export function DealFilters({
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex items-end gap-3">
+    <div className="flex items-end gap-3 lg:max-xl:flex-col lg:max-xl:items-stretch">
       <div className="min-w-0 flex-1">
         <TypedFilter
           ref={searchRef}
