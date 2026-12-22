@@ -8,6 +8,7 @@ import { isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,6 @@ import type { FollowUpSource } from "./follow-ups";
 import { isGone } from "./is-gone";
 import { LoadFailure } from "./load-failure";
 import { MemberPicker } from "./member-picker";
-import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { timeInput } from "./time-value";
 
 export type FollowUpValues = Required<DueDate> & {

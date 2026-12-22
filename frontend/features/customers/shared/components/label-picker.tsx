@@ -3,10 +3,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useRef, useState } from "react";
+import { CheckboxList } from "@/components/shared/checkbox-list";
 import { FormField } from "@/components/shared/form-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { CheckboxList } from "@/components/shared/checkbox-list";
 import { LabelBadge, type CustomerLabel } from "./label-badge";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
