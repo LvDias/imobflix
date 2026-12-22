@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use crate::application::action::Action;
@@ -15,6 +16,7 @@ struct State {
     entries: Vec<Entry>,
     actions: Vec<(Action, Vec<Uuid>)>,
     events: Vec<OutboxEvent>,
+    moves: Vec<(Uuid, Date)>,
 }
 
 #[derive(Default)]
@@ -55,6 +57,20 @@ impl InMemoryEntryRepository {
     pub fn record_action(&self, action: &Action, ids: Vec<Uuid>) {
         let mut state = self.state.lock().unwrap();
         state.actions.push((action.clone(), ids));
+    }
+
+    pub fn record_move(&self, entry: &Entry, billed_on: Date) {
+        let mut state = self.state.lock().unwrap();
+        state.moves.retain(|(id, _)| *id != entry.id());
+        state.moves.push((entry.id(), billed_on));
+    }
+
+    pub fn billed_on(&self, entry: &Entry) -> Date {
+        let state = self.state.lock().unwrap();
+        let mut moves = state.moves.iter();
+        moves
+            .find(|(id, _)| *id == entry.id())
+            .map_or(entry.data().date, |(_, billed_on)| *billed_on)
     }
 
     pub fn events(&self) -> Vec<OutboxEvent> {
@@ -111,6 +127,11 @@ fn write(state: &mut State, batch: &EntryBatch) -> Result<(), UseCaseError> {
         entries.remove(index);
     }
     state.events.extend(batch.events()?);
+    for (before, after) in batch.updated() {
+        if before.leaves_its_invoice(after) {
+            state.moves.retain(|(id, _)| *id != before.id());
+        }
+    }
     state.entries = entries;
     Ok(())
 }

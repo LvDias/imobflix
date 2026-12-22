@@ -190,7 +190,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **Invoices (3B4), all reversible.** backend-dev.
   - An invoice is identified by its closing date. The month of the due date is only its name, because two invoices can be due in the same month (closing 30 and due 31, in February and March).
   - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
-  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move.
+  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
   - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
   - An invoice that closed with nothing in it has no state.
   - Two payments of the same invoice are undone one at a time.

@@ -17,7 +17,7 @@ use crate::application::usecases::invoice::list_cards::{
 };
 use crate::application::usecases::invoice::pay::{PayInvoiceRequest, PayInvoiceUseCase};
 use crate::enterprise::entities::{BillingCalendar, BookRecord, EntryData, InvoiceStatus};
-use crate::enterprise::value_objects::BookKind;
+use crate::enterprise::value_objects::{BookKind, EntryGroup};
 use crate::infra::database::{
     PostgresBookRepository, PostgresCatalogRepository, PostgresEntryListRepository,
     PostgresEntryRepository,
@@ -557,5 +557,49 @@ async fn the_database_refuses_a_payment_of_another_card(pool: PgPool) {
                 .unwrap()
                 .is_foreign_key_violation()
         );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_forgotten_move_stays_forgotten_when_the_old_date_or_card_returns(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let january = date!(2026 - 01 - 25);
+    let bought = scene.buy(CLOSING, 100).await;
+    let plain = scene.catalog.entry(EntryGroup::Expense);
+    let another_date = EntryData {
+        date: date!(2025 - 12 - 01),
+        ..bought.data().clone()
+    };
+    let off_the_card = EntryData {
+        payment_method: plain.payment_method,
+        account_id: plain.account_id,
+        card_id: None,
+        ..bought.data().clone()
+    };
+    let change = async |data: EntryData| {
+        let before = scene.stored(bought.id()).await;
+        let after = before
+            .changed(&scene.catalog.book, before.version(), data)
+            .unwrap();
+        let batch = EntryBatch::new(&scene.actor).update(before, after);
+        scene.entries.save(&batch).await.unwrap();
+    };
+    let billed_on = async || {
+        let entry = scene.stored(bought.id()).await;
+        scene.invoices.billed_on(&entry).await.unwrap()
+    };
+    for elsewhere in [another_date, off_the_card] {
+        let entry = scene.stored(bought.id()).await;
+        let moving = scene.entry_move(&entry, CLOSING, january);
+        scene.invoices.move_entry(&moving).await.unwrap();
+        let renamed = EntryData {
+            description: "Outro nome".into(),
+            ..bought.data().clone()
+        };
+        change(renamed).await;
+        assert_eq!(billed_on().await, date!(2025 - 12 - 26));
+        change(elsewhere).await;
+        change(bought.data().clone()).await;
+        assert_eq!(billed_on().await, CLOSING);
     }
 }

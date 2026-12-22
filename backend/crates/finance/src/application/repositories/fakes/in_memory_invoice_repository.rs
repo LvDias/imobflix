@@ -17,7 +17,6 @@ use crate::enterprise::value_objects::EntryStatus;
 struct State {
     previous_days: Vec<(Uuid, PreviousBillingDays)>,
     payments: Vec<InvoicePayment>,
-    moves: Vec<(Entry, Date)>,
     events: Vec<OutboxEvent>,
 }
 
@@ -40,18 +39,6 @@ impl InMemoryInvoiceRepository {
 
     pub fn events(&self) -> Vec<OutboxEvent> {
         self.state.lock().unwrap().events.clone()
-    }
-
-    fn day_of(&self, entry: &Entry) -> Date {
-        let state = self.state.lock().unwrap();
-        let mut moves = state.moves.iter().rev();
-        moves
-            .find(|(moved, _)| {
-                moved.id() == entry.id()
-                    && moved.data().card_id == entry.data().card_id
-                    && moved.data().date == entry.data().date
-            })
-            .map_or(entry.data().date, |(_, billed_on)| *billed_on)
     }
 
     fn of_book(&self, workspace_id: Uuid, book_id: Uuid) -> Vec<Entry> {
@@ -88,7 +75,7 @@ impl InvoiceRepository for InMemoryInvoiceRepository {
             .filter_map(|entry| {
                 Some(BilledDay {
                     card_id: entry.data().card_id?,
-                    billed_on: self.day_of(entry),
+                    billed_on: self.entries.billed_on(entry),
                     totals: totals_of(std::slice::from_ref(entry)),
                 })
             })
@@ -101,8 +88,9 @@ impl InvoiceRepository for InMemoryInvoiceRepository {
         period: &InvoicePeriod,
     ) -> Result<Vec<Entry>, UseCaseError> {
         let mut entries = self.of_card(card);
-        entries
-            .retain(|entry| (period.first_day..=period.closing_on).contains(&self.day_of(entry)));
+        entries.retain(|entry| {
+            (period.first_day..=period.closing_on).contains(&self.entries.billed_on(entry))
+        });
         entries.sort_by_key(|entry| std::cmp::Reverse((entry.data().date, entry.id())));
         Ok(entries)
     }
@@ -125,7 +113,7 @@ impl InvoiceRepository for InMemoryInvoiceRepository {
     }
 
     async fn billed_on(&self, entry: &Entry) -> Result<Date, UseCaseError> {
-        Ok(self.day_of(entry))
+        Ok(self.entries.billed_on(entry))
     }
 
     async fn pay(&self, order: &PaymentOrder) -> Result<Uuid, UseCaseError> {
@@ -158,11 +146,11 @@ impl InvoiceRepository for InMemoryInvoiceRepository {
     }
 
     async fn move_entry(&self, change: &EntryMove) -> Result<(), UseCaseError> {
-        if self.day_of(&change.entry) != change.billed_before {
+        if self.entries.billed_on(&change.entry) != change.billed_before {
             return Err(UseCaseError::Conflict("entry".into()));
         }
+        self.entries.record_move(&change.entry, change.billed_on);
         let mut state = self.state.lock().unwrap();
-        state.moves.push((change.entry.clone(), change.billed_on));
         state.events.push(change.event.clone());
         Ok(())
     }

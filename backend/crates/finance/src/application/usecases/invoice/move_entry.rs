@@ -127,6 +127,10 @@ mod tests {
         scene.change(&bought, data).await;
         let found = scene.entry_invoice(&scene.owner, bought.id()).await;
         assert_eq!(found.unwrap().current.closing_on, date!(2025 - 10 - 25));
+        let changed = scene.stored(bought.id());
+        scene.change(&changed, bought.data().clone()).await;
+        let found = scene.entry_invoice(&scene.owner, bought.id()).await;
+        assert_eq!(found.unwrap().current.closing_on, DECEMBER);
     }
 
     #[tokio::test]

@@ -24,13 +24,13 @@ All under `/finance/books/{book_id}`.
 - An invoice has several `payments` when something entered after the first. Each one is undone alone.
 - `date` is not after today. `account` is an active account of the book.
 - 409 `refused`: show the message; when the total changed it says the new one, and the invoice has to be read again. 409 `conflict`: reload. Repeat `action_id` until an answer arrives.
-- **Moving**: only to the invoice before or after the one of the purchase date, or back to it. `previous` and `next` of `GET /entries/{id}/invoice` are null when it cannot go there. The date and the version of the entry stay. Changing its date or its card later forgets the move.
+- **Moving**: only to the invoice before or after the one of the purchase date, or back to it. `previous` and `next` of `GET /entries/{id}/invoice` are null when it cannot go there. The date and the version of the entry stay. Changing its date or its card later forgets the move for good, even if the old date or card comes back. So may changing the days of the card while the invoice of the move is still open: the open invoice grows and the entry can count in it again. Closed invoices keep what was moved to them.
 - Entries come as `EntryDto`, with the other side of a transfer hidden as in `finance-entries.md`. Paying settles such an entry too; only its own side changes. Moving it is 403.
 
 ## How it works
 
 - `BillingCalendar` (`enterprise/entities/invoice.rs`) is the only place that turns a day into an invoice. It takes the days of the card and those of `finance.card_previous_days`: an old closing holds up to its `valid_until`, a new one only after it, so a closed invoice never changes. The invoice that was open when the days changed runs to the next new closing.
-- `finance.invoice_moves` says on which day an entry counts for its invoice (`billed_on`), with the date and card it had then; the row only holds while both are the same. `billed_on!()` in `postgres_invoice_repository.rs` reads it. Whoever needs the invoice of an entry asks this area; the date of the entry alone is not enough.
+- `finance.invoice_moves` says on which day an entry counts for its invoice (`billed_on`), with the date and card it had then; the row only holds while both are the same, and `entry_store.rs` cancels it in the transaction that changes either. `billed_on!()` in `postgres_invoice_repository.rs` reads it. Whoever needs the invoice of an entry asks this area; the date of the entry alone is not enough.
 - Paying, undoing and moving take `FOR UPDATE` on the card, compare its version, and read the entries in the same transaction.
 - `finance.invoice_payments` keeps the closing date, the payment date and the account. The total and the number of entries come from the entries. Undoing sets `deleted_at`. The foreign key of `entries.invoice_payment_id` includes the card, so a payment never settles an entry of another card.
 - An active payment always has an entry, and that entry keeps the book: `invoice_payments` is in `REMOVABLE_WITH_THE_BOOK`.
