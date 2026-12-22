@@ -9,6 +9,16 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, contacts (C1)
+
+Taken by the developer of the task, except the first; all reversible.
+
+- **A number that is both a mobile and a valid CPF** is searched as document or WhatsApp. Without `customer:document` only the WhatsApp is searched, and nothing tells that a document exists. Decided by the Maestro.
+- **The issuer of the RG follows the RG:** writing it needs `customer:document`.
+- **Matches never mention the document,** only WhatsApp, e-mail and name.
+- **Birthdays go from today to 30 days ahead,** without companies. Who was born on February 29 also turns a year older on the 28th in common years, so that the record and the agenda agree.
+- **Saving without changing anything** writes no version and no audit record.
+
 ## 2026-12-22 — Phase 2, customers base (C0)
 
 Taken by the developer of the task; all reversible.

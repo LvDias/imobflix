@@ -11,8 +11,8 @@ use uuid::Uuid;
 use crate::application::usecases::stage::list::{ListStagesRequest, ListStagesUseCase};
 use crate::context::CustomersContext;
 use crate::enterprise::entities::Stage;
-use crate::enterprise::value_objects::StageKind;
 use crate::infra::database::PostgresStageRepository;
+use crate::infra::http::options::StageKindDto;
 
 #[derive(OpenApi)]
 #[openapi(paths(list_stages))]
@@ -31,28 +31,6 @@ pub fn router(context: &CustomersContext) -> Router {
     Router::new()
         .route("/stages", get(list_stages))
         .with_state(state)
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum StageKindDto {
-    New,
-    Open,
-    Documentation,
-    Closed,
-    Lost,
-}
-
-impl From<StageKind> for StageKindDto {
-    fn from(kind: StageKind) -> Self {
-        match kind {
-            StageKind::New => Self::New,
-            StageKind::Open => Self::Open,
-            StageKind::Documentation => Self::Documentation,
-            StageKind::Closed => Self::Closed,
-            StageKind::Lost => Self::Lost,
-        }
-    }
 }
 
 #[derive(Serialize, ToSchema)]

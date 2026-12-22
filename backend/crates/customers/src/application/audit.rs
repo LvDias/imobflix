@@ -1,4 +1,5 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use uuid::Uuid;
 
 use crate::enterprise::entities::{Contact, ContactData};
 
@@ -10,6 +11,16 @@ pub fn contact_event(
 ) -> Result<OutboxEvent, UseCaseError> {
     let changes = contact_changes(before, after);
     AuditEntry::new(actor, action, "contact", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn contact_revealed(
+    actor: &Actor,
+    contact_id: Uuid,
+    field: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("field", field);
+    AuditEntry::new(actor, AuditAction::Revealed, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
 }
 
 fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {
@@ -113,7 +124,6 @@ fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {
 mod tests {
     use serde_json::{Value, json};
     use shared_kernel::clock;
-    use uuid::Uuid;
 
     use super::*;
     use crate::enterprise::value_objects::WhatsApp;

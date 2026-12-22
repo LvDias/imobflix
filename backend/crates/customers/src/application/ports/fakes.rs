@@ -1,8 +1,39 @@
+use std::sync::Mutex;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use super::{Member, MemberDirectory};
+use super::{Limit, Limits, Member, MemberDirectory};
+
+#[derive(Default)]
+pub struct InMemoryLimits {
+    hits: Mutex<Vec<(&'static str, String)>>,
+}
+
+#[async_trait]
+impl Limits for InMemoryLimits {
+    async fn reserve(&self, limits: &[(Limit, &str)]) -> Result<(), UseCaseError> {
+        let mut hits = self.hits.lock().unwrap();
+        for (limit, subject) in limits {
+            let used = hits
+                .iter()
+                .filter(|(scope, by)| *scope == limit.scope && by == subject)
+                .count();
+            if used >= limit.max {
+                return Err(UseCaseError::RateLimited {
+                    retry_after: limit.window,
+                });
+            }
+        }
+        hits.extend(
+            limits
+                .iter()
+                .map(|(limit, subject)| (limit.scope, subject.to_string())),
+        );
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {

@@ -3,6 +3,7 @@ mod dispatcher;
 mod gateways;
 mod healthcheck;
 mod http;
+mod limits;
 mod members;
 mod storage;
 
@@ -18,6 +19,7 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
 use crate::config::Config;
+use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::storage::PublicUrlStorage;
 
@@ -61,11 +63,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
-    let customers = CustomersContext {
-        pool: pool.clone(),
-        encryption: config.auth.keys.encryption(),
-        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
-    };
+    let encryption = config.auth.keys.encryption();
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -73,6 +71,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.whatsapp,
         Arc::new(PublicUrlStorage::new(config.storage)),
     );
+    let customers = CustomersContext {
+        pool: pool.clone(),
+        encryption,
+        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+    };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
     let router = http::router(pool, auth, customers);

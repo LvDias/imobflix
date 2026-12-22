@@ -17,7 +17,8 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Signed in, but without a workspace yet (`workspace_required`) | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
-| Conflict or stale version | 409 |
+| Conflict or stale version (`conflict`) | 409 |
+| The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
 | External service failed | 502 |
 

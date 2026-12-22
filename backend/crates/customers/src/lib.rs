@@ -5,7 +5,7 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::ports::{Member, MemberDirectory};
+pub use application::ports::{Limit, Limits, Member, MemberDirectory};
 pub use context::CustomersContext;
 pub use infra::http::{ApiDoc, router};
 

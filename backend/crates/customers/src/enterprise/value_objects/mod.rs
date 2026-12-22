@@ -1,3 +1,4 @@
+pub mod birthday;
 mod email;
 mod options;
 mod rg;
