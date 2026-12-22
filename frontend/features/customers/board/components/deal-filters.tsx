@@ -29,7 +29,7 @@ export function DealFilters({
   const { address, setAddress, chosen, clearChosen } = deals;
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex items-end gap-3 lg:max-xl:flex-col lg:max-xl:items-stretch">
+    <div className="flex items-end gap-3 lg:max-xl:contents">
       <div className="min-w-0 flex-1">
         <TypedFilter
           ref={searchRef}
@@ -43,7 +43,7 @@ export function DealFilters({
         <SlidersHorizontal aria-hidden />
         {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
       </Button>
-      <div className="hidden flex-4 grid-flow-col auto-cols-fr items-start gap-3 lg:grid">
+      <div className="hidden flex-4 grid-flow-col auto-cols-fr items-start gap-3 lg:grid lg:max-xl:order-last lg:max-xl:basis-full">
         <Choices deals={deals} />
       </div>
       <FormSheet

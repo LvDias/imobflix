@@ -108,8 +108,8 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           </div>
         }
       />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:max-xl:flex-wrap">
+        <div className="min-w-0 flex-1 lg:max-xl:contents">
           <DealFilters deals={deals} searchRef={searchRef} open={filtering} onOpenChange={setFiltering} />
         </div>
         <nav aria-label="Ver negócios em" className="flex lg:mt-7">

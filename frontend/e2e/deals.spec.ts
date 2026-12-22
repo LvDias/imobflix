@@ -269,6 +269,7 @@ test("on a touch screen the card moves only after a long press", async ({ browse
         wait();
       }),
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   const start = await middle(page, 1);
   await touch("touchStart", start.x, start.y);
   await expect(page.getByText(/Inventado 1 selecionado/)).toBeAttached();
