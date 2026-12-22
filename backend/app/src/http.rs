@@ -1,11 +1,12 @@
 use auth::AuthContext;
-use axum::extract::{Request, State};
-use axum::middleware::{self, Next};
+use axum::extract::State;
+use axum::http::{HeaderValue, header};
+use axum::middleware;
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
-use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
@@ -21,7 +22,7 @@ use utoipa::{OpenApi, ToSchema};
 )]
 pub struct ApiDoc;
 
-pub fn router(pool: PgPool, auth: AuthContext, dev_actor: Option<Actor>) -> Router {
+pub fn router(pool: PgPool, auth: AuthContext) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -29,23 +30,18 @@ pub fn router(pool: PgPool, auth: AuthContext, dev_actor: Option<Actor>) -> Rout
         .merge(audit::router(pool.clone()))
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool));
-    let api = auth::protect(api, &auth)
-        .layer(middleware::from_fn_with_state(dev_actor, inject_dev_actor));
     Router::new()
-        .nest("/api", api)
+        .nest("/api", auth::protect(api, &auth))
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
+        .layer(middleware::map_response(no_store))
 }
 
-async fn inject_dev_actor(
-    State(dev_actor): State<Option<Actor>>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    if let Some(actor) = dev_actor {
-        request.extensions_mut().insert(actor);
-    }
-    next.run(request).await
+async fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[derive(Serialize, ToSchema)]

@@ -7,7 +7,10 @@ use uuid::Uuid;
 use crate::application::limits::AuthLimits;
 use crate::application::ports::{HashPurpose, Secrets, Totp};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
-use crate::enterprise::entities::{RecoveryCode, SecondFactor, TwoFactor};
+use crate::application::repositories::traits::NoticeRepository;
+use crate::enterprise::entities::{
+    Notice, NoticeKind, RecoveryCode, SecondFactor, TwoFactor, User,
+};
 
 pub const RECOVERY_CODES: usize = 10;
 const RECOVERY_CODE_LENGTH: usize = 12;
@@ -19,6 +22,7 @@ pub struct TwoFactorCodes {
     totp: Arc<dyn Totp>,
     rate_limiter: Arc<RateLimiter>,
     limits: AuthLimits,
+    notice_repository: Arc<dyn NoticeRepository>,
 }
 
 impl TwoFactorCodes {
@@ -27,12 +31,14 @@ impl TwoFactorCodes {
         totp: Arc<dyn Totp>,
         rate_limiter: Arc<RateLimiter>,
         limits: AuthLimits,
+        notice_repository: Arc<dyn NoticeRepository>,
     ) -> Self {
         Self {
             secrets,
             totp,
             rate_limiter,
             limits,
+            notice_repository,
         }
     }
 
@@ -54,6 +60,38 @@ impl TwoFactorCodes {
 
     pub async fn release_attempt(&self, reservation: Reservation) -> Result<(), UseCaseError> {
         self.rate_limiter.release(reservation).await
+    }
+
+    pub async fn refuse_attempt(
+        &self,
+        user: &User,
+        reservation: &Reservation,
+        now: OffsetDateTime,
+        refusal: UseCaseError,
+    ) -> UseCaseError {
+        if !reservation.is_last {
+            return refusal;
+        }
+        match self.notify_block(user, now).await {
+            Ok(()) | Err(UseCaseError::RateLimited { .. }) => refusal,
+            Err(error) => error,
+        }
+    }
+
+    async fn notify_block(&self, user: &User, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        let _ = self
+            .rate_limiter
+            .reserve(
+                &[(
+                    self.limits.second_step_notices_per_user,
+                    &user.id().to_string(),
+                )],
+                now,
+            )
+            .await?;
+        self.notice_repository
+            .save(&Notice::new(user, NoticeKind::SecondStepBlocked, now))
+            .await
     }
 
     pub fn start(&self, user_id: Uuid) -> Result<(TwoFactor, String), UseCaseError> {
@@ -133,7 +171,9 @@ mod tests {
     use shared_kernel::clock;
 
     use super::*;
-    use crate::application::repositories::fakes::InMemoryRateLimitRepository;
+    use crate::application::repositories::fakes::{
+        InMemoryNoticeRepository, InMemoryRateLimitRepository,
+    };
     use crate::infra::crypto::AwsLcTotp;
     use crate::test_support::secrets;
 
@@ -144,6 +184,7 @@ mod tests {
             Arc::new(AwsLcTotp),
             Arc::new(limiter),
             AuthLimits::default(),
+            Arc::new(InMemoryNoticeRepository::default()),
         )
     }
 

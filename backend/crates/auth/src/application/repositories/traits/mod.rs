@@ -1,7 +1,9 @@
+mod cleanup_repository;
 mod contact_change_repository;
 mod invitation_repository;
 mod member_repository;
 mod membership_repository;
+mod notice_repository;
 mod password_repository;
 mod profile_repository;
 mod rate_limit_repository;
@@ -11,10 +13,12 @@ mod two_factor_repository;
 mod user_repository;
 mod workspace_repository;
 
+pub use cleanup_repository::CleanupRepository;
 pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepository};
 pub use invitation_repository::{Acceptance, InvitationRepository};
 pub use member_repository::{MemberProfile, MemberRepository};
 pub use membership_repository::MembershipRepository;
+pub use notice_repository::{ClaimedNotice, NoticeRepository};
 pub use password_repository::{NewPassword, PasswordRepository};
 pub use profile_repository::ProfileRepository;
 pub use rate_limit_repository::{LimitHit, RateLimitRepository};

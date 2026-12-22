@@ -1,6 +1,8 @@
 mod in_memory_account_store;
+mod in_memory_cleanup_repository;
 mod in_memory_contact_change_repository;
 mod in_memory_membership_repository;
+mod in_memory_notice_repository;
 mod in_memory_password_repository;
 mod in_memory_profile_repository;
 mod in_memory_rate_limit_repository;
@@ -10,7 +12,9 @@ mod in_memory_two_factor_repository;
 mod in_memory_user_repository;
 
 pub use in_memory_account_store::InMemoryAccountStore;
+pub use in_memory_cleanup_repository::InMemoryCleanupRepository;
 pub use in_memory_membership_repository::InMemoryMembershipRepository;
+pub use in_memory_notice_repository::InMemoryNoticeRepository;
 pub use in_memory_password_repository::{InMemoryPasswordRepository, ReplacedPassword};
 pub use in_memory_profile_repository::InMemoryProfileRepository;
 pub use in_memory_rate_limit_repository::InMemoryRateLimitRepository;

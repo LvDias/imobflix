@@ -16,7 +16,9 @@ pub struct RegisterSignUpRequest {
     pub phone: String,
     pub password: String,
     pub terms: bool,
+    pub terms_version: String,
     pub marketing_consent: bool,
+    pub marketing_consent_version: String,
     pub ip: String,
 }
 
@@ -50,7 +52,9 @@ impl RegisterSignUpUseCase {
                 email: &request.email,
                 phone: &request.phone,
                 terms: request.terms,
+                terms_version: &request.terms_version,
                 marketing_consent: request.marketing_consent,
+                marketing_consent_version: &request.marketing_consent_version,
             },
             now,
         )?;

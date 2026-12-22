@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Confirmation, SignUpRepository, UserRepository};
 use crate::enterprise::entities::{
-    ContactChange, MARKETING_CONSENT_VERSION, MarketingConsent, ResendBlock, SignUp, User,
+    ContactChange, MARKETING_CONSENT_VERSION, MarketingConsent, Notice, ResendBlock, SignUp, User,
     UserData, VerificationCode, VerificationCodeData,
 };
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
@@ -19,6 +19,7 @@ pub(super) struct Stored {
     pub(super) codes: HashMap<(Uuid, ContactChannel), (Uuid, VerificationCodeData)>,
     consents: HashMap<Uuid, MarketingConsent>,
     pub(super) audits: Vec<OutboxEvent>,
+    pub(super) notices: Vec<Notice>,
     pub(super) contact_changes: HashMap<(Uuid, ContactChannel), ContactChange>,
 }
 
@@ -58,6 +59,10 @@ pub struct InMemorySignUpRepository {
 impl InMemorySignUpRepository {
     pub fn audits(&self) -> Vec<OutboxEvent> {
         self.stored.lock().unwrap().audits.clone()
+    }
+
+    pub fn notices(&self) -> Vec<Notice> {
+        self.stored.lock().unwrap().notices.clone()
     }
 }
 

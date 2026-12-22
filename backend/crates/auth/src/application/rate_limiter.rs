@@ -16,6 +16,7 @@ pub struct RateLimiter {
 pub struct Reservation {
     hits: Vec<LimitHit>,
     at: OffsetDateTime,
+    pub is_last: bool,
 }
 
 impl RateLimiter {
@@ -41,8 +42,12 @@ impl RateLimiter {
         hits.sort_by(|a, b| {
             (a.limit.scope, &a.subject_hash).cmp(&(b.limit.scope, &b.subject_hash))
         });
-        self.repository.admit_all(&hits, now).await?;
-        Ok(Reservation { hits, at: now })
+        let is_last = self.repository.admit_all(&hits, now).await?;
+        Ok(Reservation {
+            hits,
+            at: now,
+            is_last,
+        })
     }
 
     pub async fn release(&self, reservation: Reservation) -> Result<(), UseCaseError> {

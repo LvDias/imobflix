@@ -367,6 +367,29 @@ async fn a_session_ends_after_30_days_without_use_and_each_refresh_renews_it(poo
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_session_in_daily_use_still_ends_90_days_after_the_sign_in(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let age = async |interval: &str| {
+        sqlx::query("UPDATE auth.sessions SET created_at = now() - $1::interval")
+            .bind(interval)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    age("89 days 23 hours").await;
+    assert_eq!(browser.refresh().await.status, 204);
+    assert_eq!(browser.get("/me").await.status, 200);
+
+    age("90 days 1 minute").await;
+    let mut other = signed_in(&pool, "ana@example.com").await;
+    assert_eq!(browser.get("/me").await.status, 401);
+    assert_eq!(browser.refresh().await.status, 401);
+    let listed = other.get("/sessions").await;
+    assert_eq!(listed.body["meta"]["total"], 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn writes_without_csrf_protection_return_403_and_change_nothing(pool: PgPool) {
     database(&pool).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;

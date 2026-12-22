@@ -113,7 +113,11 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
 
   const submit = handleSubmit(async (values) => {
     try {
-      await mutateAsync(values);
+      await mutateAsync({
+        ...values,
+        terms_version: legalVersion.number,
+        marketing_consent_version: legalVersion.number,
+      });
     } catch (failure) {
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
@@ -197,6 +201,7 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
               checked={value}
               onCheckedChange={(checked) => onChange(checked === true)}
               label={`Quero receber novidades e ofertas do ${brandName} (opcional)`}
+              error={errors.marketing_consent?.message}
             />
           )}
         />

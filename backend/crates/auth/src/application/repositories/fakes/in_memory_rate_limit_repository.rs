@@ -17,22 +17,30 @@ pub struct InMemoryRateLimitRepository {
 
 #[async_trait]
 impl RateLimitRepository for InMemoryRateLimitRepository {
-    async fn admit_all(&self, hits: &[LimitHit], now: OffsetDateTime) -> Result<(), UseCaseError> {
+    async fn admit_all(
+        &self,
+        hits: &[LimitHit],
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
         let mut stored = self.hits.lock().unwrap();
         let mut updated = stored.clone();
         let mut refusals = Vec::new();
+        let mut is_last = false;
         for hit in hits {
             let entry = updated
                 .entry((hit.limit.scope, hit.subject_hash.clone()))
                 .or_default();
             match hit.limit.admit(entry, now) {
-                Ok(admitted) => *entry = admitted,
+                Ok(admitted) => {
+                    is_last |= admitted.len() >= hit.limit.max;
+                    *entry = admitted;
+                }
                 Err(refusal) => refusals.push(refusal),
             }
         }
         longest_wait(refusals)?;
         *stored = updated;
-        Ok(())
+        Ok(is_last)
     }
 
     async fn release_all(&self, hits: &[LimitHit], at: OffsetDateTime) -> Result<(), UseCaseError> {

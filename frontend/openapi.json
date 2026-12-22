@@ -899,7 +899,7 @@
             }
           },
           "422": {
-            "description": "Invalid field",
+            "description": "Invalid field, or granting an outdated text (field marketing_consent)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2168,6 +2168,16 @@
           },
           "422": {
             "description": "Unknown field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 reveals in an hour, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -3668,12 +3678,19 @@
       },
       "CreateSignUpBody": {
         "type": "object",
+        "required": [
+          "terms_version"
+        ],
         "properties": {
           "email": {
             "type": "string"
           },
           "marketing_consent": {
             "type": "boolean"
+          },
+          "marketing_consent_version": {
+            "type": "string",
+            "example": "0.1"
           },
           "name": {
             "type": "string"
@@ -3686,6 +3703,10 @@
           },
           "terms": {
             "type": "boolean"
+          },
+          "terms_version": {
+            "type": "string",
+            "example": "0.1"
           }
         }
       },
@@ -4016,11 +4037,16 @@
       "MarketingConsentBody": {
         "type": "object",
         "required": [
-          "granted"
+          "granted",
+          "version"
         ],
         "properties": {
           "granted": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1"
           }
         }
       },

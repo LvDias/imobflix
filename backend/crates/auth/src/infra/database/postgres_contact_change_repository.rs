@@ -4,11 +4,12 @@ use sqlx::{Acquire, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_notice_repository::insert_notice;
 use super::postgres_sign_up_repository::{
     consume_code, release_phone_of_unfinished_sign_ups, store_code,
 };
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
-use crate::enterprise::entities::{ContactChange, VerificationCode};
+use crate::enterprise::entities::{ContactChange, Notice, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 pub struct PostgresContactChangeRepository {
@@ -97,6 +98,7 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
         change: &ContactChange,
         code: &VerificationCode,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
         now: OffsetDateTime,
     ) -> Result<ContactChangeOutcome, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -144,6 +146,7 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
                 if let Some(event) = event {
                     outbox::publish(&mut savepoint, event).await?;
                 }
+                insert_notice(&mut savepoint, notice).await?;
                 savepoint.commit().await?;
                 tx.commit().await?;
                 Ok(ContactChangeOutcome::Changed)
@@ -168,6 +171,7 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::traits::{SignUpRepository, UserRepository};
+    use crate::enterprise::entities::NoticeKind;
     use crate::infra::database::{PostgresSignUpRepository, PostgresUserRepository};
     use crate::test_support::{insert_unverified_user, insert_user};
 
@@ -208,6 +212,16 @@ mod tests {
         (ContactChange::new(user, address, clock::now()), code)
     }
 
+    fn notice(change: &ContactChange) -> Notice {
+        Notice {
+            id: Uuid::now_v7(),
+            user_id: change.user_id(),
+            kind: NoticeKind::EmailChanged,
+            recipient: "ana@example.com".into(),
+            occurred_at: clock::now(),
+        }
+    }
+
     async fn contacts(pool: &PgPool, user_id: Uuid) -> (String, String) {
         let user = PostgresUserRepository::new(pool.clone())
             .find_by_id(user_id)
@@ -218,6 +232,13 @@ mod tests {
             user.email().address().to_string(),
             user.phone().as_e164().to_string(),
         )
+    }
+
+    async fn notices(pool: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM auth.notices")
+            .fetch_one(pool)
+            .await
+            .unwrap()
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -243,7 +264,9 @@ mod tests {
         assert_eq!(stored.address(), change.address());
 
         for expected in [ContactChangeOutcome::Changed, ContactChangeOutcome::Refused] {
-            let applied = repository.apply(&stored, &code, None, clock::now()).await;
+            let applied = repository
+                .apply(&stored, &code, None, &notice(&stored), clock::now())
+                .await;
             assert_eq!(applied.unwrap(), expected);
         }
         assert_eq!(contacts(&pool, ana.user_id).await.0, "Nova.Ana@gmail.com");
@@ -256,6 +279,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(normalized, "novaana@gmail.com");
+        assert_eq!(notices(&pool).await, 1);
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -273,13 +297,16 @@ mod tests {
                 .execute(&pool)
                 .await
                 .unwrap();
-            let applied = repository.apply(&change, &code, None, clock::now()).await;
+            let applied = repository
+                .apply(&change, &code, None, &notice(&change), clock::now())
+                .await;
             assert_eq!(applied.unwrap(), ContactChangeOutcome::Refused);
         }
         assert_eq!(
             contacts(&pool, ana.user_id).await,
             ("ana@example.com".into(), "+5562900000001".into())
         );
+        assert_eq!(notices(&pool).await, 0);
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -317,7 +344,9 @@ mod tests {
                 .save(&change, &code, PASSWORD_HASH)
                 .await
                 .unwrap();
-            let applied = repository.apply(&change, &code, None, clock::now()).await;
+            let applied = repository
+                .apply(&change, &code, None, &notice(&change), clock::now())
+                .await;
             assert_eq!(applied.unwrap(), expected);
         }
         assert_eq!(

@@ -1,9 +1,3 @@
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "base for tasks A1 to A7, still without callers; task I1 deletes this attribute"
-)]
-
 mod application;
 mod context;
 mod enterprise;
@@ -22,6 +16,7 @@ pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };
 pub use infra::http::{ApiDoc, protect, router};
+pub use infra::jobs::{clean_up, send_notices};
 pub use ipnet::IpNet;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

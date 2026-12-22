@@ -57,7 +57,9 @@ pub fn request() -> RegisterSignUpRequest {
         phone: "(62) 90000-0000".into(),
         password: "senhalonga1!".into(),
         terms: true,
+        terms_version: "0.1".into(),
         marketing_consent: false,
+        marketing_consent_version: "0.1".into(),
         ip: "192.0.2.1".into(),
     }
 }

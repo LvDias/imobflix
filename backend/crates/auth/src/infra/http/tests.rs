@@ -783,7 +783,8 @@ async fn a_new_person_opens_the_link_signs_up_and_returns_to_the_invitation(pool
         "email": "nova@example.com",
         "phone": "62900000009",
         "password": "senhalonga1!",
-        "terms": true
+        "terms": true,
+        "terms_version": "0.1"
     });
     let signed_up = send(Method::POST, "/sign-ups", invitation.clone(), body).await;
     assert!(signed_up.status.is_success(), "{}", signed_up.body);

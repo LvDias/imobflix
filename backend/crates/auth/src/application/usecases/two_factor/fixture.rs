@@ -18,8 +18,8 @@ use crate::application::ports::Secrets;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::fakes::{
-    InMemoryMembershipRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
-    InMemoryTwoFactorRepository, InMemoryUserRepository,
+    InMemoryMembershipRepository, InMemoryNoticeRepository, InMemoryRateLimitRepository,
+    InMemorySessionRepository, InMemoryTwoFactorRepository, InMemoryUserRepository,
 };
 use crate::application::repositories::traits::TwoFactorRepository;
 use crate::application::second_step;
@@ -38,6 +38,7 @@ pub struct Fixture {
     pub secrets: Arc<dyn Secrets>,
     pub two_factors: Arc<InMemoryTwoFactorRepository>,
     pub sessions: Arc<InMemorySessionRepository>,
+    pub notices: Arc<InMemoryNoticeRepository>,
     limiter: Arc<RateLimiter>,
     step: i64,
 }
@@ -49,6 +50,7 @@ impl Fixture {
             user: user(Uuid::now_v7(), &format!("fake:{PASSWORD}")),
             two_factors: Arc::default(),
             sessions: Arc::default(),
+            notices: Arc::default(),
             limiter: Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
                 secrets.clone(),
@@ -112,12 +114,17 @@ impl Fixture {
     }
 
     pub async fn try_confirm(&self, code: &str) -> Result<ConfirmTwoFactorResponse, UseCaseError> {
-        ConfirmTwoFactorUseCase::new(self.two_factors.clone(), self.members(), self.codes())
-            .handle(
-                &self.signed_in(),
-                ConfirmTwoFactorRequest { code: code.into() },
-            )
-            .await
+        ConfirmTwoFactorUseCase::new(
+            self.users(),
+            self.two_factors.clone(),
+            self.members(),
+            self.codes(),
+        )
+        .handle(
+            &self.signed_in(),
+            ConfirmTwoFactorRequest { code: code.into() },
+        )
+        .await
     }
 
     pub async fn try_disable(
@@ -190,6 +197,7 @@ impl Fixture {
             Arc::new(AwsLcTotp),
             self.limiter.clone(),
             AuthLimits::default(),
+            self.notices.clone(),
         )
     }
 

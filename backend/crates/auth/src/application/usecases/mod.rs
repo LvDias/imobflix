@@ -1,7 +1,9 @@
+pub mod cleanup;
 pub mod contact_change;
 pub mod invitation;
 pub mod marketing_consent;
 pub mod member;
+pub mod notice;
 pub mod password;
 pub mod profile;
 pub mod session;

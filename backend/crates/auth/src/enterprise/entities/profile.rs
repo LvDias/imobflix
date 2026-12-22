@@ -6,7 +6,7 @@ use crate::enterprise::value_objects::{
     StepStatus,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StoredFile {
     pub workspace_id: Uuid,
     pub key: String,
@@ -33,12 +33,11 @@ pub struct ProfileData {
 
 #[derive(Clone)]
 pub struct Profile {
-    user_id: Uuid,
     data: ProfileData,
 }
 
 impl Profile {
-    pub fn restore(user_id: Uuid, registration: Registration, mut data: ProfileData) -> Self {
+    pub fn restore(registration: Registration, mut data: ProfileData) -> Self {
         if data.versions[ProfileStep::Identification as usize] == 0 {
             data.identification = Identification {
                 full_name: Some(registration.name),
@@ -48,11 +47,7 @@ impl Profile {
                     .filter(|document| document.document_type() == DocumentType::Cpf),
             };
         }
-        Self { user_id, data }
-    }
-
-    pub fn user_id(&self) -> Uuid {
-        self.user_id
+        Self { data }
     }
 
     pub fn identification(&self) -> &Identification {
@@ -198,7 +193,6 @@ mod tests {
 
     fn profile(data: ProfileData) -> Profile {
         Profile::restore(
-            Uuid::now_v7(),
             Registration {
                 name: "Ana Inventada".into(),
                 holder_document: None,
@@ -257,8 +251,7 @@ mod tests {
 
     #[test]
     fn a_new_profile_starts_with_the_name_and_the_holder_cpf_but_never_a_cnpj() {
-        let started =
-            |registration| Profile::restore(Uuid::now_v7(), registration, ProfileData::default());
+        let started = |registration| Profile::restore(registration, ProfileData::default());
         let with_cpf = started(registration(DocumentType::Cpf, "52998224725"));
         assert_eq!(with_cpf.identification().full_name, text("Ana Inventada"));
         assert!(with_cpf.identification().document.is_some());
@@ -278,11 +271,7 @@ mod tests {
     fn after_the_first_save_the_holder_cpf_does_not_come_back() {
         let mut data = ProfileData::default();
         data.versions[ProfileStep::Identification as usize] = 1;
-        let saved = Profile::restore(
-            Uuid::now_v7(),
-            registration(DocumentType::Cpf, "52998224725"),
-            data,
-        );
+        let saved = Profile::restore(registration(DocumentType::Cpf, "52998224725"), data);
         assert!(saved.identification().document.is_none());
         assert!(saved.identification().full_name.is_none());
     }

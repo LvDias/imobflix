@@ -113,7 +113,13 @@ struct CreateSignUpBody {
     #[serde(default)]
     terms: bool,
     #[serde(default)]
+    #[schema(example = "0.1", required = true)]
+    terms_version: String,
+    #[serde(default)]
     marketing_consent: bool,
+    #[serde(default)]
+    #[schema(example = "0.1")]
+    marketing_consent_version: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -132,6 +138,9 @@ struct ChangePhoneBody {
 #[derive(Deserialize, ToSchema)]
 struct MarketingConsentBody {
     granted: bool,
+    #[serde(default)]
+    #[schema(example = "0.1", required = true)]
+    version: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -266,7 +275,9 @@ async fn create_sign_up(
             phone: body.phone,
             password: body.password,
             terms: body.terms,
+            terms_version: body.terms_version,
             marketing_consent: body.marketing_consent,
+            marketing_consent_version: body.marketing_consent_version,
             ip: client_ip.limit_subject(),
         })
         .await?;
@@ -447,7 +458,7 @@ async fn get_marketing_consent(
         (status = 200, description = "Consent granted or revoked", body = MarketingConsentResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
-        (status = 422, description = "Invalid field", body = ErrorBody),
+        (status = 422, description = "Invalid field, or granting an outdated text (field marketing_consent)", body = ErrorBody),
     )
 )]
 async fn update_marketing_consent(
@@ -464,6 +475,7 @@ async fn update_marketing_consent(
             actor.as_deref(),
             UpdateMarketingConsentRequest {
                 granted: body.granted,
+                version: body.version,
             },
         )
         .await?;

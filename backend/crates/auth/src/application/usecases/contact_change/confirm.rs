@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock};
 
-use super::{ChangedContact, open_change};
+use super::open_change;
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
 use crate::application::usecases::sign_up::code_delivery::{CheckedCode, CodeDelivery};
+use crate::enterprise::entities::{Notice, NoticeKind};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 pub struct ConfirmContactChangeRequest {
@@ -19,7 +20,6 @@ pub struct Contacts {
 
 pub struct ConfirmContactChangeResponse {
     pub data: Contacts,
-    pub changed: ChangedContact,
 }
 
 pub struct ConfirmContactChangeUseCase {
@@ -65,9 +65,14 @@ impl ConfirmContactChangeUseCase {
                 .into_event(actor.workspace_id())
             })
             .transpose()?;
+        let kind = match channel {
+            ContactChannel::Email => NoticeKind::EmailChanged,
+            ContactChannel::Phone => NoticeKind::PhoneChanged,
+        };
+        let notice = Notice::new(&previous, kind, now);
         match self
             .contact_change_repository
-            .apply(&change, &code, event.as_ref(), now)
+            .apply(&change, &code, event.as_ref(), &notice, now)
             .await?
         {
             ContactChangeOutcome::Changed => {}
@@ -87,14 +92,7 @@ impl ConfirmContactChangeUseCase {
             ContactAddress::Email(email) => data.email = email.clone(),
             ContactAddress::Phone(phone) => data.phone = phone.clone(),
         }
-        Ok(ConfirmContactChangeResponse {
-            data,
-            changed: ChangedContact {
-                channel,
-                notified_email: previous.email().clone(),
-                at: now,
-            },
-        })
+        Ok(ConfirmContactChangeResponse { data })
     }
 }
 
@@ -112,9 +110,19 @@ mod tests {
         let mut scenario = ChangeScenario::new().await;
         let user_id = scenario.signed_in.user_id;
         scenario.actor = Some(Actor::new(user_id, Uuid::now_v7(), vec![], Channel::Web));
-        for (channel, address, notified) in [
-            ("email", "nova@example.com", "Ana@Example.com"),
-            ("phone", "62900000009", "nova@example.com"),
+        for (channel, address, notified, kind) in [
+            (
+                "email",
+                "nova@example.com",
+                "Ana@Example.com",
+                NoticeKind::EmailChanged,
+            ),
+            (
+                "phone",
+                "62900000009",
+                "nova@example.com",
+                NoticeKind::PhoneChanged,
+            ),
         ] {
             scenario.start(channel, address, PASSWORD).await.unwrap();
             let before = scenario.user().await;
@@ -123,8 +131,10 @@ mod tests {
             assert_eq!(scenario.user().await.email(), before.email());
             assert_eq!(scenario.user().await.phone(), before.phone());
 
-            let response = scenario.confirm(channel, &code).await.unwrap();
-            assert_eq!(response.changed.notified_email.address(), notified);
+            scenario.confirm(channel, &code).await.unwrap();
+            let notice = scenario.sign_up.repository.notices().pop().unwrap();
+            assert_eq!(notice.recipient, notified);
+            assert_eq!(notice.kind, kind);
             assert!(scenario.confirm(channel, &code).await.is_err());
         }
         let user = scenario.user().await;
@@ -132,6 +142,7 @@ mod tests {
         assert_eq!(user.phone().as_e164(), "+5562900000009");
         let audits = scenario.sign_up.repository.audits();
         assert_eq!(audits.len(), 2);
+        assert_eq!(scenario.sign_up.repository.notices().len(), 2);
         for (audit, channel, masked) in [
             (&audits[0], "email", "••••@•••••••.•om"),
             (&audits[1], "phone", "+•••••••••••09"),

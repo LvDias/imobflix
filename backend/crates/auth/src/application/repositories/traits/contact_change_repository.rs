@@ -3,7 +3,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{ContactChange, VerificationCode};
+use crate::enterprise::entities::{ContactChange, Notice, VerificationCode};
 use crate::enterprise::value_objects::ContactChannel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,7 @@ pub trait ContactChangeRepository: Send + Sync {
         change: &ContactChange,
         code: &VerificationCode,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
         now: OffsetDateTime,
     ) -> Result<ContactChangeOutcome, UseCaseError>;
 }

@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{NewPassword, PasswordRepository};
-use crate::enterprise::entities::PasswordRecovery;
+use crate::enterprise::entities::{Notice, PasswordRecovery};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReplacedPassword {
@@ -20,6 +20,7 @@ pub struct StoredPasswords {
     pub recoveries: Vec<PasswordRecovery>,
     pub replaced: Vec<ReplacedPassword>,
     pub events: Vec<OutboxEvent>,
+    pub notices: Vec<Notice>,
 }
 
 #[derive(Default)]
@@ -43,6 +44,7 @@ impl StoredPasswords {
             kept_session_id,
         });
         self.events.extend(new.event.cloned());
+        self.notices.push(new.notice.clone());
     }
 }
 

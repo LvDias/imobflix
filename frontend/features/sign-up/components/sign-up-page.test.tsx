@@ -115,7 +115,9 @@ describe("SignUpPage", () => {
         phone: "(11) 91234-5678",
         password: "senhalonga1!",
         terms: true,
+        terms_version: legalVersion.number,
         marketing_consent: false,
+        marketing_consent_version: legalVersion.number,
       },
     ]);
   });
@@ -165,6 +167,18 @@ describe("SignUpPage", () => {
     expect(alert.parentElement).toHaveFocus();
     expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
     expect(screen.getByRole("button", { name: "Continuar" })).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it.each([
+    ["terms", terms, "Os termos mudaram. Atualize a página, leia de novo e aceite."],
+    ["marketing_consent", marketing, "O texto desta autorização mudou. Atualize a página e leia de novo."],
+  ])("says on %s that its text changed", async (field, checkbox, message) => {
+    server.use(http.post(urls.signUps, () => fail(422, "validation_error", field, message)));
+    renderPage(<SignUpPage />);
+    await fill();
+    await submit();
+    await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(message));
+    expect(checkbox()).toHaveFocus();
   });
 
   it("ignores a second submit while sending", async () => {

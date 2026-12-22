@@ -816,10 +816,14 @@ export interface components {
         CreateSignUpBody: {
             email?: string;
             marketing_consent?: boolean;
+            /** @example 0.1 */
+            marketing_consent_version?: string;
             name?: string;
             password?: string;
             phone?: string;
             terms?: boolean;
+            /** @example 0.1 */
+            terms_version: string;
         };
         CreateWorkspaceBody: {
             document?: string;
@@ -908,6 +912,8 @@ export interface components {
         };
         MarketingConsentBody: {
             granted: boolean;
+            /** @example 0.1 */
+            version: string;
         };
         MarketingConsentDto: {
             granted: boolean;
@@ -1924,7 +1930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field */
+            /** @description Invalid field, or granting an outdated text (field marketing_consent) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3040,6 +3046,15 @@ export interface operations {
             };
             /** @description Unknown field */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 reveals in an hour, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

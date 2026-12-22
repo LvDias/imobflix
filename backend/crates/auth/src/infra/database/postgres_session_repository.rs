@@ -98,12 +98,13 @@ impl SessionRepository for PostgresSessionRepository {
         let session: Option<Session> = sqlx::query_as::<_, SessionRow>(
             "SELECT id, user_id, device, mobile, last_used_at FROM auth.sessions \
              WHERE id = (SELECT session_id FROM auth.refresh_tokens WHERE token_hash = $1) \
-             AND ended_at IS NULL AND last_used_at > $2 AND EXISTS \
+             AND ended_at IS NULL AND last_used_at > $2 AND created_at > $3 AND EXISTS \
              (SELECT 1 FROM auth.users u WHERE u.id = sessions.user_id AND u.deleted_at IS NULL) \
              FOR UPDATE",
         )
         .bind(presented_hash)
         .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
         .fetch_optional(&mut *tx)
         .await?
         .map(Session::from);
@@ -168,11 +169,12 @@ impl SessionRepository for PostgresSessionRepository {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
              WHERE s.user_id = $1 AND s.id = $2 AND s.ended_at IS NULL AND s.last_used_at > $3 \
-             AND u.deleted_at IS NULL)",
+             AND s.created_at > $4 AND u.deleted_at IS NULL)",
         )
         .bind(user_id)
         .bind(id)
         .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
         .fetch_one(&self.pool)
         .await?)
     }
@@ -184,14 +186,14 @@ impl SessionRepository for PostgresSessionRepository {
         page: PageRequest,
         now: OffsetDateTime,
     ) -> Result<(Vec<Session>, u64), UseCaseError> {
-        let cutoff = Session::idle_cutoff(now);
         let rows = sqlx::query_as::<_, SessionRow>(
             "SELECT id, user_id, device, mobile, last_used_at FROM auth.sessions \
-             WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2 \
-             ORDER BY id = $3 DESC, last_used_at DESC, id LIMIT $4 OFFSET $5",
+             WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2 AND created_at > $3 \
+             ORDER BY id = $4 DESC, last_used_at DESC, id LIMIT $5 OFFSET $6",
         )
         .bind(user_id)
-        .bind(cutoff)
+        .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
         .bind(current_id)
         .bind(page.limit())
         .bind(page.offset())
@@ -199,10 +201,11 @@ impl SessionRepository for PostgresSessionRepository {
         .await?;
         let total: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM auth.sessions \
-             WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2",
+             WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2 AND created_at > $3",
         )
         .bind(user_id)
-        .bind(cutoff)
+        .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
         .fetch_one(&self.pool)
         .await?;
         Ok((
@@ -221,13 +224,14 @@ impl SessionRepository for PostgresSessionRepository {
         let mut tx = self.pool.begin().await?;
         let ended = sqlx::query_as::<_, SessionRow>(
             "UPDATE auth.sessions SET ended_at = $3 \
-             WHERE user_id = $1 AND id = $2 AND ended_at IS NULL AND last_used_at > $4 \
+             WHERE user_id = $1 AND id = $2 AND ended_at IS NULL AND last_used_at > $4 AND created_at > $5 \
              RETURNING id, user_id, device, mobile, last_used_at",
         )
         .bind(user_id)
         .bind(id)
         .bind(now)
         .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
         .fetch_optional(&mut *tx)
         .await?;
         if let (Some(_), Some(event)) = (&ended, event) {

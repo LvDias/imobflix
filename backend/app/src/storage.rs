@@ -58,6 +58,10 @@ impl Storage for PublicUrlStorage {
     async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
         self.internal.delete(workspace_id, key).await
     }
+
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.internal.list(workspace_id, folder).await
+    }
 }
 
 #[cfg(test)]

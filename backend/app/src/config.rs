@@ -2,8 +2,7 @@ use std::env;
 
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use axum::http::Uri;
-use shared_kernel::{Actor, Channel, S3Config};
-use uuid::Uuid;
+use shared_kernel::S3Config;
 
 use crate::gateways::{Gateways, gateways};
 use crate::storage::StorageConfig;
@@ -18,7 +17,6 @@ pub struct Config {
     pub database_url: String,
     pub addr: String,
     pub development: bool,
-    pub dev_actor: Option<Actor>,
     pub auth: AuthConfig,
     pub gateways: Gateways,
     pub storage: StorageConfig,
@@ -35,25 +33,15 @@ impl Config {
         ]
         .map(key);
         let development = is_development(env::var("APP_ENV").ok().as_deref());
-        let dev_actor = if development {
-            Some(Actor::new(
-                uuid_var("DEV_USER_ID")?,
-                uuid_var("DEV_WORKSPACE_ID")?,
-                vec!["audit:read".to_string(), "billing:read".to_string()],
-                Channel::Web,
-            ))
-        } else {
-            None
-        };
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
+        let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
                 .map_err(|_| "DATABASE_URL is required".to_string())?,
             addr: addr_from_env(),
             development,
-            dev_actor,
             auth: AuthConfig {
                 keys: auth_keys(&hmac, &encryption, development)?,
                 access_token_keys: access_token_keys(
@@ -63,7 +51,10 @@ impl Config {
                     development,
                 )?,
                 limits: AuthLimits::default(),
-                trusted_proxies: trusted_proxies(&env::var("TRUSTED_PROXIES").unwrap_or_default())?,
+                trusted_proxies: trusted_proxies(
+                    &env::var("TRUSTED_PROXIES").unwrap_or_default(),
+                    development,
+                )?,
                 evolution_webhook_key: gateways.evolution_webhook_key.clone(),
                 phone_code_budget: phone_code_budget(
                     env::var("PHONE_CODE_DAILY_CEILING_CENTS").ok().as_deref(),
@@ -71,18 +62,28 @@ impl Config {
                     &env::var("ALERT_EMAIL").unwrap_or_default(),
                     development,
                 )?,
-                web_url: web_url(&env::var("WEB_URL").unwrap_or_default(), development)?,
+                support_email: required_email(
+                    "NEXT_PUBLIC_SUPPORT_EMAIL",
+                    &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
+                    development,
+                )?,
+                web_url: web_url.clone(),
             },
             gateways,
-            storage: storage()?,
+            storage: storage(&web_url, development)?,
         })
     }
 }
 
-fn storage() -> Result<StorageConfig, String> {
+fn storage(web_url: &str, development: bool) -> Result<StorageConfig, String> {
     let endpoint = required("S3_ENDPOINT")?;
     Ok(StorageConfig {
-        public_endpoint: required("S3_PUBLIC_ENDPOINT").unwrap_or_else(|_| endpoint.clone()),
+        public_endpoint: public_endpoint(
+            &env::var("S3_PUBLIC_ENDPOINT").unwrap_or_default(),
+            &endpoint,
+            web_url,
+            development,
+        )?,
         internal: S3Config {
             endpoint,
             region: required("S3_REGION")?,
@@ -91,6 +92,25 @@ fn storage() -> Result<StorageConfig, String> {
             secret_key: required("S3_SECRET_KEY")?,
         },
     })
+}
+
+fn public_endpoint(
+    value: &str,
+    internal: &str,
+    web_url: &str,
+    development: bool,
+) -> Result<String, String> {
+    if development {
+        return Ok(if value.is_empty() { internal } else { value }.to_string());
+    }
+    let host = |url: &str| {
+        let uri = url.parse::<Uri>().ok()?;
+        Some(uri.host()?.to_ascii_lowercase())
+    };
+    if !is_origin(value, false) || host(value) == host(web_url) {
+        return Err("S3_PUBLIC_ENDPOINT must be the public https address of the bucket, on another host than WEB_URL, without a final slash".to_string());
+    }
+    Ok(value.to_string())
 }
 
 fn required(name: &str) -> Result<String, String> {
@@ -148,8 +168,8 @@ fn access_token_keys(
     })
 }
 
-fn trusted_proxies(value: &str) -> Result<Vec<auth::IpNet>, String> {
-    value
+fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, String> {
+    let networks = value
         .split(',')
         .map(str::trim)
         .filter(|network| !network.is_empty())
@@ -158,7 +178,23 @@ fn trusted_proxies(value: &str) -> Result<Vec<auth::IpNet>, String> {
                 .parse()
                 .map_err(|_| "TRUSTED_PROXIES must be networks like 172.18.0.0/16".to_string())
         })
-        .collect()
+        .collect::<Result<Vec<auth::IpNet>, String>>()?;
+    let is_wide = |network: &auth::IpNet| {
+        network.prefix_len() < if network.addr().is_ipv4() { 24 } else { 64 }
+    };
+    if !development && (networks.is_empty() || networks.iter().any(is_wide)) {
+        return Err("TRUSTED_PROXIES must list only the production proxy, in networks of /24 (IPv4) or /64 (IPv6) at most".to_string());
+    }
+    Ok(networks)
+}
+
+fn required_email(name: &str, value: &str, development: bool) -> Result<Option<Email>, String> {
+    match value.trim() {
+        "" if development => Ok(None),
+        address => Email::parse(address)
+            .map(Some)
+            .map_err(|_| format!("{name} must be a valid e-mail address")),
+    }
 }
 
 fn phone_code_budget(
@@ -167,13 +203,7 @@ fn phone_code_budget(
     alert_email: &str,
     development: bool,
 ) -> Result<PhoneCodeBudget, String> {
-    let alert_email = match alert_email.trim() {
-        "" if development => None,
-        address => Some(
-            Email::parse(address)
-                .map_err(|_| "ALERT_EMAIL must be a valid e-mail address".to_string())?,
-        ),
-    };
+    let alert_email = required_email("ALERT_EMAIL", alert_email, development)?;
     let default = PhoneCodeBudget::default();
     Ok(PhoneCodeBudget {
         daily_ceiling_cents: daily_ceiling_cents.map_or(
@@ -194,7 +224,14 @@ fn phone_code_budget(
 }
 
 fn web_url(value: &str, development: bool) -> Result<String, String> {
-    let is_origin = value.parse::<Uri>().is_ok_and(|uri| {
+    if !is_origin(value, development) {
+        return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
+    }
+    Ok(value.to_string())
+}
+
+fn is_origin(value: &str, development: bool) -> bool {
+    value.parse::<Uri>().is_ok_and(|uri| {
         let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
             return false;
         };
@@ -203,18 +240,7 @@ fn web_url(value: &str, development: bool) -> Result<String, String> {
             && !authority.host().is_empty()
             && !authority.as_str().contains('@')
             && value == format!("{scheme}://{authority}")
-    });
-    if !is_origin {
-        return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
-    }
-    Ok(value.to_string())
-}
-
-fn uuid_var(name: &str) -> Result<Uuid, String> {
-    env::var(name)
-        .ok()
-        .and_then(|value| Uuid::parse_str(&value).ok())
-        .ok_or_else(|| format!("{name} must be a UUID when APP_ENV=development"))
+    })
 }
 
 #[cfg(test)]
@@ -222,7 +248,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_exact_development_value_turns_the_dev_actor_on() {
+    fn only_the_exact_development_value_relaxes_the_checks() {
         assert!(is_development(Some("development")));
         for app_env in [
             Some("Development"),
@@ -236,10 +262,53 @@ mod tests {
     }
 
     #[test]
-    fn trusted_proxies_is_a_list_of_networks_and_empty_by_default() {
-        assert_eq!(trusted_proxies("").unwrap(), vec![]);
-        assert_eq!(trusted_proxies("172.16.0.0/12, fd00::/8").unwrap().len(), 2);
-        assert!(trusted_proxies("172.16.0.0/12, caddy").is_err());
+    fn trusted_proxies_is_a_list_of_networks_required_outside_development() {
+        assert_eq!(trusted_proxies("", true).unwrap(), vec![]);
+        for development in [true, false] {
+            let networks = trusted_proxies("172.18.0.0/24, fd00::/64", development);
+            assert_eq!(networks.unwrap().len(), 2);
+            assert!(trusted_proxies("172.16.0.0/12, caddy", development).is_err());
+        }
+        for value in [
+            "",
+            " , ",
+            "0.0.0.0/1",
+            "10.0.0.0/23",
+            "172.18.0.2/32, fd00::/63",
+        ] {
+            assert!(trusted_proxies(value, false).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_support_address_is_required_outside_development() {
+        let support = |value, development| required_email("SUPPORT", value, development);
+        assert_eq!(support(" ", true).unwrap(), None);
+        assert!(support("suporte@example.com", false).unwrap().is_some());
+        for value in ["", " ", "suporte"] {
+            assert!(support(value, false).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_public_bucket_address_is_https_on_its_own_host_outside_development() {
+        let endpoint = |value, development| {
+            let internal = "http://rustfs:9000";
+            public_endpoint(value, internal, "https://app.example.com", development)
+        };
+        assert_eq!(endpoint("", true).unwrap(), "http://rustfs:9000");
+        assert!(endpoint("http://localhost:9000", true).is_ok());
+        assert!(endpoint("https://files.example.com", false).is_ok());
+        for value in [
+            "",
+            "http://files.example.com",
+            "https://files.example.com/",
+            "files.example.com",
+            "https://app.example.com",
+            "https://APP.example.com:9000",
+        ] {
+            assert!(endpoint(value, false).is_err(), "{value}");
+        }
     }
 
     #[test]

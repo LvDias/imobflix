@@ -131,6 +131,14 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Codes older than the last one used are refused too, and the code that turned the feature on does not sign in.
   - Turning it off deletes the secret and the recovery codes instead of a soft delete: a secret nobody uses should not stay stored. The audit record remains.
   - Audited, when the person has a workspace: on, off and each recovery code used. An unfinished setup is not.
+- **Backend integration (I1a), all reversible.** backend-dev.
+  - Notices of changes wait in `auth.notices`, not in `kernel.outbox`: they exist for people without a workspace, hold the address the change replaced, and a slow e-mail provider must not hold a transaction or delay the audit. A row is deleted when sent, or after 12 attempts (about 6 hours) with an error in the log.
+  - The notice of too many wrong second-step codes goes out at most once per hour and account. Wrong codes while setting it up do not count.
+  - No notice for "recovery codes regenerated": no route does that. Turning the verification off and on sends both notices.
+  - Outside development the API refuses to start without `TRUSTED_PROXIES` (or with a network wider than /24 in IPv4 or /64 in IPv6), `NEXT_PUBLIC_SUPPORT_EMAIL`, or an https `S3_PUBLIC_ENDPOINT` on another host than `WEB_URL`.
+  - Cleanups run at startup and every 6 hours inside the API process. Several processes may run them together.
+  - At most 30 revealed profile values per person and hour.
+  - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

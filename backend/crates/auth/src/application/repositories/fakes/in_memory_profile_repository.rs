@@ -49,7 +49,7 @@ impl ProfileRepository for InMemoryProfileRepository {
             .unwrap()
             .get(&user_id)
             .cloned()
-            .map(|(registration, data)| Profile::restore(user_id, registration, data)))
+            .map(|(registration, data)| Profile::restore(registration, data)))
     }
 
     async fn save_step(

@@ -4,6 +4,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_notice_repository::insert_notice;
 use crate::application::repositories::traits::{NewPassword, PasswordRepository};
 use crate::enterprise::entities::PasswordRecovery;
 
@@ -44,6 +45,7 @@ async fn replace_password(
     if let Some(event) = new.event {
         outbox::publish(&mut tx, event).await?;
     }
+    insert_notice(&mut tx, new.notice).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -134,6 +136,7 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::traits::UserRepository;
+    use crate::enterprise::entities::{Notice, NoticeKind};
     use crate::infra::database::PostgresUserRepository;
     use crate::test_support::insert_user;
 
@@ -153,11 +156,22 @@ mod tests {
             .unwrap()
     }
 
-    fn new_password(user_id: Uuid) -> NewPassword<'static> {
-        NewPassword {
+    fn notice(user_id: Uuid) -> Notice {
+        Notice {
+            id: Uuid::now_v7(),
             user_id,
+            kind: NoticeKind::PasswordChanged,
+            recipient: "ana@example.com".into(),
+            occurred_at: clock::now(),
+        }
+    }
+
+    fn new_password(notice: &Notice) -> NewPassword<'_> {
+        NewPassword {
+            user_id: notice.user_id,
             password_hash: "new",
             event: None,
+            notice,
             now: clock::now(),
         }
     }
@@ -172,16 +186,26 @@ mod tests {
             repository.save_recovery(&recovery).await.unwrap();
         }
 
-        assert!(!repository.reset(&new_password(ana), "bia").await.unwrap());
         assert!(
             !repository
-                .change(&new_password(ana), "fake:old", Uuid::now_v7())
+                .reset(&new_password(&notice(ana)), "bia")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !repository
+                .change(&new_password(&notice(ana)), "fake:old", Uuid::now_v7())
                 .await
                 .unwrap()
         );
         assert_eq!(hashes(&pool).await, ["fake:senhalonga1!"; 2]);
 
-        assert!(repository.reset(&new_password(ana), "ana").await.unwrap());
+        assert!(
+            repository
+                .reset(&new_password(&notice(ana)), "ana")
+                .await
+                .unwrap()
+        );
         assert_eq!(hashes(&pool).await, ["new", "fake:senhalonga1!"]);
         let still_open = repository.find_recovering_user("bia", clock::now()).await;
         assert_eq!(still_open.unwrap(), Some(bia));
@@ -214,13 +238,15 @@ mod tests {
         ] {
             sqlx::query(broken).execute(&pool).await.unwrap();
             assert_eq!(find("second").await, None, "{broken}");
-            let reset = repository.reset(&new_password(ana), "second").await;
+            let reset = repository
+                .reset(&new_password(&notice(ana)), "second")
+                .await;
             assert!(!reset.unwrap(), "{broken}");
             sqlx::query(restored).execute(&pool).await.unwrap();
         }
         assert!(
             repository
-                .reset(&new_password(ana), "second")
+                .reset(&new_password(&notice(ana)), "second")
                 .await
                 .unwrap()
         );

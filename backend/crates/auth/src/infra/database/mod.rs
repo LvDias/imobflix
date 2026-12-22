@@ -1,7 +1,9 @@
+mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
 mod postgres_invitation_repository;
 mod postgres_member_repository;
 mod postgres_membership_repository;
+mod postgres_notice_repository;
 mod postgres_password_repository;
 mod postgres_profile_repository;
 mod postgres_rate_limit_repository;
@@ -11,10 +13,12 @@ mod postgres_two_factor_repository;
 mod postgres_user_repository;
 mod postgres_workspace_repository;
 
+pub use postgres_cleanup_repository::PostgresCleanupRepository;
 pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
 pub use postgres_member_repository::PostgresMemberRepository;
 pub use postgres_membership_repository::PostgresMembershipRepository;
+pub use postgres_notice_repository::PostgresNoticeRepository;
 pub use postgres_password_repository::PostgresPasswordRepository;
 pub use postgres_profile_repository::PostgresProfileRepository;
 pub use postgres_rate_limit_repository::PostgresRateLimitRepository;

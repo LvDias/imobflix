@@ -32,7 +32,10 @@ pub fn protect(router: Router, context: &AuthContext) -> Router {
     };
     router
         .layer(middleware::from_fn_with_state(authentication, authenticate))
-        .layer(middleware::from_fn(refuse_cross_site_writes))
+        .layer(middleware::from_fn_with_state(
+            Arc::<str>::from(context.config.web_url.as_str()),
+            refuse_cross_site_writes,
+        ))
 }
 
 async fn authenticate(
@@ -63,30 +66,28 @@ async fn authenticate(
     Ok(next.run(request).await)
 }
 
-async fn refuse_cross_site_writes(request: Request, next: Next) -> Result<Response, UseCaseError> {
+async fn refuse_cross_site_writes(
+    State(web_url): State<Arc<str>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
     if request.method().is_safe()
         || request.uri().path() == PROVIDER_WEBHOOK
-        || is_same_origin(request.headers())
+        || is_same_origin(request.headers(), &web_url)
     {
         return Ok(next.run(request).await);
     }
     Err(UseCaseError::Forbidden)
 }
 
-fn is_same_origin(headers: &HeaderMap) -> bool {
+fn is_same_origin(headers: &HeaderMap, web_url: &str) -> bool {
     if let Some(site) = headers.get(SEC_FETCH_SITE) {
         return site == "same-origin";
     }
-    let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
-    let origin = text(header::ORIGIN).and_then(|origin| {
-        origin
-            .strip_prefix("https://")
-            .or_else(|| origin.strip_prefix("http://"))
-    });
-    match (origin, text(header::HOST)) {
-        (Some(origin), Some(host)) => origin.eq_ignore_ascii_case(host),
-        _ => false,
-    }
+    headers
+        .get(header::ORIGIN)
+        .and_then(|origin| origin.to_str().ok())
+        .is_some_and(|origin| origin.eq_ignore_ascii_case(web_url))
 }
 
 #[cfg(test)]
@@ -104,7 +105,8 @@ mod tests {
             (Some("cross-site"), Some("https://app.example"), false),
             (Some("none"), None, false),
             (None, Some("https://app.example"), true),
-            (None, Some("http://APP.example"), true),
+            (None, Some("https://APP.example"), true),
+            (None, Some("http://app.example"), false),
             (None, Some("https://evil.example"), false),
             (None, Some("https://app.example.evil.example"), false),
             (None, Some("https://app.example:8443"), false),
@@ -112,7 +114,6 @@ mod tests {
             (None, None, false),
         ] {
             let mut headers = HeaderMap::new();
-            headers.insert(header::HOST, HeaderValue::from_static("app.example"));
             if let Some(value) = sec_fetch_site {
                 headers.insert(SEC_FETCH_SITE, HeaderValue::from_static(value));
             }
@@ -120,7 +121,7 @@ mod tests {
                 headers.insert(header::ORIGIN, HeaderValue::from_static(value));
             }
             assert_eq!(
-                is_same_origin(&headers),
+                is_same_origin(&headers, "https://app.example"),
                 accepted,
                 "{sec_fetch_site:?} {origin:?}"
             );

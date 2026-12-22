@@ -29,6 +29,7 @@ pub trait Storage: Send + Sync {
         expires_in: Duration,
     ) -> Result<String, UseCaseError>;
     async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError>;
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError>;
 }
 
 pub struct S3Config {
@@ -140,6 +141,23 @@ impl Storage for S3Storage {
             .map_err(external)?;
         Ok(())
     }
+
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        let mut pages = self
+            .client
+            .list_objects_v2()
+            .bucket(&self.bucket)
+            .prefix(scoped_key(workspace_id, folder)? + "/")
+            .into_paginator()
+            .send();
+        let root = format!("{workspace_id}/");
+        let mut keys = Vec::new();
+        while let Some(page) = pages.try_next().await.map_err(external)? {
+            let found = page.contents().iter().filter_map(|object| object.key());
+            keys.extend(found.filter_map(|key| Some(key.strip_prefix(&root)?.to_string())));
+        }
+        Ok(keys)
+    }
 }
 
 struct StoredObject {
@@ -211,6 +229,17 @@ impl Storage for InMemoryStorage {
     async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
         self.objects()?.remove(&scoped_key(workspace_id, key)?);
         Ok(())
+    }
+
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        let prefix = scoped_key(workspace_id, folder)? + "/";
+        let root = format!("{workspace_id}/");
+        Ok(self
+            .objects()?
+            .keys()
+            .filter(|key| key.starts_with(&prefix))
+            .filter_map(|key| Some(key.strip_prefix(&root)?.to_string()))
+            .collect())
     }
 }
 
@@ -291,6 +320,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn s3_storage_lists_every_page_of_one_folder_of_the_workspace() {
+        let workspace_id = Uuid::now_v7();
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(2);
+        let server = axum::Router::new().fallback(async move |uri: axum::http::Uri| {
+            let query = uri.query().unwrap_or_default().to_string();
+            let (name, more) = if query.contains("continuation-token=next") {
+                ("b", "<IsTruncated>false</IsTruncated>")
+            } else {
+                (
+                    "a",
+                    "<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>",
+                )
+            };
+            sender.send(query).await.unwrap();
+            format!(
+                "<ListBucketResult>{more}<Contents><Key>{workspace_id}/profiles/{name}.jpg</Key></Contents></ListBucketResult>"
+            )
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(listener, server).await.unwrap() });
+        let storage = S3Storage::new(S3Config {
+            endpoint,
+            region: "us-east-1".into(),
+            bucket: "imobflix".into(),
+            access_key: "dev-access".into(),
+            secret_key: "dev-secret".into(),
+        });
+
+        let keys = storage.list(workspace_id, "profiles").await.unwrap();
+
+        assert_eq!(keys, ["profiles/a.jpg", "profiles/b.jpg"]);
+        let query = receiver.recv().await.unwrap();
+        assert!(query.contains(&format!("prefix={workspace_id}%2Fprofiles%2F")));
+    }
+
+    #[tokio::test]
     async fn s3_storage_signs_path_style_urls_under_the_workspace_without_network() {
         let workspace_id = Uuid::now_v7();
         let url = s3_storage()
@@ -352,6 +418,7 @@ mod tests {
                     "key",
                 );
                 assert_invalid(storage.delete(workspace_id, key).await, "key");
+                assert_invalid(storage.list(workspace_id, key).await, "key");
             }
         }
     }

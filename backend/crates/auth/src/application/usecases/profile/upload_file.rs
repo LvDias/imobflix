@@ -110,6 +110,10 @@ mod tests {
             self.0.lock().unwrap().retain(|kept| kept != key);
             Ok(())
         }
+
+        async fn list(&self, _: Uuid, _: &str) -> Result<Vec<String>, UseCaseError> {
+            Ok(self.0.lock().unwrap().clone())
+        }
     }
 
     fn request(bytes: &[u8]) -> UploadProfileFileRequest {

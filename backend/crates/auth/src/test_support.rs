@@ -46,6 +46,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         evolution_webhook_key: None,
         phone_code_budget: PhoneCodeBudget::default(),
         web_url: WEB_URL.into(),
+        support_email: None,
     };
     let mut context = AuthContext::new(
         pool,

@@ -12,7 +12,8 @@ pub struct LimitHit {
 
 #[async_trait]
 pub trait RateLimitRepository: Send + Sync {
-    async fn admit_all(&self, hits: &[LimitHit], now: OffsetDateTime) -> Result<(), UseCaseError>;
+    async fn admit_all(&self, hits: &[LimitHit], now: OffsetDateTime)
+    -> Result<bool, UseCaseError>;
 
     async fn release_all(&self, hits: &[LimitHit], at: OffsetDateTime) -> Result<(), UseCaseError>;
 }

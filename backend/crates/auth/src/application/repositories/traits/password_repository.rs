@@ -3,12 +3,13 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::PasswordRecovery;
+use crate::enterprise::entities::{Notice, PasswordRecovery};
 
 pub struct NewPassword<'a> {
     pub user_id: Uuid,
     pub password_hash: &'a str,
     pub event: Option<&'a OutboxEvent>,
+    pub notice: &'a Notice,
     pub now: OffsetDateTime,
 }
 

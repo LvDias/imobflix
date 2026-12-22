@@ -4,8 +4,9 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_notice_repository::insert_notice;
 use crate::application::repositories::traits::TwoFactorRepository;
-use crate::enterprise::entities::{RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
 
 pub struct PostgresTwoFactorRepository {
     pool: PgPool,
@@ -123,6 +124,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         recovery_codes: &[RecoveryCode],
         now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let enabled = sqlx::query(
@@ -152,6 +154,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         if let Some(event) = event {
             outbox::publish(&mut tx, event).await?;
         }
+        insert_notice(&mut tx, notice).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -180,6 +183,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         factor: SecondFactor,
         now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         if consume(&mut tx, id, factor, now).await?.is_none() {
@@ -192,6 +196,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         if let Some(event) = event {
             outbox::publish(&mut tx, event).await?;
         }
+        insert_notice(&mut tx, notice).await?;
         tx.commit().await?;
         Ok(true)
     }

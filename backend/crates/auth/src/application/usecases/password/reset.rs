@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
 
-use super::{ChangedPassword, RECOVERY_TOKEN, password_event};
+use super::{RECOVERY_TOKEN, password_event};
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::repositories::traits::{
     MembershipRepository, NewPassword, PasswordRepository, UserRepository,
 };
+use crate::enterprise::entities::{Notice, NoticeKind};
 use crate::enterprise::value_objects::Password;
 
 const INVALID_LINK: UseCaseError = UseCaseError::NotFound("password recovery");
@@ -14,10 +15,6 @@ const INVALID_LINK: UseCaseError = UseCaseError::NotFound("password recovery");
 pub struct ResetPasswordRequest {
     pub token: String,
     pub password: String,
-}
-
-pub struct ResetPasswordResponse {
-    pub data: ChangedPassword,
 }
 
 pub struct ResetPasswordUseCase {
@@ -29,10 +26,7 @@ pub struct ResetPasswordUseCase {
 }
 
 impl ResetPasswordUseCase {
-    pub async fn handle(
-        &self,
-        request: ResetPasswordRequest,
-    ) -> Result<ResetPasswordResponse, UseCaseError> {
+    pub async fn handle(&self, request: ResetPasswordRequest) -> Result<(), UseCaseError> {
         let token_hash = self.secrets.hash(RECOVERY_TOKEN, &request.token);
         let user_id = self
             .password_repository
@@ -60,6 +54,7 @@ impl ResetPasswordUseCase {
                     user_id,
                     password_hash: &password_hash,
                     event: event.as_ref(),
+                    notice: &Notice::new(&user, NoticeKind::PasswordChanged, now),
                     now,
                 },
                 &token_hash,
@@ -68,12 +63,7 @@ impl ResetPasswordUseCase {
         if !was_reset {
             return Err(INVALID_LINK);
         }
-        Ok(ResetPasswordResponse {
-            data: ChangedPassword {
-                email: user.email().clone(),
-                at: now,
-            },
-        })
+        Ok(())
     }
 }
 
@@ -117,7 +107,7 @@ mod tests {
                 password: password.into(),
             };
             let result = use_case.handle(request).await;
-            result.map(|_| ()).map_err(|error| error.status().as_u16())
+            result.map_err(|error| error.status().as_u16())
         };
 
         let of_another_user = format!("{}.good", uuid::Uuid::now_v7().simple());
@@ -142,5 +132,6 @@ mod tests {
                 kept_session_id: None,
             }]
         );
+        assert_eq!(passwords.stored().notices.len(), 1);
     }
 }

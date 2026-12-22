@@ -7,7 +7,7 @@ use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{
     BankDetails, Contact, Creci, Identification, Presentation, Profile, ServiceArea, StepData,
 };
-use crate::enterprise::value_objects::{AccountType, Document, PixKey, ProfileStep};
+use crate::enterprise::value_objects::{AccountType, Document, PixKey};
 
 pub type SensitiveChange<T> = Option<Option<T>>;
 
@@ -221,6 +221,7 @@ mod tests {
 
     use super::super::test_support::{Fixture, fixture, stranger};
     use super::*;
+    use crate::enterprise::value_objects::ProfileStep;
 
     fn text(value: &str) -> Option<String> {
         Some(value.into())

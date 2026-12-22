@@ -20,19 +20,93 @@ use uuid::Uuid;
 
 use crate::{dispatcher, healthcheck, http, migrate};
 
-fn dev_actor(workspace_id: Uuid) -> Actor {
-    Actor::new(
-        Uuid::now_v7(),
-        workspace_id,
-        vec!["audit:read".into(), "billing:read".into()],
-        Channel::Web,
-    )
+const PASSWORD: &str = "senhalonga1!";
+const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
+
+struct Person {
+    email: &'static str,
+    user_id: Uuid,
+    workspace_id: Uuid,
 }
 
-fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
+impl Person {
+    async fn ana(pool: &PgPool) -> Self {
+        Self::insert(
+            pool,
+            "ana@example.com",
+            "+5562900000001",
+            "52998224725",
+            "owner",
+        )
+        .await
+    }
+
+    async fn bia(pool: &PgPool, role: &str) -> Self {
+        Self::insert(
+            pool,
+            "bia@example.com",
+            "+5562900000002",
+            "11144477735",
+            role,
+        )
+        .await
+    }
+
+    async fn insert(
+        pool: &PgPool,
+        email: &'static str,
+        phone: &str,
+        document: &str,
+        role: &str,
+    ) -> Self {
+        let [user_id, workspace_id] = [Uuid::now_v7(), Uuid::now_v7()];
+        sqlx::query(
+            "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+             VALUES ($1, 'Pessoa Inventada', $2, $2, $3, $4, now(), now(), now(), now())",
+        )
+        .bind(user_id)
+        .bind(email)
+        .bind(phone)
+        .bind(PASSWORD_HASH)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
+             VALUES ($1, 'Imobiliária Inventada', 'cpf', $2, now(), now())",
+        )
+        .bind(workspace_id)
+        .bind(document)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(workspace_id)
+        .bind(user_id)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+        Self {
+            email,
+            user_id,
+            workspace_id,
+        }
+    }
+
+    async fn sign_in(&self, router: &Router) -> String {
+        let body = json!({ "email": self.email, "password": PASSWORD });
+        send(router, "POST", "/api/sign-in", "", body).await.0
+    }
+}
+
+fn router(pool: PgPool) -> Router {
     router_with(
         pool,
-        dev_actor,
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
     )
@@ -40,7 +114,6 @@ fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
 
 fn router_with(
     pool: PgPool,
-    dev_actor: Option<Actor>,
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
@@ -55,12 +128,13 @@ fn router_with(
             evolution_webhook_key: None,
             phone_code_budget: PhoneCodeBudget::default(),
             web_url: "http://localhost:3000".into(),
+            support_email: None,
         },
         email_gateway,
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
     );
-    http::router(pool, auth, dev_actor)
+    http::router(pool, auth)
 }
 
 fn unreachable_pool() -> PgPool {
@@ -70,8 +144,14 @@ fn unreachable_pool() -> PgPool {
 }
 
 async fn get(router: Router, uri: &str) -> (StatusCode, Value) {
+    get_as(&router, "", uri).await
+}
+
+async fn get_as(router: &Router, cookies: &str, uri: &str) -> (StatusCode, Value) {
+    let request = Request::get(uri).header(header::COOKIE, cookies);
     let response = router
-        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -83,34 +163,42 @@ async fn get(router: Router, uri: &str) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn audit_records_return_401_outside_development() {
-    let (status, body) = get(router(unreachable_pool(), None), "/api/audit-records").await;
+async fn audit_records_return_401_when_signed_out() {
+    let (status, body) = get(router(unreachable_pool()), "/api/audit-records").await;
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["error"]["code"], "unauthorized");
 }
 
-#[tokio::test]
-async fn per_page_above_100_returns_422_on_per_page() {
-    let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
+#[sqlx::test(migrations = false)]
+async fn a_limit_out_of_range_returns_422_on_its_field(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let long_entity = format!("entity={}", "a".repeat(65));
 
-    let (status, body) = get(router, "/api/audit-records?per_page=101").await;
+    for (query, field) in [("per_page=101", "per_page"), (&long_entity, "entity")] {
+        let uri = format!("/api/audit-records?{query}");
+        let (status, body) = get_as(&router, &session, &uri).await;
 
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["error"]["field"], "per_page");
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["error"]["field"], field);
+    }
 }
 
-#[tokio::test]
-async fn malformed_query_returns_422_on_the_offending_field() {
+#[sqlx::test(migrations = false)]
+async fn malformed_query_returns_422_on_the_offending_field(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
     for (query, field) in [
         ("page=-1", json!("page")),
         ("per_page=abc", json!("per_page")),
         ("entity=property&entity_id=nope", json!("entity_id")),
         ("page=1&page=2", Value::Null),
     ] {
-        let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
-
-        let (status, body) = get(router, &format!("/api/audit-records?{query}")).await;
+        let uri = format!("/api/audit-records?{query}");
+        let (status, body) = get_as(&router, &session, &uri).await;
 
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");
         assert_eq!(
@@ -123,20 +211,6 @@ async fn malformed_query_returns_422_on_the_offending_field() {
             "{query}"
         );
     }
-}
-
-#[tokio::test]
-async fn entity_above_64_chars_returns_422_on_entity() {
-    let router = router(unreachable_pool(), Some(dev_actor(Uuid::now_v7())));
-
-    let (status, body) = get(
-        router,
-        &format!("/api/audit-records?entity={}", "a".repeat(65)),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["error"]["field"], "entity");
 }
 
 #[tokio::test]
@@ -171,10 +245,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
             .header("sec-fetch-site", "same-origin")
             .body(Body::empty())
             .unwrap();
-        let response = router(unreachable_pool(), None)
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response = router(unreachable_pool()).oneshot(request).await.unwrap();
 
         assert_eq!(response.status().as_u16(), status, "{method} {uri}");
         if status == 405 {
@@ -219,7 +290,9 @@ fn openapi_documents_every_route() {
 #[sqlx::test(migrations = false)]
 async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let workspace_id = Uuid::now_v7();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let workspace_id = ana.workspace_id;
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let event = AuditEntry::new(
         &writer,
@@ -259,11 +332,9 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
         .unwrap();
     assert_eq!(stored, 1);
 
-    let (status, body) = get(
-        router(pool.clone(), Some(dev_actor(workspace_id))),
-        "/api/audit-records",
-    )
-    .await;
+    let router = router(pool);
+    let session = ana.sign_in(&router).await;
+    let (status, body) = get_as(&router, &session, "/api/audit-records").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body["meta"],
@@ -273,32 +344,26 @@ async fn audit_recorded_event_is_stored_once_even_if_dispatched_twice(pool: PgPo
     assert_eq!(body["data"][0]["channel"], "web");
 
     let id = body["data"][0]["id"].as_str().unwrap();
-    let (status, _) = get(
-        router(pool.clone(), Some(dev_actor(workspace_id))),
-        &format!("/api/audit-records/{id}"),
-    )
-    .await;
+    let uri = format!("/api/audit-records/{id}");
+    let (status, _) = get_as(&router, &session, &uri).await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = get(
-        router(pool, Some(dev_actor(Uuid::now_v7()))),
-        &format!("/api/audit-records/{id}"),
-    )
-    .await;
+    let session = bia.sign_in(&router).await;
+    let (status, _) = get_as(&router, &session, &uri).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrations = false)]
 async fn health_checks_the_database(pool: PgPool) {
-    let (status, body) = get(router(pool, None), "/api/health").await;
+    let (status, body) = get(router(pool), "/api/health").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
 }
 
 #[tokio::test]
-async fn audit_record_by_id_returns_401_outside_development() {
+async fn audit_record_by_id_returns_401_when_signed_out() {
     let (status, body) = get(
-        router(unreachable_pool(), None),
+        router(unreachable_pool()),
         &format!("/api/audit-records/{}", Uuid::now_v7()),
     )
     .await;
@@ -497,7 +562,7 @@ async fn retry_delay_doubles_up_to_one_hour(pool: PgPool) {
 async fn healthcheck_passes_only_when_the_api_answers_200(pool: PgPool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
-    let router = router(pool.clone(), None);
+    let router = router(pool.clone());
     let server = tokio::spawn(async move { axum::serve(listener, router).await });
     let check = |addr: String| async move {
         tokio::task::spawn_blocking(move || healthcheck::run(&addr))
@@ -524,18 +589,17 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
     pool: PgPool,
 ) {
     migrate(&pool).await.unwrap();
-    let workspace_id = Uuid::now_v7();
-    let other_workspace_id = Uuid::now_v7();
-    let subscription = async |workspace_id| {
-        let (status, body) = get(
-            router(pool.clone(), Some(dev_actor(workspace_id))),
-            "/api/subscription",
-        )
-        .await;
+    let router = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let workspace_id = ana.workspace_id;
+    let ana = ana.sign_in(&router).await;
+    let bia = Person::bia(&pool, "owner").await.sign_in(&router).await;
+    let subscription = async |session: &str| {
+        let (status, body) = get_as(&router, session, "/api/subscription").await;
         assert_eq!(status, StatusCode::OK);
         body["data"].clone()
     };
-    let preparing = subscription(workspace_id).await;
+    let preparing = subscription(&ana).await;
     assert_eq!(preparing["status"], "preparing");
     assert_eq!(preparing["plan"], Value::Null);
     assert_eq!(preparing["usage"]["published_properties"], 0);
@@ -558,11 +622,12 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
         .await
         .unwrap();
     assert_eq!(stored, vec![workspace_id]);
-    let audited: Vec<(Uuid, String, String, String)> =
-        sqlx::query_as("SELECT workspace_id, channel, action, entity FROM audit.records")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let audited: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT workspace_id, channel, action, entity FROM audit.records WHERE entity <> 'session'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         audited,
         vec![(
@@ -573,22 +638,22 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
         )]
     );
 
-    let ready = subscription(workspace_id).await;
+    let ready = subscription(&ana).await;
     assert_eq!(ready["status"], "active");
     assert!(ready["plan"]["name"].is_string());
     assert_eq!(ready["plan"]["published_properties_limit"], Value::Null);
     assert_eq!(ready["plan"]["received_leads_limit"], Value::Null);
     assert_eq!(ready["plan"].as_object().unwrap().len(), 3);
-    assert_eq!(
-        subscription(other_workspace_id).await["status"],
-        "preparing"
-    );
+    assert_eq!(subscription(&bia).await["status"], "preparing");
 }
 
 #[sqlx::test(migrations = false)]
 async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let workspace_id = Uuid::now_v7();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let router = router(pool.clone());
+    let workspace_id = ana.workspace_id;
     let consumer = billing::UsageConsumer::new(pool.clone());
     let published = outbox::OutboxEvent::new(workspace_id, "invented.published", json!({}));
     let lead = outbox::OutboxEvent::new(workspace_id, "invented.lead", json!({}));
@@ -603,12 +668,9 @@ async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: 
             .unwrap();
     }
 
-    for (workspace_id, count) in [(workspace_id, 1), (Uuid::now_v7(), 0)] {
-        let (status, body) = get(
-            router(pool.clone(), Some(dev_actor(workspace_id))),
-            "/api/subscription",
-        )
-        .await;
+    for (person, count) in [(ana, 1), (bia, 0)] {
+        let session = person.sign_in(&router).await;
+        let (status, body) = get_as(&router, &session, "/api/subscription").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["data"]["usage"]["published_properties"], count);
         assert_eq!(body["data"]["usage"]["received_leads"], count);
@@ -616,24 +678,43 @@ async fn usage_counts_each_invented_event_once_and_only_for_its_workspace(pool: 
 }
 
 #[tokio::test]
-async fn subscription_returns_401_outside_development_and_403_without_billing_read() {
-    let (status, body) = get(router(unreachable_pool(), None), "/api/subscription").await;
+async fn subscription_returns_401_when_signed_out() {
+    let (status, body) = get(router(unreachable_pool()), "/api/subscription").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["error"]["code"], "unauthorized");
+}
 
-    let reader = Actor::new(
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        vec!["audit:read".into()],
-        Channel::Web,
-    );
-    let (status, body) = get(
-        router(unreachable_pool(), Some(reader)),
-        "/api/subscription",
-    )
-    .await;
+#[sqlx::test(migrations = false)]
+async fn subscription_returns_403_without_billing_read(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let session = Person::bia(&pool, "broker").await.sign_in(&router).await;
+
+    let (status, body) = get_as(&router, &session, "/api/subscription").await;
+
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"]["code"], "forbidden");
+}
+
+#[tokio::test]
+async fn no_answer_of_the_api_may_be_cached() {
+    for (method, uri, site, status) in [
+        ("GET", "/api/openapi.json", "same-origin", 200),
+        ("GET", "/api/me", "same-origin", 401),
+        ("POST", "/api/sign-out", "cross-site", 403),
+        ("GET", "/api/nope", "same-origin", 404),
+        ("GET", "/nope", "same-origin", 404),
+        ("DELETE", "/api/health", "same-origin", 405),
+        ("GET", "/api/health", "same-origin", 500),
+    ] {
+        let request = Request::builder().method(method).uri(uri);
+        let request = request.header("sec-fetch-site", site).body(Body::empty());
+        let response = router(unreachable_pool()).oneshot(request.unwrap()).await;
+        let response = response.unwrap();
+
+        assert_eq!(response.status().as_u16(), status, "{method} {uri}");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    }
 }
 
 async fn post(router: &Router, uri: &str, cookies: &str, body: Value) -> (StatusCode, String) {
@@ -663,7 +744,6 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
     let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
     let router = router_with(
         pool.clone(),
-        None,
         email_gateway.clone(),
         whatsapp_gateway.clone(),
     );
@@ -672,7 +752,8 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
         "email": "ana@example.com",
         "phone": "62900000001",
         "password": "senhalonga1!",
-        "terms": true
+        "terms": true,
+        "terms_version": "0.1"
     });
     let (status, sign_up) = post(&router, "/api/sign-ups", "", body).await;
     assert!(status.is_success());
@@ -742,17 +823,8 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
 #[sqlx::test(migrations = false)]
 async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let workspace_id = Uuid::now_v7();
-    let actor = dev_actor(workspace_id);
-    sqlx::query(
-        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, created_at, updated_at) \
-         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', 'x', now(), now())",
-    )
-    .bind(actor.user_id())
-    .execute(&pool)
-    .await
-    .unwrap();
-    let router = router(pool.clone(), Some(actor));
+    let router = router(pool.clone());
+    let session = Person::bia(&pool, "owner").await.sign_in(&router).await;
     for (method, path, body) in [
         (
             "PUT",
@@ -790,24 +862,17 @@ async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(p
             json!({ "field": "pix_key" }),
         ),
     ] {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header("content-type", "application/json")
-            .header("sec-fetch-site", "same-origin")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = router.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        send(&router, method, path, &session, body).await;
     }
 
     let consumers = dispatcher::Consumers::new(&pool);
     while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
 
-    let records: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.records")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let records: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE entity <> 'session'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(records, 6);
     let stored: String = sqlx::query_scalar(
         "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
@@ -868,42 +933,13 @@ async fn send(
 
 #[sqlx::test(migrations = false)]
 async fn changed_contacts_reach_neither_the_outbox_nor_the_audit_records_unmasked(pool: PgPool) {
-    const PASSWORD: &str = "senhalonga1!";
-    const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
     migrate(&pool).await.unwrap();
-    let [user_id, workspace_id] = [Uuid::now_v7(), Uuid::now_v7()];
-    sqlx::query(
-        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
-         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', $2, now(), now(), now(), now())",
-    )
-    .bind(user_id)
-    .bind(PASSWORD_HASH)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
-         VALUES ($1, 'Imobiliária Inventada', 'cpf', '52998224725', now(), now())",
-    )
-    .bind(workspace_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
-         VALUES ($1, $2, $3, 'owner', now(), now())",
-    )
-    .bind(Uuid::now_v7())
-    .bind(workspace_id)
-    .bind(user_id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let ana = Person::ana(&pool).await;
+    let [user_id, workspace_id] = [ana.user_id, ana.workspace_id];
     let emails = Arc::new(InMemoryEmailGateway::default());
     let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
-    let router = router_with(pool.clone(), None, emails.clone(), whatsapp.clone());
-    let body = json!({ "email": "ana@example.com", "password": PASSWORD });
-    let (session, _) = send(&router, "POST", "/api/sign-in", "", body).await;
+    let router = router_with(pool.clone(), emails.clone(), whatsapp.clone());
+    let session = ana.sign_in(&router).await;
 
     let body = json!({ "email": "nova.ana@example.com", "current_password": PASSWORD });
     send(&router, "PUT", "/api/contact-changes/email", &session, body).await;
@@ -994,41 +1030,11 @@ fn totp(secret: &str) -> String {
 
 #[sqlx::test(migrations = false)]
 async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
-    const PASSWORD: &str = "senhalonga1!";
-    const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
     migrate(&pool).await.unwrap();
-    let [user_id, workspace_id] = [Uuid::now_v7(), Uuid::now_v7()];
-    sqlx::query(
-        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
-         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', $2, now(), now(), now(), now())",
-    )
-    .bind(user_id)
-    .bind(PASSWORD_HASH)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
-         VALUES ($1, 'Imobiliária Inventada', 'cpf', '52998224725', now(), now())",
-    )
-    .bind(workspace_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
-         VALUES ($1, $2, $3, 'owner', now(), now())",
-    )
-    .bind(Uuid::now_v7())
-    .bind(workspace_id)
-    .bind(user_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let router = router(pool.clone(), None);
-    let password = json!({ "email": "ana@example.com", "password": PASSWORD });
-
-    let (session, _) = send(&router, "POST", "/api/sign-in", "", password.clone()).await;
+    let ana = Person::ana(&pool).await;
+    let [user_id, workspace_id] = [ana.user_id, ana.workspace_id];
+    let router = router(pool.clone());
+    let session = ana.sign_in(&router).await;
     let body = json!({ "current_password": PASSWORD });
     let (_, setup) = send(&router, "POST", "/api/two-factor", &session, body).await;
     let secret = setup["data"]["secret"].as_str().unwrap();
@@ -1037,7 +1043,7 @@ async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool:
     let (_, confirmed) = send(&router, "POST", "/api/two-factor/confirm", &session, body).await;
     let codes: Vec<String> =
         serde_json::from_value(confirmed["data"]["recovery_codes"].clone()).unwrap();
-    let (pending, _) = send(&router, "POST", "/api/sign-in", "", password).await;
+    let pending = ana.sign_in(&router).await;
     let body = json!({ "code": codes[0] });
     send(&router, "POST", "/api/sign-in/second-step", &pending, body).await;
     let body = json!({ "current_password": PASSWORD, "code": codes[1] });

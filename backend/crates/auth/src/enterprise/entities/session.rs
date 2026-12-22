@@ -20,6 +20,7 @@ pub enum RefreshTokenState {
 
 impl Session {
     pub const IDLE_LIFETIME: Duration = Duration::days(30);
+    pub const ABSOLUTE_LIFETIME: Duration = Duration::days(90);
     pub const CONCURRENT_REFRESH_WINDOW: Duration = Duration::seconds(10);
 
     pub fn new(user_id: Uuid, device: Device, now: OffsetDateTime) -> Self {
@@ -53,6 +54,10 @@ impl Session {
 
     pub fn idle_cutoff(now: OffsetDateTime) -> OffsetDateTime {
         now - Self::IDLE_LIFETIME
+    }
+
+    pub fn start_cutoff(now: OffsetDateTime) -> OffsetDateTime {
+        now - Self::ABSOLUTE_LIFETIME
     }
 
     pub fn refresh_token_state(

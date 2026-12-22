@@ -12,6 +12,8 @@ pub struct AuthLimits {
     pub failed_sign_ins_per_email: RateLimit,
     pub failed_sign_ins_per_ip: RateLimit,
     pub wrong_second_factors_per_user: RateLimit,
+    pub second_step_notices_per_user: RateLimit,
+    pub reveals_per_user: RateLimit,
     pub recovery_emails_per_email: RateLimit,
     pub recovery_requests_per_ip: RateLimit,
     pub refused_documents_per_user: RateLimit,
@@ -47,6 +49,12 @@ impl Default for AuthLimits {
                 5,
                 quarter_hour,
             ),
+            second_step_notices_per_user: RateLimit::rolling(
+                "second_step_notices_per_user",
+                1,
+                Duration::HOUR,
+            ),
+            reveals_per_user: RateLimit::rolling("reveals_per_user", 30, Duration::HOUR),
             recovery_emails_per_email: RateLimit::rolling(
                 "recovery_emails_per_email",
                 3,

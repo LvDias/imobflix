@@ -71,10 +71,13 @@ impl VerifySecondStepUseCase {
             .filter(|two_factor| two_factor.is_enabled())
             .ok_or(UseCaseError::Unauthorized)?;
         let reservation = self.codes.reserve_attempt(user_id, now).await?;
-        let factor = self
-            .codes
-            .find(&two_factor, &request.code, now)?
-            .ok_or(UseCaseError::CodeInvalid)?;
+        let refusal = || {
+            self.codes
+                .refuse_attempt(&user, &reservation, now, UseCaseError::CodeInvalid)
+        };
+        let Some(factor) = self.codes.find(&two_factor, &request.code, now)? else {
+            return Err(refusal().await);
+        };
         let is_recovery_code = matches!(factor, SecondFactor::RecoveryCode { .. });
         let event = if is_recovery_code {
             two_factor_event(
@@ -88,11 +91,13 @@ impl VerifySecondStepUseCase {
         } else {
             None
         };
-        let left = self
+        let Some(left) = self
             .two_factor_repository
             .consume(two_factor.id(), factor, now, event.as_ref())
             .await?
-            .ok_or(UseCaseError::CodeInvalid)?;
+        else {
+            return Err(refusal().await);
+        };
         self.codes.release_attempt(reservation).await?;
 
         let device = Device::from_user_agent(&request.user_agent);
@@ -111,6 +116,7 @@ mod tests {
     use super::*;
     use crate::application::pending_flow::SECOND_STEP;
     use crate::application::usecases::two_factor::fixture::Fixture;
+    use crate::enterprise::entities::NoticeKind;
 
     #[tokio::test]
     async fn each_code_opens_one_session() {
@@ -165,6 +171,7 @@ mod tests {
         let (secret, _) = fixture.enable().await;
         let token = fixture.second_step_token(clock::now());
         for wrong in ["abc", "a1b2-c3d4-e5f6", "abc", "a1b2-c3d4-e5f6", "abc"] {
+            assert!(fixture.notices.pending().is_empty());
             assert!(matches!(
                 fixture.try_verify(&token, wrong).await.err(),
                 Some(UseCaseError::CodeInvalid)
@@ -178,5 +185,9 @@ mod tests {
             Some(UseCaseError::RateLimited { .. })
         ));
         assert!(fixture.sessions.active().is_empty());
+        let notices = fixture.notices.pending();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].kind, NoticeKind::SecondStepBlocked);
+        assert_eq!(notices[0].recipient, "ana+crm@example.com");
     }
 }
