@@ -338,6 +338,23 @@ describe("DealsPage", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(asked.filter((query) => query.includes("page=2"))).toHaveLength(2));
     expect(within(region).getByText("Mostrando 60 de 65")).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(region.querySelector('[data-deal="60"]')).toHaveFocus());
+    expect(within(region).queryByText(/^Mostrando/)).not.toBeInTheDocument();
+  });
+
+  it("says when a column fails to load more, leaves the focus alone and loads on the next try", async () => {
+    columns[0] = column("novo", "new", Array.from({ length: 40 }, (_, index) => deal(`${index}`, "novo")), "Novo");
+    open();
+    const region = await stageRegion("Novo");
+    server.use(http.get("*/api/deals", () => error({ status: 422, code: "x", message: "x" }), { once: true }));
+    await userEvent.click(within(region).getByRole("button", { name: "Carregar mais" }));
+    expect(await within(region).findByText("Não foi possível carregar mais.")).toBeInTheDocument();
+    expect(within(region).getByText("Mostrando 30 de 40")).toBeInTheDocument();
+    expect(region.querySelector('[data-deal]:focus')).toBeNull();
+    await userEvent.click(within(region).getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(region.querySelector('[data-deal="30"]')).toHaveFocus());
+    expect(within(region).queryByText("Não foi possível carregar mais.")).not.toBeInTheDocument();
   });
 
   it("sends the focus to the heading when the focused card leaves the board", async () => {

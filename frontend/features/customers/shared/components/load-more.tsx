@@ -11,7 +11,7 @@ export function LoadMore({
   children,
 }: {
   query: Pick<UseInfiniteQueryResult, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & {
-    fetchNextPage: () => Promise<unknown>;
+    fetchNextPage: () => Promise<{ isError: boolean }>;
   };
   listRef: React.RefObject<HTMLElement | null>;
   children: string;

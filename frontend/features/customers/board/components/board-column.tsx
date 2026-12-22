@@ -114,23 +114,25 @@ export function BoardColumn({
         </ul>
       )}
       {deals.length < total && (
-        <div className="space-y-2">
-          <p className="px-1 text-sm text-muted-foreground tabular-nums">
-            Mostrando {deals.length} de {total}
-          </p>
-          <LoadMore
-            listRef={listRef}
-            query={{
-              hasNextPage: true,
-              isFetchingNextPage: more.isPending,
-              isFetchNextPageError: more.isError,
-              fetchNextPage: () => more.mutateAsync().catch(() => undefined),
-            }}
-          >
-            Carregar mais
-          </LoadMore>
-        </div>
+        <p className="px-1 text-sm text-muted-foreground tabular-nums">
+          Mostrando {deals.length} de {total}
+        </p>
       )}
+      <LoadMore
+        listRef={listRef}
+        query={{
+          hasNextPage: deals.length < total,
+          isFetchingNextPage: more.isPending,
+          isFetchNextPageError: more.isError,
+          fetchNextPage: () =>
+            more.mutateAsync().then(
+              () => ({ isError: false }),
+              () => ({ isError: true }),
+            ),
+        }}
+      >
+        Carregar mais
+      </LoadMore>
     </section>
   );
 }
