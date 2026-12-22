@@ -160,10 +160,13 @@ test("an open page drops Ana's data when she leaves and Bia signs in in a second
   const { rows } = await openAnaAudit(page, context);
   const second = await context.newPage();
   await second.goto("/configuracoes");
+  const signedOut = page.waitForResponse(
+    (response) => response.url().endsWith("/api/sessions/refresh") && page.url().endsWith("/entrar"),
+  );
   await second.getByRole("button", { name: "Sair" }).click();
   await expect(second).toHaveURL("/entrar");
   await expect(rows).toHaveCount(0);
-  await expect(page).toHaveURL("/entrar");
+  await signedOut;
 
   await second.getByLabel("E-mail").fill(bia.email);
   await second.getByLabel("Senha", { exact: true }).fill(password);
