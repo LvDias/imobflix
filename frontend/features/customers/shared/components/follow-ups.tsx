@@ -9,6 +9,7 @@ import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
 import type { DueDate } from "./dates";
 import { CompletionForm, type FollowUpResult } from "./completion-form";
+import { HandOverForm } from "./hand-over-form";
 import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
 import { isGone } from "./is-gone";
 
@@ -33,9 +34,14 @@ export type FollowUpSource = {
 type Step =
   | { kind: "create"; start?: FollowUpStart }
   | { kind: "edit"; followUp: FollowUp }
-  | { kind: "complete"; followUp: FollowUp };
+  | { kind: "complete" | "handOver"; followUp: FollowUp };
 
-const titles = { create: "Novo follow-up", edit: "Editar follow-up", complete: "Concluir follow-up" };
+const titles = {
+  create: "Novo follow-up",
+  edit: "Editar follow-up",
+  complete: "Concluir follow-up",
+  handOver: "Passar follow-up",
+};
 
 const FollowUpContext = createContext<{
   open: (step: Step, returnFocus: () => void) => void;
@@ -105,7 +111,7 @@ export function FollowUpProvider({
       {children}
       <FormSheet
         title={titles[step.kind]}
-        description={step.kind === "complete" ? step.followUp.action : undefined}
+        description={step.kind === "complete" || step.kind === "handOver" ? step.followUp.action : undefined}
         open={open}
         onOpenChange={(next) => {
           if (!next) close();
@@ -115,7 +121,21 @@ export function FollowUpProvider({
           returnFocus.current();
         }}
       >
-        {step.kind === "complete" ? (
+        {step.kind === "handOver" && (
+          <HandOverForm
+            followUp={step.followUp}
+            onSave={(values) => source.update(step.followUp.id, values)}
+            onSaved={(name) => {
+              toast.success(`Follow-up passado para ${name}.`);
+              finish(step, close);
+            }}
+            onGone={async () => {
+              await reportGone();
+              finish(step, close);
+            }}
+          />
+        )}
+        {step.kind === "complete" && (
           <CompletionForm
             onComplete={(result) => source.complete(step.followUp.id, result)}
             onCompleted={(another) => {
@@ -131,7 +151,8 @@ export function FollowUpProvider({
               finish(step, close);
             }}
           />
-        ) : (
+        )}
+        {(step.kind === "create" || step.kind === "edit") && (
           <FollowUpForm
             source={source}
             fixed={fixed}
