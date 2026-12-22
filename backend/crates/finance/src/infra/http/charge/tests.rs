@@ -333,3 +333,59 @@ async fn another_workspace_or_a_member_without_the_book_reaches_nothing(pool: Pg
     assert_eq!(after["payments"], before["payments"]);
     assert_eq!(after["data"]["version"], before["data"]["version"]);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_payment_paired_with_another_book_is_not_undone_and_both_sides_stay(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let charge = scene.register().await;
+    let uri = format!("{}/{}", scene.charges, charge["id"].as_str().unwrap());
+    let due_date = &charge["next_due_date"];
+    let payment = json!({ "due_date": due_date, "date": due_date, "amount": 14_000 });
+    let pay = format!("{uri}/payments");
+    let (status, _) = scene.send(&scene.bia, "POST", &pay, payment).await;
+    assert_eq!(status, 201);
+    let (_, before) = scene.send(&scene.bia, "GET", &uri, json!({})).await;
+    let recorded = &before["payments"][0];
+    let entry_id: Uuid = recorded["entry_id"].as_str().unwrap().parse().unwrap();
+
+    let other = Catalog::stored(&pool, scene.ana.workspace_id()).await;
+    let transfer_id = Uuid::now_v7();
+    sqlx::query("UPDATE finance.entries SET transfer_id = $1 WHERE id = $2")
+        .bind(transfer_id)
+        .bind(entry_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO finance.entries (id, workspace_id, book_id, entry_date, entry_group, category_id, \
+         amount_cents, payment_method, frequency, status, description, origin, transfer_id, version) \
+         SELECT $1, workspace_id, $2, entry_date, 'income', $3, amount_cents, payment_method, frequency, \
+         status, description, 'manual', transfer_id, 1 FROM finance.entries WHERE id = $4",
+    )
+    .bind(Uuid::now_v7())
+    .bind(other.book.book_id)
+    .bind(other.category(EntryGroup::Income))
+    .bind(entry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let undo = format!("{pay}/{}", recorded["id"].as_str().unwrap());
+    let (status, refused) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Desfaça o par primeiro"), "{message}");
+    let sides: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM finance.entries WHERE transfer_id = $1 AND deleted_at IS NULL",
+    )
+    .bind(transfer_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sides, 2);
+    let (_, after) = scene.send(&scene.bia, "GET", &uri, json!({})).await;
+    assert_eq!(after, before);
+}

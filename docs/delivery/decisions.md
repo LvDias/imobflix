@@ -197,6 +197,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
 - Paying is refused while the category, subcategory or card of the charge is removed: the person edits the charge first.
 - A payment on a credit card whose invoice is paid is undone only after the invoice, and one whose expense is paired with another book only after the pair.
+- The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
 - A charge is ended and never removed. Its book then cannot be removed either.
 
 ## 2026-12-21 — Phase 1 GO
