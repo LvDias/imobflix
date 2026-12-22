@@ -5,8 +5,13 @@ services:
     container_name: !reset null
   rustfs:
     container_name: !reset null
+  rustfs-key:
+    container_name: !reset null
   mailpit:
     container_name: !reset null
+  migrate:
+    container_name: !reset null
+    image: imobflix-api:e2e
   api:
     container_name: !reset null
     image: imobflix-api:e2e

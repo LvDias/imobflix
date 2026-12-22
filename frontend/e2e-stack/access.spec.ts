@@ -1,15 +1,14 @@
 import { authenticator } from "./stack";
 import {
   button,
-  call,
   confirmBothChannels,
   expect,
   fillSignUp,
-  get,
   heading,
   newPerson,
   send,
   signIn,
+  signUpOwner,
   test,
   type Schemas,
 } from "./test";
@@ -70,22 +69,30 @@ test("sign-up, both codes, workspace, plan, profile step, two-step verification,
   });
 
   const { nextCode, recoveryCode } = await test.step("two-step verification is turned on", async () => {
-    expect((await call(context, "POST", "/two-factor", { current_password: "senha errada" })).status).toBe(422);
-    const { secret } = await send<Schemas["TwoFactorSetupDto"]>(context, "POST", "/two-factor", {
-      current_password: ana.password,
-    });
-    expect(await get(context, "/two-factor")).toEqual({ enabled: false, recovery_codes_left: 0 });
-    const nextCode = authenticator(secret);
-    const { recovery_codes: codes } = await send<Schemas["RecoveryCodesDto"]>(context, "POST", "/two-factor/confirm", {
-      code: await nextCode(),
-    });
+    await page.goto("/configuracoes/seguranca");
+    await button(page, "Ativar").click();
+    await page.getByLabel("Senha atual").fill("senha errada");
+    await button(page, "Continuar").click();
+    await expect(page.getByText("Senha incorreta.")).toBeVisible();
+    await page.getByLabel("Senha atual").fill(ana.password);
+    await button(page, "Continuar").click();
+    await expect(page.getByRole("img", { name: "QR code para o aplicativo autenticador" })).toBeVisible();
+    const key = await page.getByText(/^([A-Z2-7]{4} ?){8}$/).innerText();
+    const nextCode = authenticator(key.replaceAll(" ", ""));
+    await button(page, "Continuar").click();
+    await page.getByLabel("Código do aplicativo").fill(await nextCode());
+    await button(page, "Ativar verificação").click();
+    await expect(heading(page, /^Etapa 4/, 3)).toBeFocused();
+    const codes = await page.locator("form").getByRole("listitem").allInnerTexts();
     expect(new Set(codes).size).toBe(10);
-    expect(await get(context, "/two-factor")).toEqual({ enabled: true, recovery_codes_left: 10 });
+    await page.getByRole("checkbox", { name: /^Guardei os códigos/ }).check();
+    await button(page, "Concluir").click();
+    await expect(page.getByText("Restam 10 de 10 códigos de recuperação")).toBeVisible();
     return { nextCode, recoveryCode: codes[0] };
   });
 
   const signOut = async () => {
-    await page.goto("/configuracoes");
+    await page.goto("/configuracoes/seguranca");
     await button(page, "Sair").click();
     await expect(page).toHaveURL("/entrar");
     expect((await context.request.get("/api/me")).status()).toBe(401);
@@ -117,4 +124,24 @@ test("sign-up, both codes, workspace, plan, profile step, two-step verification,
     await useRecoveryCode();
     await expect(page.getByText("Código incorreto ou já usado.")).toBeVisible();
   });
+});
+
+test("two-step verification is turned off with the password and a code", async ({ page, context }) => {
+  const ana = await signUpOwner(context, "Ana");
+  const { secret } = await send<Schemas["TwoFactorSetupDto"]>(context, "POST", "/two-factor", {
+    current_password: ana.password,
+  });
+  const nextCode = authenticator(secret);
+  await send(context, "POST", "/two-factor/confirm", { code: await nextCode() });
+
+  await page.goto("/configuracoes/seguranca");
+  await button(page, "Desativar").click();
+  await page.getByLabel("Senha atual").fill(ana.password);
+  await page.getByLabel("Código do aplicativo").fill(await nextCode());
+  await button(page, "Desativar verificação").click();
+  await expect(page.getByText("Verificação em duas etapas desativada.")).toBeVisible();
+  await button(page, "Sair").click();
+  await expect(page).toHaveURL("/entrar");
+  await signIn(page, ana);
+  await expect(page).toHaveURL("/");
 });

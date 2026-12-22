@@ -1,7 +1,7 @@
 import { emailLink, takeMail } from "./stack";
 import { button, call, expect, heading, signIn, signUpOwner, test } from "./test";
 
-test("the password is changed, then recovered by e-mail", async ({ context, newContext }) => {
+test("the password is changed, then recovered by e-mail", async ({ page, context, newContext }) => {
   const ana = await signUpOwner(context, "Ana");
   const second = { ...ana, password: "Outra-senha-longa-2!" };
   const third = { ...ana, password: "Terceira-senha-longa-3!" };
@@ -9,10 +9,15 @@ test("the password is changed, then recovered by e-mail", async ({ context, newC
   expect((await call(phone, "POST", "/sign-in", ana)).status).toBe(200);
 
   await test.step("a change ends the other sessions and sends a notice", async () => {
-    const change = (current_password: string) =>
-      call(context, "PUT", "/password", { current_password, password: second.password });
-    expect(await change("senha errada")).toMatchObject({ status: 422, body: { error: { field: "current_password" } } });
-    expect((await change(ana.password)).status).toBe(204);
+    await page.goto("/configuracoes/seguranca");
+    await button(page, "Alterar senha").click();
+    await page.getByLabel("Senha atual").fill("senha errada");
+    await page.getByLabel("Nova senha").fill(second.password);
+    await button(page, "Alterar senha").click();
+    await expect(page.getByText("Senha incorreta.")).toBeVisible();
+    await page.getByLabel("Senha atual").fill(ana.password);
+    await button(page, "Alterar senha").click();
+    await expect(page.getByText("Senha alterada. As outras sessões foram encerradas.")).toBeVisible();
     expect((await call(context, "GET", "/me")).status).toBe(200);
     expect((await call(phone, "GET", "/me")).status).toBe(401);
     expect((await call(phone, "POST", "/sign-in", ana)).status).toBe(401);
