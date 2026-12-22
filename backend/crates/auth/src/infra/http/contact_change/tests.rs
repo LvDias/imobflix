@@ -401,3 +401,38 @@ async fn simultaneous_requests_neither_reuse_a_code_nor_pass_the_limits(pool: Pg
     assert_eq!(started.iter().filter(|status| **status == 200).count(), 1);
     assert_eq!(client.whatsapp.sent().len(), 1);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_expired_code_can_be_replaced_until_the_change_itself_expires(pool: PgPool) {
+    let client = Client::without_interval(&pool);
+    insert_user(&pool, "ana@example.com", "62900000001").await;
+    let cookies = client.sign_in("ana@example.com").await.cookies;
+    client.start(&cookies, "email", "nova@example.com").await;
+    let execute = async |sql: &'static str| sqlx::query(sql).execute(&pool).await.unwrap();
+
+    execute("UPDATE auth.verification_codes SET expires_at = now() - interval '1 minute'").await;
+    let expired = client
+        .confirm(&cookies, "email", &client.email_code())
+        .await;
+    assert_eq!(expired.error(), (422, "code_expired", "code"));
+    assert_eq!(client.resend(&cookies, "email").await.status, 200);
+
+    let code = client.email_code();
+    execute("UPDATE auth.contact_changes SET created_at = now() - interval '31 minutes'").await;
+    assert_eq!(client.confirm(&cookies, "email", &code).await.status, 404);
+    assert_eq!(client.resend(&cookies, "email").await.status, 404);
+    assert_eq!(client.contacts(&cookies).await.0, "ana@example.com");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_notice_that_cannot_be_sent_does_not_undo_the_change(pool: PgPool) {
+    let client = Client::new(&pool);
+    insert_user(&pool, "ana@example.com", "62900000001").await;
+    let cookies = client.sign_in("ana@example.com").await.cookies;
+    client.start(&cookies, "phone", "62900000009").await;
+    let code = client.phone_code();
+    client.emails.refuse(true);
+
+    assert_eq!(client.confirm(&cookies, "phone", &code).await.status, 200);
+    assert_eq!(client.contacts(&cookies).await.1, "+5562900000009");
+}

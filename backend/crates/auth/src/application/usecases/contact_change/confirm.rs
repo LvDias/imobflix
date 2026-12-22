@@ -5,16 +5,20 @@ use shared_kernel::{Actor, AuditChanges, AuditEntry, SignedInUser, UseCaseError,
 use super::{ChangedContact, open_change};
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
 use crate::application::usecases::sign_up::code_delivery::{CheckedCode, CodeDelivery};
-use crate::enterprise::entities::User;
-use crate::enterprise::value_objects::ContactChannel;
+use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 pub struct ConfirmContactChangeRequest {
     pub channel: ContactChannel,
     pub code: String,
 }
 
+pub struct Contacts {
+    pub email: Email,
+    pub phone: Phone,
+}
+
 pub struct ConfirmContactChangeResponse {
-    pub data: User,
+    pub data: Contacts,
     pub changed: ChangedContact,
 }
 
@@ -30,10 +34,11 @@ impl ConfirmContactChangeUseCase {
         actor: Option<&Actor>,
         request: ConfirmContactChangeRequest,
     ) -> Result<ConfirmContactChangeResponse, UseCaseError> {
-        let users = self.delivery.user_repository.as_ref();
         let channel = request.channel;
         let now = clock::now();
-        let previous = users
+        let previous = self
+            .delivery
+            .user_repository
             .find_by_id(signed_in.user_id)
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
@@ -74,11 +79,16 @@ impl ConfirmContactChangeUseCase {
             }
             ContactChangeOutcome::Refused => return Err(refusal),
         }
+        let mut data = Contacts {
+            email: previous.email().clone(),
+            phone: previous.phone().clone(),
+        };
+        match change.address() {
+            ContactAddress::Email(email) => data.email = email.clone(),
+            ContactAddress::Phone(phone) => data.phone = phone.clone(),
+        }
         Ok(ConfirmContactChangeResponse {
-            data: users
-                .find_by_id(signed_in.user_id)
-                .await?
-                .ok_or(UseCaseError::Unauthorized)?,
+            data,
             changed: ChangedContact {
                 channel,
                 notified_email: previous.email().clone(),

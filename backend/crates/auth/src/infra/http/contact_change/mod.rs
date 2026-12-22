@@ -300,8 +300,8 @@ async fn confirm_contact_change(
     notify(use_cases, response.changed);
     Ok(Json(ContactsResponse {
         data: ContactsDto {
-            email: response.data.email().address().to_string(),
-            phone: response.data.phone().as_e164().to_string(),
+            email: response.data.email.address().to_string(),
+            phone: response.data.phone.as_e164().to_string(),
         },
     }))
 }
