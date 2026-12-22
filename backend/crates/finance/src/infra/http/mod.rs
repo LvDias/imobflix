@@ -3,6 +3,8 @@ mod catalog;
 mod charge;
 pub mod dto;
 mod entry;
+pub mod entry_dto;
+mod invoice;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -25,6 +27,7 @@ impl OpenApi for ApiDoc {
         doc.merge(catalog::ApiDoc::openapi());
         doc.merge(charge::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
+        doc.merge(invoice::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
         doc
     }
@@ -37,6 +40,7 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(catalog::router(&context))
             .merge(charge::router(&context))
             .merge(entry::router(&context))
+            .merge(invoice::router(&context))
             .merge(report::router(&context)),
     )
 }

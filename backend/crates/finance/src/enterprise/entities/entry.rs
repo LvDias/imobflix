@@ -199,6 +199,10 @@ impl Entry {
         self.0.version
     }
 
+    pub fn leaves_its_invoice(&self, after: &Self) -> bool {
+        (self.0.data.date, self.0.data.card_id) != (after.0.data.date, after.0.data.card_id)
+    }
+
     pub fn data(&self) -> &EntryData {
         &self.0.data
     }

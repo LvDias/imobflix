@@ -1,14 +1,22 @@
 import { useEffect, useRef } from "react";
 
-export function useLoadMore(fetchNextPage: () => Promise<{ isError: boolean }>, rows: () => HTMLElement[]) {
+export function useLoadMore(
+  { isFetchingNextPage, fetchNextPage }: {
+    isFetchingNextPage: boolean;
+    fetchNextPage: () => Promise<{ isError: boolean }>;
+  },
+  rows: () => HTMLElement[],
+) {
   const shown = useRef<Set<HTMLElement>>(null);
+  const wasFetching = useRef(false);
 
   useEffect(() => {
+    const finished = wasFetching.current && !isFetchingNextPage;
+    wasFetching.current = isFetchingNextPage;
     if (!shown.current) return;
     const added = rows().find((row) => !shown.current?.has(row));
-    if (!added) return;
-    shown.current = null;
-    added.focus();
+    if (added || finished) shown.current = null;
+    added?.focus();
   });
 
   return async () => {

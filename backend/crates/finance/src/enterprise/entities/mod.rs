@@ -6,6 +6,7 @@ mod book_results;
 mod card;
 mod category;
 mod entry;
+mod invoice;
 mod opening_balance;
 mod recurring_charge;
 mod subcategory;
@@ -18,6 +19,10 @@ pub use book_results::{BookResults, CategoryTotal, MonthTotal, OpeningInUse, Sta
 pub use card::{Card, CardData};
 pub use category::{Category, CategoryData};
 pub use entry::{Entry, EntryData, EntryRecord, Installment, InstallmentPart};
+pub use invoice::{
+    BillingCalendar, BillingDays, InvoicePayment, InvoicePeriod, InvoiceStatus, InvoiceTotals,
+    PreviousBillingDays,
+};
 pub use opening_balance::{OpeningBalance, OpeningBalanceData};
 pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
 pub use subcategory::{Subcategory, SubcategoryData};

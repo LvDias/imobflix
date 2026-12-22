@@ -98,7 +98,7 @@ export function Timeline({
   const [editing, setEditing] = useState<RecordEntry & { id: string }>();
   const [open, setOpen] = useState(false);
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
-  const loadMore = useLoadMore(query.fetchNextPage, rows);
+  const loadMore = useLoadMore(query, rows);
   const rowOf = (id: string) => document.getElementById(`${listId}-${id}`);
 
   if (!entries) {
