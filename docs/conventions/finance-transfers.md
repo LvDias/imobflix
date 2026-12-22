@@ -23,7 +23,7 @@ A transfer has `sender` and `receiver`. Personal money has `expense` and `receiv
 | `POST /finance/transfers` | both sides, by `action_id` |
 | `POST /finance/personal-money-expenses` | expense and contribution, and `sender` or null |
 | `GET /finance/transfers/{id}` | the parts, each with its book and entry |
-| `PUT /finance/transfers/{id}` | the whole form; `date`, `amount` and `status` go to every entry; one of a card stays pending until its invoice is paid |
+| `PUT /finance/transfers/{id}` | the whole form; `date`, `amount` and `status` go to every entry; one of a card stays pending until its invoice is paid. **3W2**: the form shows the status of `receiver`; sending back the one of the card would turn the other side pending |
 | `DELETE /finance/transfers/{id}?version=` | removes every entry |
 | `POST /finance/pairs` | links two entries that exist |
 | `POST /finance/missing-sides` | creates the other side of an entry and links it, by `action_id` |

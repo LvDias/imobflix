@@ -36,7 +36,7 @@ impl From<TransferSide> for TransferSideDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed. version is a text of the whole transfer, to be sent back as it came"
+    description = "sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed, and an entry of a card stays pending until its invoice is paid: a form shows the date and status of receiver. version is a text of the whole transfer, to be sent back as it came"
 )]
 pub struct TransferDto {
     id: Uuid,
