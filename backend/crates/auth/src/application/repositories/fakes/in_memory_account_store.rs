@@ -1,0 +1,302 @@
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    Acceptance, InvitationRepository, MemberProfile, MemberRepository, MembershipRepository,
+    UserRepository, WorkspaceRepository,
+};
+use crate::enterprise::entities::{Invitation, Member, User, Workspace};
+use crate::enterprise::value_objects::Email;
+
+#[derive(Default)]
+pub struct AccountState {
+    pub users: Vec<User>,
+    pub workspaces: Vec<Workspace>,
+    pub members: Vec<Member>,
+    pub invitations: Vec<Invitation>,
+    pub events: Vec<OutboxEvent>,
+}
+
+#[derive(Default)]
+pub struct InMemoryAccountStore {
+    state: Mutex<AccountState>,
+}
+
+impl InMemoryAccountStore {
+    pub fn state(&self) -> MutexGuard<'_, AccountState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl AccountState {
+    fn profile(&self, member: &Member) -> Option<MemberProfile> {
+        let user = self
+            .users
+            .iter()
+            .find(|user| user.id() == member.user_id())?;
+        Some(MemberProfile {
+            member: member.clone(),
+            name: user.name().to_string(),
+            email: user.email().clone(),
+        })
+    }
+
+    fn profiles(&self, workspace_id: Uuid) -> Vec<MemberProfile> {
+        self.members
+            .iter()
+            .filter(|member| member.workspace_id() == workspace_id)
+            .filter_map(|member| self.profile(member))
+            .collect()
+    }
+
+    fn take_invitation(&mut self, invitation: &Invitation) -> bool {
+        let pending = self.invitations.len();
+        self.invitations.retain(|other| other != invitation);
+        self.invitations.len() < pending
+    }
+}
+
+fn paginate<T>(items: Vec<T>, page: PageRequest) -> (Vec<T>, u64) {
+    let total = items.len() as u64;
+    let offset = usize::try_from(page.offset()).unwrap_or_default();
+    let items = items
+        .into_iter()
+        .skip(offset)
+        .take(page.per_page as usize)
+        .collect();
+    (items, total)
+}
+
+#[async_trait]
+impl UserRepository for InMemoryAccountStore {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, UseCaseError> {
+        let state = self.state();
+        Ok(state.users.iter().find(|user| user.id() == id).cloned())
+    }
+
+    async fn find_by_verified_email(&self, email: &Email) -> Result<Option<User>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .users
+            .iter()
+            .find(|user| {
+                user.is_email_verified() && user.email().normalized() == email.normalized()
+            })
+            .cloned())
+    }
+}
+
+#[async_trait]
+impl MembershipRepository for InMemoryAccountStore {
+    async fn find_by_user_id(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .members
+            .iter()
+            .find(|member| member.user_id() == user_id)
+            .cloned())
+    }
+}
+
+#[async_trait]
+impl WorkspaceRepository for InMemoryAccountStore {
+    async fn insert(
+        &self,
+        workspace: &Workspace,
+        owner: &Member,
+        events: &[OutboxEvent],
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let taken = state
+            .workspaces
+            .iter()
+            .any(|other| other.holder_document() == workspace.holder_document())
+            || state
+                .members
+                .iter()
+                .any(|member| member.user_id() == owner.user_id());
+        if taken {
+            return Ok(false);
+        }
+        state.workspaces.push(workspace.clone());
+        state.members.push(owner.clone());
+        state.events.extend_from_slice(events);
+        Ok(true)
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.id() == id)
+            .cloned())
+    }
+}
+
+#[async_trait]
+impl MemberRepository for InMemoryAccountStore {
+    async fn find_by_id(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<MemberProfile>, UseCaseError> {
+        let profiles = self.state().profiles(workspace_id);
+        Ok(profiles
+            .into_iter()
+            .find(|profile| profile.member.id() == id))
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<MemberProfile>, u64), UseCaseError> {
+        Ok(paginate(self.state().profiles(workspace_id), page))
+    }
+
+    async fn has_email(&self, workspace_id: Uuid, email: &Email) -> Result<bool, UseCaseError> {
+        let profiles = self.state().profiles(workspace_id);
+        Ok(profiles
+            .iter()
+            .any(|profile| profile.email.normalized() == email.normalized()))
+    }
+
+    async fn update(
+        &self,
+        before: &Member,
+        after: &Member,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let Some(stored) = state.members.iter_mut().find(|member| *member == before) else {
+            return Ok(false);
+        };
+        *stored = after.clone();
+        state.events.push(event.clone());
+        Ok(true)
+    }
+
+    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let Some(position) = state.members.iter().position(|other| other == member) else {
+            return Ok(false);
+        };
+        state.members.remove(position);
+        state.events.push(event.clone());
+        Ok(true)
+    }
+}
+
+#[async_trait]
+impl InvitationRepository for InMemoryAccountStore {
+    async fn insert(
+        &self,
+        invitation: &Invitation,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let pending = state.invitations.iter().any(|other| {
+            other.workspace_id() == invitation.workspace_id()
+                && other.email().normalized() == invitation.email().normalized()
+        });
+        if !pending {
+            state.invitations.push(invitation.clone());
+            state.events.push(event.clone());
+        }
+        Ok(!pending)
+    }
+
+    async fn find_pending(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Invitation>, UseCaseError> {
+        Ok(self
+            .find_pending_in_any_workspace(id)
+            .await?
+            .filter(|invitation| invitation.workspace_id() == workspace_id))
+    }
+
+    async fn find_pending_in_any_workspace(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<Invitation>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .invitations
+            .iter()
+            .find(|invitation| invitation.id() == id)
+            .cloned())
+    }
+
+    async fn list_pending(
+        &self,
+        workspace_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<Invitation>, u64), UseCaseError> {
+        let invitations = self
+            .state()
+            .invitations
+            .iter()
+            .filter(|invitation| invitation.workspace_id() == workspace_id)
+            .cloned()
+            .collect();
+        Ok(paginate(invitations, page))
+    }
+
+    async fn renew(
+        &self,
+        before: &Invitation,
+        after: &Invitation,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let taken = state.take_invitation(before);
+        if taken {
+            state.invitations.push(after.clone());
+            state.events.push(event.clone());
+        }
+        Ok(taken)
+    }
+
+    async fn remove(
+        &self,
+        invitation: &Invitation,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let taken = state.take_invitation(invitation);
+        if taken {
+            state.events.push(event.clone());
+        }
+        Ok(taken)
+    }
+
+    async fn accept(
+        &self,
+        invitation: &Invitation,
+        member: &Member,
+        now: OffsetDateTime,
+        event: &OutboxEvent,
+    ) -> Result<Acceptance, UseCaseError> {
+        let mut state = self.state();
+        let has_workspace = state
+            .members
+            .iter()
+            .any(|other| other.user_id() == member.user_id());
+        if has_workspace {
+            return Ok(Acceptance::AlreadyMember);
+        }
+        if invitation.is_expired(now) || !state.take_invitation(invitation) {
+            return Ok(Acceptance::NoLongerValid);
+        }
+        state.members.push(member.clone());
+        state.events.push(event.clone());
+        Ok(Acceptance::Accepted)
+    }
+}

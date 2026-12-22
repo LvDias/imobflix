@@ -22,6 +22,7 @@ pub struct AuthConfig {
     pub trusted_proxies: Vec<IpNet>,
     pub evolution_webhook_key: Option<String>,
     pub phone_code_budget: PhoneCodeBudget,
+    pub web_url: String,
 }
 
 #[derive(Clone)]

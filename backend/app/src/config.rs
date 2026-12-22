@@ -1,6 +1,7 @@
 use std::env;
 
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
+use axum::http::Uri;
 use shared_kernel::{Actor, Channel};
 use uuid::Uuid;
 
@@ -68,6 +69,7 @@ impl Config {
                     &env::var("ALERT_EMAIL").unwrap_or_default(),
                     development,
                 )?,
+                web_url: web_url(&env::var("WEB_URL").unwrap_or_default(), development)?,
             },
             gateways,
         })
@@ -167,6 +169,23 @@ fn phone_code_budget(
     })
 }
 
+fn web_url(value: &str, development: bool) -> Result<String, String> {
+    let is_origin = value.parse::<Uri>().is_ok_and(|uri| {
+        let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
+            return false;
+        };
+        let is_scheme_allowed = scheme == "https" || (development && scheme == "http");
+        is_scheme_allowed
+            && !authority.host().is_empty()
+            && !authority.as_str().contains('@')
+            && value == format!("{scheme}://{authority}")
+    });
+    if !is_origin {
+        return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
+    }
+    Ok(value.to_string())
+}
+
 fn uuid_var(name: &str) -> Result<Uuid, String> {
     env::var(name)
         .ok()
@@ -218,6 +237,28 @@ mod tests {
         assert!(phone_code_budget(None, None, "a@example.com", false).is_ok());
         for development in [true, false] {
             assert!(phone_code_budget(None, None, "alertas", development).is_err());
+        }
+    }
+
+    #[test]
+    fn web_url_is_an_origin_and_https_outside_development() {
+        for value in ["https://example.com", "https://example.com:8443"] {
+            assert_eq!(web_url(value, false).unwrap(), value);
+        }
+        assert!(web_url("http://localhost:3000", true).is_ok());
+        assert!(web_url("http://localhost:3000", false).is_err());
+        for value in [
+            "",
+            "example.com",
+            "/convite",
+            "https://",
+            "https://example.com/",
+            "https://example.com/app",
+            "https://example.com?a=b",
+            "https://user@example.com",
+            "ftp://example.com",
+        ] {
+            assert!(web_url(value, true).is_err(), "{value}");
         }
     }
 

@@ -1,0 +1,157 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    MemberProfile, MemberRepository, MembershipRepository,
+};
+use crate::application::usecases::require_manager;
+use crate::enterprise::value_objects::Role;
+
+pub struct UpdateMemberRequest {
+    pub id: Uuid,
+    pub role: String,
+    pub finance_granted: Option<bool>,
+}
+
+#[derive(Debug)]
+pub struct UpdateMemberResponse {
+    pub data: MemberProfile,
+}
+
+pub struct UpdateMemberUseCase {
+    member_repository: Arc<dyn MemberRepository>,
+    membership_repository: Arc<dyn MembershipRepository>,
+}
+
+impl UpdateMemberUseCase {
+    pub fn new(
+        member_repository: Arc<dyn MemberRepository>,
+        membership_repository: Arc<dyn MembershipRepository>,
+    ) -> Self {
+        Self {
+            member_repository,
+            membership_repository,
+        }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: UpdateMemberRequest,
+    ) -> Result<UpdateMemberResponse, UseCaseError> {
+        let manager = require_manager(actor, self.membership_repository.as_ref()).await?;
+        let profile = self
+            .member_repository
+            .find_by_id(actor.workspace_id(), request.id)
+            .await?
+            .ok_or(UseCaseError::NotFound("member"))?;
+        let before = &profile.member;
+        let after = before.reassigned(
+            &manager,
+            Role::parse(&request.role)?,
+            request.finance_granted,
+        )?;
+        if after == *before {
+            return Ok(UpdateMemberResponse { data: profile });
+        }
+
+        let mut changes = AuditChanges::new();
+        if before.role() != after.role() {
+            changes = changes.value("role", vec![before.role().as_str(), after.role().as_str()]);
+        }
+        if before.finance_granted() != after.finance_granted() {
+            changes = changes.value(
+                "finance_granted",
+                vec![before.finance_granted(), after.finance_granted()],
+            );
+        }
+        let event = AuditEntry::new(actor, "updated", "member", after.id(), changes)
+            .into_event(actor.workspace_id())?;
+        if !self
+            .member_repository
+            .update(before, &after, &event)
+            .await?
+        {
+            return Err(UseCaseError::Conflict("member changed meanwhile".into()));
+        }
+
+        Ok(UpdateMemberResponse {
+            data: MemberProfile {
+                member: after,
+                ..profile
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use shared_kernel::Channel;
+
+    use super::*;
+    use crate::test_support::account_store;
+
+    fn request(id: Uuid, role: &str, finance_granted: Option<bool>) -> UpdateMemberRequest {
+        UpdateMemberRequest {
+            id,
+            role: role.into(),
+            finance_granted,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_owner_changes_role_and_grant_with_one_audit_record() {
+        let (store, [owner, _, broker, _, _]) = account_store();
+        let use_case = UpdateMemberUseCase::new(store.clone(), store.clone());
+        let actor = owner.actor(Channel::Web);
+
+        let changed = use_case
+            .handle(&actor, request(broker.id(), "admin", Some(true)))
+            .await
+            .unwrap()
+            .data;
+        use_case
+            .handle(&actor, request(broker.id(), "admin", Some(true)))
+            .await
+            .unwrap();
+
+        assert_eq!(changed.member.role(), Role::Admin);
+        assert!(changed.member.finance_granted());
+        let state = store.state();
+        assert_eq!(state.events.len(), 1);
+        assert_eq!(
+            state.events[0].payload["changes"],
+            json!({ "role": ["broker", "admin"], "finance_granted": [false, true] })
+        );
+    }
+
+    #[tokio::test]
+    async fn refusals_change_nothing() {
+        let (store, [owner, admin, broker, finance, assistant]) = account_store();
+        let use_case = UpdateMemberUseCase::new(store.clone(), store.clone());
+        for (manager, id, role, granted, status) in [
+            (&admin, owner.id(), "broker", None, 403),
+            (&owner, owner.id(), "admin", None, 403),
+            (&admin, admin.id(), "broker", None, 403),
+            (&admin, broker.id(), "finance", None, 403),
+            (&admin, broker.id(), "broker", Some(true), 403),
+            (&owner, broker.id(), "owner", None, 422),
+            (&owner, broker.id(), "root", None, 422),
+            (&owner, assistant.id(), "assistant", Some(true), 422),
+            (&owner, Uuid::now_v7(), "broker", None, 404),
+            (&broker, assistant.id(), "broker", None, 403),
+            (&finance, assistant.id(), "broker", None, 403),
+            (&assistant, broker.id(), "assistant", None, 403),
+        ] {
+            let error = use_case
+                .handle(&manager.actor(Channel::Web), request(id, role, granted))
+                .await
+                .unwrap_err();
+            assert_eq!(error.status().as_u16(), status, "{role} {granted:?}");
+        }
+        assert!(store.state().events.is_empty());
+    }
+}

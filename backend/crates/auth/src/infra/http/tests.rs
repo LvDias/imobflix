@@ -1,0 +1,949 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::{ConnectInfo, Request};
+use axum::http::{Method, StatusCode, header};
+use serde_json::{Value, json};
+use shared_kernel::{SignedInUser, WORKSPACE_CREATED, clock};
+use sqlx::PgPool;
+use tokio::task::JoinSet;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::{protect, router};
+use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
+use crate::application::repositories::traits::{SessionRepository, UserRepository};
+use crate::context::AuthContext;
+use crate::enterprise::entities::Session;
+use crate::enterprise::value_objects::{Device, Role};
+use crate::infra::database::{PostgresSessionRepository, PostgresUserRepository};
+use crate::test_support::{
+    code_in, context, insert_member, insert_user, insert_workspace, token_in,
+};
+
+const CPF_A: &str = "52998224725";
+const CPF_B: &str = "11144477735";
+
+struct Reply {
+    status: StatusCode,
+    cookie: Option<String>,
+    cookies: String,
+    body: Value,
+}
+
+impl Reply {
+    fn error(&self) -> (u16, &str, Option<&str>) {
+        let error = &self.body["error"];
+        (
+            self.status.as_u16(),
+            error["code"].as_str().unwrap_or_default(),
+            error["field"].as_str(),
+        )
+    }
+}
+
+#[derive(Clone)]
+struct Api {
+    pool: PgPool,
+    context: AuthContext,
+    router: Router,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+}
+
+impl Api {
+    async fn new(pool: PgPool) -> Self {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let email_gateway = Arc::new(InMemoryEmailGateway::default());
+        let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
+        let context = AuthContext {
+            email_gateway: email_gateway.clone(),
+            whatsapp_gateway: whatsapp_gateway.clone(),
+            ..context(pool.clone())
+        };
+        Self {
+            pool,
+            router: protect(router(context.clone()), &context),
+            context,
+            email_gateway,
+            whatsapp_gateway,
+        }
+    }
+
+    async fn session_cookie(&self, user_id: Uuid) -> String {
+        let user = PostgresUserRepository::new(self.pool.clone())
+            .find_by_id(user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let now = clock::now();
+        let session = Session::new(user_id, Device::default(), now);
+        let started = PostgresSessionRepository::new(self.pool.clone())
+            .start(
+                &session,
+                &Uuid::now_v7().to_string(),
+                user.password_hash(),
+                None,
+            )
+            .await;
+        assert!(started.unwrap());
+        let signed_in = SignedInUser {
+            user_id,
+            session_id: session.id(),
+        };
+        let keys = &self.context.config.access_token_keys;
+        format!("__Host-access={}", keys.issue(signed_in, now).unwrap())
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        user: Option<Uuid>,
+        cookie: Option<&str>,
+        body: Value,
+    ) -> Reply {
+        let mut cookies: Vec<String> = cookie.map(str::to_string).into_iter().collect();
+        if let Some(user) = user {
+            cookies.push(self.session_cookie(user).await);
+        }
+        self.send(method, path, &cookies.join("; "), "same-origin", body)
+            .await
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        cookies: &str,
+        site: &str,
+        body: Value,
+    ) -> Reply {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, cookies)
+            .header("sec-fetch-site", site)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 4000))));
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let set_cookies: Vec<String> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|value| value.to_str().unwrap().to_string())
+            .collect();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        Reply {
+            status,
+            cookie: set_cookies.first().cloned(),
+            cookies: set_cookies
+                .iter()
+                .filter_map(|cookie| cookie.split(';').next())
+                .collect::<Vec<_>>()
+                .join("; "),
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    async fn post(&self, path: &str, user: Uuid, body: Value) -> Reply {
+        self.call(Method::POST, path, Some(user), None, body).await
+    }
+
+    async fn get(&self, path: &str, user: Uuid) -> Reply {
+        self.call(Method::GET, path, Some(user), None, Value::Null)
+            .await
+    }
+
+    async fn create_workspace(&self, user: Uuid, document: &str) -> Reply {
+        let body = json!({ "name": "Ana Imóveis", "document_type": "cpf", "document": document });
+        self.post("/workspaces", user, body).await
+    }
+
+    async fn invite(&self, user: Uuid, email: &str, role: &str) -> Reply {
+        self.post(
+            "/invitations",
+            user,
+            json!({ "email": email, "role": role }),
+        )
+        .await
+    }
+
+    async fn open_last_invitation(&self, user: Option<Uuid>) -> (String, Reply) {
+        let message = self.email_gateway.sent().pop().unwrap();
+        let token = token_in(&message.text).to_string();
+        let body = json!({ "token": token });
+        let reply = self
+            .call(Method::POST, "/opened-invitation", user, None, body)
+            .await;
+        (token, reply)
+    }
+
+    async fn count(&self, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
+    }
+
+    async fn outbox(&self) -> String {
+        sqlx::query_scalar(
+            "SELECT coalesce(string_agg(event_type || payload::text, ' '), '') FROM kernel.outbox",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+async fn all<F: Future<Output = Reply> + Send + 'static>(
+    calls: impl IntoIterator<Item = F>,
+) -> Vec<Reply> {
+    calls.into_iter().collect::<JoinSet<_>>().join_all().await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn routes_need_a_session_and_business_routes_need_a_workspace(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let user = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let id = Uuid::now_v7();
+    for (method, path, status_without_workspace) in [
+        (Method::GET, "/members".to_string(), 403),
+        (Method::PATCH, format!("/members/{id}"), 403),
+        (Method::DELETE, format!("/members/{id}"), 403),
+        (Method::GET, "/invitations".into(), 403),
+        (Method::POST, "/invitations".into(), 403),
+        (Method::DELETE, format!("/invitations/{id}"), 403),
+        (Method::POST, format!("/invitations/{id}/resend"), 403),
+        (Method::POST, "/workspaces".into(), 422),
+        (Method::POST, "/opened-invitation/accept".into(), 404),
+    ] {
+        let call = |user| api.call(method.clone(), &path, user, None, json!({}));
+        assert_eq!(call(None).await.status, StatusCode::UNAUTHORIZED, "{path}");
+        let reply = call(Some(user)).await;
+        assert_eq!(reply.status.as_u16(), status_without_workspace, "{path}");
+        if status_without_workspace == 403 {
+            assert_eq!(reply.error().1, "workspace_required");
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn creating_a_workspace_publishes_it_once_and_masks_the_document(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+
+    let replies = all((0..5).map(|_| {
+        let api = api.clone();
+        async move { api.create_workspace(ana, "529.982.247-25").await }
+    }))
+    .await;
+
+    for reply in &replies {
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.body, replies[0].body);
+    }
+    assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 1);
+    let published: Vec<(Uuid, Value)> =
+        sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox WHERE event_type = $1")
+            .bind(WORKSPACE_CREATED)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let [(workspace_id, payload)] = &published[..] else {
+        panic!("published {} times", published.len());
+    };
+    assert_eq!(replies[0].body["data"]["id"], json!(workspace_id));
+    assert_eq!(payload["workspace_id"], json!(workspace_id));
+    assert!(!api.outbox().await.contains(CPF_A));
+    let members = api.get("/members", ana).await;
+    assert_eq!(members.body["data"][0]["role"], "owner");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_people_with_the_same_document_at_once_get_one_workspace(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let mut calls = Vec::new();
+    for index in 0..6 {
+        let email = format!("pessoa{index}@example.com");
+        let user = insert_user(&pool, &email, &format!("6290000000{index}")).await;
+        let api = api.clone();
+        calls.push(async move { api.create_workspace(user, CPF_A).await });
+    }
+
+    let replies = all(calls).await;
+
+    let created = replies.iter().filter(|r| r.status == StatusCode::CREATED);
+    assert_eq!(created.count(), 1);
+    for reply in replies.iter().filter(|r| r.status != StatusCode::CREATED) {
+        assert_eq!(reply.error(), (422, "validation_error", Some("document")));
+        assert_eq!(
+            reply.body["error"]["message"],
+            "Não foi possível usar este documento. Fale com o suporte."
+        );
+    }
+    assert_eq!(api.count("SELECT count(*) FROM auth.members").await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn twenty_simultaneous_refused_documents_never_pass_the_daily_limit(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    insert_workspace(&pool, CPF_A).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+
+    let replies = all((0..20).map(|_| {
+        let api = api.clone();
+        async move { api.create_workspace(bia, CPF_A).await }
+    }))
+    .await;
+
+    let refused = replies.iter().filter(|r| r.status.as_u16() == 422).count();
+    let limited = replies
+        .iter()
+        .filter(|r| r.error().1 == "daily_limit_reached")
+        .count();
+    assert_eq!((refused, limited), (5, 15));
+}
+
+struct TwoWorkspaces {
+    api: Api,
+    owner_a: Uuid,
+    owner_b: Uuid,
+    admin_b: Uuid,
+    broker_b: Uuid,
+    broker_b_member: Uuid,
+}
+
+async fn two_workspaces(pool: PgPool) -> TwoWorkspaces {
+    let api = Api::new(pool.clone()).await;
+    let owner_a = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let owner_b = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let admin_b = insert_user(&pool, "caio@example.com", "62900000003").await;
+    let broker_b = insert_user(&pool, "davi@example.com", "62900000004").await;
+    let a = insert_workspace(&pool, CPF_A).await;
+    let b = insert_workspace(&pool, CPF_B).await;
+    insert_member(&pool, a, owner_a, Role::Owner).await;
+    let broker_b_member = insert_member(&pool, b, broker_b, Role::Broker).await;
+    insert_member(&pool, b, admin_b, Role::Admin).await;
+    insert_member(&pool, b, owner_b, Role::Owner).await;
+    TwoWorkspaces {
+        api,
+        owner_a,
+        owner_b,
+        admin_b,
+        broker_b,
+        broker_b_member,
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn one_workspace_never_sees_or_changes_members_and_invitations_of_another(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_a,
+        owner_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let invitation = api.invite(owner_b, "nova@example.com", "broker").await;
+    let invitation_id = invitation.body["data"]["id"].as_str().unwrap().to_string();
+    let events = api.count("SELECT count(*) FROM kernel.outbox").await;
+
+    for (method, path) in [
+        (Method::PATCH, format!("/members/{broker_b_member}")),
+        (Method::DELETE, format!("/members/{broker_b_member}")),
+        (Method::DELETE, format!("/invitations/{invitation_id}")),
+        (Method::POST, format!("/invitations/{invitation_id}/resend")),
+        (Method::DELETE, "/members/x".into()),
+    ] {
+        let body = json!({ "role": "assistant" });
+        let reply = api.call(method, &path, Some(owner_a), None, body).await;
+        assert_eq!(reply.error(), (404, "not_found", None), "{path}");
+    }
+    let members = api.get("/members", owner_a).await.body;
+    assert_eq!(members["meta"]["total"], 1);
+    assert_eq!(members["data"].as_array().unwrap().len(), 1);
+    let invitations = api.get("/invitations", owner_a).await.body;
+    assert_eq!(invitations["meta"]["total"], 0);
+    assert_eq!(invitations["data"], json!([]));
+
+    assert_eq!(api.get("/members", owner_b).await.body["meta"]["total"], 3);
+    let kept = api.get("/invitations", owner_b).await.body;
+    assert_eq!(kept["data"][0]["id"], invitation_id.as_str());
+    assert_eq!(
+        api.count("SELECT count(*) FROM kernel.outbox").await,
+        events
+    );
+    let same_email = api.invite(owner_a, "davi@example.com", "broker").await;
+    assert_eq!(same_email.status, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn members_are_listed_owner_first_and_emails_only_to_managers(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b,
+        ..
+    } = two_workspaces(pool).await;
+
+    for (user, sees_emails) in [(owner_b, true), (admin_b, true), (broker_b, false)] {
+        let reply = api.get("/members", user).await;
+        let members = reply.body["data"].as_array().unwrap();
+        assert_eq!(members[0]["role"], "owner");
+        assert!(
+            members
+                .iter()
+                .all(|m| m["email"].is_string() == sees_emails)
+        );
+        let current: Vec<_> = members
+            .iter()
+            .filter(|m| m["is_current_user"] == json!(true))
+            .collect();
+        assert_eq!(current.len(), 1);
+    }
+    let page = api.get("/members?page=2&per_page=2", owner_b).await.body;
+    assert_eq!(page["data"].as_array().unwrap().len(), 1);
+    assert_eq!(page["meta"]["total"], 3);
+    assert_eq!(
+        api.get("/members?per_page=101", owner_b).await.error().2,
+        Some("per_page")
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_changed_role_and_a_removal_apply_to_the_next_request(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        broker_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let path = format!("/members/{broker_b_member}");
+    let body = json!({ "role": "admin", "finance_granted": true });
+
+    let changed = api
+        .call(Method::PATCH, &path, Some(owner_b), None, body)
+        .await;
+    assert_eq!(changed.status, StatusCode::OK);
+    assert_eq!(changed.body["data"]["finance_granted"], json!(true));
+    assert_eq!(
+        api.get("/invitations", broker_b).await.status,
+        StatusCode::OK
+    );
+
+    let remove = || api.call(Method::DELETE, &path, Some(owner_b), None, Value::Null);
+    assert_eq!(remove().await.status, StatusCode::OK);
+    assert_eq!(remove().await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        api.get("/members", broker_b).await.error().1,
+        "workspace_required"
+    );
+    let audited: Vec<Value> = sqlx::query_scalar("SELECT payload FROM kernel.outbox ORDER BY id")
+        .fetch_all(&api.pool)
+        .await
+        .unwrap();
+    let actions: Vec<_> = audited.iter().map(|payload| &payload["action"]).collect();
+    assert_eq!(actions, ["updated", "deleted"]);
+    assert_eq!(audited[0]["channel"], "web");
+    assert_eq!(audited[0]["actor_id"], json!(owner_b));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    let invited = api.invite(owner_b, "Nova@example.com", "finance").await;
+    assert_eq!(invited.status, StatusCode::CREATED);
+
+    let (token, opened) = api.open_last_invitation(None).await;
+    assert_eq!(
+        opened.body["data"],
+        json!({ "workspace_name": "Conta Inventada", "role": "finance", "viewer": "signed_out" })
+    );
+    let cookie = opened.cookie.unwrap();
+    assert!(cookie.starts_with("__Host-invitation="));
+    assert!(cookie.ends_with("; HttpOnly; Secure; SameSite=Lax"));
+    let cookie = cookie.split(';').next().unwrap();
+
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let call = |method, path, user| api.call(method, path, Some(user), Some(cookie), Value::Null);
+    let seen = call(Method::GET, "/opened-invitation", nova).await;
+    assert_eq!(seen.body["data"]["viewer"], "recipient");
+    let seen = call(Method::GET, "/opened-invitation", owner_b).await;
+    assert_eq!(seen.body["data"]["viewer"], "other_email");
+    assert_eq!(
+        api.get("/members", nova).await.error().1,
+        "workspace_required"
+    );
+    let refused = call(Method::POST, "/opened-invitation/accept", owner_b).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+    let accepted = call(Method::POST, "/opened-invitation/accept", nova).await;
+    assert_eq!(accepted.status, StatusCode::OK);
+    assert_eq!(accepted.body["data"]["role"], "finance");
+    assert!(accepted.cookie.unwrap().contains("Max-Age=0"));
+    assert_eq!(api.get("/members", nova).await.status, StatusCode::OK);
+    let again = call(Method::GET, "/opened-invitation", nova).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        api.get("/invitations", owner_b).await.body["meta"]["total"],
+        0
+    );
+
+    let secret = token.split_once('.').unwrap().1;
+    let stored: String = sqlx::query_scalar("SELECT token_hash FROM auth.invitations")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let outbox = api.outbox().await.to_lowercase();
+    assert!(!stored.contains(secret) && !outbox.contains(secret));
+    assert!(!outbox.contains("nova@example.com") && !outbox.contains(&stored));
+    for body in [invited.body, opened.body, accepted.body] {
+        assert!(!body.to_string().contains(secret));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn cancelled_resent_and_expired_links_give_the_same_404(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    let invited = api.invite(owner_b, "nova@example.com", "broker").await;
+    let id = invited.body["data"]["id"].as_str().unwrap().to_string();
+    let open = |token: String| {
+        let body = json!({ "token": token });
+        api.call(Method::POST, "/opened-invitation", None, None, body)
+    };
+    let (first, _) = api.open_last_invitation(None).await;
+
+    let resent = api
+        .post(&format!("/invitations/{id}/resend"), owner_b, Value::Null)
+        .await;
+    assert_eq!(resent.status, StatusCode::OK);
+    let (second, opened) = api.open_last_invitation(None).await;
+    assert_eq!(opened.status, StatusCode::OK);
+    let replaced = open(first).await;
+
+    sqlx::query("UPDATE auth.invitations SET expires_at = now() - interval '1 minute'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let expired = open(second.clone()).await;
+    let listed = api.get("/invitations", owner_b).await.body;
+    assert_eq!(listed["data"][0]["is_expired"], json!(true));
+
+    sqlx::query("UPDATE auth.invitations SET expires_at = now() + interval '1 day'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(open(second.clone()).await.status, StatusCode::OK);
+    let path = format!("/invitations/{id}");
+    let cancelled = api
+        .call(Method::DELETE, &path, Some(owner_b), None, Value::Null)
+        .await;
+    assert_eq!(cancelled.status, StatusCode::OK);
+
+    for reply in [
+        replaced,
+        expired,
+        open(second).await,
+        open("x".into()).await,
+    ] {
+        assert_eq!(reply.error(), (404, "not_found", None));
+        assert_eq!(reply.body, replaced_body());
+        assert!(reply.cookie.is_none());
+    }
+    let invited_again = api.invite(owner_b, "nova@example.com", "broker").await;
+    assert_eq!(invited_again.status, StatusCode::CREATED);
+}
+
+fn replaced_body() -> Value {
+    json!({
+        "error": { "code": "not_found", "message": "Registro não encontrado.", "field": null }
+    })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_inviter_gets_the_same_answer_for_known_and_unknown_emails(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool).await;
+
+    let known = api.invite(owner_b, "ana@example.com", "broker").await;
+    let unknown = api.invite(owner_b, "ninguem@example.com", "broker").await;
+
+    assert_eq!(known.status, unknown.status);
+    let shape = |mut reply: Reply| {
+        for field in ["id", "email", "expires_at"] {
+            assert!(reply.body["data"][field].take().is_string());
+        }
+        reply.body
+    };
+    assert_eq!(shape(known), shape(unknown));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn simultaneous_acceptances_join_only_one_workspace(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_a,
+        owner_b,
+        ..
+    } = two_workspaces(pool.clone()).await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let mut cookies = Vec::new();
+    for owner in [owner_a, owner_b] {
+        api.invite(owner, "nova@example.com", "broker").await;
+        let (token, _) = api.open_last_invitation(None).await;
+        cookies.push(format!("__Host-invitation={token}"));
+    }
+
+    let replies = all((0..10).map(|index| {
+        let (api, cookie) = (api.clone(), cookies[index % 2].clone());
+        async move {
+            let path = "/opened-invitation/accept";
+            api.call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+                .await
+        }
+    }))
+    .await;
+
+    let joined = replies.iter().filter(|r| r.status == StatusCode::OK);
+    assert_eq!(joined.count(), 1);
+    for reply in replies.iter().filter(|r| r.status != StatusCode::OK) {
+        assert!(matches!(reply.status.as_u16(), 404 | 409));
+    }
+    assert_eq!(
+        api.count("SELECT count(*) FROM auth.invitations WHERE accepted_at IS NOT NULL")
+            .await,
+        1
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn twenty_five_simultaneous_invitations_send_at_most_twenty_emails(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool).await;
+
+    let replies = all((0..25).map(|index| {
+        let api = api.clone();
+        async move {
+            let email = format!("pessoa{index}@example.com");
+            api.invite(owner_b, &email, "broker").await
+        }
+    }))
+    .await;
+
+    let limited = replies.iter().filter(|r| r.status.as_u16() == 429).count();
+    assert_eq!(limited, 5);
+    assert_eq!(api.email_gateway.sent().len(), 20);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn accepting_and_creating_a_workspace_at_once_leave_one_membership(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    let documents = [
+        "39053344705",
+        "12345678062",
+        "98765432029",
+        "24681357090",
+        "13579246070",
+    ];
+    for (round, document) in (0u8..).zip(documents) {
+        let nova = insert_user(
+            &pool,
+            &format!("nova{round}@example.com"),
+            &format!("6290000002{round}"),
+        )
+        .await;
+        api.invite(owner_b, &format!("nova{round}@example.com"), "broker")
+            .await;
+        let (token, _) = api.open_last_invitation(None).await;
+        let cookie = format!("__Host-invitation={token}");
+
+        let accept = {
+            let api = api.clone();
+            async move {
+                let path = "/opened-invitation/accept";
+                api.call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+                    .await
+            }
+        };
+        let create = {
+            let api = api.clone();
+            async move { api.create_workspace(nova, document).await }
+        };
+        let mut statuses: Vec<u16> = all([
+            Box::pin(accept) as std::pin::Pin<Box<dyn Future<Output = Reply> + Send>>,
+            Box::pin(create),
+        ])
+        .await
+        .iter()
+        .map(|reply| reply.status.as_u16())
+        .collect();
+        statuses.sort_unstable();
+
+        assert!(
+            matches!(statuses.as_slice(), [200, 409] | [201, 404] | [201, 409]),
+            "{statuses:?}"
+        );
+        let memberships = api
+            .count("SELECT count(*) FROM auth.members WHERE deleted_at IS NULL")
+            .await;
+        assert_eq!(memberships, 4 + i64::from(round) + 1);
+        let orphans = api
+            .count(
+                "SELECT count(*) FROM auth.workspaces w WHERE NOT EXISTS \
+                 (SELECT 1 FROM auth.members m WHERE m.workspace_id = w.id)",
+            )
+            .await;
+        assert_eq!(orphans, 0);
+        sqlx::query("DELETE FROM auth.rate_limits")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_admin_cannot_hand_out_finance_or_touch_the_owner_over_http(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let members = api.get("/members", owner_b).await.body;
+    let id_of = |role: &str| {
+        members["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|member| member["role"] == role)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (owner_id, admin_id) = (id_of("owner"), id_of("admin"));
+    let events = api.count("SELECT count(*) FROM kernel.outbox").await;
+
+    let finance_invite = api.invite(admin_b, "nova@example.com", "finance").await;
+    assert_eq!(finance_invite.status, StatusCode::FORBIDDEN);
+    let owner_invite = api.invite(admin_b, "nova@example.com", "owner").await;
+    assert_eq!(owner_invite.error().0, 422);
+    for (path, body) in [
+        (
+            format!("/members/{broker_b_member}"),
+            json!({ "role": "finance" }),
+        ),
+        (
+            format!("/members/{broker_b_member}"),
+            json!({ "role": "broker", "finance_granted": true }),
+        ),
+        (format!("/members/{owner_id}"), json!({ "role": "admin" })),
+        (format!("/members/{admin_id}"), json!({ "role": "broker" })),
+    ] {
+        let reply = api
+            .call(Method::PATCH, &path, Some(admin_b), None, body)
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    for path in [
+        format!("/members/{owner_id}"),
+        format!("/members/{admin_id}"),
+    ] {
+        let reply = api
+            .call(Method::DELETE, &path, Some(admin_b), None, Value::Null)
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    assert_eq!(
+        api.count("SELECT count(*) FROM kernel.outbox").await,
+        events
+    );
+    assert_eq!(api.count("SELECT count(*) FROM auth.invitations").await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_person_opens_the_link_signs_up_and_returns_to_the_invitation(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool).await;
+    api.invite(owner_b, "nova@example.com", "assistant").await;
+    let (_, opened) = api.open_last_invitation(None).await;
+    let invitation = opened.cookies;
+    let send = |method, path, cookies: String, body| {
+        let api = api.clone();
+        async move { api.send(method, path, &cookies, "same-origin", body).await }
+    };
+
+    let body = json!({
+        "name": "Pessoa Nova",
+        "email": "nova@example.com",
+        "phone": "62900000009",
+        "password": "senhalonga1!",
+        "terms": true
+    });
+    let signed_up = send(Method::POST, "/sign-ups", invitation.clone(), body).await;
+    assert!(signed_up.status.is_success(), "{}", signed_up.body);
+    let pending = format!("{invitation}; {}", signed_up.cookies);
+    let path = "/opened-invitation";
+    let seen = send(Method::GET, path, pending.clone(), Value::Null).await;
+    assert_eq!(seen.body["data"]["viewer"], "signed_out");
+    let accept = "/opened-invitation/accept";
+    let early = send(Method::POST, accept, pending.clone(), Value::Null).await;
+    assert_eq!(early.status, StatusCode::UNAUTHORIZED);
+
+    let code = code_in(&api.email_gateway.sent().pop().unwrap().text);
+    let confirm = "/sign-ups/current/email/confirm";
+    let email = send(
+        Method::POST,
+        confirm,
+        pending.clone(),
+        json!({ "code": code }),
+    )
+    .await;
+    assert_eq!(email.status, StatusCode::OK);
+    let code = api.whatsapp_gateway.sent().pop().unwrap().1;
+    let confirm = "/sign-ups/current/phone/confirm";
+    let phone = send(Method::POST, confirm, pending, json!({ "code": code })).await;
+    assert_eq!(phone.status, StatusCode::OK);
+
+    let signed_in = format!("{invitation}; {}", phone.cookies);
+    let seen = send(Method::GET, path, signed_in.clone(), Value::Null).await;
+    assert_eq!(seen.body["data"]["viewer"], "recipient");
+    let accepted = send(Method::POST, accept, signed_in.clone(), Value::Null).await;
+    assert_eq!(accepted.status, StatusCode::OK);
+    let members = send(Method::GET, "/members", signed_in, Value::Null).await;
+    assert_eq!(members.body["meta"]["total"], 4);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn signing_in_returns_to_the_invitation_and_signing_out_stops_the_acceptance(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    insert_user(&pool, "nova@example.com", "62900000009").await;
+    api.invite(owner_b, "nova@example.com", "broker").await;
+    let (_, opened) = api.open_last_invitation(None).await;
+    let invitation = opened.cookies;
+    let sign_in = || {
+        let body = json!({ "email": "nova@example.com", "password": "senhalonga1!" });
+        api.send(Method::POST, "/sign-in", &invitation, "same-origin", body)
+    };
+    let send = |method, path, cookies: String| {
+        let api = api.clone();
+        async move {
+            api.send(method, path, &cookies, "same-origin", Value::Null)
+                .await
+        }
+    };
+    let accept = "/opened-invitation/accept";
+
+    let first = sign_in().await;
+    assert_eq!(first.status, StatusCode::OK);
+    let ended = format!("{invitation}; {}", first.cookies);
+    let seen = send(Method::GET, "/opened-invitation", ended.clone()).await;
+    assert_eq!(seen.body["data"]["viewer"], "recipient");
+    assert!(
+        send(Method::POST, "/sign-out", ended.clone())
+            .await
+            .status
+            .is_success()
+    );
+    let seen = send(Method::GET, "/opened-invitation", ended.clone()).await;
+    assert_eq!(seen.body["data"]["viewer"], "signed_out");
+    let refused = send(Method::POST, accept, ended).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+
+    let second = sign_in().await;
+    let signed_in = format!("{invitation}; {}", second.cookies);
+    let accepted = send(Method::POST, accept, signed_in.clone()).await;
+    assert_eq!(accepted.status, StatusCode::OK);
+    let members = send(Method::GET, "/members", signed_in).await;
+    assert_eq!(members.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn writes_from_another_site_are_refused_and_change_nothing(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool.clone()).await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let invited = api.invite(owner_b, "nova@example.com", "broker").await;
+    let id = invited.body["data"]["id"].as_str().unwrap().to_string();
+    let (token, opened) = api.open_last_invitation(None).await;
+    let owner = api.session_cookie(owner_b).await;
+    let recipient = format!("{}; {}", opened.cookies, api.session_cookie(nova).await);
+    let events = api.outbox().await;
+
+    let workspace = json!({ "name": "Conta", "document_type": "cpf", "document": "39053344705" });
+    for (method, path, cookies, body) in [
+        (
+            Method::POST,
+            "/workspaces".to_string(),
+            &recipient,
+            workspace,
+        ),
+        (
+            Method::PATCH,
+            format!("/members/{broker_b_member}"),
+            &owner,
+            json!({ "role": "admin" }),
+        ),
+        (
+            Method::DELETE,
+            format!("/members/{broker_b_member}"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/invitations".into(),
+            &owner,
+            json!({ "email": "outra@example.com", "role": "broker" }),
+        ),
+        (
+            Method::POST,
+            format!("/invitations/{id}/resend"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::DELETE,
+            format!("/invitations/{id}"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/opened-invitation".into(),
+            &owner,
+            json!({ "token": token }),
+        ),
+        (
+            Method::DELETE,
+            "/opened-invitation".into(),
+            &recipient,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/opened-invitation/accept".into(),
+            &recipient,
+            Value::Null,
+        ),
+    ] {
+        for site in ["cross-site", "same-site"] {
+            let reply = api
+                .send(method.clone(), &path, cookies, site, body.clone())
+                .await;
+            assert_eq!(reply.error(), (403, "forbidden", None), "{method} {path}");
+            assert!(reply.cookie.is_none());
+        }
+    }
+    assert_eq!(api.outbox().await, events);
+    assert_eq!(api.email_gateway.sent().len(), 1);
+}

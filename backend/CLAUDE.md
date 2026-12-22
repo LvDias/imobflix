@@ -13,7 +13,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `app/` | binary: config from env, Axum router under `/api`, dev actor layer, outbox dispatcher, migrations on startup, OpenAPI |
 | `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`, `WORKSPACE_CREATED`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
-| `crates/auth/` | users, workspaces, members, limits; see "Auth base" |
+| `crates/auth/` | users, workspaces, members, invitations, limits; see "Auth base" |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
 
 A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app` runs them in order at startup.
@@ -36,11 +36,13 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 - **Who is calling**: `auth::protect` (`infra/http/protection.rs`) wraps the whole API in `app`. It refuses with 403 any write that is not same-origin (`Sec-Fetch-Site`, or `Origin` against `Host` in old browsers; only the provider webhook is exempt), then reads the access cookie, checks on every request that the session is still active, and inserts `SignedInUser` and, if there is a member, `Member::actor(channel)`. `Actor` in a handler answers 401 when signed out and 403 `workspace_required` without a workspace. Both are plain request extensions in tests.
 - **Sessions** (`auth.sessions`, `auth.refresh_tokens`): to sign somebody in, call `AuthContext::session_starter().start(&user, device, now)` and answer with `session_cookies(..)`. It refuses a user with an unverified channel or whose password changed since `user` was read. The access token is a 15-minute EdDSA JWT (`AccessTokenKeys`, `kid` derived from the public key); the refresh token rotates on every use, and reusing a replaced one after `Session::CONCURRENT_REFRESH_WINDOW` ends the session.
 - **Gateways**: `infra/gateways/` has Resend, Evolution API (`cloud_api`, `baileys`) and Mailpit; `app/src/gateways.rs` picks them from the environment. Failures are `ExternalService` with a fixed code (`WHATSAPP_REFUSED`, `WHATSAPP_NUMBER_UNREACHABLE`, `WHATSAPP_OUTCOME_UNKNOWN`). `EmailMessage::id` is the idempotency key: a new one per code, and no code in the subject. `POST /api/webhooks/evolution` checks a JWT and only logs the status. Setup: `docs/ops/gateways.md`.
+- **Links in e-mails** start with `AuthConfig.web_url` (`WEB_URL`, an origin without a final slash). The token goes in the fragment (`/convite#token=...`), so no server or proxy logs it.
+- **Workspace, members, invitations** (`usecases/{workspace,member,invitation}`): updates compare the values last read and answer 409 when they changed. Only the owner hands out finance access, by role or by grant. `/api/opened-invitation` keeps the invitation in the `invitation` cookie, so it survives sign-up and sign-in.
 - **Cookies**: `infra/http/cookies.rs`, which adds and requires the `__Host-` prefix; pass the name without it. `pending_flow::SIGN_UP` signs the sign-up in progress, issued by sign-up and by sign-in.
 - **JSON bodies**: take `Result<Json<T>, JsonRejection>` and use `?`; give text fields `#[serde(default)]`, so a missing one fails in its value object with the right `field`.
 - **Tests through `app`**: a write needs the header `sec-fetch-site: same-origin`; the same goes for `curl`.
 - **Sign-up** (`usecases/sign_up`): `CodeDelivery` holds limits, codes, sending and the WhatsApp spending ceiling; `auth.verification_codes` has one current code per user and channel. Any new flow that sends phone codes goes through the same `PhoneCodeBudget` limit.
-- **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`.
+- **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`, `account_store` and `InvitationFixture` (in-memory).
 
 ## Commands (from `backend/`)
 

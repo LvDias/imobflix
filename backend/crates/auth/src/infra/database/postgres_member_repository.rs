@@ -1,0 +1,210 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{MemberProfile, MemberRepository};
+use crate::enterprise::entities::{Member, MemberData};
+use crate::enterprise::value_objects::{Email, Role};
+
+pub struct PostgresMemberRepository {
+    pool: PgPool,
+}
+
+impl PostgresMemberRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ProfileRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    role: String,
+    finance_granted: bool,
+    name: String,
+    email: String,
+    email_normalized: String,
+}
+
+impl TryFrom<ProfileRow> for MemberProfile {
+    type Error = UseCaseError;
+
+    fn try_from(row: ProfileRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            member: Member::restore(
+                row.id,
+                MemberData {
+                    workspace_id: row.workspace_id,
+                    user_id: row.user_id,
+                    role: Role::parse(&row.role)?,
+                    finance_granted: row.finance_granted,
+                },
+            ),
+            name: row.name,
+            email: Email::restore(row.email, row.email_normalized),
+        })
+    }
+}
+
+#[async_trait]
+impl MemberRepository for PostgresMemberRepository {
+    async fn find_by_id(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<MemberProfile>, UseCaseError> {
+        sqlx::query_as::<_, ProfileRow>(
+            "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+             FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
+             WHERE m.workspace_id = $1 AND m.id = $2 AND m.deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<MemberProfile>, u64), UseCaseError> {
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM auth.members WHERE workspace_id = $1 AND deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        let members = sqlx::query_as::<_, ProfileRow>(
+            "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+             FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
+             WHERE m.workspace_id = $1 AND m.deleted_at IS NULL \
+             ORDER BY m.role = 'owner' DESC, lower(u.name), m.id LIMIT $2 OFFSET $3",
+        )
+        .bind(workspace_id)
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect::<Result<_, _>>()?;
+        Ok((members, u64::try_from(total).unwrap_or_default()))
+    }
+
+    async fn has_email(&self, workspace_id: Uuid, email: &Email) -> Result<bool, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
+             WHERE m.workspace_id = $1 AND u.email_normalized = $2 AND m.deleted_at IS NULL)",
+        )
+        .bind(workspace_id)
+        .bind(email.normalized())
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn update(
+        &self,
+        before: &Member,
+        after: &Member,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let updated = sqlx::query(
+            "UPDATE auth.members SET role = $5, finance_granted = $6, updated_at = now() \
+             WHERE workspace_id = $1 AND id = $2 AND role = $3 AND finance_granted = $4 AND deleted_at IS NULL",
+        )
+        .bind(before.workspace_id())
+        .bind(before.id())
+        .bind(before.role().as_str())
+        .bind(before.finance_granted())
+        .bind(after.role().as_str())
+        .bind(after.finance_granted())
+        .execute(&mut *tx)
+        .await?;
+        if updated.rows_affected() == 0 {
+            return Ok(false);
+        }
+        outbox::publish(&mut tx, event).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let removed = sqlx::query(
+            "UPDATE auth.members SET deleted_at = now(), updated_at = now() \
+             WHERE workspace_id = $1 AND id = $2 AND role = $3 AND deleted_at IS NULL",
+        )
+        .bind(member.workspace_id())
+        .bind(member.id())
+        .bind(member.role().as_str())
+        .execute(&mut *tx)
+        .await?;
+        if removed.rows_affected() == 0 {
+            return Ok(false);
+        }
+        outbox::publish(&mut tx, event).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::test_support::{insert_member, insert_user, insert_workspace};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn writes_need_the_own_workspace_and_the_values_last_read(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let repository = PostgresMemberRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana.silva@gmail.com", "62900000001").await;
+        let workspace = insert_workspace(&pool, "52998224725").await;
+        let other = insert_workspace(&pool, "11144477735").await;
+        let id = insert_member(&pool, workspace, ana, Role::Broker).await;
+        let member = |workspace_id, role, finance_granted| {
+            let data = MemberData {
+                workspace_id,
+                user_id: ana,
+                role,
+                finance_granted,
+            };
+            Member::restore(id, data)
+        };
+        let event = OutboxEvent::new(workspace, "test", json!({}));
+        let email = Email::parse("anasilva+x@gmail.com").unwrap();
+        let stored = member(workspace, Role::Broker, false);
+        let after = member(workspace, Role::Admin, true);
+
+        assert!(repository.find_by_id(other, id).await.unwrap().is_none());
+        assert!(!repository.has_email(other, &email).await.unwrap());
+        assert!(repository.has_email(workspace, &email).await.unwrap());
+        for stale in [
+            member(other, Role::Broker, false),
+            member(workspace, Role::Admin, false),
+            member(workspace, Role::Broker, true),
+        ] {
+            assert!(!repository.update(&stale, &after, &event).await.unwrap());
+        }
+        for stale in [
+            member(other, Role::Broker, false),
+            member(workspace, Role::Admin, false),
+        ] {
+            assert!(!repository.remove(&stale, &event).await.unwrap());
+        }
+        let found = repository.find_by_id(workspace, id).await.unwrap().unwrap();
+        assert_eq!(found.member, stored);
+
+        assert!(repository.update(&stored, &after, &event).await.unwrap());
+        let found = repository.find_by_id(workspace, id).await.unwrap().unwrap();
+        assert_eq!(found.member, after);
+    }
+}
