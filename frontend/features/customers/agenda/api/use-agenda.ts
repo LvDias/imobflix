@@ -2,9 +2,9 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
+import { joinPages, pages, type Page } from "@/features/customers/shared/api/pages";
 
 type FollowUpQuery = NonNullable<operations["listFollowUps"]["parameters"]["query"]>;
-type Page<Row> = { data: Row[]; meta: components["schemas"]["PageMeta"] };
 export type Birthday = components["schemas"]["BirthdayDto"];
 
 const wholePage = 100;
@@ -33,16 +33,6 @@ async function readWhole<Row>(read: (page: number) => Promise<Page<Row>>) {
     rows.push(...data);
     if (page * wholePage >= meta.total) return rows;
   }
-}
-
-const pages = {
-  initialPageParam: 1,
-  getNextPageParam: ({ meta }: Page<unknown>) => (meta.page * meta.per_page < meta.total ? meta.page + 1 : undefined),
-};
-
-function joinPages<Row extends { id: string }>({ pages }: { pages: Page<Row>[] }) {
-  const rows = new Map(pages.flatMap(({ data }) => data).map((row) => [row.id, row]));
-  return { rows: [...rows.values()], total: pages.at(-1)?.meta.total ?? 0 };
 }
 
 export function useFollowUpsUntilToday(assignee: string | undefined, enabled: boolean) {
@@ -101,18 +91,6 @@ export function useStoppedDeals() {
     },
     ...pages,
     select: joinPages,
-  });
-}
-
-export function useStageNames() {
-  return useQuery({
-    queryKey: ["customers", "stages"],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/stages", { signal });
-      if (!data) throw new ApiError(response, error);
-      return data.data;
-    },
-    select: (stages) => new Map(stages.map(({ id, name }) => [id, name])),
   });
 }
 

@@ -1,0 +1,114 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api/client";
+import type { components, operations } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+type ListQuery = NonNullable<operations["listContacts"]["parameters"]["query"]>;
+type Answer<Data> = { data?: { data: Data }; error?: Schemas["ErrorBody"]; response: Response };
+
+export type Contact = Schemas["ContactDto"];
+export type ContactSummary = Schemas["ContactSummaryDto"];
+export type NewContact = Schemas["RegisterContactBody"];
+export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
+export type IdentityQuery = { document: string } | { document_or_whatsapp: string };
+export type ContactFilters = Pick<ListQuery, "text" | "profile" | "source">;
+
+export const contactsPerPage = 20;
+const contactsKey = ["customers", "contacts"];
+export const contactKey = (id: string) => ["customers", "contact", id];
+
+async function answer<Data>(request: Promise<Answer<Data>>) {
+  const { data, error, response } = await request;
+  if (!data) throw new ApiError(response, error);
+  return data.data;
+}
+
+export function useContacts({
+  filters,
+  identity,
+  page,
+  keepInMemory,
+  enabled,
+}: {
+  filters: ContactFilters;
+  identity: IdentityQuery | undefined;
+  page: number;
+  keepInMemory: boolean;
+  enabled: boolean;
+}) {
+  return useQuery({
+    queryKey: [...contactsKey, identity ?? filters, page],
+    queryFn: async ({ signal }) => {
+      const range = { page, per_page: contactsPerPage };
+      const { data, error, response } = identity
+        ? await api.POST("/api/contacts/searches", { body: { ...identity, ...range }, signal })
+        : await api.GET("/api/contacts", { params: { query: { ...filters, ...range } }, signal });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    placeholderData: keepPreviousData,
+    gcTime: keepInMemory ? undefined : 0,
+    enabled,
+  });
+}
+
+export function useContact(id: string) {
+  return useQuery({
+    queryKey: contactKey(id),
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+export function findMatches({ name, whatsapp, email }: { name: string; whatsapp: string; email: string }) {
+  return answer(api.POST("/api/contacts/matches", { body: { name, whatsapp, email: email || null } }));
+}
+
+export async function findByDocument(document: string) {
+  const [contact] = await answer(api.POST("/api/contacts/searches", { body: { document, per_page: 1 } }));
+  return contact;
+}
+
+export function revealField(id: string, field: Schemas["RevealableFieldDto"]) {
+  return async () => {
+    const { value } = await answer(
+      api.POST("/api/contacts/{id}/reveals", { params: { path: { id } }, body: { field } }),
+    );
+    return value;
+  };
+}
+
+export function useContactWrites() {
+  const queryClient = useQueryClient();
+
+  async function keep(contact: Contact) {
+    const queryKey = contactKey(contact.id);
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, contact);
+    void queryClient.invalidateQueries({ queryKey: ["customers"] });
+  }
+
+  return {
+    async create(body: NewContact) {
+      const contact = await answer(api.POST("/api/contacts", { body }));
+      await keep(contact);
+      return contact;
+    },
+    async update(id: string, version: number, change: ContactChange) {
+      const body = { ...change, version };
+      await keep(await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body })));
+    },
+    async remove(id: string) {
+      await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
+      void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
+      void queryClient.invalidateQueries({
+        queryKey: ["customers"],
+        predicate: ({ queryKey }) => !queryKey.includes(id),
+      });
+    },
+    async reload(id: string) {
+      const queryKey = contactKey(id);
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
+      return queryClient.getQueryData<Contact>(queryKey);
+    },
+  };
+}

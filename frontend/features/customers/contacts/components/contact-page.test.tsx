@@ -1,0 +1,335 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { File as NodeFile } from "node:buffer";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "@/components/shared/business-date";
+import { Toaster } from "@/components/ui/sonner";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { ContactPage } from "./contact-page";
+import { bia, list, refuse, serveRecord, summary } from "./test-support";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+
+const assistant = ["customer:read", "customer:write"];
+const broker = [...assistant, "customer:document"];
+let contact: components["schemas"]["ContactDto"];
+let changes: unknown[];
+
+const open = (permissions = broker) =>
+  renderSignedIn(
+    <>
+      <ContactPage id={bia.id} />
+      <Toaster />
+    </>,
+    permissions,
+  );
+const section = (name: string) => screen.findByRole("region", { name });
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const edit = async (title: string) => {
+  await section(title);
+  await press(`Editar ${title}`);
+  return screen.findByRole("dialog", { name: `Editar ${title}` });
+};
+
+beforeEach(() => {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+  replace.mockReset();
+  serveMembers([member("membro-ana", "Ana Exemplo", true)]);
+  contact = bia;
+  changes = [];
+  serveRecord(() => contact);
+  server.use(
+    http.patch("*/api/contacts/:id", async ({ request }) => {
+      changes.push(await request.json());
+      contact = { ...contact, version: contact.version + 1 };
+      return HttpResponse.json({ data: contact });
+    }),
+  );
+});
+
+describe("data", () => {
+  it("shows every section, with the age and the names in Portuguese", async () => {
+    open();
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Inventada" })).toBeInTheDocument();
+    expect(within(await section("Sobre a pessoa")).getByText("12/03/1985 · 41 anos")).toBeInTheDocument();
+    expect(screen.getByText("Casado(a)")).toBeInTheDocument();
+    expect(screen.getByText("74000-000")).toBeInTheDocument();
+    expect(screen.getByText("Procedimentos para contrato")).toBeInTheDocument();
+    expect(screen.getByText("Anúncio")).toBeInTheDocument();
+    const [newDeal] = screen.getAllByRole("link", { name: "Novo negócio" });
+    expect(newDeal).toHaveAttribute("href", `/negocios?novo=1&cliente=${bia.id}`);
+  });
+
+  it("asks a company for a CNPJ, and not for RG or birth date", async () => {
+    contact = { ...bia, contact_type: "company", document: null, rg: null };
+    open();
+    expect(within(await section("Documentos pessoais")).getByText("CNPJ")).toBeInTheDocument();
+    expect(screen.queryByText("RG")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Sobre a pessoa" })).not.toBeInTheDocument();
+  });
+
+  it("saves only the fields of the section, with the version, and returns the focus", async () => {
+    open();
+    const dialog = await edit("Sobre a pessoa");
+    await userEvent.clear(within(dialog).getByLabelText("Profissão (opcional)"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(changes).toEqual([{ version: 3, birth_date: "1985-03-12", marital_status: "married", profession: null }]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar Sobre a pessoa" })).toHaveFocus());
+  });
+
+  it("refuses a birth date in the future", async () => {
+    contact = { ...bia, birth_date: businessDate(1) };
+    open();
+    const dialog = await edit("Sobre a pessoa");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Informe uma data que já passou.")).toBeInTheDocument();
+    expect(changes).toEqual([]);
+  });
+
+  it("does not overwrite someone else's change, and reloads on request", async () => {
+    server.use(http.patch("*/api/contacts/:id", () => refuse(409, "Mudou", null, "conflict"), { once: true }));
+    open();
+    const dialog = await edit("Contato");
+    const name = () => within(dialog).getByLabelText("Nome");
+    await userEvent.type(name(), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
+    expect(reload).toHaveAccessibleDescription("O que você digitou será perdido.");
+    contact = { ...bia, name: "Bia Atualizada", version: 8 };
+    await userEvent.click(reload);
+    await waitFor(() => expect(name()).toHaveValue("Bia Atualizada"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({ version: 8, name: "Bia Atualizada" });
+  });
+
+  it("does not offer Site as a source that a person can choose", async () => {
+    open();
+    const dialog = await edit("Perfil e origem");
+    expect(within(dialog).getByRole("option", { name: "Anúncio" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "Site" })).not.toBeInTheDocument();
+  });
+
+  it("says when the customer is gone or could not be loaded", async () => {
+    server.use(http.get("*/api/contacts/:id", () => refuse(422), { once: true }));
+    open();
+    expect(await screen.findByText("Não foi possível carregar este cliente.")).toBeInTheDocument();
+    server.use(http.get("*/api/contacts/:id", () => refuse(404)));
+    await press("Tentar novamente");
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver clientes" })).toHaveAttribute("href", "/clientes");
+  });
+});
+
+describe("documents", () => {
+  it("reveals the CPF only when asked, and hides it after it changes", async () => {
+    const revealed: unknown[] = [];
+    server.use(
+      http.post("*/api/contacts/:id/reveals", async ({ request }) => {
+        revealed.push(await request.json());
+        return HttpResponse.json({ data: { value: "52998224725" } });
+      }),
+    );
+    open();
+    const documents = await section("Documentos pessoais");
+    expect(within(documents).getByText("•••.•••.•••-25")).toBeInTheDocument();
+    expect(revealed).toEqual([]);
+    await press("Mostrar CPF");
+    expect(await within(documents).findByText("529.982.247-25")).toBeInTheDocument();
+    expect(revealed).toEqual([{ field: "document" }]);
+
+    const dialog = await edit("Documentos pessoais");
+    await userEvent.type(within(dialog).getByLabelText("Órgão emissor"), "!");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(changes).toEqual([{ version: 3, rg_issuer: "SSP-GO!" }]));
+    await waitFor(() => expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument());
+  });
+
+  it("goes from Alterar straight to the number, and names who already has it", async () => {
+    server.use(
+      http.patch("*/api/contacts/:id", () => refuse(422, "Este documento já está em outro cadastro.", "document")),
+      http.post("*/api/contacts/searches", () => list([summary("caio", "Caio Exemplo")])),
+    );
+    open();
+    await section("Documentos pessoais");
+    await press("Alterar CPF");
+    const dialog = await screen.findByRole("dialog", { name: "Editar Documentos pessoais" });
+    const field = within(dialog).getByLabelText("CPF");
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "52998224725");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    const owner = await within(dialog).findByRole("link", { name: "Caio Exemplo (abre em nova aba)" });
+    expect(owner).toHaveAttribute("href", "/clientes/caio");
+    await userEvent.type(field, "{Backspace}");
+    expect(within(dialog).queryByRole("link", { name: /Caio/ })).not.toBeInTheDocument();
+  });
+
+  it("shows masked numbers and no files without the permission", async () => {
+    open(assistant);
+    const documents = await section("Documentos pessoais");
+    expect(within(documents).getByText("•••.•••.•••-25")).toBeInTheDocument();
+    expect(within(documents).getByText("Você não tem acesso aos documentos.")).toBeInTheDocument();
+    expect(within(documents).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+  });
+});
+
+describe("files", () => {
+  const file = (id: string) => ({
+    id,
+    kind: "contract",
+    file_name: `${id}.pdf`,
+    content_type: "application/pdf",
+    size_bytes: 1_572_864,
+    created_at: "2026-12-01T15:00:00Z",
+    contact_id: bia.id,
+    deal_id: null,
+  });
+  let files: ReturnType<typeof file>[];
+  const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
+
+  beforeEach(() => {
+    files = [file("primeiro"), file("segundo")];
+    vi.stubGlobal("open", vi.fn(() => tab));
+    tab.close.mockReset();
+    tab.location.replace.mockReset();
+    server.use(
+      http.get("*/api/contact-documents", () => HttpResponse.json({ data: files })),
+      http.delete("*/api/contact-documents/:id", ({ params }) => {
+        const [gone] = files.filter(({ id }) => id === params.id);
+        files = files.filter(({ id }) => id !== params.id);
+        return HttpResponse.json({ data: gone });
+      }),
+    );
+  });
+
+  it("opens in a tab made by the click itself, and closes it when refused", async () => {
+    server.use(
+      http.post("*/api/contact-documents/:id/reveals", () =>
+        HttpResponse.json({ data: { url: "https://arquivos.exemplo/assinado" } }),
+      ),
+    );
+    open();
+    expect(await within(await section("Arquivos")).findAllByText("1,5 MB")).toHaveLength(2);
+    await press("Abrir primeiro.pdf (nova aba)");
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith("https://arquivos.exemplo/assinado"));
+    expect(tab.opener).toBeNull();
+    server.use(http.post("*/api/contact-documents/:id/reveals", () => refuse(502)));
+    await press("Abrir primeiro.pdf (nova aba)");
+    expect(await screen.findByText("Não foi possível abrir o arquivo.")).toBeInTheDocument();
+    expect(tab.close).toHaveBeenCalledOnce();
+  });
+
+  it("removes a file after asking, with the focus on the next one", async () => {
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("segundo.pdf", { selector: "p" }).closest("li")).toHaveFocus());
+    expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument();
+  });
+
+  it("reloads the list after a cancelled upload", async () => {
+    files = [];
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = {};
+        onabort = () => {};
+        open() {}
+        setRequestHeader() {}
+        send() {
+          files = [file("chegou")];
+        }
+        abort() {
+          this.onabort();
+        }
+      },
+    );
+    open();
+    await userEvent.selectOptions(await within(await section("Arquivos")).findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "chegou.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    await waitFor(() => expect(files).toHaveLength(1));
+    await press("Cancelar envio");
+    expect(await screen.findByText("chegou.pdf", { selector: "p" })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("deals, timeline and removal", () => {
+  it("lists the deals with the stage and the role of this person", async () => {
+    const deal = {
+      id: "negocio",
+      property_title: null,
+      stage_id: "visita",
+      value_cents: 35_000_000,
+      updated_at: "2026-12-01T15:00:00Z",
+    };
+    const parties = [{ contact_id: bia.id, role: "seller", name: bia.name, whatsapp: bia.whatsapp, is_main: false }];
+    server.use(
+      http.get("*/api/deals", () => list([deal])),
+      http.get("*/api/deals/negocio", () => HttpResponse.json({ data: { ...deal, parties } })),
+      http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
+    );
+    open();
+    const deals = await section("Negócios");
+    expect(await within(deals).findByText("Visita · Vendedor")).toBeInTheDocument();
+    expect(within(deals).getByRole("link", { name: "Negócio" })).toHaveAttribute("href", "/negocios/negocio");
+    expect(within(deals).getByText("R$ 350.000,00")).toBeInTheDocument();
+  });
+
+  it("registers a conversation about this customer", async () => {
+    const registered: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", async ({ request }) => {
+        registered.push(await request.json());
+        return HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    await section("Linha do tempo");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou a visita");
+    await press("Salvar");
+    expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
+    expect(registered).toEqual([
+      expect.objectContaining({ contact_id: bia.id, kind: "call", text: "Combinou a visita" }),
+    ]);
+  });
+
+  it("one failing block leaves the rest of the page alone", async () => {
+    server.use(http.get("*/api/deals", () => refuse(422)));
+    open();
+    expect(await within(await section("Negócios")).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    expect(await within(await section("Arquivos")).findByText("Nenhum arquivo.")).toBeInTheDocument();
+  });
+
+  it("explains a refused removal, and leaves after one that worked", async () => {
+    server.use(http.delete("*/api/contacts/:id", () => refuse(409, "Recusado", null, "refused"), { once: true }));
+    open();
+    await section("Dados e privacidade");
+    const remove = async () => {
+      await press("Remover cliente");
+      expect(await screen.findByText("Remover Bia Inventada?")).toBeInTheDocument();
+      await press("Remover");
+    };
+    await remove();
+    expect(
+      await screen.findByText("Este cliente tem negócios ou arquivos e não pode ser removido."),
+    ).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
+    await remove();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/clientes"));
+  });
+});

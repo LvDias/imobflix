@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { staysOutOfAddress } from "./private-search";
+
+describe("staysOutOfAddress", () => {
+  it.each([
+    "529.982.247-25",
+    "52998224725",
+    "12.ABC.345/01DE-35",
+    "529.982",
+    "529.982.247-2",
+    "529982247",
+    "Bia 529.982.247-25",
+    "62999989970",
+  ])("keeps %s out", (text) => expect(staysOutOfAddress(text)).toBe(true));
+
+  it.each(["Bia", "bia@exemplo.com", "62999990000", "(62) 99999-0000", "+351912345678", "99999", ""])(
+    "lets %s in",
+    (text) => expect(staysOutOfAddress(text)).toBe(false),
+  );
+});

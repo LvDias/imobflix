@@ -86,6 +86,17 @@ Taken by the developer of the task; all reversible.
 - **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
 - **"Comece pelo primeiro cliente" appears while there is no customer at all.**
 
+## 2026-12-22 — Phase 2, contacts screens (W1)
+
+Taken by the developer of the task; all reversible.
+
+- **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too.
+- **A search by document ignores the filters,** because the API takes none there, and the page says so.
+- **The role of the customer in each deal is read from the deal itself,** one request per deal shown (10 at a time): `GET /deals?contact_id=` does not return it.
+- **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
+- **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
+- **A revealed number is hidden again after any change to the documents.**
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)

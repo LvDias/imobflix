@@ -9,6 +9,7 @@ import { HomeBlock } from "@/components/shared/home-block";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
@@ -18,11 +19,10 @@ import {
   useBirthdays,
   useFollowUpsForHome,
   useHasNoContacts,
-  useStageNames,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
-import { LoadMore } from "./load-more";
+import { LoadMore } from "@/features/customers/shared/components/load-more";
 
 function BlockLink({ href, children }: { href: string; children: string }) {
   return (

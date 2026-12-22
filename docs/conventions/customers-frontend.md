@@ -19,6 +19,11 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `FollowUpItem`, `NewFollowUpButton` | used under the provider. `handOver` adds "Passar para…", only for the list "Sem responsável" |
 | `DocumentUpload` | `upload({ file, kind }, { onProgress, signal })`: use `sendWithProgress(onProgress)` and pass `signal`. Reload the list when it settles, also after a cancel: the file may have arrived. "De quem é?" goes in `children` |
 | `TaxDocumentField`, `RgField`, `RgIssuerField`, `AddressFields` | a `FormProvider` with the names of `schemas/identity.ts` |
+| `LoadMore`, `ResultMessage`, `listClass` | moved here from the agenda. The infinite query; the text that a screen reader hears after a search |
+| `RecordSection`, `SectionJump` | a card of a record with its `h2`, and "Ir para" below `lg` |
+| `SaveFailure` | `error`, and `onReload` to offer "Recarregar" when someone else saved first (409) |
+| `LabelBadges`, `parseAsOption`, `sourceLabels` | labels of a record; a filter kept in the address in pt-BR; names of the sources |
+| `pages`, `joinPages`, `useStageNames` (`shared/api`) | "Carregar mais" queries; name of each stage by id |
 
 ## Rules
 
@@ -26,6 +31,17 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Documents:** `null` in `document` or `rg` means "keep": leave the field out of the request. `""` erases. Start with `null` when there is a saved value and `""` when there is none. `recordId` is the contact id. A company has no RG. In the record of W1, where the whole address is optional, put above `AddressFields`: "Preencha só o que você tiver. Nada aqui é obrigatório.". Requiring the fields to close a deal belongs to the schema of W4; `AddressFields` takes `fields` to show only what is missing, and `TaxDocumentField` takes `error` for "já está em outro cadastro" with its link.
 - **Follow-ups:** put one `FollowUpProvider` per page, above every list, never inside a block that disappears when it is empty. `headingRef` must be a heading that stays when the list empties.
 - **Dates:** `components/dates.ts` has "Hoje", "Amanhã", late and the conversion to an instant, in `America/Sao_Paulo`.
+
+## Contacts (W1)
+
+`features/customers/contacts`: `/clientes` and `/clientes/{id}`.
+
+- **Search:** `staysOutOfAddress` decides what may be in `?busca=`. A CPF or CNPJ, whole or partly typed, stays in memory only.
+- **Sections of the record:** `EditableSection` with a `SectionForm`. Each one sends only its own fields and the version read when the sheet opened.
+- **Labels (C5):** they show already. Still to connect: `LabelPicker` in `NewContactForm` and `ProfileForm`, and the "Etiqueta" filter. When editing, save the labels first, then the contact. When creating, the contact first; if the labels fail, go to the record with a warning and never send the contact again.
+- **Consents (C7):** go below "Base legal" in `ProfileSection`. Show `page_url` as text, never as a link.
+- **Privacy actions (W7):** go in `Privacy`, in `contact-page.tsx`, before "Remover cliente".
+- **New deal (W2):** the record links to `/negocios?novo=1&cliente={id}`.
 
 ## To confirm when the routes exist
 

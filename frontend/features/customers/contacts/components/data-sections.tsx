@@ -1,0 +1,244 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { MaskedValue, SensitiveField } from "@/components/shared/sensitive-field";
+import { documentLabels } from "@/components/shared/document-number";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { formatZipCode } from "@/components/shared/zip-code";
+import { Button } from "@/components/ui/button";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { revealField, type Contact } from "../api/use-contacts";
+import { legalBasisLabels, maritalStatusLabels } from "../schemas/contact";
+import { ContactTags } from "./contact-tags";
+import {
+  AddressForm,
+  ContactForm,
+  DocumentsForm,
+  PersonalForm,
+  ProfileForm,
+  taxDocumentType,
+  type NumberField,
+} from "./data-forms";
+import { SectionSheet, type SectionFormProps } from "./section-form";
+
+type Section = { id: string; title: string; contact: Contact };
+
+function EditableSection({
+  id,
+  title,
+  contact,
+  form,
+  onEdit,
+  children,
+}: Section & {
+  form: (props: SectionFormProps) => React.ReactNode;
+  onEdit?: () => void;
+  children: React.ReactNode | ((edit: () => void) => React.ReactNode);
+}) {
+  const [open, setOpen] = useState(false);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const [opener, setOpener] = useState<Element | null>(null);
+
+  function show() {
+    setOpener(document.activeElement);
+    setOpen(true);
+  }
+
+  return (
+    <RecordSection
+      id={id}
+      title={title}
+      action={
+        <Button
+          ref={editRef}
+          variant="outline"
+          className="h-11 md:h-9"
+          onClick={() => {
+            onEdit?.();
+            show();
+          }}
+        >
+          Editar{" "}<span className="sr-only">{title}</span>
+        </Button>
+      }
+    >
+      {typeof children === "function" ? children(show) : children}
+      <SectionSheet
+        title={`Editar ${title}`}
+        contact={contact}
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener instanceof HTMLButtonElement && opener.isConnected) opener.focus();
+          else editRef.current?.focus();
+        }}
+      >
+        {form}
+      </SectionSheet>
+    </RecordSection>
+  );
+}
+
+function Values({ children }: { children: React.ReactNode }) {
+  return <dl className="grid gap-4 text-sm sm:grid-cols-2">{children}</dl>;
+}
+
+function Value({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={wide ? "min-w-0 space-y-1 sm:col-span-2" : "min-w-0 space-y-1"}>
+      <dt className="font-semibold">{label}</dt>
+      <dd className="whitespace-pre-wrap wrap-anywhere tabular-nums">
+        {children || <span className="text-muted-foreground">Não informado</span>}
+      </dd>
+    </div>
+  );
+}
+
+export function ContactSection(section: Section) {
+  const { contact_type, name, whatsapp, email } = section.contact;
+  return (
+    <EditableSection {...section} form={(props) => <ContactForm {...props} />}>
+      <Values>
+        <Value label={contact_type === "company" ? "Nome da empresa" : "Nome"}>{name}</Value>
+        <Value label="WhatsApp">{formatInternationalPhone(whatsapp)}</Value>
+        <Value label="E-mail">{email}</Value>
+      </Values>
+    </EditableSection>
+  );
+}
+
+export function DocumentsSection(section: Section) {
+  const { contact } = section;
+  const canSeeDocuments = useCanSeeDocuments();
+  const [first, setFirst] = useState<NumberField>();
+  const [saves, setSaves] = useState(0);
+  const company = contact.contact_type === "company";
+  const documentLabel = documentLabels[taxDocumentType(contact)];
+  const numbers = [
+    { name: "document" as const, label: documentLabel, saved: contact.document },
+    ...(company ? [] : [{ name: "rg" as const, label: "RG", saved: contact.rg }]),
+  ];
+
+  if (!canSeeDocuments) {
+    return (
+      <RecordSection id={section.id} title={section.title}>
+        <Values>
+          {numbers.map(({ name, label, saved }) => (
+            <Value key={name} label={label}>
+              {saved && <MaskedValue saved={saved} />}
+            </Value>
+          ))}
+          {!company && <Value label="Órgão emissor">{contact.rg_issuer}</Value>}
+        </Values>
+        <p className="text-sm text-muted-foreground">Você não tem acesso aos documentos.</p>
+      </RecordSection>
+    );
+  }
+  return (
+    <EditableSection
+      {...section}
+      onEdit={() => setFirst(undefined)}
+      form={(props) => (
+        <DocumentsForm
+          {...props}
+          first={first}
+          onSaved={() => {
+            setSaves(saves + 1);
+            props.onSaved();
+          }}
+        />
+      )}
+    >
+      {(edit) => (
+        <>
+          {numbers.map(({ name, label, saved }) =>
+            saved ? (
+              <SensitiveField
+                key={name}
+                recordId={`${contact.id} ${saves} ${saved.ending}`}
+                name={name}
+                label={label}
+                saved={saved}
+                reveal={revealField(contact.id, name)}
+                tooManyReveals={tooManyReveals}
+                editing={false}
+                onEdit={() => {
+                  setFirst(name);
+                  edit();
+                }}
+                onCancel={() => {}}
+              >
+                {() => null}
+              </SensitiveField>
+            ) : (
+              <Values key={name}>
+                <Value label={label}>{null}</Value>
+              </Values>
+            ),
+          )}
+          {!company && (
+            <Values>
+              <Value label="Órgão emissor">{contact.rg_issuer}</Value>
+            </Values>
+          )}
+        </>
+      )}
+    </EditableSection>
+  );
+}
+
+export function PersonalSection(section: Section) {
+  const { birth_date, age, marital_status, profession } = section.contact;
+  const years = typeof age === "number" && `${age} ${age === 1 ? "ano" : "anos"}`;
+  return (
+    <EditableSection {...section} form={(props) => <PersonalForm {...props} />}>
+      <Values>
+        <Value label="Nascimento">{birth_date && [formatDay(birth_date), years].filter(Boolean).join(" · ")}</Value>
+        <Value label="Estado civil">{marital_status && maritalStatusLabels[marital_status]}</Value>
+        <Value label="Profissão">{profession}</Value>
+      </Values>
+    </EditableSection>
+  );
+}
+
+export function AddressSection(section: Section) {
+  const { zip_code, street, number, complement, district, city, state } = section.contact;
+  return (
+    <EditableSection {...section} form={(props) => <AddressForm {...props} />}>
+      <Values>
+        <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
+        <Value label="Rua">{street}</Value>
+        <Value label="Número">{number}</Value>
+        <Value label="Complemento">{complement}</Value>
+        <Value label="Bairro">{district}</Value>
+        <Value label="Cidade">{city}</Value>
+        <Value label="Estado (UF)">{state}</Value>
+      </Values>
+    </EditableSection>
+  );
+}
+
+export function ProfileSection(section: Section) {
+  const { profiles, labels, source, first_contact_on, legal_basis, external_reference, notes } = section.contact;
+  return (
+    <EditableSection {...section} form={(props) => <ProfileForm {...props} />}>
+      <Values>
+        <Value label="Perfis">{profiles.length > 0 && <ContactTags profiles={profiles} labels={[]} />}</Value>
+        <Value label="Etiquetas">
+          {labels.length > 0 ? <ContactTags profiles={[]} labels={labels} /> : "Nenhuma"}
+        </Value>
+        <Value label="Origem">{source ? sourceLabels[source] : "Não informada"}</Value>
+        <Value label="Primeiro contato em">{formatDay(first_contact_on)}</Value>
+        <Value label="Base legal">{legalBasisLabels[legal_basis]}</Value>
+        {external_reference && <Value label="Referência importada">{external_reference}</Value>}
+        <Value label="Anotações" wide>
+          {notes}
+        </Value>
+      </Values>
+    </EditableSection>
+  );
+}

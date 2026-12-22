@@ -22,3 +22,11 @@ export function LabelBadge({ label }: { label: Pick<CustomerLabel, "name" | "col
     </Badge>
   );
 }
+
+const isColor = (color: string): color is LabelColor => color in labelColors;
+
+export function LabelBadges({ labels }: { labels: { id: string; name: string; color: string }[] }) {
+  return labels.map(({ id, name, color }) => (
+    <LabelBadge key={id} label={{ name, color: isColor(color) ? color : "gray" }} />
+  ));
+}
