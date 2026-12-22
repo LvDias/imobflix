@@ -118,6 +118,14 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **F26. (Replaced on 2026-12-22 by Luan: Resgate group, Phase 3 criterion 95.) No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
 - **F27. Starting categories of Resgate,** one per risk, in PJ and PF: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco". Without them a new book has no category for its first redemption. The names differ from those of Investimento because active names are unique in a book. Accepted by the Maestro on 2026-12-22.
 - **F28. A redemption carries only the amount invested; the yield is a Receita,** so the gain enters Resultado. In this phase a statement line that joins the two stays out of the import and is entered by hand, with a warning on the screen. Accepted by the Maestro on 2026-12-22.
+- **Books and lists (3B1), all reversible.** backend-dev.
+  - Giving `finance:access` back returns the books the person had, as F3 says. The owner can see which ones before giving it. Saving who sees a book clears whoever is not on the list, also who has no finance access at that moment, so "Só você" stays true later.
+  - Name and access of a book are saved together, with one version, as in the screen's single button.
+  - A subcategory never changes category (422): the person removes it and creates another. A change made while an entry is being saved would leave the entry with a subcategory of another category.
+  - Removing a category takes its subcategories out of the choices too.
+  - The old days of a card are kept only if it already has an entry: with none there is no closed invoice to protect, and a typing mistake in a new card would stay forever in past invoices.
+  - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.
+  - The audit says that the bank and the last 4 digits of an account or card changed, not what they are.
 
 ### Finance base (3B), all reversible. backend-dev.
 

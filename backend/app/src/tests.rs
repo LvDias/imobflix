@@ -1637,6 +1637,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
     let router = router(pool.clone());
     let bia = Person::bia(&pool, "broker").await.sign_in(&router).await;
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut visited = 0;
     for (path, operations) in doc["paths"].as_object().unwrap() {
         if !path.starts_with("/api/finance") {
             continue;
@@ -1661,8 +1662,82 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
                 .unwrap();
             let response = router.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {path}");
+            visited += 1;
         }
     }
+    assert!(visited >= 19, "{visited}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_owner_creates_a_book_and_the_access_follows_the_member(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "admin").await;
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(ana.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let set_member = async |role: &str, finance_granted: bool| {
+        sqlx::query("UPDATE auth.members SET role = $1, finance_granted = $2 WHERE user_id = $3")
+            .bind(role)
+            .bind(finance_granted)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let owner = ana.sign_in(&router).await;
+    let member = bia.sign_in(&router).await;
+    let new_book = || json!({ "action_id": Uuid::now_v7(), "name": "Empresa", "kind": "business" });
+
+    for (role, finance_granted) in [
+        ("admin", false),
+        ("admin", true),
+        ("broker", false),
+        ("broker", true),
+        ("finance", false),
+        ("assistant", false),
+    ] {
+        set_member(role, finance_granted).await;
+        let (status, _) = post(&router, "/api/finance/books", &member, new_book()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role} {finance_granted}");
+    }
+    let (status, _) = post(&router, "/api/finance/books", &owner, new_book()).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    set_member("broker", true).await;
+    let books = async |cookies: &str| get_as(&router, cookies, "/api/finance/books").await;
+    assert_eq!(books(&member).await.1["data"], json!([]));
+    let book = books(&owner).await.1["data"][0]["id"].clone();
+    let member_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+        .bind(bia.user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/api/finance/books/{}", book.as_str().unwrap());
+    let body = json!({ "version": 1, "name": "Empresa", "member_ids": [member_id] });
+    send(&router, "PUT", &uri, &owner, body).await;
+    assert_eq!(books(&member).await.1["data"][0]["id"], book);
+
+    set_member("broker", false).await;
+    assert_eq!(books(&member).await.0, StatusCode::FORBIDDEN);
+    let returns = format!("/api/finance/books?member_id={member_id}");
+    let (_, returning) = get_as(&router, &owner, &returns).await;
+    assert_eq!(returning["data"][0]["id"], book);
+    assert_eq!(returning["data"][0]["member_ids"], json!([]));
+    set_member("broker", true).await;
+    assert_eq!(books(&member).await.1["data"][0]["id"], book);
+
+    sqlx::query("UPDATE auth.members SET id = $1 WHERE id = $2")
+        .bind(Uuid::now_v7())
+        .bind(member_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(books(&member).await.1["data"], json!([]));
 }
 
 #[sqlx::test(migrations = false)]

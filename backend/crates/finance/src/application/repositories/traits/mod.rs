@@ -1,5 +1,7 @@
 mod book_repository;
+mod catalog_repository;
 mod entry_repository;
 
-pub use book_repository::{BookRepository, BookViewer};
+pub use book_repository::{BookAccessRow, BookChange, BookRepository, BookViewer, NewBook};
+pub use catalog_repository::CatalogRepository;
 pub use entry_repository::EntryRepository;
