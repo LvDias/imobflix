@@ -8,7 +8,8 @@ export function toContactQuery(text: string): ContactQuery {
   return couldBePhone ? { documentOrWhatsapp: text } : { document: text };
 }
 
-export function staysOutOfAddress(text: string) {
+export function staysOutOfAddress(typed: string) {
+  const text = typed.trimStart();
   if (!("text" in toContactQuery(text))) return true;
   const digits = text.replace(/\D/g, "");
   if (text.includes(".") && /^[\d.\-/\s]+$/.test(text)) return true;
