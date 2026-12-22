@@ -1,0 +1,126 @@
+import { randomInt } from "node:crypto";
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { legalVersion } from "../lib/legal";
+import { emailCode, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
+
+export type Schemas = components["schemas"];
+export type Person = { name: string; email: string; phone: string; password: string; cpf: string; account: string };
+
+export function newPerson(name: string): Person {
+  const id = randomInt(10_000_000, 100_000_000);
+  return {
+    name: `${name} Exemplo ${id}`,
+    email: `${name.toLowerCase()}.${id}@example.com`,
+    phone: `119${id}`,
+    password: `Senha-longa-${id}!`,
+    cpf: newCpf(),
+    account: `Imóveis ${id}`,
+  };
+}
+
+/** Fails a test whose pages broke the CSP or threw an error. */
+export const test = base.extend<{ stack: void; newContext: () => Promise<BrowserContext> }>({
+  stack: [
+    async ({ context }, provide) => {
+      resetLimits();
+      const problems = watch(context);
+      await provide();
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+  newContext: async ({ browser }, provide) => {
+    const opened: { context: BrowserContext; problems: string[] }[] = [];
+    await provide(async () => {
+      const context = await browser.newContext();
+      opened.push({ context, problems: watch(context) });
+      return context;
+    });
+    for (const { context, problems } of opened) {
+      await context.close();
+      expect(problems).toEqual([]);
+    }
+  },
+});
+export { expect };
+
+function watch(context: BrowserContext) {
+  const problems: string[] = [];
+  context.on("weberror", (error) => problems.push(String(error.error())));
+  context.on("console", (message) => {
+    if (/content security policy/i.test(message.text())) problems.push(message.text());
+  });
+  return problems;
+}
+
+/** A request with the cookies of the context, as a same-origin page would send it. */
+export async function call<Body = unknown>(context: BrowserContext, method: string, path: string, data?: unknown) {
+  const response = await context.request.fetch(`${webUrl}/api${path}`, { method, data, headers: { Origin: webUrl } });
+  const text = await response.text();
+  return { status: response.status(), body: (text ? JSON.parse(text) : undefined) as Body };
+}
+
+async function ok<Body>(...request: Parameters<typeof call>) {
+  const { status, body } = await call<Body>(...request);
+  expect(status, `${request[1]} ${request[2]} ${JSON.stringify(body)}`).toBeLessThan(300);
+  return body;
+}
+
+export async function signUp(context: BrowserContext, person: Person) {
+  await ok(context, "POST", "/sign-ups", {
+    name: person.name,
+    email: person.email,
+    phone: person.phone,
+    password: person.password,
+    terms: true,
+    terms_version: legalVersion.number,
+  });
+  await ok(context, "POST", "/sign-ups/current/email/confirm", { code: await emailCode(person.email) });
+  await ok(context, "POST", "/sign-ups/current/phone/confirm", { code: await whatsAppCode(person.phone) });
+}
+
+/** Someone with a finished sign-up and a workspace, signed in on this context. */
+export async function signUpOwner(context: BrowserContext, name: string) {
+  const person = newPerson(name);
+  await signUp(context, person);
+  await ok(context, "POST", "/workspaces", { name: person.account, document_type: "cpf", document: person.cpf });
+  return person;
+}
+
+export const get = async <Data>(context: BrowserContext, path: string) =>
+  (await ok<{ data: Data }>(context, "GET", path)).data;
+export const send = async <Data>(...request: Parameters<typeof call>) => (await ok<{ data: Data } | undefined>(...request))?.data as Data;
+
+export const auditRecords = (context: BrowserContext) =>
+  get<Schemas["AuditRecordDto"][]>(context, "/audit-records?per_page=100");
+
+export const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: true }).filter({ visible: true });
+export const heading = (page: Page, name: string | RegExp, level = 1) =>
+  page.getByRole("heading", { name, level, exact: true });
+
+export async function fillSignUp(page: Page, person: Person) {
+  await page.getByLabel("Nome completo").fill(person.name);
+  await page.getByRole("textbox", { name: "E-mail", exact: true }).fill(person.email);
+  await page.getByLabel("Celular com DDD").fill(person.phone);
+  await page.getByLabel("Senha", { exact: true }).fill(person.password);
+  await page.getByRole("checkbox", { name: /^Li e aceito/ }).check();
+  await button(page, "Continuar").click();
+  await expect(heading(page, "Confirme seu e-mail e seu celular")).toBeVisible();
+}
+
+export async function confirmBothChannels(page: Page, person: Person) {
+  await page.getByLabel("Código do e-mail").fill(await emailCode(person.email));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("E-mail confirmado")).toBeVisible();
+  await page.getByLabel("Código do celular").fill(await whatsAppCode(person.phone));
+  await page.keyboard.press("Enter");
+}
+
+export async function signIn(page: Page, { email, password }: Pick<Person, "email" | "password">) {
+  if (!new URL(page.url(), webUrl).pathname.startsWith("/entrar")) await page.goto("/entrar");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await button(page, "Entrar").click();
+}

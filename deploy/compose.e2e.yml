@@ -1,0 +1,35 @@
+name: imobflix-e2e
+
+services:
+  postgres:
+    container_name: !reset null
+  rustfs:
+    container_name: !reset null
+  mailpit:
+    container_name: !reset null
+  api:
+    container_name: !reset null
+    image: imobflix-api:e2e
+    environment:
+      TRUSTED_PROXIES: 10.231.78.10/32
+  web:
+    container_name: !reset null
+    image: imobflix-web:e2e
+  caddy:
+    container_name: !reset null
+    networks:
+      default:
+        ipv4_address: 10.231.78.10
+
+networks:
+  default:
+    ipam: !override
+      config:
+        - subnet: 10.231.78.0/24
+          ip_range: 10.231.78.128/25
+
+volumes:
+  postgres-data:
+    name: imobflix-e2e-postgres-data
+  rustfs-data:
+    name: imobflix-e2e-rustfs-data
