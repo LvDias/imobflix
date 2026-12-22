@@ -1,7 +1,6 @@
 mod contact_address;
 mod device;
 mod disposable_domains;
-mod document;
 mod email;
 mod image_file;
 mod password;
@@ -15,7 +14,6 @@ mod role;
 pub use contact_address::{ContactAddress, ContactChannel};
 pub use device::Device;
 pub use disposable_domains::refuse_disposable;
-pub use document::{Document, DocumentType};
 pub use email::Email;
 pub use image_file::{ImageFile, MAX_IMAGE_BYTES};
 pub use password::Password;
@@ -27,3 +25,4 @@ pub use profile_options::{
 };
 pub use rate_limit::{LimitWindow, RateLimit, longest_wait};
 pub use role::Role;
+pub use shared_kernel::{Document, DocumentType};

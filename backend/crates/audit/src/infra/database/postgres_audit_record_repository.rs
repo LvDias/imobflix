@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use serde_json::Value;
-use shared_kernel::{Channel, PageRequest, UseCaseError};
+use shared_kernel::{Channel, FINANCE_ENTITY_PREFIX, PageRequest, UseCaseError};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -106,15 +106,19 @@ impl AuditRecordRepository for PostgresAuditRecordRepository {
         &self,
         workspace_id: Uuid,
         filter: &AuditRecordFilter,
+        includes_finance: bool,
         page: PageRequest,
     ) -> Result<(Vec<AuditRecord>, u64), UseCaseError> {
         let total: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM audit.records WHERE workspace_id = $1 \
-             AND ($2::text IS NULL OR entity = $2) AND ($3::uuid IS NULL OR entity_id = $3)",
+             AND ($2::text IS NULL OR entity = $2) AND ($3::uuid IS NULL OR entity_id = $3) \
+             AND ($4 OR NOT starts_with(entity, $5))",
         )
         .bind(workspace_id)
         .bind(&filter.entity)
         .bind(filter.entity_id)
+        .bind(includes_finance)
+        .bind(FINANCE_ENTITY_PREFIX)
         .fetch_one(&self.pool)
         .await?;
 
@@ -122,11 +126,14 @@ impl AuditRecordRepository for PostgresAuditRecordRepository {
             "SELECT id, event_id, workspace_id, actor_id, channel, action, entity, entity_id, changes, occurred_at \
              FROM audit.records WHERE workspace_id = $1 \
              AND ($2::text IS NULL OR entity = $2) AND ($3::uuid IS NULL OR entity_id = $3) \
-             ORDER BY occurred_at DESC, id DESC LIMIT $4 OFFSET $5",
+             AND ($4 OR NOT starts_with(entity, $5)) \
+             ORDER BY occurred_at DESC, id DESC LIMIT $6 OFFSET $7",
         )
         .bind(workspace_id)
         .bind(&filter.entity)
         .bind(filter.entity_id)
+        .bind(includes_finance)
+        .bind(FINANCE_ENTITY_PREFIX)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&self.pool)
@@ -151,7 +158,7 @@ mod tests {
     use crate::application::usecases::audit_record::list::{
         ListAuditRecordsRequest, ListAuditRecordsUseCase,
     };
-    use crate::application::usecases::audit_record::test_support::{data, reader};
+    use crate::application::usecases::audit_record::test_support::{data, finance_reader, reader};
     use shared_kernel::clock;
     use time::Duration;
 
@@ -215,6 +222,7 @@ mod tests {
             .list(
                 workspace_id,
                 &AuditRecordFilter::default(),
+                false,
                 PageRequest::default(),
             )
             .await
@@ -226,6 +234,7 @@ mod tests {
                     entity: Some("property".into()),
                     entity_id: Some(older.entity_id()),
                 },
+                false,
                 PageRequest::default(),
             )
             .await
@@ -238,5 +247,49 @@ mod tests {
             vec![newer.id(), older.id()]
         );
         assert_eq!(filtered.len(), 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn finance_records_are_listed_only_with_finance_manage(pool: PgPool) {
+        let repository = Arc::new(PostgresAuditRecordRepository::new(pool));
+        let workspace_id = Uuid::now_v7();
+        let now = clock::now();
+        for (minutes, entity) in ["financing", "finance.entry", "property"]
+            .into_iter()
+            .enumerate()
+        {
+            let at = now - Duration::minutes(minutes as i64);
+            let record = AuditRecord::new(data(workspace_id, entity, at)).unwrap();
+            repository.insert(&record).await.unwrap();
+        }
+        let list = ListAuditRecordsUseCase::new(repository);
+
+        for (actor, entity, expected) in [
+            (reader(workspace_id), None, vec!["financing", "property"]),
+            (reader(workspace_id), Some("finance.entry"), vec![]),
+            (
+                finance_reader(workspace_id),
+                None,
+                vec!["financing", "finance.entry", "property"],
+            ),
+            (finance_reader(Uuid::now_v7()), None, vec![]),
+        ] {
+            let response = list
+                .handle(
+                    &actor,
+                    ListAuditRecordsRequest {
+                        filter: AuditRecordFilter {
+                            entity: entity.map(str::to_string),
+                            entity_id: None,
+                        },
+                        page: PageRequest::default(),
+                    },
+                )
+                .await
+                .unwrap();
+            let entities: Vec<&str> = response.data.iter().map(AuditRecord::entity).collect();
+            assert_eq!(entities, expected);
+            assert_eq!(response.meta.total, expected.len() as u64);
+        }
     }
 }

@@ -1,24 +1,61 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use audit::AuditRecordedConsumer;
 use billing::WorkspaceCreatedConsumer;
-use shared_kernel::{AUDIT_RECORDED, UseCaseError, WORKSPACE_CREATED, outbox};
+use shared_kernel::{AUDIT_RECORDED, OutboxEvent, UseCaseError, WORKSPACE_CREATED, outbox};
 use sqlx::PgPool;
 
 const BATCH_SIZE: i64 = 50;
 const IDLE_DELAY: Duration = Duration::from_secs(1);
 
+#[async_trait]
+pub trait EventConsumer: Send + Sync {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError>;
+}
+
+#[async_trait]
+impl EventConsumer for AuditRecordedConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.handle(event).await.map(|_| ())
+    }
+}
+
+#[async_trait]
+impl EventConsumer for WorkspaceCreatedConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.handle(event).await.map(|_| ())
+    }
+}
+
 pub struct Consumers {
-    audit_recorded: AuditRecordedConsumer,
-    workspace_created: WorkspaceCreatedConsumer,
+    by_type: BTreeMap<&'static str, Box<dyn EventConsumer>>,
 }
 
 impl Consumers {
     pub fn new(pool: &PgPool) -> Self {
         Self {
-            audit_recorded: AuditRecordedConsumer::new(pool.clone()),
-            workspace_created: WorkspaceCreatedConsumer::new(pool.clone()),
+            by_type: BTreeMap::new(),
         }
+        .with(AUDIT_RECORDED, AuditRecordedConsumer::new(pool.clone()))
+        .with(
+            WORKSPACE_CREATED,
+            WorkspaceCreatedConsumer::new(pool.clone()),
+        )
+    }
+
+    pub fn with(
+        mut self,
+        event_type: &'static str,
+        consumer: impl EventConsumer + 'static,
+    ) -> Self {
+        self.by_type.insert(event_type, Box::new(consumer));
+        self
+    }
+
+    pub fn event_types(&self) -> Vec<&'static str> {
+        self.by_type.keys().copied().collect()
     }
 }
 
@@ -37,13 +74,12 @@ pub async fn run(pool: PgPool, consumers: Consumers) {
 
 pub async fn dispatch_once(pool: &PgPool, consumers: &Consumers) -> Result<usize, UseCaseError> {
     let mut tx = pool.begin().await?;
-    let events = outbox::lock_pending(&mut tx, BATCH_SIZE).await?;
+    let events = outbox::lock_pending(&mut tx, &consumers.event_types(), BATCH_SIZE).await?;
     let mut delivered = 0;
     for event in &events {
-        let result = match event.event_type.as_str() {
-            AUDIT_RECORDED => consumers.audit_recorded.handle(event).await.map(|_| ()),
-            WORKSPACE_CREATED => consumers.workspace_created.handle(event).await.map(|_| ()),
-            other => Err(UseCaseError::Internal(format!("no consumer for {other}"))),
+        let result = match consumers.by_type.get(event.event_type.as_str()) {
+            Some(consumer) => consumer.consume(event).await,
+            None => Err(UseCaseError::Internal("event without a consumer".into())),
         };
         match result {
             Ok(()) => {

@@ -3,11 +3,12 @@ use std::sync::Arc;
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
+use shared_kernel::encryption::key_from_hex;
 use shared_kernel::{SignedInUser, UseCaseError};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::aws_lc_secrets::{key_from_hex, to_hex};
+use super::aws_lc_secrets::to_hex;
 
 const KEY_ID_BYTES: usize = 8;
 

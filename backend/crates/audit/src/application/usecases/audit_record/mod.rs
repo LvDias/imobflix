@@ -19,6 +19,15 @@ pub(crate) mod test_support {
         )
     }
 
+    pub fn finance_reader(workspace_id: Uuid) -> Actor {
+        Actor::new(
+            Uuid::now_v7(),
+            workspace_id,
+            vec!["audit:read".into(), "finance:manage".into()],
+            Channel::Web,
+        )
+    }
+
     pub fn nobody(workspace_id: Uuid) -> Actor {
         Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web)
     }

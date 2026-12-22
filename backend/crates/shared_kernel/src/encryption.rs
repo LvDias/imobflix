@@ -1,0 +1,112 @@
+use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
+
+use crate::UseCaseError;
+
+pub const KEY_LENGTH: usize = 32;
+const KEY_VERSION: u8 = 1;
+
+#[derive(Clone)]
+pub struct Encryption {
+    key: [u8; KEY_LENGTH],
+}
+
+impl Encryption {
+    pub fn from_hex(key: &str) -> Option<Self> {
+        key_from_hex(key).map(|key| Self { key })
+    }
+
+    pub fn encrypt(&self, context: &str, plaintext: &str) -> Result<Vec<u8>, UseCaseError> {
+        let mut sealed = plaintext.as_bytes().to_vec();
+        let nonce = self
+            .key()?
+            .seal_in_place_append_tag(Aad::from(context.as_bytes()), &mut sealed)
+            .map_err(|_| UseCaseError::Internal("encryption failed".into()))?;
+        Ok([&[KEY_VERSION], nonce.as_ref().as_slice(), &sealed].concat())
+    }
+
+    pub fn decrypt(&self, context: &str, ciphertext: &[u8]) -> Result<String, UseCaseError> {
+        let failed = || UseCaseError::Internal("decryption failed".into());
+        let (nonce, sealed) = ciphertext
+            .strip_prefix(&[KEY_VERSION])
+            .and_then(<[u8]>::split_first_chunk::<NONCE_LEN>)
+            .ok_or_else(failed)?;
+        let mut sealed = sealed.to_vec();
+        let plaintext = self
+            .key()?
+            .open_in_place(
+                Nonce::from(nonce),
+                Aad::from(context.as_bytes()),
+                &mut sealed,
+            )
+            .map_err(|_| failed())?;
+        String::from_utf8(plaintext.to_vec()).map_err(|_| failed())
+    }
+
+    fn key(&self) -> Result<RandomizedNonceKey, UseCaseError> {
+        RandomizedNonceKey::new(&AES_256_GCM, &self.key)
+            .map_err(|_| UseCaseError::Internal("encryption key is unusable".into()))
+    }
+}
+
+pub fn key_from_hex(value: &str) -> Option<[u8; KEY_LENGTH]> {
+    let digits: Vec<u8> = value
+        .chars()
+        .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))
+        .collect::<Option<_>>()?;
+    let bytes: Vec<u8> = digits
+        .chunks(2)
+        .map(|pair| pair.iter().fold(0, |byte, digit| byte << 4 | digit))
+        .collect();
+    (digits.len() == KEY_LENGTH * 2)
+        .then(|| bytes.try_into().ok())
+        .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encryption(key: &str) -> Encryption {
+        Encryption::from_hex(&key.repeat(32)).unwrap()
+    }
+
+    #[test]
+    fn keys_are_exactly_32_bytes_in_hexadecimal() {
+        let valid = "0f".repeat(32);
+        assert_eq!(key_from_hex(&valid), Some([15; 32]));
+        for invalid in ["", "0f", &"0f".repeat(33), &"zz".repeat(32), &valid[1..]] {
+            assert!(Encryption::from_hex(invalid).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn ciphertext_starts_with_the_key_version_and_unknown_versions_are_refused() {
+        let encryption = encryption("02");
+        let mut sealed = encryption.encrypt("totp:user-1", "segredo").unwrap();
+        assert_eq!(sealed[0], 1);
+        assert_eq!(sealed.len(), 1 + NONCE_LEN + "segredo".len() + 16);
+
+        for version in [0, 2, 255] {
+            sealed[0] = version;
+            assert!(encryption.decrypt("totp:user-1", &sealed).is_err());
+        }
+        assert!(encryption.decrypt("totp:user-1", &sealed[1..]).is_err());
+        assert!(encryption.decrypt("totp:user-1", &[]).is_err());
+    }
+
+    #[test]
+    fn encryption_round_trips_and_refuses_another_key_context_or_altered_bytes() {
+        let owner = encryption("02");
+        let sealed = owner.encrypt("totp:user-1", "segredo").unwrap();
+        let mut altered = sealed.clone();
+        *altered.last_mut().unwrap() ^= 1;
+
+        assert_eq!(owner.decrypt("totp:user-1", &sealed).unwrap(), "segredo");
+        assert_ne!(owner.encrypt("totp:user-1", "segredo").unwrap(), sealed);
+        assert!(!sealed.windows(7).any(|window| window == b"segredo"));
+        assert!(owner.decrypt("totp:user-2", &sealed).is_err());
+        assert!(owner.decrypt("totp:user-1", &altered).is_err());
+        assert!(owner.decrypt("totp:user-1", &sealed[..5]).is_err());
+        assert!(encryption("03").decrypt("totp:user-1", &sealed).is_err());
+    }
+}

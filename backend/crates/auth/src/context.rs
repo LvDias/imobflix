@@ -70,6 +70,10 @@ impl AuthContext {
         }
     }
 
+    pub fn rate_limiter(&self) -> Arc<RateLimiter> {
+        self.rate_limiter.clone()
+    }
+
     pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {
         CurrentPasswordCheck::new(
             self.password_hasher.clone(),

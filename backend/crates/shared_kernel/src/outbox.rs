@@ -6,7 +6,20 @@ use uuid::Uuid;
 use crate::{UseCaseError, clock};
 
 pub const MAX_ATTEMPTS: i32 = 15;
-pub const WORKSPACE_CREATED: &str = "workspace.created";
+
+macro_rules! event_types {
+    ($($name:ident = $value:literal),+ $(,)?) => {
+        $(pub const $name: &str = $value;)+
+        pub const EVENT_TYPES: &[&str] = &[$($name),+];
+    };
+}
+
+event_types! {
+    AUDIT_RECORDED = "audit.recorded",
+    WORKSPACE_CREATED = "workspace.created",
+    DEAL_CLOSED = "deal.closed",
+    DEAL_REOPENED = "deal.reopened",
+}
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct OutboxEvent {
@@ -45,13 +58,15 @@ pub async fn publish(conn: &mut PgConnection, event: &OutboxEvent) -> Result<(),
 
 pub async fn lock_pending(
     conn: &mut PgConnection,
+    event_types: &[&str],
     limit: i64,
 ) -> Result<Vec<OutboxEvent>, UseCaseError> {
     let events = sqlx::query_as::<_, OutboxEvent>(
         "SELECT id, workspace_id, event_type, payload, occurred_at FROM kernel.outbox \
          WHERE processed_at IS NULL AND failed_at IS NULL AND next_attempt_at <= now() \
-         ORDER BY next_attempt_at, id LIMIT $1 FOR UPDATE SKIP LOCKED",
+         AND event_type = ANY ($1) ORDER BY next_attempt_at, id LIMIT $2 FOR UPDATE SKIP LOCKED",
     )
+    .bind(event_types)
     .bind(limit)
     .fetch_all(conn)
     .await?;

@@ -112,6 +112,7 @@ mod tests {
             .list(
                 workspace_id,
                 &AuditRecordFilter::default(),
+                false,
                 PageRequest::default(),
             )
             .await
