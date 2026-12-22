@@ -71,6 +71,9 @@ impl PlaceDealUseCase {
             let to = kind_of(request.stage_id).ok_or_else(|| {
                 UseCaseError::validation("stage_id", "Esta etapa não existe mais. Escolha outra.")
             })?;
+            if to == StageKind::Closed {
+                actor.require("deal:close")?;
+            }
             accepts(from, to)?;
         }
         let after = before.updated(DealData {
@@ -176,7 +179,7 @@ mod tests {
         ] {
             for (to, allowed) in allowed.into_iter().enumerate() {
                 let (deal, stages, _, use_case) = setup(from).await;
-                let writer = actor(deal.workspace_id(), &["customer:write"]);
+                let writer = actor(deal.workspace_id(), &["customer:write", "deal:close"]);
                 let request = PlaceDealRequest {
                     id: deal.id(),
                     version: 1,
@@ -220,5 +223,22 @@ mod tests {
         let reader = actor(workspace_id, &["customer:read"]);
         assert_eq!(place(reader, 1, stage_id, first).await, 403);
         assert!(deals.deals() == [deal.clone()]);
+    }
+
+    #[tokio::test]
+    async fn dropping_on_the_closed_stage_without_deal_close_is_403() {
+        for from in [0, 6] {
+            let (deal, stages, deals, use_case) = setup(from).await;
+            let assistant = actor(deal.workspace_id(), &["customer:read", "customer:write"]);
+            let request = PlaceDealRequest {
+                id: deal.id(),
+                version: 1,
+                stage_id: stages[5].id(),
+                placement: Placement::First,
+            };
+            let refused = use_case.handle(&assistant, request).await;
+            assert!(matches!(refused, Err(UseCaseError::Forbidden)));
+            assert!(deals.deals() == [deal]);
+        }
     }
 }

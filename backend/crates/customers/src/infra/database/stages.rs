@@ -114,11 +114,11 @@ async fn remove(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseErr
 }
 
 async fn write(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseError> {
-    sqlx::query(
+    let written = sqlx::query(
         "INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, now(), now()) \
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position, \
-         updated_at = excluded.updated_at",
+         updated_at = excluded.updated_at WHERE customers.stages.workspace_id = excluded.workspace_id",
     )
     .bind(stage.id())
     .bind(stage.workspace_id())
@@ -128,6 +128,9 @@ async fn write(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseErro
     .execute(conn)
     .await
     .map_err(name_taken)?;
+    if written.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("stage".into()));
+    }
     Ok(())
 }
 
@@ -274,6 +277,17 @@ mod tests {
         let reordered = shorter.reordered(&ids).unwrap();
         repository.save(&shorter, &reordered, &[]).await.unwrap();
         assert_eq!(read(workspace_id).await, reordered);
+        let stolen = other.stages()[1].clone();
+        let mut conn = pool.acquire().await.unwrap();
+        let intruder = Stage::restore(
+            stolen.id(),
+            workspace_id,
+            StageKind::Open,
+            "Tomada".into(),
+            5,
+        );
+        let refused = write(&mut conn, &intruder).await.unwrap_err();
+        assert_eq!(refused.status().as_u16(), 409);
         assert_eq!(read(other.workspace_id()).await, other);
         let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
             .fetch_one(&pool)

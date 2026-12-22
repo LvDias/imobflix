@@ -438,3 +438,87 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
     let rest: Vec<Uuid> = rest.iter().map(|card| card.id).collect();
     assert_eq!((rest.as_slice(), total), (&deals[30..], 32));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let stages = PostgresStageRepository::new(pool.clone())
+        .list(workspace_id)
+        .await
+        .unwrap();
+    let open: Vec<Uuid> = stages[..5].iter().map(|stage| stage.id()).collect();
+    for statement in [
+        "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+         first_contact_on, legal_basis, version, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, 'person', 'Pessoa Inventada ' || n, '+55629' || lpad(n::text, 8, '0'), \
+         '{}', current_date, 'pre_contract', 1, now(), now() FROM generate_series(1, 5000) n",
+        "INSERT INTO customers.deals (id, workspace_id, stage_id, position, property_title, value_cents, \
+         version, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, ($2::uuid[])[1 + n % 5], n, 'Casa Inventada ' || n, n * 1000, 1, \
+         now() - make_interval(days => n % 30), now() - make_interval(days => n % 30) \
+         FROM generate_series(1, 2000) n",
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         SELECT $1, d.id, c.id, 'buyer', 1 FROM \
+         (SELECT id, row_number() OVER (ORDER BY id) r FROM customers.deals WHERE workspace_id = $1) d \
+         JOIN (SELECT id, row_number() OVER (ORDER BY id) r FROM customers.contacts WHERE workspace_id = $1) c \
+         ON c.r = d.r",
+        "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+         SELECT $1, id, gen_random_uuid(), 1 FROM customers.deals WHERE workspace_id = $1",
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, occurred_at, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, id, 'deal_created', now(), now(), now() FROM customers.deals \
+         WHERE workspace_id = $1",
+        "ANALYZE",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement.to_string()))
+            .bind(workspace_id)
+            .bind(&open)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let query = PostgresDealQuery::new(pool.clone());
+    let customer = DealFilter {
+        customer: Some("inventada 19".into()),
+        ..DealFilter::default()
+    };
+    query
+        .board(workspace_id, &DealFilter::default(), 30)
+        .await
+        .unwrap();
+
+    let started = std::time::Instant::now();
+    let board = query
+        .board(workspace_id, &DealFilter::default(), 30)
+        .await
+        .unwrap();
+    let board_took = started.elapsed();
+    let started = std::time::Instant::now();
+    let (_, total) = query
+        .list(
+            workspace_id,
+            &DealFilter::default(),
+            DealSort::LastChange,
+            PageRequest::default(),
+        )
+        .await
+        .unwrap();
+    let list_took = started.elapsed();
+    let started = std::time::Instant::now();
+    query
+        .list(
+            workspace_id,
+            &customer,
+            DealSort::LastChange,
+            PageRequest::default(),
+        )
+        .await
+        .unwrap();
+    let search_took = started.elapsed();
+
+    assert_eq!(board.iter().map(|page| page.total).sum::<u64>(), 2000);
+    assert_eq!(total, 2000);
+    println!("board {board_took:?} list {list_took:?} customer search {search_took:?}");
+    for took in [board_took, list_took, search_took] {
+        assert!(took < std::time::Duration::from_millis(300), "{took:?}");
+    }
+}

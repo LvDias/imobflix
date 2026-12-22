@@ -248,7 +248,7 @@ async fn update_deal(
     responses(
         (status = 200, description = "Moved, with the new version", body = SavedDealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 403, description = "No permission, no workspace yet, or the closed stage without deal:close", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: the card changed, or the one above is no longer in that stage; refused: closing, losing and reopening have their own routes, and the message says what to do", body = ErrorBody),
         (status = 422, description = "A stage that does not exist, or place and after_deal_id that do not match", body = ErrorBody),

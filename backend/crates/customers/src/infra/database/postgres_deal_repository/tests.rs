@@ -325,3 +325,173 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
     assert!(found.await.unwrap() == Some(deal));
     assert_eq!(scene.count("kernel.outbox").await, 0);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool) {
+    use std::sync::Arc;
+
+    use axum::Router;
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::context::CustomersContext;
+    use crate::test_support::member;
+
+    shared_kernel::migrate(&pool).await.unwrap();
+    let all = [
+        "customer:read",
+        "customer:write",
+        "customer:document",
+        "workspace:write",
+    ];
+    let ana = actor(Uuid::now_v7(), &all);
+    let bia = actor(Uuid::now_v7(), &all);
+    let ana_member = member("Ana Inventada", true);
+    let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
+    let context = CustomersContext {
+        pool: pool.clone(),
+        encryption: encryption(),
+        members: Arc::new(members),
+        deal_stopped_after_days: 7,
+        limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
+    };
+    let app: Router = crate::infra::http::router(&context);
+    let send = async |who: &Actor, method: &str, uri: &str, body: Value| -> (u16, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .extension(who.clone())
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+
+    let card = json!({ "name": "Ana Inventada", "whatsapp": "62900000001", "intent": "buy" });
+    let (status, created) = send(&ana, "POST", "/deals", card.clone()).await;
+    assert_eq!(status, 201, "{created}");
+    let deal_id = created["data"]["id"].as_str().unwrap().to_string();
+    let (lead_id, contact_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT id, contact_id FROM customers.leads WHERE deal_id = $1::uuid")
+            .bind(&deal_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let ana_stages = send(&ana, "GET", "/stages", json!({})).await.1["data"].clone();
+    let ana_open = ana_stages[1]["id"].as_str().unwrap().to_string();
+    let bia_stages = send(&bia, "GET", "/stages", json!({})).await.1["data"].clone();
+    let bia_open = bia_stages[1]["id"].as_str().unwrap().to_string();
+    let (_, own) = send(&bia, "POST", "/deals", card.clone()).await;
+    let own_id = own["data"]["id"].as_str().unwrap().to_string();
+    let own_version = own["data"]["version"].clone();
+
+    let deal = format!("/deals/{deal_id}");
+    for (method, uri, body) in [
+        ("GET", deal.clone(), json!({})),
+        (
+            "PATCH",
+            deal.clone(),
+            json!({ "version": 1, "value_cents": 1 }),
+        ),
+        ("DELETE", deal.clone(), json!({})),
+        (
+            "POST",
+            format!("{deal}/place"),
+            json!({ "version": 1, "stage_id": bia_open, "place": "first" }),
+        ),
+        (
+            "PATCH",
+            format!("/leads/{lead_id}"),
+            json!({ "version": 1, "campaign": "Invasão" }),
+        ),
+        (
+            "PATCH",
+            format!("/stages/{ana_open}"),
+            json!({ "name": "Invadida" }),
+        ),
+        ("DELETE", format!("/stages/{ana_open}"), json!({})),
+    ] {
+        let (status, answer) = send(&bia, method, &uri, body).await;
+        assert_eq!(status, 404, "{method} {uri}: {answer}");
+    }
+    for uri in [
+        "/deals".to_string(),
+        "/deals/board".to_string(),
+        format!("/deals?contact_id={contact_id}"),
+    ] {
+        let (status, answer) = send(&bia, "GET", &uri, json!({})).await;
+        assert_eq!(status, 200, "{uri}");
+        assert!(!answer.to_string().contains(&deal_id), "{uri}: {answer}");
+    }
+    let own_deal = format!("/deals/{own_id}");
+    for (method, uri, body) in [
+        (
+            "POST",
+            "/deals".to_string(),
+            json!({ "contact_id": contact_id, "intent": "buy" }),
+        ),
+        (
+            "POST",
+            "/deals".to_string(),
+            json!({ "name": "Bia", "whatsapp": "62900000002", "intent": "buy", "stage_id": ana_open }),
+        ),
+        (
+            "PATCH",
+            own_deal.clone(),
+            json!({ "version": own_version, "parties": [{ "contact_id": contact_id, "role": "buyer" }] }),
+        ),
+        (
+            "PATCH",
+            own_deal.clone(),
+            json!({ "version": own_version, "assignee_ids": [ana_member.id] }),
+        ),
+        (
+            "POST",
+            format!("{own_deal}/place"),
+            json!({ "version": own_version, "stage_id": ana_open, "place": "first" }),
+        ),
+        (
+            "POST",
+            format!("{own_deal}/place"),
+            json!({ "version": own_version, "stage_id": bia_open, "place": "after", "after_deal_id": deal_id }),
+        ),
+        (
+            "PUT",
+            "/stages/order".to_string(),
+            json!({ "stage_ids": [ana_stages[3]["id"], ana_stages[2]["id"], ana_stages[1]["id"], ana_stages[4]["id"]] }),
+        ),
+    ] {
+        let (status, answer) = send(&bia, method, &uri, body.clone()).await;
+        assert!(
+            (400..500).contains(&status),
+            "{method} {uri} {body}: {status} {answer}"
+        );
+    }
+
+    let (status, after) = send(&ana, "GET", &deal, json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(after["data"]["version"], created["data"]["version"]);
+    assert_eq!(
+        send(&ana, "GET", "/stages", json!({})).await.1["data"],
+        ana_stages
+    );
+    let foreign: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM customers.deal_parties p JOIN customers.deals d ON d.id = p.deal_id \
+         WHERE d.workspace_id = $1 AND p.contact_id = $2",
+    )
+    .bind(bia.workspace_id())
+    .bind(contact_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(foreign, 0);
+}
