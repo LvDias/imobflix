@@ -51,6 +51,8 @@ export function SignInPage() {
           return replaceDocument(returnPath(window.location.search));
         case "verification_required":
           return replaceDocument("/cadastro/verificacao");
+        case "second_step_required":
+          return replaceDocument(`/entrar/verificacao${window.location.search}`);
       }
     } catch (failure) {
       if (!(failure instanceof ApiError)) return;
