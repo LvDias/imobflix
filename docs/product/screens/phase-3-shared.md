@@ -68,7 +68,7 @@ Changing book or period keeps focus on the control and announces "Mostrando {mê
 | Retirada | − | `LogOut` |
 
   Amounts of entries stay in `foreground`: a normal expense is not an error. Only a negative **result, balance or net worth** uses `text-destructive`, always with the minus.
-- **Input (`MoneyField`).** "R$" prefix, `inputmode="numeric"`, right to left from the cents: typing 1, 2, 3, 4 shows `12,34`. Minus and letters are ignored: the value is always positive. **Pasting** is read as a number instead: "1500" is 1.500,00; "1.234,56" and "1234.56" are 1.234,56; A paste that is not a number, or can be read in two ways ("1.234"), changes nothing and shows "Não reconhecemos este valor. Digite com os centavos." Empty is empty, not 0,00. Required and zero: "Informe um valor maior que zero." Above R$ 999.999.999,99: "Este valor passa do limite."
+- **Input (`MoneyField`).** The one of `phase-2-shared.md`, with the same typing and pasting rules: the whole app has a single amount field. Finance adds the limits: zero or negative, "Informe um valor maior que zero."; above R$ 999.999.999,99, "Este valor passa do limite." The formatted amount shows on blur, so a wrong reading is seen before saving.
 - **Percentages:** field with "%" suffix, `inputmode="decimal"`, comma. Displayed percentages are **cut**, not rounded, to one decimal place: 79,96% shows "79,9%", so it never reads "80%" next to "Dentro da meta". The amount left or in excess is always beside it, which explains cases such as "100,0%" with "Estourou".
 
 ## Total and Efetivado

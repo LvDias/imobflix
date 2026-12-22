@@ -253,8 +253,8 @@ One git worktree and one branch per task (`phase-3/<task>`), at most one day eac
 
 | Task | Owns | Touches | Delivers (criteria) | Depends on |
 |---|---|---|---|---|
-| **3K** Kernel | `shared_kernel`, `auth` role matrix, `audit` reading | `crates/shared_kernel`, `auth/.../role.rs`, `crates/audit` list and get | `finance:manage`, audit of finance hidden (2, 8). Event names and the dispatcher that waits for a consumer come from K2 of Phase 2; only if K2 is not merged, 3K delivers the same thing, in the words of the contract | K2, if it is close; otherwise none |
-| **3B** Finance base | `finance` | all of `crates/finance`, `backend/Cargo.toml`, `backend/Dockerfile`, wiring in `app` | crate; tables of books, access, categories, subcategories, accounts, cards and entries; their entities; money, day of the month and split rules; book access check (404); saving several entries with audit in one transaction; idempotency of actions; member port (1, 4, 6, 7, 9, 16–18, 20, 23, 87, 89); the areas add `external_reference` to their own tables | 3K |
+| **K2** Kernel (Phase 2) | see `phase-2.md` | also `crates/audit` list and get | besides its own Phase 2 items, delivers what this phase needs from the kernel: `finance:manage` and audit of finance visible only to who holds it (2, 8), event names and the dispatcher that waits for a consumer. There is no separate kernel task in this phase (Maestro, 2026-12-22) | none |
+| **3B** Finance base | `finance` | all of `crates/finance`, `backend/Cargo.toml`, `backend/Dockerfile`, wiring in `app` | crate; tables of books, access, categories, subcategories, accounts, cards and entries; their entities; money, day of the month and split rules; book access check (404); saving several entries with audit in one transaction; idempotency of actions; member port (1, 4, 6, 7, 9, 16–18, 20, 23, 87, 89); the areas add `external_reference` to their own tables | K2 |
 | **3B1** Books and lists | `book`, `category`, `account`, `card` | those areas | books, access, starting categories, accounts, cards (3, 5, 10–14) | 3B |
 | **3B2** Entries | `entry` | that area | create, split, edit, settle, remove, list with totals (16–24) | 3B |
 | **3B3** Transfers | `transfer`, `reconciliation` | those areas | transfer, personal money, pairing (31–35, 65–68) | 3B |
@@ -272,7 +272,7 @@ Everything lives in `frontend/features/finance/<area>`; an area does not import 
 
 | Task | Owns | Touches | Delivers (criteria) | Depends on |
 |---|---|---|---|---|
-| **3W0** Shared | `features/finance/shared`, `components/shared`, `components/ui` | those, `/financeiro` layout | navigation of the area, hidden menu item and count in the app shell, book and period choice, amount, date and money components, charts, menu by permission (1, 30, 90). Reuses what W0 of Phase 2 has already merged | none |
+| **3W0** Shared | `features/finance/shared`, `components/shared`, `components/ui` | those, `/financeiro` layout | navigation of the area, hidden menu item and count in the app shell, book and period choice, amount, date and money components, charts, menu by permission (1, 30, 90). Reuses `MoneyField` and `DateField` of W0 of Phase 2 | W0 of Phase 2 |
 | **3W1** Settings | `settings` | its area, `/financeiro/ajustes`, finance labels in Auditoria | (2, 3, 8, 10–15) | 3W0, 3B1, 3B5 |
 | **3W2** Entries | `entries` | its area, `/financeiro/lancamentos` | list, quick entry, transfer, personal money (16–24, 31–35) | 3W0, 3B1, 3B2, 3B3 |
 | **3W3** Results | `reports` | its area, `/financeiro`, `/financeiro/fluxo-de-caixa` | (25–30) | 3W0, 3B5 |
@@ -297,13 +297,13 @@ The chart library (Recharts, through shadcn) is already in the brief's stack; 3W
 
 ### What can run at the same time
 
-1. **3K, 3W0.**
-2. **3B**, once 3K is merged.
+1. **3W0**, once W0 of Phase 2 is merged; it does not wait for K2.
+2. **3B**, once K2 is merged.
 3. **3B1 to 3B10**, once 3B is merged: ten areas that do not depend on each other. Each test creates its own books, categories and entries through the base.
 4. Each **3W** as soon as the backend it uses is merged. **3Y** after 3B8.
 5. **3E** and the final **3S**.
 
-Longest chain: 3K → 3B → 3B3 → 3W2 → 3E. A delay in 3B delays everything after it. If there are fewer worktrees than tasks, start with 3B1, 3B2, 3B3 and 3B5: with them the books already work day to day.
+Longest chain: K2 → 3B → 3B3 → 3W2 → 3E. A delay in 3B delays everything after it. If there are fewer worktrees than tasks, start with 3B1, 3B2, 3B3 and 3B5: with them the books already work day to day.
 
 The worktree rules of `phase-1.md` still hold: one Postgres per worktree, one `make dev` at a time, generated files are regenerated, a new migration file per task, and areas do not import each other. What two areas need belongs to 3B: 3B3, 3B4, 3B6, 3B8, 3B9 and 3B10 create or settle entries only through it.
 

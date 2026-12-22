@@ -274,7 +274,6 @@ The behavior of all of them is in `screens/phase-3-shared.md`, except where note
 | Component | Use |
 |---|---|
 | `Money` | amount in reais, with sign and accessible text |
-| `MoneyField` | amount input, filled from the cents |
 | `StatusBadge` | state with icon and text |
 | `Meter` | bar for a share of a limit |
 | `Statement` | lines that add up to a result, with Total and Efetivado (`screens/phase-3-overview.md`) |
@@ -282,7 +281,7 @@ The behavior of all of them is in `screens/phase-3-shared.md`, except where note
 | `FinanceNav` | navigation inside Financeiro |
 | `FileField` | file that is not an image (`screens/phase-3-import.md`) |
 
-`Money`, `MoneyField`, `StatusBadge` and `Meter` go in `components/shared`, because other areas also show amounts and states; the others stay in the finance feature.
+`Money`, `StatusBadge` and `Meter` go in `components/shared`, because other areas also show amounts and states; the others stay in the finance feature. `MoneyField` is the one of Phase 2.
 
 ## Shared patterns (`components/shared`)
 
