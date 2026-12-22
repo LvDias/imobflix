@@ -65,6 +65,21 @@ pub fn unreachable_context() -> AuthContext {
     )
 }
 
+pub fn verified_user(email: &str) -> User {
+    let now = clock::now();
+    User::restore(
+        Uuid::now_v7(),
+        UserData {
+            name: "Pessoa Inventada".into(),
+            email: Email::parse(email).unwrap(),
+            phone: Phone::parse("62900000001").unwrap(),
+            password_hash: "fake:senhalonga1!".into(),
+            email_verified_at: Some(now),
+            phone_verified_at: Some(now),
+        },
+    )
+}
+
 pub async fn insert_user(pool: &PgPool, email: &str, phone: &str) -> Uuid {
     let id = insert_unverified_user(pool, email, phone).await;
     sqlx::query(

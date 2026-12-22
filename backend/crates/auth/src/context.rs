@@ -3,6 +3,7 @@ use std::sync::Arc;
 use ipnet::IpNet;
 use sqlx::PgPool;
 
+use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
@@ -56,6 +57,14 @@ impl AuthContext {
             email_gateway,
             whatsapp_gateway,
         }
+    }
+
+    pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {
+        CurrentPasswordCheck::new(
+            self.password_hasher.clone(),
+            self.rate_limiter.clone(),
+            self.config.limits.clone(),
+        )
     }
 
     pub(crate) fn session_starter(&self) -> SessionStarter {

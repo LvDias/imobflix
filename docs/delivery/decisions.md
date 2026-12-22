@@ -4,6 +4,8 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 ## 2026-12-21 — Phase 1 GO
 
+- **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
+- **Sessions have an absolute cap of 90 days from sign-in.** Luan. Implemented in I1; the 30 days without use still apply.
 - **Unfinished sign-ups are never deleted.** Luan. A future platform admin screen (Luan and his team) will use them for remarketing.
 - **Sign-up gets an optional, unchecked marketing consent checkbox** ("Quero receber novidades e ofertas do Imobflix"), storing date and text version, revocable later. Luan. Only people who opted in may be used for remarketing (LGPD).
 
@@ -72,6 +74,15 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The route guard runs in the browser and is only for navigation; the API is what protects the data.
   - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
   - The Configurações rows follow the permissions of `GET /api/me`, not the role name.
+
+- **Password change and recovery (A6), all reversible.** backend-dev.
+  - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
+  - A failed send still counts in the limit of 3 per hour; otherwise known and unknown e-mails would be limited differently.
+  - Besides the 3 per e-mail of criterion 14, recovery requests stop at 10 per IP in 1 h (security-qa A6 #1), counted the same for any e-mail.
+  - The password change notice is sent after the commit and after the answer. A failed send is logged and does not undo the change. The three password routes run in their own task, so a client that disconnects in the middle cannot cancel the notice or the link.
+  - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
+  - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
+  - An expired, used, replaced or invalid link returns the same 404.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

@@ -3,6 +3,7 @@ pub mod cookies;
 mod evolution_webhook;
 pub mod invitation;
 pub mod member;
+mod password;
 mod protection;
 mod session;
 pub mod session_cookies;
@@ -25,6 +26,7 @@ impl OpenApi for ApiDoc {
             .merge_from(workspace::ApiDoc::openapi())
             .merge_from(member::ApiDoc::openapi())
             .merge_from(invitation::ApiDoc::openapi())
+            .merge_from(password::ApiDoc::openapi())
     }
 }
 
@@ -36,6 +38,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(workspace::router(&context))
         .merge(member::router(&context))
         .merge(invitation::router(&context))
+        .merge(password::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,
