@@ -109,10 +109,10 @@ mod tests {
 
     #[test]
     fn new_requires_action_and_entity() {
-        assert!(AuditRecord::new(data("create", "property")).is_ok());
+        assert!(AuditRecord::new(data("created", "property")).is_ok());
         let error = AuditRecord::new(data(" ", "property")).unwrap_err();
         assert_eq!(error.body().error.field.as_deref(), Some("action"));
-        let error = AuditRecord::new(data("create", "")).unwrap_err();
+        let error = AuditRecord::new(data("created", "")).unwrap_err();
         assert_eq!(error.body().error.field.as_deref(), Some("entity"));
     }
 
@@ -121,7 +121,7 @@ mod tests {
         let at = |nanos| OffsetDateTime::from_unix_timestamp_nanos(nanos).unwrap();
         let record = AuditRecord::new(AuditRecordData {
             occurred_at: at(1_798_000_000_844_756_354),
-            ..data("create", "property")
+            ..data("created", "property")
         })
         .unwrap();
         assert_eq!(record.occurred_at(), at(1_798_000_000_844_756_000));
@@ -131,7 +131,7 @@ mod tests {
     fn restore_keeps_the_stored_id() {
         let id = Uuid::now_v7();
         assert_eq!(
-            AuditRecord::restore(id, data("create", "property")).id(),
+            AuditRecord::restore(id, data("created", "property")).id(),
             id
         );
     }

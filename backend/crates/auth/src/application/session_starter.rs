@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, Channel, UseCaseError};
+use shared_kernel::{AuditAction, AuditChanges, Channel, UseCaseError};
 use time::OffsetDateTime;
 
 use crate::application::ports::{HashPurpose, Secrets};
@@ -46,7 +46,7 @@ impl SessionStarter {
         let event = session_event(
             self.membership_repository.as_ref(),
             Channel::Web,
-            "created",
+            AuditAction::Created,
             user.id(),
             session.id(),
             AuditChanges::new().value("device", session.device().name.as_deref()),

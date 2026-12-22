@@ -219,6 +219,12 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Production is one Compose file for EasyPanel, with Caddy behind it, as in development. Evolution runs in the same file, on a network shared only with the API, so its webhook stays private and the public site answers 404 for `/api/webhooks/*`. Files are public only through Caddy, and only to read the bucket.
   - Only pages are compressed. `/api/*` answers are small and now carry secrets (two-step setup, recovery codes), so they are not (BREACH).
   - Only sign-in, sign-out and the confirmation of a sign-up code take the exclusive session lock, for up to 15 s.
+- **Deploy hardening (I1c), all reversible.** backend-dev.
+  - Migrations left the API's startup: a `migrate` service runs them once, as `imobflix_owner`, before the API starts. The API container never holds a password that can change the schema.
+  - The permissions of `imobflix_app` are one file, applied again on every deploy, table by table. A new table without a permission fails a test instead of being open by default.
+  - The API's bucket key is created again on every deploy, and every other key with the same permission is removed. To change it: change `S3_ACCESS_KEY` and `S3_SECRET_KEY` and deploy.
+  - Audit actions are a closed list in the code: `created`, `updated`, `deleted`, `revealed`. Records written before keep the old words (development only).
+  - Postgres logs errors without the detail line, which carried the refused CPF, e-mail or phone.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

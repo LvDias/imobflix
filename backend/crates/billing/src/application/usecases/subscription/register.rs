@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError};
 use time::OffsetDateTime;
 
 use crate::application::repositories::traits::SubscriptionRepository;
@@ -37,7 +37,7 @@ impl RegisterSubscriptionUseCase {
             Subscription::new(actor.workspace_id(), FREE_PLAN_ID, request.started_at);
         let audit = AuditEntry::new(
             actor,
-            "create",
+            AuditAction::Created,
             "subscription",
             subscription.id(),
             AuditChanges::new()

@@ -25,6 +25,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("{}", http::ApiDoc::openapi().to_pretty_json()?);
             return Ok(());
         }
+        Some("migrate") => {
+            let url = std::env::var("MIGRATION_DATABASE_URL")
+                .map_err(|_| "MIGRATION_DATABASE_URL is required")?;
+            let pool = PgPool::connect(&url).await?;
+            migrate(&pool).await?;
+            grant_app_role(&pool).await?;
+            println!("migrations applied");
+            return Ok(());
+        }
         Some("healthcheck") => return Ok(healthcheck::run(&config::addr_from_env())?),
         _ => {}
     }
@@ -41,7 +50,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
-    migrate(&pool).await?;
 
     tokio::spawn(dispatcher::run(
         pool.clone(),
@@ -73,6 +81,13 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     audit::migrate(pool).await?;
     auth::migrate(pool).await?;
     billing::migrate(pool).await
+}
+
+async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::raw_sql(include_str!("grants.sql"))
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]

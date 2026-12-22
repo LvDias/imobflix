@@ -13,7 +13,7 @@ pub mod storage;
 
 pub use actor::{Actor, SignedInUser};
 pub use audit_changes::AuditChanges;
-pub use audit_entry::{AuditEntry, FINANCE_ENTITY_PREFIX};
+pub use audit_entry::{AuditAction, AuditEntry, FINANCE_ENTITY_PREFIX};
 pub use channel::Channel;
 pub use client_ip::ClientIp;
 pub use document::{Document, DocumentType};

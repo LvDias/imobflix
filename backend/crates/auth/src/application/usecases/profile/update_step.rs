@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
 
 use super::{ProfileView, audit, find, view};
 use crate::application::repositories::traits::ProfileRepository;
@@ -105,7 +105,7 @@ impl UpdateProfileStepUseCase {
         let event = if changes == AuditChanges::new() {
             None
         } else {
-            Some(audit(actor, "update", changes)?)
+            Some(audit(actor, AuditAction::Updated, changes)?)
         };
         self.profile_repository
             .save_step(actor.user_id(), &data, request.version, event)

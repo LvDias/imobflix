@@ -7,6 +7,27 @@ use crate::{Actor, AuditChanges, Channel, OutboxEvent, UseCaseError};
 
 pub const FINANCE_ENTITY_PREFIX: &str = "finance.";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditAction {
+    Created,
+    Updated,
+    Deleted,
+    Revealed,
+}
+
+impl AuditAction {
+    pub const ALL: [Self; 4] = [Self::Created, Self::Updated, Self::Deleted, Self::Revealed];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Updated => "updated",
+            Self::Deleted => "deleted",
+            Self::Revealed => "revealed",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuditEntry {
     pub actor_id: Uuid,
@@ -20,7 +41,7 @@ pub struct AuditEntry {
 impl AuditEntry {
     pub fn new(
         actor: &Actor,
-        action: &str,
+        action: AuditAction,
         entity: &str,
         entity_id: Uuid,
         changes: AuditChanges,
@@ -28,7 +49,7 @@ impl AuditEntry {
         Self {
             actor_id: actor.user_id(),
             channel: actor.channel(),
-            action: action.to_string(),
+            action: action.as_str().to_string(),
             entity: entity.to_string(),
             entity_id,
             changes: changes.into(),
@@ -60,12 +81,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_action_vocabulary_is_the_one_the_audit_screen_translates() {
+        assert_eq!(
+            AuditAction::ALL.map(AuditAction::as_str),
+            ["created", "updated", "deleted", "revealed"]
+        );
+    }
+
+    #[test]
     fn round_trips_through_an_outbox_event() {
         let workspace_id = Uuid::now_v7();
         let actor = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Mcp);
         let entry = AuditEntry::new(
             &actor,
-            "update",
+            AuditAction::Updated,
             "property",
             Uuid::now_v7(),
             AuditChanges::new().value("title", vec!["A", "B"]),

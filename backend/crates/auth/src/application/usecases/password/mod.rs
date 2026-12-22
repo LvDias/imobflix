@@ -3,7 +3,7 @@ pub mod request_recovery;
 pub mod reset;
 pub mod send_recovery_link;
 
-use shared_kernel::{AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
+use shared_kernel::{AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::HashPurpose;
@@ -22,7 +22,7 @@ async fn password_event(
         .map(|member| {
             AuditEntry::new(
                 &member.actor(Channel::Web),
-                "updated",
+                AuditAction::Updated,
                 "user",
                 user_id,
                 AuditChanges::new()

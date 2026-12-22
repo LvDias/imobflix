@@ -4,14 +4,17 @@ services:
   postgres:
     image: postgres:18.7
     container_name: imobflix-postgres
-    command: ["-c", "max_connections=300"]
+    command: ["-c", "max_connections=300", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
       POSTGRES_DB: ${POSTGRES_DB:?}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
+      - ./postgres/roles.sh:/docker-entrypoint-initdb.d/roles.sh:ro
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
@@ -38,12 +41,42 @@ services:
       timeout: 3s
       retries: 20
 
+  rustfs-key:
+    image: rustfs/rustfs:1.0.7
+    container_name: imobflix-rustfs-key
+    restart: "no"
+    entrypoint: ["/etc/rustfs/api-key.sh"]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    volumes:
+      - ./rustfs/api-key.sh:/etc/rustfs/api-key.sh:ro
+      - ./rustfs/api-policy.json:/etc/rustfs/api-policy.json:ro
+
   mailpit:
     image: axllent/mailpit:v1.35.1
     container_name: imobflix-mailpit
     ports:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  migrate:
+    image: imobflix-api:dev
+    container_name: imobflix-migrate
+    build:
+      context: ../backend
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MIGRATION_DATABASE_URL: postgres://imobflix_owner:${POSTGRES_OWNER_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
 
   api:
     image: imobflix-api:dev
@@ -52,12 +85,12 @@ services:
       context: ../backend
       dockerfile: Dockerfile
     depends_on:
-      postgres:
-        condition: service_healthy
-      rustfs:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      rustfs-key:
+        condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+      DATABASE_URL: postgres://imobflix_app:${POSTGRES_APP_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
       APP_ENV: ${APP_ENV:?}
       APP_ADDR: 0.0.0.0:8080
       AUTH_HMAC_KEY: ${AUTH_HMAC_KEY:?}
@@ -69,8 +102,8 @@ services:
       S3_PUBLIC_ENDPOINT: http://localhost:${RUSTFS_PORT:-9000}
       S3_REGION: ${S3_REGION:?}
       S3_BUCKET: ${S3_BUCKET:?}
-      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
-      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
       TRUSTED_PROXIES: 10.231.77.10/32
       EMAIL_GATEWAY: mailpit
       WHATSAPP_GATEWAY: mailpit

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError, clock};
 use uuid::Uuid;
 
 use super::{InvitationToken, send_invitation, workspace_of};
@@ -55,7 +55,7 @@ impl ResendInvitationUseCase {
         let after = before.renewed(token.hash(self.secrets.as_ref()), now);
         let event = AuditEntry::new(
             actor,
-            "updated",
+            AuditAction::Updated,
             "invitation",
             after.id(),
             AuditChanges::new().changed("link"),

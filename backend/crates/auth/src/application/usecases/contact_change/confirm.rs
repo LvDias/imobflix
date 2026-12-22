@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock};
+use shared_kernel::{
+    Actor, AuditAction, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock,
+};
 
 use super::open_change;
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
@@ -57,7 +59,7 @@ impl ConfirmContactChangeUseCase {
             .map(|actor| {
                 AuditEntry::new(
                     actor,
-                    "updated",
+                    AuditAction::Updated,
                     "user",
                     change.user_id(),
                     AuditChanges::new().masked(channel.as_str(), change.address().as_typed()),

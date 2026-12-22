@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock};
+use shared_kernel::{
+    Actor, AuditAction, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock,
+};
 
 use crate::application::repositories::traits::SignUpRepository;
 use crate::enterprise::entities::MarketingConsent;
@@ -36,7 +38,7 @@ impl UpdateMarketingConsentUseCase {
             .map(|actor| {
                 AuditEntry::new(
                     actor,
-                    "update",
+                    AuditAction::Updated,
                     "user",
                     user.user_id,
                     AuditChanges::new().value("marketing_consent", request.granted),

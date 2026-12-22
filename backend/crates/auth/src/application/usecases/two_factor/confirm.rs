@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditChanges, SignedInUser, UseCaseError, clock};
+use shared_kernel::{AuditAction, AuditChanges, SignedInUser, UseCaseError, clock};
 
 use super::two_factor_event;
 use crate::application::repositories::traits::{
@@ -67,7 +67,7 @@ impl ConfirmTwoFactorUseCase {
         let (shown, stored) = self.codes.generate_recovery_codes()?;
         let event = two_factor_event(
             self.membership_repository.as_ref(),
-            "created",
+            AuditAction::Created,
             user.id(),
             pending.id(),
             AuditChanges::new(),

@@ -1,4 +1,4 @@
-use shared_kernel::{AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
+use shared_kernel::{AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::MembershipRepository;
@@ -6,7 +6,7 @@ use crate::application::repositories::traits::MembershipRepository;
 pub async fn session_event(
     memberships: &dyn MembershipRepository,
     channel: Channel,
-    action: &str,
+    action: AuditAction,
     user_id: Uuid,
     session_id: Uuid,
     changes: AuditChanges,

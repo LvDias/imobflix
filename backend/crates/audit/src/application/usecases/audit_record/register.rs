@@ -82,7 +82,7 @@ mod tests {
             event_id,
             actor_id: Uuid::now_v7(),
             channel: Channel::Web,
-            action: "create".into(),
+            action: "created".into(),
             entity: "property".into(),
             entity_id: Uuid::now_v7(),
             changes: serde_json::json!({}),

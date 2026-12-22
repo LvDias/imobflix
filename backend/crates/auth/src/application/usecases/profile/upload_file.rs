@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
 use uuid::Uuid;
 
 use super::{ProfileView, audit, discard, view};
@@ -38,7 +38,7 @@ impl UploadProfileFileUseCase {
         let image = ImageFile::parse(request.file, request.bytes)?;
         let event = audit(
             actor,
-            "update",
+            AuditAction::Updated,
             AuditChanges::new().changed(request.file.as_str()),
         )?;
         let stored = StoredFile {
