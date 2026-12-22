@@ -347,7 +347,12 @@ async fn an_opening_balance_is_typed_changed_and_given_back_to_the_calculation(p
     assert_eq!(again.0, 404);
     let typed_again = json!({ "amount": 9, "version": null });
     let saved = send(&pool, &year.owner, "PUT", &uri, Some(typed_again)).await;
-    assert_eq!(saved.1["data"]["version"], 1);
+    assert_eq!(saved.1["data"]["version"], 3);
+    let stale = json!({ "amount": 10, "version": 2 });
+    let refused = send(&pool, &year.owner, "PUT", &uri, Some(stale)).await;
+    assert_eq!(refused.0, 409);
+    let refused = send(&pool, &year.owner, "DELETE", &current, None).await;
+    assert_eq!(refused.0, 409);
 
     let audited: Vec<String> = sqlx::query_scalar(
         "SELECT payload->>'action' FROM kernel.outbox \

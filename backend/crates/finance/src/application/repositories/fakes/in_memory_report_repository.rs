@@ -10,6 +10,7 @@ use crate::enterprise::entities::{BookResults, MonthTotal, OpeningBalance};
 #[derive(Default)]
 struct State {
     openings: Vec<OpeningBalance>,
+    removed: Vec<OpeningBalance>,
     totals: Vec<(Uuid, MonthTotal)>,
     events: Vec<OutboxEvent>,
 }
@@ -77,7 +78,22 @@ impl ReportRepository for InMemoryReportRepository {
         if taken {
             return Err(UseCaseError::Conflict("opening balance".into()));
         }
-        state.openings.push(opening.clone());
+        let last_version = state
+            .removed
+            .iter()
+            .filter(|removed| {
+                removed.book_id() == opening.book_id() && removed.data().year == opening.data().year
+            })
+            .map(OpeningBalance::version)
+            .max();
+        state.openings.push(OpeningBalance::restore(
+            opening.id(),
+            opening.workspace_id(),
+            opening.book_id(),
+            opening.data().clone(),
+            last_version.unwrap_or(0) + 1,
+            false,
+        ));
         state.events.push(event.clone());
         Ok(())
     }
@@ -102,7 +118,8 @@ impl ReportRepository for InMemoryReportRepository {
     ) -> Result<(), UseCaseError> {
         let mut state = self.state.lock().unwrap();
         let index = position(&state, opening)?;
-        state.openings.remove(index);
+        let removed = state.openings.remove(index);
+        state.removed.push(removed);
         state.events.push(event.clone());
         Ok(())
     }

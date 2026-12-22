@@ -151,7 +151,9 @@ impl ReportRepository for PostgresReportRepository {
         let created = sqlx::query(
             "INSERT INTO finance.opening_balances \
              (id, workspace_id, book_id, year, amount_cents, version) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
+             SELECT $1, $2, $3, $4, $5, coalesce(max(version), 0) + 1 \
+             FROM finance.opening_balances \
+             WHERE workspace_id = $2 AND book_id = $3 AND year = $4 \
              ON CONFLICT (book_id, year) WHERE deleted_at IS NULL DO NOTHING",
         )
         .bind(opening.id())
@@ -159,7 +161,6 @@ impl ReportRepository for PostgresReportRepository {
         .bind(opening.book_id())
         .bind(opening.data().year)
         .bind(opening.data().amount_cents)
-        .bind(opening.version())
         .execute(&mut *tx)
         .await?;
         finish(tx, created.rows_affected(), event).await
