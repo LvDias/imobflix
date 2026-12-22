@@ -41,7 +41,7 @@ Pairing changes only `transfer_id`: date, status, description, card and origin s
 
 A charge, a loan or a paid invoice keeps control of its entry after a pairing: `PUT` and `DELETE` of the transfer give 409 `refused` until the pair is undone. **3B6 and 3B8**: when you undo a payment whose entry has `transfer_id`, refuse with 409 and ask to undo the pair first; otherwise the other side stays alone. **3B4**: an invoice settles only its own entry; the other side keeps its status.
 
-After the pair is undone, who opens only one of the books reads the text of that entry again ("Retirada para Pessoal" names the other book). **3W10** says so in the confirmation: "Quem vê só um dos livros volta a ler a descrição e a observação do lançamento."
+After the pair is undone, each entry has the normal visibility of its book again, description included.
 
 ## Writing
 
