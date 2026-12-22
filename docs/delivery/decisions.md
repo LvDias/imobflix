@@ -117,7 +117,7 @@ Taken by the developer of the task; all reversible.
 
 Taken by the developer of the task; all reversible.
 
-- **Fechado and Perdido do not take a card yet.** The API has no way to close, lose or reopen on this branch, so until W4 they refuse the drop and are absent from "Mover para".
+- **Fechado and Perdido do not take a card yet.** The screens to close, lose and reopen are of W4; until then these stages refuse the drop and are absent from "Mover para".
 - **By keyboard the card stays where it is until dropped,** with an outline, and a gap with the customer's name shows where it goes. The focus never leaves the handle.
 - **Entering another column by keyboard starts at its first position,** and coming back returns to the original one.
 - **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.

@@ -51,7 +51,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 
 - **Moving a card:** `shared/api/place-deal.ts` sends it, `passage(from, to, canClose)` in `shared/components/stage-rules.ts` says what each stage accepts, and `MoveSheet` is "Mover para". The open card (W3) uses the same three. After any change to a deal, refresh with `useRefreshDeals` or invalidate `["customers", "board"]` and `["customers", "deals"]`.
 - **Closing, losing, reopening (W4):** pass `EndingSheet` to `DealsPage`. It gets `{ ending, deal, stage, onClose }`, where `ending` is `close`, `lose` or `reopen` and `stage` is where the card was dropped or sent. The card has not moved; `onClose` returns the focus; refresh the deals before calling it. While there is no `EndingSheet`, those stages refuse the card and are absent from "Mover para".
-- **Close date and loss reason (C6)** go in `DealDetails`, where a card of an ended stage shows no next action.
+- **Close date and loss reason (W4):** `closed_on` and `loss_reason` already come in the card and are not shown yet. They go in `DealDetails`, where a card of an ended stage shows no next action.
 - **"Pode ser repetido" (C7)** goes in `Highlights`, neutral and without the border of `highlightBorder`. Text of a visitor is never a link.
 - **New deal from another page:** `/negocios?novo=1&cliente={contact id}`.
 - **A page at full width** puts `data-full-width` on its root element.
