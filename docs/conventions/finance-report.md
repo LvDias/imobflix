@@ -23,6 +23,6 @@ Opening balance, summary and cash flow of a book. Read `finance-base.md` first. 
 - A `statement` has `income`, `expense`, `result`, `investment`, `redemption`, `contribution`, `withdrawal`, `balance` and `accumulated`. Groups come without a sign: the screen adds it (Gastos, Investimentos and Retiradas are minus). `result`, `balance` and `accumulated` may be negative.
 - `categories` has every group, the largest counted total first; "Gastos por categoria" filters `group = "expense"`. A category that was removed still appears with its name.
 - `has_entries` is false only while the book never had an entry (a cancelled one counts as having).
-- Errors: 403, 404 (book, or no typed balance to remove), 409 on a stale version, 422 on `year`, `month` or `amount`. Repeating the same `PUT` with the same amount saves nothing and answers 200.
+- Errors: 403, 404 (book, or no typed balance to remove), 409 on a stale version, 422 on `year`, `month` or `amount`. Repeating the first `PUT` of a year (`version` null, same amount) or sending the current version and amount saves nothing and answers 200. Repeating a change with the version it replaced gives 409: reload.
 - The version of a year goes on after a removal, so a screen opened before it gets 409.
 - Whoever opens the book may type its opening balance (criterion 3).

@@ -121,6 +121,20 @@ async fn two_people_at_once_type_change_and_remove_only_once(pool: PgPool) {
     );
     assert_ne!(one.is_ok(), two.is_ok());
     assert_eq!(events(&pool).await, 2);
+
+    let stored = scene.opening(scene.workspace_id, 2026, 1);
+    repository
+        .create_opening(&stored, &scene.next())
+        .await
+        .unwrap();
+    let [first, second] = [2, 3].map(|cents| changed(&stored, scene.workspace_id, cents));
+    let [event, other_event] = [scene.next(), scene.next()];
+    let (one, two) = tokio::join!(
+        repository.update_opening(&stored, &first, &event),
+        repository.update_opening(&stored, &second, &other_event),
+    );
+    assert_ne!(one.is_ok(), two.is_ok());
+    assert_eq!(events(&pool).await, 4);
 }
 
 #[sqlx::test(migrations = false)]
