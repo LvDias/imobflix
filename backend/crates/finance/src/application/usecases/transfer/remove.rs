@@ -47,8 +47,10 @@ impl RemoveTransferUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::usecases::transfer::scene::{Scene, code, side, status};
-    use crate::enterprise::value_objects::EntryGroup;
+    use crate::application::usecases::transfer::pair::{PairEntriesRequest, PairEntriesUseCase};
+    use crate::application::usecases::transfer::scene::{Scene, chosen, code, side, status};
+    use crate::enterprise::entities::EntryData;
+    use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
 
     #[tokio::test]
     async fn every_entry_goes_together_and_only_with_the_version_on_the_screen() {
@@ -78,5 +80,39 @@ mod tests {
             assert_eq!(status(again.await), 404);
         }
         assert!(scene.entries.entries().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_side_from_a_charge_or_a_paid_invoice_keeps_the_transfer() {
+        let scene = Scene::new();
+        let charge = EntryData {
+            origin: EntryOrigin::Charge(Uuid::now_v7()),
+            ..scene.personal.entry(EntryGroup::Expense)
+        };
+        let paid_in_the_invoice = EntryData {
+            status: EntryStatus::Settled,
+            invoice_payment_id: Some(Uuid::now_v7()),
+            ..scene.personal.card_entry()
+        };
+        for data in [charge, paid_in_the_invoice] {
+            let sent = scene.store(&scene.personal, data).await;
+            let received = scene.company.entry(EntryGroup::Contribution);
+            let received = scene.store(&scene.company, received).await;
+            let entries = [chosen(&sent), chosen(&received)];
+            let paired = PairEntriesUseCase::new(scene.desk.clone())
+                .handle(&scene.owner, PairEntriesRequest { entries })
+                .await
+                .unwrap()
+                .data;
+            let before = scene.entries.entries();
+            let request = RemoveTransferRequest {
+                id: paired.id,
+                version: paired.version,
+            };
+            let use_case = RemoveTransferUseCase::new(scene.desk.clone());
+            let refused = use_case.handle(&scene.owner, request).await;
+            assert_eq!(code(refused), Some("refused"));
+            assert!(scene.entries.entries() == before);
+        }
     }
 }

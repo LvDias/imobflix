@@ -165,6 +165,13 @@ mod tests {
         assert_eq!(code(refused), Some("refused"));
 
         let received = scene.store(&scene.personal, income.clone()).await;
+        let mut stale = chosen(&received);
+        stale.version += 1;
+        for entries in [[chosen(&sent), stale], [stale, chosen(&sent)]] {
+            let use_case = PairEntriesUseCase::new(scene.desk.clone());
+            let refused = use_case.handle(&scene.owner, PairEntriesRequest { entries });
+            assert_eq!(code(refused.await), Some("conflict"));
+        }
         pair(&scene, &received, &sent).await.unwrap();
         let other = scene.store(&scene.personal, income).await;
         let refused = pair(&scene, &sent, &other).await;

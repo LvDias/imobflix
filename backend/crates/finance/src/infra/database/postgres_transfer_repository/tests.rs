@@ -156,6 +156,16 @@ async fn both_sides_are_saved_once_or_nothing_is(pool: PgPool) {
     assert_eq!(scene.counts().await, (1, 2, 1, 2));
     let registered = scene.repository.registered_by(&action).await.unwrap();
     assert_eq!(registered, Some(id));
+    let colleague = owner(scene.actor.workspace_id());
+    let stranger = owner(Uuid::now_v7());
+    for other in [
+        Action::new(&colleague, action.operation, action.id),
+        Action::new(&stranger, action.operation, action.id),
+        Action::new(&scene.actor, "transfer.pair", action.id),
+    ] {
+        let registered = scene.repository.registered_by(&other).await.unwrap();
+        assert_eq!(registered, None);
+    }
 }
 
 #[sqlx::test(migrations = false)]
