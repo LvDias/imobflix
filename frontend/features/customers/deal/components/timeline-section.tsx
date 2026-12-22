@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { RadioField } from "@/components/shared/radio-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
@@ -14,7 +15,6 @@ import { localDateTime, toInstant } from "@/features/customers/shared/components
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
 import { Timeline } from "@/features/customers/shared/components/timeline";
 import { useTimeline, useTimelineWrites } from "../api/use-timeline";
 import { commentSchema } from "../schemas/deal";
