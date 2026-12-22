@@ -1,0 +1,33 @@
+pub mod clean_up;
+pub mod list;
+pub mod register;
+pub mod remove;
+pub mod reveal;
+
+use shared_kernel::{Storage, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::ContactDocumentRepository;
+use crate::enterprise::entities::ContactDocument;
+
+const PERMISSION: &str = "customer:document";
+
+async fn find(
+    repository: &dyn ContactDocumentRepository,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<ContactDocument, UseCaseError> {
+    repository
+        .find(workspace_id, id)
+        .await?
+        .ok_or(UseCaseError::NotFound("contact document"))
+}
+
+async fn delete_file(storage: &dyn Storage, workspace_id: Uuid, key: &str) {
+    if let Err(error) = storage.delete(workspace_id, key).await {
+        tracing::warn!(%workspace_id, key, %error, "contact document was not deleted, will try again");
+    }
+}
+
+#[cfg(test)]
+mod test_support;

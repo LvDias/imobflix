@@ -36,7 +36,7 @@
 
 	handle /api/* {
 		request_body {
-			max_size 11MB
+			max_size 21MB
 		}
 		reverse_proxy api:8080 {
 			header_up X-Forwarded-For {client_ip}

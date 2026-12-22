@@ -8,6 +8,7 @@ mod infra;
 pub use application::ports::{Limit, Limits, Member, MemberDirectory};
 pub use context::CustomersContext;
 pub use infra::http::{ApiDoc, router};
+pub use infra::jobs::clean_up;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

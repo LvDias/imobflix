@@ -1,5 +1,6 @@
 mod activity;
 mod contact;
+mod contact_document;
 mod deal;
 mod follow_up;
 mod lead;
@@ -21,6 +22,7 @@ impl OpenApi for ApiDoc {
             .merge_from(lead::ApiDoc::openapi())
             .merge_from(activity::ApiDoc::openapi())
             .merge_from(follow_up::ApiDoc::openapi())
+            .merge_from(contact_document::ApiDoc::openapi())
     }
 }
 
@@ -32,4 +34,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(lead::router(context))
         .merge(activity::router(context))
         .merge(follow_up::router(context))
+        .merge(contact_document::router(context))
 }
