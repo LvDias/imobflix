@@ -201,6 +201,7 @@ step_handler!(
         (status = 403, description = "No workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "The field is empty", body = ErrorBody),
         (status = 422, description = "Unknown field", body = ErrorBody),
+        (status = 429, description = "More than 30 reveals in an hour, with Retry-After", body = ErrorBody),
     )
 )]
 async fn reveal_field(

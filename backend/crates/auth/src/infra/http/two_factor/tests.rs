@@ -470,12 +470,13 @@ async fn a_client_that_disconnects_cannot_suppress_the_block_notice(pool: PgPool
         .await
         .unwrap();
     let request = tokio::spawn(async move { verify(&mut browser, "abc").await.status });
-    loop {
-        let is_waiting: bool = sqlx::query_scalar(
+    let mut is_waiting = false;
+    for _ in 0..500 {
+        is_waiting = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
              WHERE datname = current_database() AND wait_event_type = 'Lock')",
         )
-        .fetch_one(&mut *lock)
+        .fetch_one(&pool)
         .await
         .unwrap();
         if is_waiting {
@@ -483,6 +484,7 @@ async fn a_client_that_disconnects_cannot_suppress_the_block_notice(pool: PgPool
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
+    assert!(is_waiting);
     request.abort();
     assert!(request.await.unwrap_err().is_cancelled());
     lock.rollback().await.unwrap();
