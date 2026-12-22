@@ -1,5 +1,6 @@
 mod in_memory_book_repository;
 mod in_memory_catalog_repository;
+mod in_memory_entry_list_repository;
 mod in_memory_entry_repository;
 
 pub use in_memory_book_repository::InMemoryBookRepository;
