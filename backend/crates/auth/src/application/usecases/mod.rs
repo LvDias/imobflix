@@ -6,6 +6,7 @@ pub mod password;
 pub mod profile;
 pub mod session;
 pub mod sign_up;
+pub mod two_factor;
 pub mod workspace;
 
 use shared_kernel::{Actor, UseCaseError};

@@ -7,6 +7,7 @@ mod postgres_profile_repository;
 mod postgres_rate_limit_repository;
 mod postgres_session_repository;
 mod postgres_sign_up_repository;
+mod postgres_two_factor_repository;
 mod postgres_user_repository;
 mod postgres_workspace_repository;
 
@@ -19,6 +20,7 @@ pub use postgres_profile_repository::PostgresProfileRepository;
 pub use postgres_rate_limit_repository::PostgresRateLimitRepository;
 pub use postgres_session_repository::PostgresSessionRepository;
 pub use postgres_sign_up_repository::PostgresSignUpRepository;
+pub use postgres_two_factor_repository::PostgresTwoFactorRepository;
 pub use postgres_user_repository::PostgresUserRepository;
 pub use postgres_workspace_repository::PostgresWorkspaceRepository;
 

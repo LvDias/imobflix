@@ -33,6 +33,7 @@ dependencies = [
  "async-trait",
  "audit",
  "auth",
+ "aws-lc-rs",
  "axum",
  "billing",
  "serde",

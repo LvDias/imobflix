@@ -11,8 +11,11 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::session_starter::SessionStarter;
+use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
-use crate::infra::crypto::{AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets};
+use crate::infra::crypto::{
+    AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
+};
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresRateLimitRepository, PostgresSessionRepository,
     PostgresSignUpRepository, PostgresUserRepository,
@@ -85,6 +88,15 @@ impl AuthContext {
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
         }
+    }
+
+    pub(crate) fn two_factor_codes(&self) -> TwoFactorCodes {
+        TwoFactorCodes::new(
+            self.secrets.clone(),
+            Arc::new(AwsLcTotp),
+            self.rate_limiter.clone(),
+            self.config.limits.clone(),
+        )
     }
 
     pub(crate) fn session_starter(&self) -> SessionStarter {

@@ -6,8 +6,9 @@ use uuid::Uuid;
 use crate::application::limits::AuthLimits;
 use crate::application::ports::PasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::UserRepository;
+use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
 use crate::application::session_starter::{SessionStarter, StartedSession};
+use crate::enterprise::entities::User;
 use crate::enterprise::value_objects::{Device, Email};
 
 pub struct SignInRequest {
@@ -24,10 +25,12 @@ pub struct SignInResponse {
 pub enum SignInOutcome {
     SignedIn(StartedSession),
     VerificationRequired { user_id: Uuid },
+    SecondStepRequired { user: User },
 }
 
 pub struct SignInUseCase {
     user_repository: Arc<dyn UserRepository>,
+    two_factor_repository: Arc<dyn TwoFactorRepository>,
     password_hasher: Arc<dyn PasswordHasher>,
     rate_limiter: Arc<RateLimiter>,
     limits: AuthLimits,
@@ -37,6 +40,7 @@ pub struct SignInUseCase {
 impl SignInUseCase {
     pub fn new(
         user_repository: Arc<dyn UserRepository>,
+        two_factor_repository: Arc<dyn TwoFactorRepository>,
         password_hasher: Arc<dyn PasswordHasher>,
         rate_limiter: Arc<RateLimiter>,
         limits: AuthLimits,
@@ -44,6 +48,7 @@ impl SignInUseCase {
     ) -> Self {
         Self {
             user_repository,
+            two_factor_repository,
             password_hasher,
             rate_limiter,
             limits,
@@ -84,6 +89,15 @@ impl SignInUseCase {
                 data: SignInOutcome::VerificationRequired { user_id: user.id() },
             });
         }
+        let two_factor = self
+            .two_factor_repository
+            .find_by_user_id(user.id())
+            .await?;
+        if two_factor.is_some_and(|two_factor| two_factor.is_enabled()) {
+            return Ok(SignInResponse {
+                data: SignInOutcome::SecondStepRequired { user },
+            });
+        }
         let device = Device::from_user_agent(&request.user_agent);
         let started = self.session_starter.start(&user, device, now).await?;
         Ok(SignInResponse {
@@ -101,9 +115,9 @@ mod tests {
     use super::*;
     use crate::application::repositories::fakes::{
         InMemoryMembershipRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
-        InMemoryUserRepository,
+        InMemoryTwoFactorRepository, InMemoryUserRepository,
     };
-    use crate::enterprise::entities::{User, UserData};
+    use crate::enterprise::entities::UserData;
     use crate::enterprise::value_objects::{Password, Phone};
     use crate::test_support::secrets;
 
@@ -149,6 +163,7 @@ mod tests {
         let sessions = Arc::new(InMemorySessionRepository::default());
         let use_case = SignInUseCase::new(
             Arc::new(InMemoryUserRepository { users: vec![user] }),
+            Arc::new(InMemoryTwoFactorRepository::default()),
             hasher.clone(),
             Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),

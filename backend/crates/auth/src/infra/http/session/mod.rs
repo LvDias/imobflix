@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::application::pending_flow;
 use crate::application::ports::Secrets;
+use crate::application::second_step;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
 use crate::application::usecases::session::end_all::EndAllSessionsUseCase;
 use crate::application::usecases::session::get_current_user::{
@@ -29,14 +30,15 @@ use crate::context::AuthContext;
 use crate::enterprise::entities::Session;
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
-    PostgresMembershipRepository, PostgresSessionRepository, PostgresUserRepository,
+    PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
+    PostgresUserRepository,
 };
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
 use crate::infra::http::session_cookies::{REFRESH_COOKIE, clear_session_cookies, session_cookies};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -70,6 +72,7 @@ pub fn router(context: &AuthContext) -> Router {
     let state = SessionState {
         sign_in: Arc::new(SignInUseCase::new(
             users.clone(),
+            Arc::new(PostgresTwoFactorRepository::new(context.pool.clone())),
             context.password_hasher.clone(),
             context.rate_limiter.clone(),
             context.config.limits.clone(),
@@ -118,6 +121,7 @@ struct SignInBody {
 enum SignInStatusDto {
     SignedIn,
     VerificationRequired,
+    SecondStepRequired,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -215,7 +219,7 @@ struct ListSessionsQuery {
     operation_id = "signIn",
     request_body = SignInBody,
     responses(
-        (status = 200, description = "Signed in (access and refresh cookies), or a sign-up still to be verified (sign-up cookie)", body = SignInResponseBody),
+        (status = 200, description = "Signed in (access and refresh cookies), a sign-up still to be verified (sign-up cookie), or two-step verification pending (second-step cookie, 10 minutes)", body = SignInResponseBody),
         (status = 401, description = "Wrong e-mail or password", body = ErrorBody),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 422, description = "Invalid e-mail", body = ErrorBody),
@@ -260,6 +264,15 @@ async fn sign_in(
             (
                 AppendHeaders(vec![(header::SET_COOKIE, cookie)]),
                 SignInStatusDto::VerificationRequired,
+            )
+        }
+        SignInOutcome::SecondStepRequired { user } => {
+            let flow = pending_flow::SECOND_STEP;
+            let token = second_step::issue(state.secrets.as_ref(), &user, now);
+            let cookie = set_cookie(flow.cookie, &token, flow.lifetime)?;
+            (
+                AppendHeaders(vec![(header::SET_COOKIE, cookie)]),
+                SignInStatusDto::SecondStepRequired,
             )
         }
     };

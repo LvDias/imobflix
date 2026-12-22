@@ -2,6 +2,8 @@
 pub mod fakes;
 mod password_hasher;
 mod secrets;
+mod totp;
 
 pub use password_hasher::PasswordHasher;
 pub use secrets::{HashPurpose, Secrets};
+pub use totp::Totp;
