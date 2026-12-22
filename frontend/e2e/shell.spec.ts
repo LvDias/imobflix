@@ -42,7 +42,7 @@ for (const width of [360, 1280]) {
 
 test("the Mais sheet has no axe violations at 360px dark", async ({ page }) => {
   await open(page, "/", 360, "dark");
-  await page.getByRole("button", { name: "Mais" }).click();
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Mais opções" })).toBeVisible();
   await expectAccessible(page, 360);
 });
@@ -129,7 +129,7 @@ test.describe("mobile keyboard", () => {
 
   test("choosing an item in Mais closes the sheet, navigates and marks Mais active", async ({ page }) => {
     await open(page, "/", 360);
-    await page.getByRole("button", { name: "Mais" }).click();
+    await page.getByRole("button", { name: "Mais", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Mais opções" });
     await expect(sheet.getByRole("link")).toHaveText(["Afiliados", "Publicações", "Financeiro", "Configurações"]);
     await sheet.getByRole("link", { name: "Financeiro" }).focus();
@@ -137,6 +137,6 @@ test.describe("mobile keyboard", () => {
     await expect(sheet).toBeHidden();
     await expect(page).toHaveURL(/\/financeiro$/);
     await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeFocused();
-    await expect(page.getByRole("button", { name: "Mais" })).toHaveClass(/font-semibold/);
+    await expect(page.getByRole("button", { name: "Mais", exact: true })).toHaveClass(/font-semibold/);
   });
 });

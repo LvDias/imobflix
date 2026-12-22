@@ -1,0 +1,40 @@
+import { FormField } from "@/components/shared/form-field";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import type { Book } from "../api/use-books";
+
+const kinds = { business: "Empresa (PJ)", personal: "Pessoal (PF)" };
+
+export const bookLabel = ({ name, kind }: Book) => `${name} · ${kinds[kind]}`;
+
+export function BookPicker({
+  label = "Livro",
+  books,
+  book,
+  onChange,
+}: {
+  label?: string;
+  books: Book[];
+  book: Book;
+  onChange: (id: string) => void;
+}) {
+  if (books.length === 1) {
+    return (
+      <p className="text-base wrap-anywhere md:flex md:min-h-9 md:items-center md:gap-1 md:text-sm">
+        <span className="font-semibold">{label}:</span> {bookLabel(book)}
+      </p>
+    );
+  }
+  return (
+    <FormField label={label}>
+      {(control) => (
+        <NativeSelect {...control} value={book.id} onChange={(event) => onChange(event.target.value)}>
+          {books.map((option) => (
+            <NativeSelectOption key={option.id} value={option.id}>
+              {bookLabel(option)}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      )}
+    </FormField>
+  );
+}

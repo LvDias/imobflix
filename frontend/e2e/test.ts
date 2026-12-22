@@ -16,6 +16,7 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
       "audit:read",
       "billing:read",
       "finance:access",
+      "finance:manage",
       "customer:read",
       "customer:write",
       "customer:document",
