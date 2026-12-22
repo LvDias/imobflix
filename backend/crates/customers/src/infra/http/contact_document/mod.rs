@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, UseCaseError};
@@ -19,6 +19,7 @@ use self::dto::{
     ListContactDocumentsQuery, RegisterContactDocumentQuery, RevealContactDocumentResponse,
     file_name,
 };
+use crate::application::usecases::contact_document::PERMISSION;
 use crate::application::usecases::contact_document::list::{
     ListContactDocumentsRequest, ListContactDocumentsUseCase,
 };
@@ -150,16 +151,20 @@ async fn register_contact_document(
     State(state): State<ContactDocumentState>,
     actor: Actor,
     query: Result<Query<RegisterContactDocumentQuery>, QueryRejection>,
-    headers: HeaderMap,
-    bytes: Result<Bytes, BytesRejection>,
+    request: Request,
 ) -> Result<(StatusCode, Json<ContactDocumentResponse>), UseCaseError> {
+    actor.require(PERMISSION)?;
     let Query(query) = query?;
+    let file_name = file_name(request.headers())?;
+    let bytes = Bytes::from_request(request, &state)
+        .await
+        .map_err(unreadable_file)?;
     let request = RegisterContactDocumentRequest {
         contact_id: query.contact_id,
         deal_id: query.deal_id,
         kind: query.kind.into(),
-        file_name: file_name(&headers)?,
-        bytes: bytes.map_err(unreadable_file)?.into(),
+        file_name,
+        bytes: bytes.into(),
     };
     let response = state.register.handle(&actor, request).await?;
     Ok((

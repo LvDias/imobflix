@@ -148,6 +148,9 @@ async fn files_need_the_permission_and_stay_in_their_workspace(pool: PgPool) {
             assert_eq!(body, json!({ "data": [] }));
         }
     }
+    let too_large = vec![0; MAX_FILE_BYTES + 1];
+    let (unread, _) = send(&app, &assistant, "POST", &upload, name, too_large).await;
+    assert_eq!(unread, 403);
     let uri = format!("/contact-documents?{owner}");
     let (_, listed) = send(&app, &ana, "GET", &uri, None, "").await;
     assert_eq!(listed["data"][0]["id"], id);

@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::ContactDocumentRepository;
 use crate::enterprise::entities::ContactDocument;
 
-const PERMISSION: &str = "customer:document";
+pub const PERMISSION: &str = "customer:document";
 
 async fn find(
     repository: &dyn ContactDocumentRepository,
