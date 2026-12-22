@@ -1,0 +1,86 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Money } from "@/components/shared/money-text";
+import { Button } from "@/components/ui/button";
+import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
+import { undoPayment, type InvoicePayment } from "../api/invoices";
+import { actionFailure, shortDate } from "./texts";
+
+const undoText = (count: number) =>
+  count === 1
+    ? "O lançamento deste pagamento volta para Aguardando e a fatura fica pendente de novo."
+    : `Os ${count} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.`;
+
+export function Payments({
+  bookId,
+  cardId,
+  payments,
+  isPaid,
+  headingRef,
+}: {
+  bookId: string;
+  cardId: string;
+  payments: InvoicePayment[];
+  isPaid: boolean;
+  headingRef: HeadingRef;
+}) {
+  const client = useQueryClient();
+  const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
+  const undo = useMutation({
+    mutationFn: (paymentId: string) => undoPayment(bookId, cardId, paymentId),
+    onSuccess: async () => {
+      await reload();
+      toast.success("Pagamento desfeito.");
+      focusHeadingIfLost(headingRef);
+    },
+    onError: async (error) => {
+      toast.error(actionFailure(error));
+      await reload();
+      focusHeadingIfLost(headingRef);
+    },
+  });
+
+  if (payments.length === 0) return null;
+  const only = isPaid && payments.length === 1;
+  return (
+    <ul className="space-y-3">
+      {payments.map(({ id, date, account, total, entry_count }) => {
+        const undoing = undo.isPending && undo.variables === id;
+        return (
+          <li key={id} className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <p className="text-sm wrap-anywhere">
+              {only ? (
+                "Paga"
+              ) : (
+                <>
+                  <Money cents={total} /> pagos
+                </>
+              )}{" "}
+              em {shortDate(date)} pela conta {account.name}.
+            </p>
+            <ConfirmDialog
+              trigger={
+                <Button
+                  variant="outline"
+                  className="h-11 md:h-9"
+                  aria-disabled={undo.isPending}
+                  aria-label={only || undoing ? undefined : `Desfazer pagamento de ${shortDate(date)}`}
+                >
+                  {undoing ? "Aguarde…" : "Desfazer pagamento"}
+                </Button>
+              }
+              title="Desfazer o pagamento?"
+              description={undoText(entry_count)}
+              confirmLabel="Desfazer pagamento"
+              onConfirm={() => {
+                if (!undo.isPending) undo.mutate(id);
+              }}
+              headingRef={headingRef}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

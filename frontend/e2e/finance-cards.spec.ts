@@ -1,0 +1,178 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const path = "/financeiro/cartoes";
+const view = "?livro=empresa&cartao=azul&fatura=2026-01-05";
+const longName = "Cartão com um nome bastante comprido para caber numa tela";
+
+const late: Schemas["InvoiceSummaryDto"] = {
+  closing_on: "2026-01-05",
+  due_on: "2026-01-12",
+  status: "late",
+  total: 134_000,
+  pending: 134_000,
+  pending_count: 2,
+  settled: 0,
+};
+
+const open: Schemas["InvoiceSummaryDto"] = {
+  ...late,
+  closing_on: "2199-02-05",
+  due_on: "2199-02-12",
+  status: "open",
+};
+
+const cards: Schemas["CardUsageDto"][] = [
+  { id: "azul", name: "Cartão Azul", limit: 800_000, closing_day: 5, due_day: 12, used: 320_000, available: 480_000, invoice: late },
+  { id: "longo", name: longName, limit: 99_999_999_999, closing_day: 31, due_day: 30, used: 99_999_999_999, available: -35_000, invoice: open },
+];
+
+const entry = (id: string, more: Partial<Schemas["EntryDto"]> = {}): Schemas["EntryDto"] => ({
+  id,
+  version: 1,
+  date: "2025-12-20",
+  description: `Compra ${id}`,
+  group: "expense",
+  category: { id: "marketing", name: "Marketing" },
+  payment_method: "credit_card",
+  amount: 50_000,
+  status: "pending",
+  frequency: "once",
+  origin: "manual",
+  is_linked: false,
+  has_hidden_side: false,
+  ...more,
+});
+
+const entries = [
+  entry("um", {
+    description: "Anúncio com uma descrição bastante comprida para a linha da fatura (2/12)",
+    installment: { number: 2, count: 12 },
+    amount: 99_999_999_999,
+  }),
+  entry("dois"),
+  entry("cancelada", { status: "cancelled" }),
+];
+
+async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light") {
+  let summary = late;
+  let payments: Schemas["InvoicePaymentDto"][] = [];
+  await page.route("**/api/finance/books/empresa/**", async (route) => {
+    const request = route.request();
+    const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
+    const answer = (data: unknown) => route.fulfill({ json: { data } });
+    if (resource === "cards") return answer(cards);
+    if (resource === "catalog") {
+      const accounts = [{ id: "conta", name: "Conta Exemplo", version: 1 }];
+      return answer({ accounts, cards: [], categories: [], subcategories: [], ids_with_entries: [] });
+    }
+    if (resource.startsWith("entries/")) {
+      return answer({
+        current: late,
+        previous: { closing_on: "2025-12-05", due_on: "2025-12-12" },
+        next: { closing_on: "2026-02-05", due_on: "2026-02-12" },
+      });
+    }
+    if (request.method() === "POST") {
+      const { date, total } = request.postDataJSON();
+      const account = { id: "conta", name: "Conta Exemplo" };
+      const payment = { id: "pago", closing_on: late.closing_on, date, account, total, entry_count: 2 };
+      summary = { ...late, status: "paid", pending: 0, pending_count: 0, settled: late.total };
+      payments = [payment];
+      return answer(payment);
+    }
+    if (request.method() === "DELETE") {
+      summary = late;
+      payments = [];
+      return answer({});
+    }
+    const closing_on = resource.split("/").at(-1) ?? "";
+    return answer({
+      card: { id: "azul", name: "Cartão Azul" },
+      summary: { ...summary, closing_on, due_on: closing_on.replace("05", "12") },
+      previous: { closing_on: "2025-12-05", due_on: "2025-12-12" },
+      next: { closing_on: "2026-02-05", due_on: "2026-02-12" },
+      entries,
+      payments,
+    });
+  });
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(`${path}${search}`);
+}
+
+const heading = (page: Page, month: string) =>
+  page.getByRole("heading", { name: `Cartão Azul · Fatura de ${month} de 2026` });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`cards, invoice, payment and undoing have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      const check = () => expectAccessible(page, width);
+      await visit(page, "", width, colorScheme);
+      await expect(page.getByText("Limite ultrapassado")).toBeVisible();
+      await expect(page).toHaveTitle(`Cartões · Financeiro · ${brandName}`);
+      await check();
+
+      await page.getByRole("link", { name: "Ver faturas de Cartão Azul" }).click();
+      await expect(heading(page, "janeiro")).toBeFocused();
+      await check();
+
+      await page.getByRole("button", { name: "Compra dois" }).click();
+      await expect(page.getByRole("button", { name: "Mover para a próxima fatura" })).toBeVisible();
+      await check();
+      await page.keyboard.press("Escape");
+
+      await page.getByRole("button", { name: "Registrar pagamento" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Data do pagamento").fill("");
+      await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+      await expect(sheet.getByText("Preencha este campo.")).toBeVisible();
+      await check();
+      await sheet.getByLabel("Data do pagamento").fill("2026-01-11");
+      await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+      await expect(page.getByText("Paga em 11/01/2026 pela conta Conta Exemplo.")).toBeVisible();
+      await expect(heading(page, "janeiro")).toBeFocused();
+      await check();
+
+      await page.getByRole("button", { name: "Desfazer pagamento" }).click();
+      await expect(page.getByRole("alertdialog", { name: "Desfazer o pagamento?" })).toBeVisible();
+      await check();
+    });
+  }
+}
+
+test("the keyboard walks the invoices, opens the payment and gets its focus back", async ({ page }) => {
+  await visit(page, view, 1280);
+  await expect(heading(page, "janeiro")).toBeVisible();
+  await expect(heading(page, "janeiro")).not.toBeFocused();
+  await page.getByRole("button", { name: "Próxima fatura" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(heading(page, "fevereiro")).toBeFocused();
+  await expect(page).toHaveURL(/fatura=2026-02-05/);
+  await page.goBack();
+  await expect(heading(page, "janeiro")).toBeFocused();
+  const pay = page.getByRole("button", { name: "Registrar pagamento" });
+  await pay.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Registrar pagamento da fatura" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pay).toBeFocused();
+  await page.getByRole("link", { name: "Todos os cartões" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("undoing the payment by keyboard returns the button to pay", async ({ page }) => {
+  await visit(page, view, 360);
+  await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Registrar pagamento" }).click();
+  await page.getByRole("button", { name: "Desfazer pagamento" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer pagamento" }).press("Enter");
+  await expect(page.getByText("Pagamento desfeito.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registrar pagamento" })).toBeVisible();
+  await expect(heading(page, "janeiro")).toBeFocused();
+});

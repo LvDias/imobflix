@@ -1,0 +1,103 @@
+"use client";
+
+import { cn } from "cn";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useMediaQuery } from "@/lib/use-media-query";
+import type { Book } from "../../shared/api/use-books";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { entryStatuses } from "../../shared/statuses";
+import type { Entry } from "../api/invoices";
+import { EntryAmount, installmentText } from "./entry-amount";
+import { EntrySheet } from "./entry-sheet";
+import { shortDate } from "./texts";
+
+type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
+
+export function InvoiceEntries({ entries, ...props }: Props) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  if (entries.length === 0) return <p className="py-8 text-center text-sm">Nenhuma compra nesta fatura.</p>;
+  return (
+    <section aria-labelledby="fatura-lancamentos" className="space-y-2">
+      <h3 id="fatura-lancamentos" className="text-base font-semibold">
+        Lançamentos
+      </h3>
+      {wide ? <EntryTable entries={entries} {...props} /> : <EntryRows entries={entries} {...props} />}
+    </section>
+  );
+}
+
+function EntryButton({ entry, ...props }: { entry: Entry } & React.ComponentProps<"button">) {
+  return (
+    <Button
+      {...props}
+      variant="link"
+      className={cn(
+        "h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 py-1 text-left text-base wrap-anywhere whitespace-normal md:min-h-9 md:text-sm",
+        entry.status === "cancelled" && "line-through",
+      )}
+    >
+      {entry.description}
+    </Button>
+  );
+}
+
+function EntryRows({ entries, ...props }: Props) {
+  return (
+    <ul className="divide-y rounded-xl border bg-card">
+      {entries.map((entry) => (
+        <li key={entry.id} className="px-4 py-2">
+          <div className="flex items-center justify-between gap-3">
+            <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
+            <EntryAmount entry={entry} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
+              {[shortDate(entry.date), entry.category.name, installmentText(entry)].filter(Boolean).join(" · ")}
+            </p>
+            <StatusBadge status={entryStatuses[entry.status]} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EntryTable({ entries, ...props }: Props) {
+  return (
+    <div className="rounded-xl border bg-card">
+      <Table>
+        <TableCaption className="sr-only">Lançamentos da fatura</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="px-4">Data da compra</TableHead>
+            <TableHead>Descrição</TableHead>
+            <TableHead>Categoria</TableHead>
+            <TableHead>Parcela</TableHead>
+            <TableHead>Situação</TableHead>
+            <TableHead className="px-4 text-right">Valor</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {entries.map((entry) => (
+            <TableRow key={entry.id}>
+              <TableCell className="px-4 tabular-nums">{shortDate(entry.date)}</TableCell>
+              <TableCell className="whitespace-normal">
+                <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
+              </TableCell>
+              <TableCell className="wrap-anywhere whitespace-normal">{entry.category.name}</TableCell>
+              <TableCell className="tabular-nums">{installmentText(entry) ?? "Única"}</TableCell>
+              <TableCell>
+                <StatusBadge status={entryStatuses[entry.status]} />
+              </TableCell>
+              <TableCell className="px-4 text-right">
+                <EntryAmount entry={entry} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

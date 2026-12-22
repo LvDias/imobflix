@@ -260,6 +260,16 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A carried opening balance shows Total and Efetivado, as the rest of the area. A typed one is the same in both and shows one amount.
 - Groups of categories are `h3`, under the `h2` of the section.
 
+### Cards and invoices (3W4), all reversible. frontend-dev.
+
+- The address of an invoice carries its closing date (`?cartao={id}&fatura=2027-01-05`), not the month of the screen spec, because two invoices can be due in the same month (3B4). Without it, or with something that is not a date, the invoice to pay first opens.
+- "Lançar no cartão" waits for the entry sheet of 3W2: today it would lead to a page that does not exist.
+- Until then, opening an entry of an invoice shows its data, read only, with the two buttons that move it to another invoice. 3W2 replaces this sheet by its own.
+- An invoice pending again also shows its earlier payments, each with its own "Desfazer pagamento": the API undoes them one at a time.
+- The payment keeps the total the person saw when opening the sheet. It only changes after a refusal, together with the message that says the new total.
+- With a single bank account in the book, it comes chosen.
+- "O usado soma tudo…" appears once above the cards, not in each one.
+
 ### Recurring charges (3B6), all reversible. backend-dev.
 
 - **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
