@@ -436,3 +436,45 @@ async fn a_notice_that_cannot_be_sent_does_not_undo_the_change(pool: PgPool) {
     assert_eq!(client.confirm(&cookies, "phone", &code).await.status, 200);
     assert_eq!(client.contacts(&cookies).await.1, "+5562900000009");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_client_that_disconnects_cannot_suppress_the_notice(pool: PgPool) {
+    let client = Client::new(&pool);
+    let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let cookies = client.sign_in("ana@example.com").await.cookies;
+    client.start(&cookies, "email", "nova@example.com").await;
+    let code = client.email_code();
+    let mut lock = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
+        .bind(ana)
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+
+    let request = tokio::spawn({
+        let (client, cookies) = (client.clone(), cookies.clone());
+        async move { client.confirm(&cookies, "email", &code).await.status }
+    });
+    let mut is_storing = false;
+    for _ in 0..500 {
+        is_storing = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(&mut *lock)
+        .await
+        .unwrap();
+        if is_storing {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(is_storing);
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
+    lock.rollback().await.unwrap();
+
+    let notice = client.notice("Seu e-mail foi alterado").await;
+    assert_eq!(notice.to, "ana@example.com");
+    assert_eq!(client.contacts(&cookies).await.0, "nova@example.com");
+}

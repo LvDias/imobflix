@@ -286,22 +286,27 @@ async fn confirm_contact_change(
 ) -> Result<Json<ContactsResponse>, UseCaseError> {
     let channel = ContactChannel::parse(&channel)?;
     let Json(body) = body?;
-    let response = use_cases
-        .confirm
-        .handle(
-            &user,
-            actor.as_deref(),
-            ConfirmContactChangeRequest {
-                channel,
-                code: body.code,
-            },
-        )
-        .await?;
-    notify(use_cases, response.changed);
+    let contacts = tokio::spawn(async move {
+        let response = use_cases
+            .confirm
+            .handle(
+                &user,
+                actor.as_deref(),
+                ConfirmContactChangeRequest {
+                    channel,
+                    code: body.code,
+                },
+            )
+            .await?;
+        notify(use_cases, response.changed);
+        Ok::<_, UseCaseError>(response.data)
+    })
+    .await
+    .map_err(|_| UseCaseError::Internal("contact change confirmation stopped".into()))??;
     Ok(Json(ContactsResponse {
         data: ContactsDto {
-            email: response.data.email.address().to_string(),
-            phone: response.data.phone.as_e164().to_string(),
+            email: contacts.email.address().to_string(),
+            phone: contacts.phone.as_e164().to_string(),
         },
     }))
 }
