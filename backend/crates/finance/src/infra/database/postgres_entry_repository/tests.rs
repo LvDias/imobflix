@@ -142,6 +142,7 @@ async fn another_workspace_or_book_neither_reads_nor_changes_an_entry(pool: PgPo
     let changed = entry
         .changed(
             book,
+            1,
             EntryData {
                 amount: cents(1),
                 ..entry.data().clone()
@@ -269,6 +270,7 @@ async fn a_batch_is_saved_whole_with_its_audit_or_not_at_all(pool: PgPool) {
     let after = kept
         .changed(
             &scene.catalog.book,
+            1,
             EntryData {
                 amount: cents(1),
                 ..kept.data().clone()
@@ -298,7 +300,7 @@ async fn of_two_simultaneous_changes_only_one_wins(pool: PgPool) {
                 amount: cents(amount),
                 ..entry.data().clone()
             };
-            let after = entry.changed(&scene.catalog.book, data).unwrap();
+            let after = entry.changed(&scene.catalog.book, 1, data).unwrap();
             let batch = EntryBatch::new(&scene.actor).update(entry.clone(), after);
             let repository = scene.repository.clone();
             tokio::spawn(async move { repository.save(&batch).await })
@@ -404,7 +406,9 @@ async fn what_was_removed_since_the_form_opened_takes_no_new_entry(pool: PgPool)
                 amount: cents(current.data().amount.cents() + 1),
                 ..current.data().clone()
             };
-            let after = current.changed(&scene.catalog.book, data).unwrap();
+            let after = current
+                .changed(&scene.catalog.book, current.version(), data)
+                .unwrap();
             let batch = EntryBatch::new(&scene.actor).update(current, after);
             scene.save(batch).await.unwrap();
         }
@@ -421,20 +425,118 @@ async fn what_was_removed_since_the_form_opened_takes_no_new_entry(pool: PgPool)
 #[sqlx::test(migrations = false)]
 async fn a_removal_in_progress_holds_the_new_entry_until_it_is_decided(pool: PgPool) {
     let scene = Scene::new(&pool).await;
+    let full = EntryData {
+        subcategory_id: Some(scene.catalog.subcategory),
+        account_id: Some(scene.catalog.account),
+        ..scene.catalog.entry(EntryGroup::Expense)
+    };
+    for (removal, data) in [
+        ("UPDATE finance.books SET deleted_at = now()", &full),
+        ("UPDATE finance.categories SET deleted_at = now()", &full),
+        ("UPDATE finance.subcategories SET deleted_at = now()", &full),
+        ("UPDATE finance.accounts SET deleted_at = now()", &full),
+        (
+            "UPDATE finance.cards SET deleted_at = now()",
+            &scene.catalog.card_entry(),
+        ),
+    ] {
+        for removed in [false, true] {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query(removal).execute(&mut *tx).await.unwrap();
+            let batch = EntryBatch::new(&scene.actor).create([scene.entry(data.clone())]);
+            let repository = scene.repository.clone();
+            let waiting = tokio::spawn(async move { repository.save(&batch).await });
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            assert!(!waiting.is_finished(), "{removal}");
+            if removed {
+                tx.commit().await.unwrap();
+            } else {
+                tx.rollback().await.unwrap();
+            }
+            let saved = waiting.await.unwrap();
+            assert_eq!(is_conflict(saved), removed, "{removal}");
+        }
+        let table = removal.split(' ').nth(1).unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET deleted_at = NULL"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(scene.counts().await, (5, 5));
+}
+
+#[sqlx::test(migrations = false)]
+async fn whoever_holds_the_card_holds_every_change_to_its_entries(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let pending = scene.entry(scene.catalog.card_entry());
+    let cancelled = scene.entry(EntryData {
+        status: EntryStatus::Cancelled,
+        ..scene.catalog.card_entry()
+    });
+    scene
+        .save(EntryBatch::new(&scene.actor).create([pending.clone(), cancelled.clone()]))
+        .await
+        .unwrap();
     let mut removal = pool.begin().await.unwrap();
-    sqlx::query("UPDATE finance.cards SET deleted_at = now() WHERE id = $1")
-        .bind(scene.catalog.card)
+    sqlx::query("UPDATE finance.cards SET deleted_at = now()")
         .execute(&mut *removal)
         .await
         .unwrap();
-    let batch = EntryBatch::new(&scene.actor).create([scene.entry(scene.catalog.card_entry())]);
-    let repository = scene.repository.clone();
-    let waiting = tokio::spawn(async move { repository.save(&batch).await });
+    let mut waiting = Vec::new();
+    for (entry, data) in [
+        (
+            &pending,
+            EntryData {
+                date: time::macros::date!(2025 - 12 - 01),
+                ..pending.data().clone()
+            },
+        ),
+        (
+            &cancelled,
+            EntryData {
+                status: EntryStatus::Pending,
+                ..cancelled.data().clone()
+            },
+        ),
+    ] {
+        let after = entry.changed(&scene.catalog.book, 1, data).unwrap();
+        let batch = EntryBatch::new(&scene.actor).update(entry.clone(), after);
+        let repository = scene.repository.clone();
+        waiting.push(tokio::spawn(async move { repository.save(&batch).await }));
+    }
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    assert!(!waiting.is_finished());
+    assert!(waiting.iter().all(|task| !task.is_finished()));
     removal.commit().await.unwrap();
-    assert!(is_conflict(waiting.await.unwrap()));
-    assert_eq!(scene.counts().await, (0, 0));
+    let mut results = Vec::new();
+    for task in waiting {
+        results.push(is_conflict(task.await.unwrap()));
+    }
+    assert_eq!(results, [false, true]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn saving_without_changes_still_refuses_an_old_version(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let entry = scene.income();
+    scene
+        .save(EntryBatch::new(&scene.actor).create([entry.clone()]))
+        .await
+        .unwrap();
+    let same = || EntryBatch::new(&scene.actor).update(entry.clone(), entry.clone());
+    scene.save(same()).await.unwrap();
+    assert_eq!(scene.counts().await, (1, 1));
+    let data = EntryData {
+        amount: cents(7),
+        ..entry.data().clone()
+    };
+    let after = entry.changed(&scene.catalog.book, 1, data).unwrap();
+    scene
+        .save(EntryBatch::new(&scene.actor).update(entry.clone(), after))
+        .await
+        .unwrap();
+    assert!(is_conflict(scene.save(same()).await));
 }
 
 #[sqlx::test(migrations = false)]

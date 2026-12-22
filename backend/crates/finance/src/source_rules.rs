@@ -21,7 +21,10 @@ fn files_with(words: &[&str]) -> Vec<String> {
     let mut found: Vec<String> = ["src", "migrations"]
         .iter()
         .flat_map(|folder| sources(&root.join(folder)))
-        .filter(|(_, text)| words.iter().any(|word| text.contains(word)))
+        .filter(|(_, text)| {
+            let text = text.to_lowercase();
+            words.iter().any(|word| text.contains(&word.to_lowercase()))
+        })
         .map(|(path, _)| path.strip_prefix(root).unwrap().display().to_string())
         .filter(|path| path != "src/source_rules.rs")
         .collect();
@@ -31,7 +34,7 @@ fn files_with(words: &[&str]) -> Vec<String> {
 
 #[test]
 fn money_and_rates_never_touch_floating_point() {
-    let words = ["f32", "f64", "REAL", "DOUBLE PRECISION", "FLOAT"];
+    let words = ["f32", "f64", " real", "double precision", "float"];
     assert_eq!(files_with(&words), Vec::<String>::new());
 }
 

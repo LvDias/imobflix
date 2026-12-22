@@ -2,6 +2,10 @@
 
 `crates/finance` is built by several tasks at once (3B1 to 3B10). Areas do not import each other; what two of them share is here. Changing anything on this page is a separate change, agreed with the Maestro.
 
+## Where things go
+
+Use cases in `application/usecases/<area>/`, traits and fakes in `application/repositories/`, Postgres in `infra/database/`, one file per area and one line in the `mod.rs`, in alphabetical order. Whoever merges second keeps both lines. `src/lib.rs` allows dead code only while the base has parts that nobody uses: the last area task to merge removes the `allow`.
+
 ## Reading and access
 
 - **Routes** live under `/finance/books/{book_id}/...`, except what spans books (transfers, commissions, notices). An area adds `infra/http/<area>/` with `router(&FinanceContext)` and an `ApiDoc`, and merges both in `infra/http/mod.rs` inside `guarded(..)`, which answers 403 without `finance:access`.
@@ -12,21 +16,21 @@
 
 ## Writing entries
 
-- **`Entry::new(&catalog, data)`** checks everything of criteria 7 and 16 to 18 and answers 422 on `date`, `description`, `category`, `subcategory`, `payment_method`, `account`, `card`, `status`, `note` or `external_reference`. `entry.changed(&catalog, data)` does the same for a change and keeps a removed category that was already there. The group always comes from the category.
+- **`Entry::new(&catalog, data)`** checks everything of criteria 7 and 16 to 18 and answers 422 on `date`, `description`, `category`, `subcategory`, `payment_method`, `account`, `card`, `status`, `note` or `external_reference`. `entry.changed(&catalog, expected_version, data)` does the same for a change and keeps a removed category that was already there. `expected_version` is the one the **client** sent with the form: another one gives 409 (criterion 23). Only a change that nobody typed (paying an invoice, undoing) passes `entry.version()`. The group always comes from the category.
 - **`InstallmentPart::split(first_date, total, parts)`** gives the dates and amounts of a split; `Entry::installments(&catalog, data, &parts)` turns them (edited or not) into entries. One part gives a plain entry: the area that requires at least 2 checks it.
 - **`EntryBatch`** collects what one action creates, updates and removes, and writes the audit of each entry. Use `EntryBatch::new(&actor)`; `from_event(workspace_id)`, without audit, only for what an event does alone (F22).
 - **`EntryRepository`**: `create(&batch, &action)` for a request that creates, `save(&batch)` for the rest. An area with its own table opens the transaction in its repository and calls `entry_store::claim_action` and `entry_store::write_entries` in it, next to its own statements. Nothing else writes `finance.entries`.
 - **`Action::new(&actor, "<area>.<verb>", id)`** is the id the client sends for the action. A repetition by the same person returns the ids of the first time and writes nothing. A failure does not spend the id.
-- A stale version, a removed reference or a removed book gives `Conflict` (409) and saves nothing.
-- **Links**: `transfer_id` (3B3) and `invoice_payment_id` (3B4) are columns of the entry, without a foreign key yet; the task that creates the table adds it, and makes the fictional year insert the parent rows. `origin` says who created the entry and has an id for a charge, a loan and a commission. `entry.is_linked()` is criterion 24: the entry changes only at its origin.
-- A card entry is `Settled` if and only if it has an `invoice_payment_id`.
+- `save` compares the version again, for whoever wrote between the reading and the saving. A stale version, a removed reference or a removed book gives `Conflict` (409) and saves nothing.
+- **Links**: `transfer_id` (3B3) and `invoice_payment_id` (3B4) are columns of the entry, without a foreign key yet; the task that creates the table adds it, and in the same PR inserts the parent rows in the fictional year and in the tests of the base that use invented ids (`postgres_entry_repository/tests.rs`). `origin` says who created the entry and has an id for a charge, a loan and a commission. `entry.is_linked()` is criterion 24: the entry changes only at its origin.
+- A card entry is `Settled` if and only if it has an `invoice_payment_id`. No entry goes back to `Pending` on a removed card (422 on `card`): 3B4 refuses to undo a payment on a removed card with 409 before that.
 
 ## Locks
 
-`write_entries` takes `FOR SHARE` on the book and on every reference that is new to the entry. So:
+`write_entries` takes `FOR SHARE` on the book, on every reference that is new to the entry and on the card of every entry created or changed. So:
 
-- to remove a book, category, account or card, or change the group or risk of a category, take `FOR UPDATE` on its row first, then look for entries in the same transaction;
-- to pay an invoice, take `FOR UPDATE` on the card first: no purchase enters while the total is compared.
+- to remove a book, category, account or card, or change the group or risk of a category, take `FOR UPDATE` on its row first, then look for entries in the same transaction. For the group and the risk, **removed entries count too**: the foreign key refuses the change because of them, and without the check the person gets 500 instead of 409;
+- to pay an invoice, take `FOR UPDATE` on the card first and only then read the entries: nothing enters or leaves by a change while the total is compared. Save exactly the entries read; one removed meanwhile gives 409 by its version.
 
 When the closing or due day of a card changes, 3B1 stores the old days in `finance.card_previous_days`, valid for closings up to `valid_until` (yesterday); on a repetition in the same day the first one stays. 3B4 reads them for the invoices already closed.
 

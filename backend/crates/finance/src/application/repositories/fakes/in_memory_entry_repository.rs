@@ -32,6 +32,14 @@ impl InMemoryEntryRepository {
         }
     }
 
+    pub fn set_catalog(&self, catalog: BookCatalog) {
+        let mut state = self.state.lock().unwrap();
+        state
+            .catalogs
+            .retain(|known| known.book_id != catalog.book_id);
+        state.catalogs.push(catalog);
+    }
+
     pub fn entries(&self) -> Vec<Entry> {
         self.state.lock().unwrap().entries.clone()
     }
@@ -53,9 +61,28 @@ fn write(state: &mut State, batch: &EntryBatch) -> Result<(), UseCaseError> {
             })
             .ok_or_else(|| UseCaseError::Conflict("entry".into()))
     };
-    entries.extend(batch.created().iter().cloned());
+    let catalog_of = |entry: &Entry| {
+        state
+            .catalogs
+            .iter()
+            .find(|known| {
+                known.workspace_id == batch.workspace_id() && known.book_id == entry.book_id()
+            })
+            .ok_or_else(|| UseCaseError::Conflict("entry reference".into()))
+    };
+    let removed_reference = |_| UseCaseError::Conflict("entry reference".into());
+    for entry in batch.created() {
+        Entry::new(catalog_of(entry)?, entry.data().clone()).map_err(removed_reference)?;
+        entries.push(entry.clone());
+    }
     for (before, after) in batch.updated() {
         let index = stored(&entries, before)?;
+        before
+            .changed(catalog_of(after)?, before.version(), after.data().clone())
+            .map_err(removed_reference)?;
+        if before == after {
+            continue;
+        }
         entries[index] = Entry::restore(EntryRecord {
             id: before.id(),
             workspace_id: before.workspace_id(),
@@ -156,12 +183,30 @@ mod tests {
             amount: cents(77),
             ..entry.data().clone()
         };
-        let after = entry.changed(&catalog.book, data).unwrap();
+        let after = entry.changed(&catalog.book, 1, data).unwrap();
         let batch = EntryBatch::new(&actor).update(entry, after);
         repository.save(&batch).await.unwrap();
         let stale = repository.save(&batch).await;
         assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
         assert_eq!(repository.entries()[0].version(), 2);
         assert_eq!(repository.events().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn refuses_another_workspace_and_a_removed_reference_like_postgres() {
+        let catalog = Catalog::new();
+        let repository = InMemoryEntryRepository::with([catalog.book.clone()]);
+        let entry = Entry::new(&catalog.book, catalog.entry(EntryGroup::Income)).unwrap();
+        let stranger = EntryBatch::new(&owner(Uuid::now_v7())).create([entry.clone()]);
+        let refused = repository.save(&stranger).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+
+        let mut emptied = catalog.book.clone();
+        emptied.categories.clear();
+        repository.set_catalog(emptied);
+        let batch = EntryBatch::new(&owner(catalog.book.workspace_id)).create([entry]);
+        let refused = repository.save(&batch).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert!(repository.entries().is_empty() && repository.events().is_empty());
     }
 }

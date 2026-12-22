@@ -28,6 +28,14 @@ pub struct EntryData {
     pub invoice_payment_id: Option<Uuid>,
 }
 
+impl EntryData {
+    pub fn card_kept_from(&self, previous: &Self) -> Option<Uuid> {
+        let waits_again =
+            self.status == EntryStatus::Pending && previous.status != EntryStatus::Pending;
+        previous.card_id.filter(|_| !waits_again)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Installment {
     pub series_id: Uuid,
@@ -138,9 +146,17 @@ impl Entry {
         Self(record)
     }
 
-    pub fn changed(&self, catalog: &BookCatalog, data: EntryData) -> Result<Self, UseCaseError> {
+    pub fn changed(
+        &self,
+        catalog: &BookCatalog,
+        expected_version: i32,
+        data: EntryData,
+    ) -> Result<Self, UseCaseError> {
         if catalog.workspace_id != self.0.workspace_id || catalog.book_id != self.0.book_id {
             return Err(UseCaseError::NotFound("entry"));
+        }
+        if expected_version != self.0.version {
+            return Err(UseCaseError::Conflict("entry".into()));
         }
         let (group, data) = validated(catalog, data, Some(&self.0.data))?;
         Ok(Self(EntryRecord {
@@ -268,7 +284,7 @@ fn validated(
                 "card",
                 id,
                 catalog.card(id),
-                previous.and_then(|data| data.card_id),
+                previous.and_then(|previous| data.card_kept_from(previous)),
             )?;
             if group != EntryGroup::Expense {
                 return Err(UseCaseError::validation(
@@ -445,14 +461,14 @@ mod tests {
             })
             .collect();
 
-        let kept = entry.changed(&catalog.book, entry.data().clone());
+        let kept = entry.changed(&catalog.book, 1, entry.data().clone());
         assert!(kept.is_ok());
         let moved = EntryData {
             category_id: catalog.category(EntryGroup::Income),
             ..entry.data().clone()
         };
         assert_eq!(
-            field(entry.changed(&catalog.book, moved)).as_deref(),
+            field(entry.changed(&catalog.book, 1, moved)).as_deref(),
             Some("category")
         );
         assert_eq!(
@@ -697,11 +713,60 @@ mod tests {
     }
 
     #[test]
+    fn a_change_from_an_old_version_is_a_conflict_even_when_nothing_differs() {
+        let catalog = Catalog::new();
+        let entry = Entry::new(&catalog.book, catalog.entry(EntryGroup::Expense)).unwrap();
+        for version in [0, 2] {
+            let refused = entry.changed(&catalog.book, version, entry.data().clone());
+            assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        }
+    }
+
+    #[test]
+    fn a_removed_card_keeps_its_entries_and_none_of_them_waits_again() {
+        let mut catalog = Catalog::new();
+        let entry = |status, invoice_payment_id| {
+            let data = EntryData {
+                status,
+                invoice_payment_id,
+                ..catalog.card_entry()
+            };
+            Entry::new(&catalog.book, data).unwrap()
+        };
+        let cancelled = entry(EntryStatus::Cancelled, None);
+        let paid = entry(EntryStatus::Settled, Some(Uuid::now_v7()));
+        let card = catalog.book.cards.remove(0);
+        let removed = BookRecord::restore(
+            card.id(),
+            card.workspace_id(),
+            card.book_id(),
+            card.data().clone(),
+            2,
+            true,
+        );
+        catalog.book.cards.push(removed);
+        for entry in [cancelled, paid] {
+            let noted = EntryData {
+                note: Some("Nota".into()),
+                ..entry.data().clone()
+            };
+            assert!(entry.changed(&catalog.book, 1, noted).is_ok());
+            let waiting = EntryData {
+                status: EntryStatus::Pending,
+                invoice_payment_id: None,
+                ..entry.data().clone()
+            };
+            let refused = entry.changed(&catalog.book, 1, waiting);
+            assert_eq!(field(refused).as_deref(), Some("card"));
+        }
+    }
+
+    #[test]
     fn an_entry_does_not_change_with_the_catalog_of_another_book() {
         let catalog = Catalog::new();
         let entry = Entry::new(&catalog.book, catalog.entry(EntryGroup::Expense)).unwrap();
         let other = Catalog::new();
-        let refused = entry.changed(&other.book, other.entry(EntryGroup::Expense));
+        let refused = entry.changed(&other.book, 1, other.entry(EntryGroup::Expense));
         assert!(matches!(refused, Err(UseCaseError::NotFound("entry"))));
     }
 }

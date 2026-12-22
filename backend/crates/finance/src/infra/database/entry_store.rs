@@ -137,7 +137,11 @@ pub async fn write_entries(
         insert(conn, batch.workspace_id(), entry).await?;
     }
     for (before, after) in batch.updated() {
-        update(conn, batch.workspace_id(), before, after).await?;
+        if before == after {
+            ensure_current(conn, batch.workspace_id(), before).await?;
+        } else {
+            update(conn, batch.workspace_id(), before, after).await?;
+        }
     }
     for entry in batch.removed() {
         remove(conn, batch.workspace_id(), entry).await?;
@@ -186,11 +190,6 @@ async fn lock_references(conn: &mut PgConnection, batch: &EntryBatch) -> Result<
              AND deleted_at IS NULL ORDER BY id FOR SHARE",
             newly_used(|data| data.account_id),
         ),
-        (
-            "SELECT id FROM finance.cards WHERE workspace_id = $1 AND id = ANY ($2) \
-             AND deleted_at IS NULL ORDER BY id FOR SHARE",
-            newly_used(|data| data.card_id),
-        ),
     ] {
         if ids.is_empty() {
             continue;
@@ -205,7 +204,59 @@ async fn lock_references(conn: &mut PgConnection, batch: &EntryBatch) -> Result<
             return Err(UseCaseError::Conflict("entry reference".into()));
         }
     }
+    lock_cards(conn, batch.workspace_id(), &written).await
+}
+
+async fn lock_cards(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    written: &[(Option<&EntryData>, &Entry)],
+) -> Result<(), UseCaseError> {
+    let touched: Vec<Uuid> = written
+        .iter()
+        .flat_map(|(before, after)| [before.and_then(|data| data.card_id), after.data().card_id])
+        .flatten()
+        .collect();
+    if touched.is_empty() {
+        return Ok(());
+    }
+    let active: Vec<Uuid> = sqlx::query_as::<_, (Uuid, bool)>(
+        "SELECT id, deleted_at IS NULL FROM finance.cards \
+         WHERE workspace_id = $1 AND id = ANY ($2) ORDER BY id FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(&touched)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .filter_map(|(id, is_active)| is_active.then_some(id))
+    .collect();
+    let needs_active = written.iter().filter_map(|(before, after)| {
+        let kept = before.and_then(|before| after.data().card_kept_from(before));
+        after.data().card_id.filter(|id| kept != Some(*id))
+    });
+    if needs_active.into_iter().any(|id| !active.contains(&id)) {
+        return Err(UseCaseError::Conflict("entry reference".into()));
+    }
     Ok(())
+}
+
+async fn ensure_current(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    entry: &Entry,
+) -> Result<(), UseCaseError> {
+    let found = sqlx::query(
+        "SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
+         AND version = $4 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(entry.book_id())
+    .bind(entry.id())
+    .bind(entry.version())
+    .execute(conn)
+    .await?;
+    ensure_written(found.rows_affected())
 }
 
 async fn insert(

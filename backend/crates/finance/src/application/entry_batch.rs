@@ -37,10 +37,8 @@ impl EntryBatch {
     }
 
     pub fn update(mut self, before: Entry, after: Entry) -> Self {
-        if before != after {
-            self.updated.push((before, after));
-            self.updated.sort_by_key(|(before, _)| before.id());
-        }
+        self.updated.push((before, after));
+        self.updated.sort_by_key(|(before, _)| before.id());
         self
     }
 
@@ -79,7 +77,11 @@ impl EntryBatch {
             .created
             .iter()
             .map(|entry| audit::created(actor, entity, entry.id(), fields(entry)));
-        let updated = self.updated.iter().map(|(before, after)| {
+        let changed = self
+            .updated
+            .iter()
+            .filter(|(before, after)| before != after);
+        let updated = changed.map(|(before, after)| {
             audit::updated(actor, entity, before.id(), fields(before), fields(after))
         });
         let removed = self
@@ -132,6 +134,7 @@ mod tests {
         let after = before
             .changed(
                 &catalog.book,
+                1,
                 EntryData {
                     amount: cents(999),
                     note: Some("texto privado".into()),
