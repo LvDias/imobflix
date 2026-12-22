@@ -1,0 +1,65 @@
+# Agenda and Início (`/agenda`, `/`)
+
+Uses `phase-2-shared.md`. Criteria 26, 50 to 55.
+
+## Follow-up, in every screen
+
+**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name.
+
+It is a button and not a checkbox, because it opens a step.
+
+**`FollowUpSheet`** ("Novo follow-up" / "Editar follow-up"):
+
+| Field | Notes |
+|---|---|
+| "O que fazer?" | required: "Escreva o que precisa ser feito." |
+| "Data" | required, `DateField` with "Hoje", "Amanhã", "Em 7 dias" |
+| "Horário (opcional)" | help: "Sem horário, só fica atrasado no dia seguinte." |
+| "Responsável" | the person by default |
+| "Cliente" | `ContactSearch`; fixed when opened from a customer or a deal |
+| "Negócio (opcional)" | the open deals of that customer |
+
+A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
+
+**Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with customer, deal and person already filled. The item leaves the list: toast "Follow-up concluído.". Closing the second sheet does not undo the first.
+
+**Remover:** `ConfirmDialog` "Remover este follow-up?". 409 or 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido.", and the list reloads.
+
+## Agenda (`/agenda`)
+
+- `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
+- "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any.
+
+**Follow-ups:** three groups with `h2` and number: "Atrasados", "Hoje", "Próximos". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Late and today come whole; "Próximos" has 20 and "Carregar mais".
+
+**Sem responsável:** text "Estes follow-ups eram de quem saiu da conta.". Each item has "Passar para…" (`MemberPicker`, one). Toast "Follow-up passado para {nome}.".
+
+**Aniversários:** next 30 days, grouped by day: "Hoje", "Amanhã", "25/12, sexta-feira". Each: name (link), WhatsApp, "faz 42 anos". A person born on February 29 shows "nasceu em 29/02" in common years. Empty: icon `Cake`, "Nenhum aniversário nos próximos 30 dias", "Preencha a data de nascimento dos clientes para ver aqui.".
+
+**Layout.** 360 px: one column, cards with full-width targets, "Concluir" 44 px. ≥ md: rows, `max-w-3xl`.
+
+**States.** Loading: 6 rows. Empty: icon `CalendarCheck`, "Nenhum follow-up", "Crie um para não esquecer a próxima conversa.", "Novo follow-up". Error: "Não foi possível carregar sua agenda.".
+
+## Início (`/`)
+
+Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").
+
+**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **Phase 3 adds "Cobranças a vencer" there, between 1 and 2.** One block failing never affects another.
+
+| Order | Block | Items | Link | Empty |
+|---|---|---|---|---|
+| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje." |
+| 2 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
+| 3 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
+
+- Follow-ups can be completed right here.
+- **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
+- **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar de novo", small, inside the card.
+- **New workspace, nothing registered:** above the blocks, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios`.
+- **No block for the role** (Financeiro, until Phase 3): shared empty state, "Disponível em breve", as in the placeholders.
+
+## Keyboard and screen readers
+
+- After completing or removing, focus goes to the next item, or to the heading of the group. The numbers in headings update without being announced.
+- Switching the view or the person moves nothing: focus stays on the control, and a polite message gives the result, "4 follow-ups.".
+- On Início each block is a `<section aria-labelledby>`.

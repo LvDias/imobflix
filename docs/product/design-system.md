@@ -210,6 +210,57 @@ The linked spec holds the full behavior.
 
 A component used by more than one feature lives in `components/shared`; the others stay in their feature.
 
+## shadcn components for Phase 2
+
+None. Dates use the native `input type="date"`, menus are sheets, upload progress is a native `<progress>`.
+
+## Own components for Phase 2
+
+| Component | Use | Spec |
+|---|---|---|
+| `MoneyField` | amount in reais, sent in cents | `screens/phase-2-shared.md` |
+| `DateField` | native date, optional time and shortcuts | `screens/phase-2-shared.md` |
+| `InternationalPhoneField` | country + number | `screens/phase-2-shared.md` |
+| `ContactSearch`, `PossibleMatches` | find a customer, avoid registering twice | `screens/phase-2-shared.md` |
+| `LabelBadge`, `LabelPicker` | labels, always color and name | `screens/phase-2-shared.md` |
+| `MemberPicker` | one or several members | `screens/phase-2-shared.md` |
+| `Timeline` | activities and history | `screens/phase-2-shared.md` |
+| `DocumentUpload` | private file with kind and progress | `screens/phase-2-contacts.md` |
+| `FollowUpItem`, `FollowUpSheet` | next actions | `screens/phase-2-agenda.md` |
+| `HomeBlock` | independent block on Início | `screens/phase-2-agenda.md` |
+| Board column and card | drag by pointer and keyboard | `screens/phase-2-board.md` |
+
+`FormSheet`, `RadioField`, `SensitiveField`, `TagField` and the option select move from their features to `components/shared`.
+
+### Label colors
+
+Eight fixed colors, the same in light and dark, always with the text in `--label-foreground`. Add them to `:root` and, as `--color-label-*`, to `@theme inline`. People choose a color, never type one.
+
+```css
+--label-foreground: oklch(0.99 0.003 240);
+--label-gray: oklch(0.52 0.02 250);
+--label-red: oklch(0.53 0.19 27);
+--label-orange: oklch(0.55 0.13 48);
+--label-mustard: oklch(0.53 0.1 85);
+--label-green: oklch(0.5 0.12 150);
+--label-blue: oklch(0.51 0.15 258);
+--label-purple: oklch(0.53 0.17 300);
+--label-pink: oklch(0.54 0.18 350);
+```
+
+Computed as in the table above. Text needs 4.5:1; the swatch on the card needs 3:1.
+
+| Color | Name on screen | Text on it | Swatch on light card | Swatch on dark card |
+|---|---|---|---|---|
+| gray | Cinza | 5.3 | 5.5 | 3.2 |
+| red | Vermelho | 5.7 | 5.8 | 3.0 |
+| orange | Laranja | 5.0 | 5.1 | 3.5 |
+| mustard | Mostarda | 5.2 | 5.3 | 3.3 |
+| green | Verde | 5.5 | 5.7 | 3.1 |
+| blue | Azul | 5.7 | 5.8 | 3.0 |
+| purple | Roxo | 5.5 | 5.7 | 3.1 |
+| pink | Rosa | 5.4 | 5.6 | 3.2 |
+
 ## Shared patterns (`components/shared`)
 
 **Page header** — `<header>` with `h1` (page title), optional one-line description (`text-sm text-muted-foreground`), optional actions on the right (≥ md) or below the title (mobile). One `h1` per page. Breadcrumb not needed in Phase 0.

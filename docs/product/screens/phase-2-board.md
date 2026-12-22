@@ -1,0 +1,148 @@
+# Deals: board and list (`/negocios`)
+
+Uses `phase-2-shared.md`. Criteria 24 to 33, 75, 77 to 79.
+
+## Purpose
+
+See every deal by stage, move it, and find what is late or stopped.
+
+## Page
+
+- Header: `h1` "Negócios", action "Novo negócio" (`Plus`), link "Agenda" (`CalendarDays`).
+- Toolbar: search, filters, and the view switch, two links "Quadro" and "Lista" with `aria-current="true"` on the open one (`?ver=lista`). The filters stay when switching.
+- The page uses the full width at every size, instead of `max-w-6xl`.
+
+### Filters
+
+| Label | URL | Control |
+|---|---|---|
+| "Buscar por cliente" | `busca` | search input, 300 ms after typing stops |
+| "Responsável" | `responsavel` | select: "Todos", "Eu", members, "Sem responsável" (`ninguem`) |
+| "Etiqueta" | `etiqueta` | select |
+| "Origem" | `origem` | select, with "Não informada" |
+| "Imóvel" | `imovel` | text |
+| "Etapa" (list only) | `etapa` | select |
+
+- **≥ lg:** all in one row. **< lg:** search visible, plus the button "Filtros" ("Filtros (2)" when active), which opens a `Sheet` with the rest and "Ver resultados" / "Limpar filtros".
+- After a change, one polite message: "12 negócios encontrados.".
+
+## Board layout
+
+**≥ lg.** Columns 288 px, `gap-3`, side by side in one area with horizontal scroll. The board fills the height that is left, and each column scrolls on its own. Column header stays at the top of the column.
+
+**360 px.** One column at a time, 85% wide, so the next one shows at the edge, with scroll snap. Above it, a `native-select` labelled "Etapa", with "Novo (12)", goes straight to a stage and follows the scroll. The page itself scrolls vertically and never horizontally. Between the two, same layout with more columns visible.
+
+**Column:** `<section aria-labelledby>` with `h2` "{etapa}" and the number of cards ("12", read as "12 negócios"). `bg-muted`, `rounded-lg`, `p-2`. Cards in an `<ul>`. After 30: "Carregar mais" ("Mostrando 30 de 84").
+
+## Card
+
+`Card`, `p-3`, `gap-2`, one column:
+
+1. Customer name, `font-semibold`, the link to `/negocios/{id}`. The whole card is clickable by pointer, but there is one link.
+2. Property, `text-sm`, 2 lines at most. None: "Imóvel não informado".
+3. Value, `tabular-nums`, when there is one.
+4. Labels: up to 3, then "+2" with hidden text "e mais 2 etiquetas".
+5. Next action: `CalendarClock` + action + date. None: "Sem próxima ação".
+6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions.
+
+**Highlights**, at the top of the card, icon + text + a 3 px left border:
+
+| State | Look |
+|---|---|
+| Late | `CircleAlert` "Atrasado", `text-destructive` |
+| Stopped | `Hourglass` "Parado há 9 dias", `text-warning` |
+| Both | both texts, border of late |
+| Possible duplicate | `Users` "Pode ser repetido", neutral, no border |
+
+**Card actions:** "Mover" (`ArrowRightLeft`, "Mover negócio de {cliente}") at every width; from `md`, also a drag handle (`GripVertical`, "Arrastar negócio de {cliente}"). 44 px targets below `md`, 36 px above.
+
+A card in Fechado shows the close date instead of the next action, and one in Perdido shows the reason; neither is ever late or stopped.
+
+## Creating
+
+**At the top of each open column:** button "Adicionar negócio" ("Adicionar negócio em {etapa}"). It opens in place:
+
+- "Nome", `InternationalPhoneField`, buttons "Adicionar" / "Adicionando…" and "Cancelar". Esc cancels.
+- `PossibleMatches` as in the shared file; "Usar este cadastro" creates the card for that customer.
+- Success: the card enters at the top, the form empties and keeps focus on "Nome" for the next one. Polite: "Negócio de {nome} criado em {etapa}.".
+- If the active filters hide the new card: toast "Negócio criado. Os filtros atuais escondem este cartão." with "Limpar filtros".
+
+**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. Quick creation assumes "Comprar"; it changes in the open card.
+
+## Moving
+
+### "Mover para" (every width; the main way at 360 px)
+
+Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar".
+
+First and last count the whole stage, even cards hidden by filters or not loaded yet.
+
+### Dragging with the pointer
+
+- From `md`: from the handle or any part of the card that is not a control; it starts after 8 px of movement, so a click still opens the card. On touch screens, only after a long press (250 ms); scrolling must win.
+- The card lifts (shadow and 2 degrees, no tilt with reduced motion); a gap shows where it lands. Near an edge, the board or the column scrolls by itself.
+- It moves at once on screen and goes back if the API refuses.
+
+### Dragging with the keyboard
+
+On the handle: Space or Enter picks up; ↑ ↓ move within the column; ← → change column; Space or Enter drops; Esc cancels. Tab is held until then. The handle's description: "Pressione Espaço para pegar o cartão, use as setas para mover e Espaço de novo para soltar. Esc cancela.".
+
+Announcements, in an assertive region:
+
+| Moment | Text |
+|---|---|
+| Pick up | "Negócio de {cliente} selecionado. {etapa}, posição 2 de 12." |
+| Within the column | "Posição 3 de 12." |
+| New column | "{etapa}, posição 1 de 5." |
+| Drop | "Negócio de {cliente} movido para {etapa}, posição 1 de 5." |
+| Cancel | "Movimento cancelado. O cartão voltou para {etapa}, posição 2." |
+| Column that does not accept | "{etapa} não aceita este cartão." |
+
+After a drop, focus stays on the handle of the same card in its new place; after "Mover para", on its "Mover" button.
+
+Positions refer to the cards on screen. With filters on, the card goes right after the visible card above it, or to the start of the stage when there is none, and a note above the board says: "Com filtros ligados, a posição considera só os cartões visíveis.".
+
+### What each column accepts
+
+| From → to | Result |
+|---|---|
+| Open → open | moves, no confirmation |
+| Open → Fechado | closing (`phase-2-closing.md`) |
+| Open → Perdido | loss reason |
+| Perdido → open | moves, no confirmation |
+| Perdido → Fechado | not accepted: "Volte o negócio para uma etapa aberta antes de fechar." |
+| Fechado → open | reopening, with a reason |
+| Fechado → Perdido | not accepted: "Reabra o negócio antes de marcar como perdido." |
+
+A column that does not accept the card is dimmed during the drag, with the icon `Ban`, and is absent from "Mover para". A dialog that is cancelled returns the card to where it was, with focus on it.
+
+## Changes by other people
+
+- The board refreshes every 30 s and when the window gets the focus back. It waits while a card is held, a dialog is open or a move is being saved. Scroll and focus stay; a refresh is not announced.
+- If the focused card is gone, focus goes to the heading of its column.
+- **409 on a move:** the card goes to its current place, and a toast says "Este negócio foi alterado por outra pessoa. O quadro já mostra a versão atual.". If a "Mover para" sheet was open, it closes.
+- **404:** the card leaves: "Este negócio foi removido.".
+- **Network failure:** the card goes back: "Não foi possível mover. Verifique sua conexão e tente de novo.".
+- Refresh fails with cards on screen: they stay, and a line above the board says "Não foi possível atualizar. Última atualização às 14:05." with "Tentar de novo".
+
+## List view (`?ver=lista`)
+
+- **≥ md:** `Table`: "Cliente" (link), "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Responsáveis", "Última mudança", and the "Mover" button. "Atrasado" / "Parado" under the customer's name. Below 1280 px the table scrolls inside its card.
+- **< md:** cards as on the board, with the stage as a `Badge`, one under the other.
+- "Ordenar por" (`ordem`): "Última mudança" (default, newest first), "Maior valor", "Menor valor", "Prazo mais próximo". Deals without a value or a date go last.
+- Shared pagination, 20 per page. Changing a filter or the order returns to page 1.
+
+## States
+
+- **Loading:** board: 4 columns with 3 skeleton cards (1 column at 360 px); list: 10 rows.
+- **No deals at all:** the columns still show; Novo has "Nenhum negócio ainda", "Adicione o primeiro com nome e WhatsApp.". The list uses the shared empty state with "Novo negócio".
+- **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards.
+- **Nothing with the filters:** shared text above the board.
+- **Error:** shared error state: "Não foi possível carregar seus negócios." "Carregar mais" failing affects only its column: "Não foi possível carregar mais." + "Tentar de novo".
+
+## Keyboard and screen readers
+
+- Tab order: header → toolbar → column by column. In each card: link, handle, "Mover".
+- Each column starts with a link visible on focus, "Pular para {próxima etapa}", because a full column has 90 stops.
+- The horizontal area is a `<section aria-label="Quadro de negócios">`. Focusing a card scrolls it into view, clear of the bottom bar.
+- Enter on the customer's name opens the card. "Voltar ao quadro" there returns to the same filters, scroll and card.
