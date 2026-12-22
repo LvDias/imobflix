@@ -28,6 +28,8 @@ use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod customer_labels;
+
 const PASSWORD: &str = "senhalonga1!";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
 
@@ -330,6 +332,12 @@ fn openapi_documents_every_route() {
         "/api/contact-documents",
         "/api/contact-documents/{id}",
         "/api/contact-documents/{id}/reveals",
+        "/api/contacts/{id}/labels",
+        "/api/deals/{id}/labels",
+        "/api/deals/{id}/checklist",
+        "/api/deals/{id}/checklist/{item_id}",
+        "/api/labels",
+        "/api/labels/{id}",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

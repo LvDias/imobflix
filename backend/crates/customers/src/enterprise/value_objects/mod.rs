@@ -9,8 +9,8 @@ mod whatsapp;
 
 pub use email::Email;
 pub use options::{
-    ContactProfile, ContactType, DocumentKind, FileType, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
+    ContactProfile, ContactType, DocumentKind, FileType, LabelColor, LeadIntent, LeadSource,
+    LegalBasis, LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
 };
 pub use placement::Placement;
 pub use rg::Rg;

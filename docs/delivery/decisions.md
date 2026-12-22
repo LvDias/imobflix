@@ -22,6 +22,18 @@ Taken by the developer of the task; all reversible.
 - **Saving the list of people in charge drops who already left the workspace;** until then they are only hidden. The history keeps both.
 - **Two administrators changing the stages at the same moment:** the second gets 409, whatever the change.
 
+## 2026-12-22 — Phase 2, labels and checklist (C5)
+
+Taken by the developer of the task; all reversible.
+
+- **A checklist item has up to 200 characters,** in one line. The spec does not say.
+- **Each checklist item has its own version,** so that two people ticking different items never conflict, and two editing the same one get 409. Changing only its place moves no version.
+- **Labels of a contact or a deal are saved as what enters and what leaves,** not as the whole list, so that two people never undo each other. It moves no version of the contact or the deal.
+- **Labels have no version:** the last save wins, and an omitted field stays. Two saves at the same instant give 409 to the second.
+- **The audit says that a label name or an item text changed, without the text,** because people write names there and audit records cannot be erased.
+- **"Desfazer" adds the item again,** as a new item with the same text, tick and place, as the screen spec says.
+- **The checklist does not count as movement** and is not in the deal history (A6 and criterion 40 do not list it).
+
 ## 2026-12-22 — Phase 2, contacts (C1)
 
 Taken by the developer of the task, except the first; all reversible.
