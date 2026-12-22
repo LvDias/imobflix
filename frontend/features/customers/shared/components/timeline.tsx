@@ -22,7 +22,7 @@ import { recordKindLabels, type RecordKind } from "../schemas/activity";
 import { ActivitySheet, type ActivityRecord, type SaveActivity } from "./activity-sheet";
 import { localDateTime, nearDay } from "./dates";
 import { DealLink, type DealRef } from "./deal-link";
-import { focusNext } from "./focus-next";
+import { useRemovalLanding } from "./focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
@@ -94,7 +94,6 @@ export function Timeline({
 }) {
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
-  const landingRef = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState<RecordEntry & { id: string }>();
   const [open, setOpen] = useState(false);
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
@@ -115,7 +114,7 @@ export function Timeline({
     );
   }
 
-  async function remove(id: string) {
+  async function remove(id: string, landingRef: React.RefObject<HTMLElement | null>) {
     const row = rowOf(id);
     if (!row) return;
     const all = rows();
@@ -127,7 +126,6 @@ export function Timeline({
       return;
     }
     toast.success("Registro removido.");
-    focusNext(row, landingRef.current);
   }
 
   return (
@@ -151,12 +149,11 @@ export function Timeline({
                 {entry.type === "record" && entry.can_edit && (
                   <EntryActions
                     label={`${describe(entry, place).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
-                    landingRef={landingRef}
                     onEdit={() => {
                       setEditing(entry);
                       setOpen(true);
                     }}
-                    onRemove={() => void remove(entry.id)}
+                    onRemove={(landingRef) => void remove(entry.id, landingRef)}
                   />
                 )}
               </li>
@@ -221,15 +218,14 @@ function EntryContent({ entry, place }: { entry: TimelineEntry; place: TimelineP
 
 function EntryActions({
   label,
-  landingRef,
   onEdit,
   onRemove,
 }: {
   label: string;
-  landingRef: React.RefObject<HTMLElement | null>;
   onEdit: () => void;
-  onRemove: () => void;
+  onRemove: (landingRef: React.RefObject<HTMLElement | null>) => void;
 }) {
+  const landingRef = useRemovalLanding();
   return (
     <div className="mt-2 flex gap-2 pl-7">
       <Button data-edit variant="outline" className="h-11 md:h-9" onClick={onEdit}>
@@ -244,7 +240,7 @@ function EntryActions({
         title="Remover este registro?"
         description="Ele sai da linha do tempo. Não dá para desfazer."
         confirmLabel="Remover"
-        onConfirm={onRemove}
+        onConfirm={() => onRemove(landingRef)}
         headingRef={landingRef}
       />
     </div>

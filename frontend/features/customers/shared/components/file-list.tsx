@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
 import { localDateTime, nearDay } from "./dates";
 import { documentKindLabels } from "./document-upload";
-import { focusNext, rowAfter } from "./focus-next";
+import { rowAfter, useRemovalLanding } from "./focus-next";
 
 function sizeText(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -54,7 +54,7 @@ function FileRow({
   onGone: () => Promise<unknown>;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
-  const landingRef = useRef<HTMLElement>(null);
+  const landingRef = useRemovalLanding();
   const [opening, setOpening] = useState(false);
   const { date } = localDateTime(created_at);
   const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -92,7 +92,6 @@ function FileRow({
       }
       await onGone();
     }
-    focusNext(row, landingRef.current);
   }
 
   return (
