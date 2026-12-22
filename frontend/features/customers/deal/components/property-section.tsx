@@ -1,0 +1,162 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import type { z } from "zod";
+import { FormField } from "@/components/shared/form-field";
+import { Money } from "@/components/shared/money-text";
+import { parseMoney } from "@/components/shared/money";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
+import { Value, Values } from "@/features/customers/shared/components/values";
+import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
+import { useCurrentUser } from "@/lib/session";
+import { useDealWrites, type Deal } from "../api/use-deal";
+import { propertySchema, propertyUseLabels } from "../schemas/deal";
+import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
+import { EditButton } from "./edit-button";
+import type { SheetControl } from "./use-sheet";
+
+export type PropertyField = "property_title" | "value" | "fee";
+
+const lineFields = [
+  { name: "property_title", label: "Título do imóvel (opcional)" },
+  { name: "development", label: "Empreendimento (opcional)" },
+  { name: "floor_plan", label: "Planta (opcional)" },
+] as const;
+
+export function useCanClose() {
+  return useCurrentUser().data?.workspace?.permissions.includes("deal:close") ?? false;
+}
+
+function FeeText({ fee }: { fee: NonNullable<Deal["fee"]> }) {
+  const percentage = savedPercentage(fee.percentage);
+  if (typeof fee.amount_cents !== "number") return `${percentage}%`;
+  return (
+    <>
+      <Money cents={fee.amount_cents} />
+      {percentage && ` (${percentage}%)`}
+    </>
+  );
+}
+
+export function PropertySection({
+  deal,
+  control,
+  first,
+  headingRef,
+  onEdit,
+  ...section
+}: {
+  id: string;
+  title: string;
+  deal: Deal;
+  control: SheetControl;
+  first: PropertyField | undefined;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onEdit: (opener: HTMLElement) => void;
+}) {
+  const canClose = useCanClose();
+  const { closed_on, days_to_close, fee, property_use, value_cents } = deal;
+  return (
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
+    >
+      <Values>
+        <Value label="Título do imóvel" wide>
+          {deal.property_title}
+        </Value>
+        <Value label="Empreendimento">{deal.development}</Value>
+        <Value label="Planta">{deal.floor_plan}</Value>
+        <Value label="Uso">{property_use && propertyUseLabels[property_use]}</Value>
+        <Value label="Tipo">{deal.property_type}</Value>
+        <Value label="Valor">{typeof value_cents === "number" && <Money cents={value_cents} />}</Value>
+        {canClose && <Value label="Honorários">{fee && <FeeText fee={fee} />}</Value>}
+        {closed_on && (
+          <Value label="Data de fechamento">
+            <time dateTime={closed_on}>{formatDay(closed_on)}</time>
+          </Value>
+        )}
+        {closed_on && typeof days_to_close === "number" && (
+          <Value label="Prazo total">
+            {days_to_close} {days_to_close === 1 ? "dia" : "dias"}
+          </Value>
+        )}
+      </Values>
+      <DealSheet title={`Editar ${section.title}`} deal={deal} control={control}>
+        {(props) => <PropertyForm {...props} first={first} canClose={canClose} />}
+      </DealSheet>
+    </RecordSection>
+  );
+}
+
+function PropertyForm({
+  first,
+  canClose,
+  ...props
+}: DealFormProps & { first: PropertyField | undefined; canClose: boolean }) {
+  const { deal } = props;
+  const { update } = useDealWrites(deal.id);
+  const form = useForm<z.input<typeof propertySchema>, unknown, z.output<typeof propertySchema>>({
+    resolver: zodResolver(propertySchema),
+    defaultValues: {
+      ...toFeeValues(deal.value_cents, deal.fee),
+      property_title: deal.property_title ?? "",
+      development: deal.development ?? "",
+      floor_plan: deal.floor_plan ?? "",
+      property_use: deal.property_use ?? "",
+      property_type: deal.property_type ?? "",
+    },
+  });
+  const { formState, getValues, register } = form;
+  const { errors } = formState;
+  return (
+    <DealForm
+      {...props}
+      form={form}
+      fieldNames={() => ({ value_cents: "value", fee: `fee_${getValues("fee_typed")}` })}
+      save={(values) =>
+        update(deal.version, {
+          property_title: values.property_title || null,
+          development: values.development || null,
+          floor_plan: values.floor_plan || null,
+          property_use: values.property_use || null,
+          property_type: values.property_type || null,
+          value_cents: parseMoney(values.value) ?? null,
+          ...(canClose && { fee: toFeeBody(values) }),
+        })
+      }
+    >
+      {lineFields.map(({ name, label }) => (
+        <FormField key={name} label={label} error={errors[name]?.message}>
+          {(control) => <Input {...control} {...register(name)} autoComplete="off" autoFocus={first === name} />}
+        </FormField>
+      ))}
+      <FormField label="Uso (opcional)" error={errors.property_use?.message}>
+        {(control) => (
+          <NativeSelect {...control} {...register("property_use")}>
+            <NativeSelectOption value="">Não informado</NativeSelectOption>
+            {Object.entries(propertyUseLabels).map(([value, label]) => (
+              <NativeSelectOption key={value} value={value}>
+                {label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      <FormField label="Tipo (opcional)" help="Exemplo: apartamento, casa, lote." error={errors.property_type?.message}>
+        {(control) => <Input {...control} {...register("property_type")} autoComplete="off" />}
+      </FormField>
+      <ValueAndFee
+        label="Valor em reais (opcional)"
+        withFee={canClose}
+        first={first === "property_title" ? undefined : first}
+      />
+    </DealForm>
+  );
+}

@@ -10,6 +10,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
 import { legalBasisLabels, maritalStatusLabels } from "../schemas/contact";
 import { ContactTags } from "./contact-tags";
@@ -80,21 +81,6 @@ function EditableSection({
         {form}
       </SectionSheet>
     </RecordSection>
-  );
-}
-
-function Values({ children }: { children: React.ReactNode }) {
-  return <dl className="grid gap-4 text-sm sm:grid-cols-2">{children}</dl>;
-}
-
-function Value({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={wide ? "min-w-0 space-y-1 sm:col-span-2" : "min-w-0 space-y-1"}>
-      <dt className="font-semibold">{label}</dt>
-      <dd className="whitespace-pre-wrap wrap-anywhere tabular-nums">
-        {children || <span className="text-muted-foreground">Não informado</span>}
-      </dd>
-    </div>
   );
 }
 

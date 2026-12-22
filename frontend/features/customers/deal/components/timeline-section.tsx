@@ -1,0 +1,128 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryState } from "nuqs";
+import { useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { FormField } from "@/components/shared/form-field";
+import { RadioField } from "@/components/shared/radio-field";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
+import { localDateTime, toInstant } from "@/features/customers/shared/components/dates";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { parseAsOption } from "@/features/customers/shared/components/option-parser";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { Timeline } from "@/features/customers/shared/components/timeline";
+import { useTimeline, useTimelineWrites } from "../api/use-timeline";
+import { commentSchema } from "../schemas/deal";
+
+const typeLabels = { record: "Comentários e contatos", history: "Mudanças" };
+const options = [{ value: "", label: "Tudo" }, ...Object.entries(typeLabels).map(([value, label]) => ({ value, label }))];
+const typeParser = parseAsOption(typeLabels);
+
+export function TimelineSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [type, setType] = useQueryState("historico", typeParser);
+  const [registering, setRegistering] = useState(false);
+  const query = useTimeline(dealId, type ?? undefined);
+  const { register, update, remove } = useTimelineWrites(dealId);
+  const entries = query.data?.rows;
+  return (
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      action={
+        <ActivitySheet
+          trigger={
+            <Button variant="outline" className="h-11 md:h-9">
+              Registrar contato
+            </Button>
+          }
+          open={registering}
+          onOpenChange={setRegistering}
+          onSave={register}
+        />
+      }
+    >
+      <CommentForm onSave={register} />
+      <RadioField
+        legend="Mostrar"
+        options={options}
+        value={type ?? ""}
+        onValueChange={(value) => void setType(value === "record" || value === "history" ? value : null)}
+        className="gap-0 sm:flex sm:flex-wrap sm:gap-x-6"
+      />
+      {query.isRefetchError && !query.isFetchNextPageError && (
+        <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
+          Não foi possível atualizar.
+        </LoadFailure>
+      )}
+      {type && entries?.length === 0 ? (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Nada encontrado com estes filtros.</p>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              headingRef.current?.focus();
+              void setType(null);
+            }}
+          >
+            Limpar filtros
+          </Button>
+        </div>
+      ) : (
+        <Timeline
+          place="deal"
+          entries={entries}
+          query={query}
+          headingRef={headingRef}
+          onSave={update}
+          onRemove={remove}
+        />
+      )}
+    </RecordSection>
+  );
+}
+
+function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
+  const { errors, isSubmitting } = form.formState;
+
+  const submit = form.handleSubmit(async ({ text }) => {
+    setFailure(undefined);
+    const { date, time } = localDateTime();
+    try {
+      await onSave({ kind: "note", occurred_at: toInstant(date, time), amount_cents: null, text });
+    } catch (error) {
+      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      return;
+    }
+    toast.success("Comentário salvo.");
+    form.setFocus("text");
+    form.reset();
+  });
+
+  return (
+    <form
+      noValidate
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void submit();
+      }}
+    >
+      {failure && <SaveFailure error={failure} />}
+      <FormField label="Escreva um comentário" error={errors.text?.message}>
+        {(control) => <Textarea {...control} {...form.register("text")} readOnly={isSubmitting} />}
+      </FormField>
+      <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
+        {isSubmitting ? "Comentando…" : "Comentar"}
+      </Button>
+    </form>
+  );
+}

@@ -1,0 +1,59 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { answer } from "@/features/customers/shared/api/answer";
+import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
+import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type Deal = Schemas["DealDto"];
+export type DealParty = Schemas["DealPartyDto"];
+export type Lead = Schemas["LeadDto"];
+export type DealChange = Omit<Schemas["UpdateDealBody"], "version">;
+export type LeadChange = Omit<Schemas["UpdateLeadBody"], "version">;
+
+const dealKey = (id: string) => ["customers", "deal", id];
+
+export function useDeal(id: string) {
+  return useQuery({
+    queryKey: dealKey(id),
+    queryFn: ({ signal }) => answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+export function useDealWrites(id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = dealKey(id);
+
+  async function saved<Data>(request: Promise<Data>) {
+    const data = await request;
+    void queryClient.invalidateQueries({ queryKey: ["customers"], predicate: ({ queryKey: [, area] }) => area !== "deal" });
+    await queryClient.invalidateQueries({ queryKey });
+    return data;
+  }
+
+  return {
+    update: (version: number, change: DealChange) =>
+      saved(answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } }))),
+    updateLead: ({ id: leadId, version }: Lead, change: LeadChange) =>
+      saved(answer(api.PATCH("/api/leads/{id}", { params: { path: { id: leadId } }, body: { ...change, version } }))),
+    changeLabels: (change: { add: string[]; remove: string[] }) =>
+      saved(answer(api.PATCH("/api/deals/{id}/labels", { params: { path: { id } }, body: change }))),
+    place: (version: number, place: DealPlace) => saved(placeDeal({ id, version }, place)),
+    async remove() {
+      await answer(api.DELETE("/api/deals/{id}", { params: { path: { id } } }));
+      void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+      void queryClient.invalidateQueries({
+        queryKey: ["customers"],
+        predicate: ({ queryKey }) => !JSON.stringify(queryKey).includes(id),
+      });
+    },
+    async reload() {
+      void queryClient.invalidateQueries({ queryKey: ["customers", "timeline"] });
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
+      return queryClient.getQueryData<Deal>(queryKey);
+    },
+  };
+}
+
+export const registerCustomer = (body: { name: string; whatsapp: string }) => answer(api.POST("/api/contacts", { body }));

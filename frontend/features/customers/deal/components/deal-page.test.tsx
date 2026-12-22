@@ -1,0 +1,625 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "@/components/shared/business-date";
+import { Toaster } from "@/components/ui/sonner";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import type { EndingRequest } from "./deal-actions";
+import { DealPage } from "./deal-page";
+import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
+
+type Schemas = components["schemas"];
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn() }) }));
+
+const assistant = ["customer:read", "customer:write"];
+const owner = [...assistant, "customer:document", "customer:manage", "deal:close"];
+let deal: Schemas["DealDto"];
+let changes: unknown[];
+
+const open = (permissions = owner, EndingSheet?: React.ComponentType<EndingRequest>, search = "") =>
+  renderSignedIn(
+    <NuqsTestingAdapter hasMemory searchParams={search}>
+      <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+      <Toaster />
+    </NuqsTestingAdapter>,
+    permissions,
+  );
+const section = (name: string) => screen.findByRole("region", { name });
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const save = async (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+const answerDeal = () =>
+  HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+  replace.mockReset();
+  serveMembers([member("membro-ana", "Ana Exemplo", true), member("membro-caio", "Caio Membro")]);
+  deal = openDeal;
+  changes = [];
+  serveDeal(() => deal);
+  server.use(
+    http.patch("*/api/deals/:id", async ({ request }) => {
+      changes.push(await request.json());
+      deal = { ...deal, version: deal.version + 1 };
+      return answerDeal();
+    }),
+  );
+});
+
+describe("the open card", () => {
+  it("shows its people, property, fee and the data of its leads", async () => {
+    open();
+    expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
+    expect(within(await section("Imóvel e valores")).getByText(/R\$ 9\.100,00/).closest("dd")).toHaveTextContent(
+      "R$ 9.100,00 (2,6%)",
+    );
+    const interest = within(await section("Dados do interesse"));
+    expect(interest.getByText("Quero visitar no sábado.")).toBeInTheDocument();
+    expect(interest.getByText("Anúncio")).toBeInTheDocument();
+    expect(interest.getByText("rede-social")).not.toBeVisible();
+    await userEvent.click(interest.getByRole("button", { name: "Ver dados da campanha" }));
+    expect(interest.getByText("rede-social")).toBeVisible();
+    expect(interest.queryByText("Parcela desejada")).not.toBeInTheDocument();
+    const [main, seller] = within(await section("Participantes")).getAllByRole("listitem");
+    expect(main).toHaveTextContent("Principal");
+    expect(main).toHaveTextContent("Falta: CPF, RG, endereço");
+    expect(seller).toHaveTextContent("Vendedor");
+  });
+
+  it("says nothing about the fee or files without the permissions", async () => {
+    const files = vi.fn();
+    server.use(http.get("*/api/contact-documents", () => files()));
+    deal = { ...openDeal, fee: undefined, missing: { ...openDeal.missing!, deal: [] } };
+    open(assistant);
+    await section("Imóvel e valores");
+    await press("Editar Imóvel e valores");
+    expect(await screen.findByLabelText("Valor em reais (opcional)")).toBeInTheDocument();
+    expect(screen.queryByText(/honorários/i)).not.toBeInTheDocument();
+    expect(document.getElementById("arquivos")).toBeNull();
+    expect(files).not.toHaveBeenCalled();
+    await save(screen.getByRole("dialog"));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).not.toHaveProperty("fee");
+  });
+
+  it("says when it is gone or could not be loaded", async () => {
+    server.use(http.get("*/api/deals/:id", () => refuse(422), { once: true }));
+    open();
+    expect(await screen.findByText("Não foi possível carregar este negócio.")).toBeInTheDocument();
+    server.use(http.get("*/api/deals/:id", () => refuse(404)));
+    await press("Tentar novamente");
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este negócio" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver negócios" })).toHaveAttribute("href", "/negocios");
+  });
+
+  it("keeps the other blocks when one fails", async () => {
+    server.use(http.get("*/api/deals/:id/checklist", () => refuse(422)));
+    open();
+    expect(await within(await section("Checklist")).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma próxima ação.")).toBeInTheDocument();
+  });
+});
+
+describe("what is missing", () => {
+  it("is collapsed before Documentação and leads to each field", async () => {
+    open();
+    const block = within(await section("Falta para fechar"));
+    const toggle = block.getByRole("button", { name: "Faltam 4 itens para fechar" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(block.getByRole("link", { name: `RG de ${bia.name}` })).toHaveAttribute(
+      "href",
+      `/clientes/${bia.contact_id}#documentos`,
+    );
+    expect(block.getByRole("link", { name: `Endereço de ${bia.name}` })).toHaveAttribute(
+      "href",
+      `/clientes/${bia.contact_id}#endereco`,
+    );
+    await userEvent.click(block.getByRole("button", { name: "Honorários" }));
+    expect(await screen.findByLabelText("Honorários em reais")).toHaveFocus();
+  });
+
+  it("is open from Documentação on, or when that stage was removed", async () => {
+    deal = { ...openDeal, stage_id: "documentacao" };
+    const { unmount } = open();
+    const link = { name: `CPF de ${bia.name}` };
+    expect(await screen.findByRole("link", link)).toBeVisible();
+    unmount();
+    deal = { ...openDeal, stage_id: "novo" };
+    server.use(
+      http.get("*/api/stages", () => HttpResponse.json({ data: stages.filter(({ kind }) => kind !== "documentation") })),
+    );
+    open();
+    expect(await screen.findByRole("link", link)).toBeVisible();
+  });
+
+  it("asks for help with the documents of who cannot see them, and celebrates when done", async () => {
+    deal = { ...openDeal, stage_id: "documentacao" };
+    const { unmount } = open(assistant);
+    expect(await screen.findByText("Peça a quem tem acesso aos documentos.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /^CPF/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Endereço/ })).toBeInTheDocument();
+    unmount();
+    deal = { ...deal, missing: { deal: [], contacts: [] } };
+    open(assistant);
+    expect(await screen.findByText("Tudo pronto para fechar.")).toBeInTheDocument();
+  });
+});
+
+describe("saving a part", () => {
+  it("calculates the fee both ways and sends only the one that was typed", async () => {
+    open();
+    await press("Editar Imóvel e valores");
+    const amount = await screen.findByLabelText("Honorários em reais");
+    const percentage = screen.getByLabelText("Honorários em %");
+    expect(amount).toHaveAccessibleDescription("Calculado");
+    const value = screen.getByLabelText("Valor em reais (opcional)");
+    await userEvent.clear(value);
+    await userEvent.type(value, "100000");
+    await userEvent.tab();
+    expect(amount).toHaveValue("2.600,00");
+    expect(screen.getByText("Honorários recalculados: R$ 2.600,00.")).toBeInTheDocument();
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "5000");
+    await userEvent.tab();
+    expect(percentage).toHaveValue("5");
+    expect(percentage).toHaveAccessibleDescription("Calculado");
+    await save(screen.getByRole("dialog"));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({ version: 4, value_cents: 10_000_000, fee: { amount_cents: 500_000 } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar Imóvel e valores" })).toHaveFocus());
+  });
+
+  it("refuses a fee above the value", async () => {
+    open();
+    await press("Editar Imóvel e valores");
+    const amount = await screen.findByLabelText("Honorários em reais");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "350000,01");
+    await save(screen.getByRole("dialog"));
+    expect(await screen.findByText("Os honorários não podem passar do valor de venda.")).toBeInTheDocument();
+    expect(changes).toEqual([]);
+  });
+
+  it("changes the due date without touching who is in charge", async () => {
+    deal = { ...openDeal, due_on: businessDate(-1) };
+    open();
+    expect(within(await section("Responsáveis e data")).getByText("Atrasado")).toBeInTheDocument();
+    await press("Editar Responsáveis e data");
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("checkbox", { name: "Ana Exemplo (você)" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Hoje" }));
+    await save(dialog);
+    await waitFor(() => expect(changes).toEqual([{ version: 4, due_on: businessDate() }]));
+  });
+
+  it("never overwrites someone else's change", async () => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(409, "conflict"), { once: true }));
+    open();
+    await press("Editar Imóvel e valores");
+    const dialog = await screen.findByRole("dialog");
+    const title = () => within(dialog).getByLabelText("Título do imóvel (opcional)");
+    await userEvent.type(title(), " 2");
+    await save(dialog);
+    const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
+    deal = { ...openDeal, property_title: "Casa Atualizada", version: 9 };
+    await userEvent.click(reload);
+    await waitFor(() => expect(title()).toHaveValue("Casa Atualizada"));
+    await save(dialog);
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({ version: 9, property_title: "Casa Atualizada" });
+  });
+
+  it("shows the closed deal when a page left open is refused", async () => {
+    open();
+    await press("Editar Imóvel e valores");
+    const dialog = await screen.findByRole("dialog");
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...openDeal, stage_id: "fechado", closed_on: "2026-12-22", missing: null, days_to_close: 84 };
+        return refuse(409, "refused", null, "Este negócio está fechado.");
+      }),
+    );
+    await save(dialog);
+    expect(await screen.findByText(/^Negócio fechado em 22\/12\/2026\./)).toBeInTheDocument();
+    expect(await screen.findByText("Este negócio está fechado.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("84 dias")).toBeInTheDocument();
+    for (const name of [/^Editar Imóvel/, "Adicionar participante", /^Alterar papel/, "Remover negócio", "Mover para"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByText("Para remover, reabra o negócio antes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Responsáveis e data" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
+  });
+
+  it("writes the description in place and returns the focus", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        deal = { ...deal, version: 5, description: "Linha um\nLinha dois" };
+        return answerDeal();
+      }),
+    );
+    open();
+    await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: "Descrição" });
+    expect(field).toHaveFocus();
+    await userEvent.type(field, "Linha um{Enter}Linha dois");
+    await press("Cancelar");
+    expect(await screen.findByText("Descartar o que você digitou?")).toBeInTheDocument();
+    await press("Continuar editando");
+    await press("Salvar");
+    await waitFor(() => expect(changes).toEqual([{ version: 4, description: "Linha um\nLinha dois" }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar Descrição" })).toHaveFocus());
+  });
+
+  it("keeps the source of a lead that came from the site", async () => {
+    deal = { ...openDeal, leads: [{ ...lead, source: "site" }] };
+    const saved: unknown[] = [];
+    server.use(
+      http.patch("*/api/leads/:id", async ({ request, params }) => {
+        saved.push(params.id, await request.json());
+        return HttpResponse.json({ data: lead });
+      }),
+    );
+    open();
+    await press(/^Editar interesse recebido/);
+    const dialog = await screen.findByRole("dialog", { name: "Editar interesse" });
+    expect(within(dialog).queryByLabelText("Origem (opcional)")).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Parcela desejada em reais (opcional)"), "3500");
+    await save(dialog);
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[0]).toBe(lead.id);
+    expect(saved[1]).toMatchObject({ version: 2, down_payment_cents: 5_000_000, desired_installment_cents: 350_000 });
+    expect(saved[1]).not.toHaveProperty("source");
+  });
+
+  it("accepts only an https link for the contract", async () => {
+    open();
+    await press("Editar link do contrato");
+    const dialog = await screen.findByRole("dialog");
+    const field = within(dialog).getByLabelText("Link do contrato (opcional)");
+    await userEvent.type(field, "http://exemplo.com");
+    await save(dialog);
+    expect(await within(dialog).findByText("Use um link que comece com https://.")).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://exemplo.com/contrato");
+    await save(dialog);
+    await waitFor(() => expect(changes).toEqual([{ version: 4, contract_url: "https://exemplo.com/contrato" }]));
+  });
+});
+
+describe("parties", () => {
+  const dora = { contact_id: "cliente-dora", name: "Dora Nova" };
+  const add = async () => {
+    await press("Adicionar participante");
+    return screen.findByRole("dialog", { name: "Adicionar participante" });
+  };
+
+  it("registers a new customer once, even when the deal is refused, and keeps the order", async () => {
+    let registered = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", () => {
+        registered++;
+        return HttpResponse.json({ data: { id: dora.contact_id, name: dora.name } }, { status: 201 });
+      }),
+      http.get("*/api/contacts", () => list([])),
+      http.patch("*/api/deals/:id", () => refuse(409, "conflict"), { once: true }),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Recarregar" }));
+    expect(await within(dialog).findByText(dora.name)).toBeInTheDocument();
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        const party = { ...openDeal.parties[1]!, ...dora, role: "co_buyer" as const };
+        deal = { ...openDeal, version: 5, parties: [...openDeal.parties, party] };
+        return answerDeal();
+      }),
+    );
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(registered).toBe(1);
+    expect(changes[0]).toEqual({
+      version: 4,
+      parties: [
+        { contact_id: bia.contact_id, role: "buyer" },
+        { contact_id: caio.contact_id, role: "seller" },
+        { contact_id: dora.contact_id, role: "co_buyer" },
+      ],
+    });
+    await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
+  });
+
+  it("uses the record that already exists instead of registering again", async () => {
+    server.use(
+      http.get("*/api/contacts", () => list([{ id: bia.contact_id, name: bia.name, whatsapp: "+5562999990000", profiles: [] }])),
+      http.post("*/api/contacts/matches", () =>
+        HttpResponse.json({ data: [{ id: "cliente-dora", name: dora.name, whatsapp: "+5562999990001", reasons: ["whatsapp"] }] }),
+      ),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
+    expect(await within(dialog).findByText(/Já participa/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /Bia/ })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), "Dora");
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: /^Usar este cadastro/ }));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({
+      parties: [{}, {}, { contact_id: "cliente-dora", role: "buyer" }],
+    });
+  });
+
+  it("changes a role, refuses the 21st, and announces the new main customer", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        const [first, second] = openDeal.parties;
+        deal = {
+          ...openDeal,
+          version: 5,
+          parties: [
+            { ...first!, role: "co_buyer", is_main: false },
+            { ...second!, is_main: true },
+          ],
+        };
+        return answerDeal();
+      }),
+    );
+    open();
+    await press(`Alterar papel de ${bia.name}`);
+    const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    expect(await screen.findByText(`${caio.name} agora é o cliente principal.`)).toBeInTheDocument();
+    expect(changes[0]).toMatchObject({ parties: [{ role: "co_buyer" }, { role: "seller" }] });
+    await waitFor(() => expect(screen.getByRole("button", { name: `Alterar papel de ${bia.name}` })).toHaveFocus());
+  });
+
+  it("stops at 20 people in the same role", async () => {
+    const buyers = Array.from({ length: 20 }, (_, index) => ({
+      ...openDeal.parties[0]!,
+      contact_id: `comprador-${index}`,
+      name: `Comprador ${index}`,
+      is_main: index === 0,
+    }));
+    deal = { ...openDeal, parties: [...buyers, openDeal.parties[1]!] };
+    open();
+    await press(`Alterar papel de ${caio.name}`);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Comprador" }));
+    await save(dialog);
+    expect(await within(dialog).findByText("Este papel já tem o máximo de pessoas.")).toBeInTheDocument();
+    expect(changes).toEqual([]);
+  });
+
+  it("removes one, but never the last", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+        return answerDeal();
+      }),
+    );
+    open();
+    await press(`Remover do negócio : ${caio.name}`);
+    expect(await screen.findByText(`Remover ${caio.name} deste negócio?`)).toBeInTheDocument();
+    await press("Remover");
+    expect(await screen.findByText("O negócio precisa de pelo menos uma pessoa.")).toBeInTheDocument();
+    expect(changes).toEqual([{ version: 4, parties: [{ contact_id: bia.contact_id, role: "buyer" }] }]);
+    expect(screen.queryByRole("button", { name: /^Remover do negócio/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus());
+  });
+});
+
+describe("checklist", () => {
+  let items: Schemas["ChecklistItemDto"][];
+  let sent: unknown[];
+  const row = async (text: string) => (await screen.findByRole("checkbox", { name: text })).closest("li")!;
+
+  beforeEach(() => {
+    items = ["Matrícula", "Certidão", "Vistoria"].map((text, index) => ({ id: `item-${index}`, text, done: index === 0, version: 1 }));
+    sent = [];
+    server.use(
+      http.get("*/api/deals/:id/checklist", () => HttpResponse.json({ data: items })),
+      http.post("*/api/deals/:id/checklist", async ({ request }) => {
+        const body = (await request.json()) as Schemas["RegisterChecklistItemBody"];
+        sent.push(body);
+        const item = { id: `novo-${sent.length}`, text: body.text, done: body.done ?? false, version: 1 };
+        items = items.toSpliced((body.position ?? items.length + 1) - 1, 0, item);
+        return HttpResponse.json({ data: item }, { status: 201 });
+      }),
+      http.patch("*/api/deals/:id/checklist/:item", async ({ request, params }) => {
+        const { position, version, ...change } = (await request.json()) as Schemas["UpdateChecklistItemBody"];
+        const before = items.find(({ id }) => id === params.item)!;
+        sent.push({ version, position, ...change });
+        if (before.version !== version) return refuse(409, "conflict");
+        const item = { ...before, ...change, version: position ? version : version + 1 };
+        const others = items.filter(({ id }) => id !== item.id);
+        items = position ? others.toSpliced(position - 1, 0, item) : items.map((old) => (old.id === item.id ? item : old));
+        return HttpResponse.json({ data: item });
+      }),
+      http.delete("*/api/deals/:id/checklist/:item", ({ params }) => {
+        const item = items.find(({ id }) => id === params.item);
+        items = items.filter((other) => other !== item);
+        return HttpResponse.json({ data: item });
+      }),
+    );
+  });
+
+  it("ticks at once, twice in a row without a conflict", async () => {
+    open();
+    const box = await screen.findByRole("checkbox", { name: "Certidão" });
+    expect(screen.getByText("1 de 3")).toBeInTheDocument();
+    await userEvent.click(box);
+    await userEvent.click(box);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, done: false }]);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(screen.queryByText(/alterado por outra pessoa/)).not.toBeInTheDocument();
+  });
+
+  it("goes back when the tick fails", async () => {
+    server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(422, "error", null, "Não deu.")));
+    open();
+    const box = await screen.findByRole("checkbox", { name: "Certidão" });
+    await userEvent.click(box);
+    expect(await screen.findByText("Não deu.")).toBeInTheDocument();
+    await waitFor(() => expect(box).not.toBeChecked());
+  });
+
+  it("adds with Enter and keeps the focus", async () => {
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "{Enter}");
+    expect(await screen.findByText("Escreva o item.")).toBeInTheDocument();
+    await userEvent.type(field, "Laudo{Enter}");
+    expect(await screen.findByRole("checkbox", { name: "Laudo" })).toBeInTheDocument();
+    await waitFor(() => expect(field).toHaveValue(""));
+    expect(field).toHaveFocus();
+    expect(sent).toEqual([{ text: "Laudo" }]);
+  });
+
+  it("moves, renames, removes and undoes in the same place", async () => {
+    open();
+    await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Subir Vistoria" }));
+    expect(await screen.findByText("Vistoria, posição 2 de 3.")).toBeInTheDocument();
+    await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Editar Vistoria" }));
+    const field = await screen.findByLabelText("Texto do item");
+    await userEvent.type(field, " final{Enter}");
+    await waitFor(async () =>
+      expect(within(await row("Vistoria final")).getByRole("button", { name: "Editar Vistoria final" })).toHaveFocus(),
+    );
+    await userEvent.click(within(await row("Vistoria final")).getByRole("button", { name: "Remover Vistoria final" }));
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Vistoria final" })).not.toBeInTheDocument());
+    await waitFor(async () => expect(await row("Certidão")).toHaveFocus());
+    await press("Desfazer");
+    expect(await screen.findByRole("checkbox", { name: "Vistoria final" })).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ text: "Vistoria final", done: false, position: 2 });
+    expect(items.map(({ text }) => text)).toEqual(["Matrícula", "Vistoria final", "Certidão"]);
+  });
+
+  it("hides the field at 50 items", async () => {
+    items = Array.from({ length: 50 }, (_, index) => ({ id: `${index}`, text: `Item ${index}`, done: false, version: 1 }));
+    open();
+    expect(await screen.findByText("A lista chegou a 50 itens.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Novo item")).not.toBeInTheDocument();
+  });
+});
+
+describe("comments and history", () => {
+  it("saves a comment as a note of the deal, never in the future", async () => {
+    const sent: Schemas["RegisterActivityBody"][] = [];
+    server.use(
+      http.post("*/api/activities", async ({ request }) => {
+        sent.push((await request.json()) as Schemas["RegisterActivityBody"]);
+        return HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await press("Comentar");
+    expect(await screen.findByText("Escreva o comentário.")).toBeInTheDocument();
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    expect(await screen.findByText("Comentário salvo.")).toBeInTheDocument();
+    expect(sent).toMatchObject([{ kind: "note", text: "Cliente gostou.", deal_id: openDeal.id, amount_cents: null }]);
+    expect(Date.parse(sent[0]!.occurred_at)).toBeLessThanOrEqual(Date.now());
+    await waitFor(() => expect(field).toHaveValue(""));
+    expect(field).toHaveFocus();
+  });
+
+  it("filters by type and offers to clear the filter", async () => {
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get("*/api/deals/:id/timeline", ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("type"));
+        return list([]);
+      }),
+    );
+    open(owner, undefined, "?historico=mudancas");
+    expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    await press("Limpar filtros");
+    expect(await screen.findByText("Nada registrado ainda")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    await waitFor(() => expect(asked).toEqual(["history", null, "record"]));
+  });
+});
+
+describe("moving, ending and removing", () => {
+  const EndingSheet = ({ ending, stage, onClose }: EndingRequest) => (
+    <button type="button" onClick={onClose}>
+      {ending} {stage.name}
+    </button>
+  );
+
+  it("moves to another open stage, and shows no ending while nobody handles it", async () => {
+    const moves: unknown[] = [];
+    server.use(
+      http.post("*/api/deals/:id/place", async ({ request }) => {
+        moves.push(await request.json());
+        deal = { ...openDeal, version: 5, stage_id: "documentacao" };
+        return answerDeal();
+      }),
+    );
+    open();
+    await press("Mover para");
+    const dialog = await screen.findByRole("dialog", { name: `Mover negócio de ${bia.name}` });
+    expect(within(dialog).queryByRole("radio", { name: "Fechado" })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Papelada" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mover" }));
+    expect(await screen.findByText(`Negócio de ${bia.name} movido para Papelada.`)).toBeInTheDocument();
+    expect(moves).toEqual([{ version: 4, stage_id: "documentacao", place: "first" }]);
+    expect(screen.queryByRole("button", { name: "Fechar negócio" })).not.toBeInTheDocument();
+  });
+
+  it("hands closing and reopening to the sheet of W4, only with the permission", async () => {
+    const { unmount } = open(owner, EndingSheet);
+    await press("Fechar negócio");
+    await press("close Fechado");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+    unmount();
+    deal = { ...openDeal, stage_id: "fechado", closed_on: "2026-12-22", missing: null };
+    const closed = open(owner, EndingSheet);
+    await press("Reabrir");
+    expect(await screen.findByRole("button", { name: "reopen Papelada" })).toBeInTheDocument();
+    closed.unmount();
+    open(assistant, EndingSheet);
+    await screen.findByText(/^Negócio fechado em/);
+    expect(screen.queryByRole("button", { name: "Reabrir" })).not.toBeInTheDocument();
+  });
+
+  it("removes the deal and goes back to the board", async () => {
+    server.use(http.delete("*/api/deals/:id", answerDeal));
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/negocios");
+  });
+});

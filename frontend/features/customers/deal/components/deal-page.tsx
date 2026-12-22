@@ -1,0 +1,250 @@
+"use client";
+
+import { ArrowLeft, Lock } from "lucide-react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ErrorState } from "@/components/shared/error-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
+import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
+import { ApiError } from "@/lib/api/client";
+import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
+import { dealsPath, useBackToDeals } from "./back-to-deals";
+import { ChecklistSection } from "./checklist-section";
+import { DealActions, type EndingSheetType } from "./deal-actions";
+import { DealDetails } from "./deal-details";
+import { DescriptionSection } from "./description-section";
+import { useFailureReport } from "./failure-report";
+import { FilesSection } from "./files-section";
+import { LeadsSection } from "./leads-section";
+import { isNearClosing } from "./missing";
+import { MissingSection } from "./missing-section";
+import { PartiesSection } from "./parties-section";
+import { PeopleSection } from "./people-section";
+import { PropertySection, type PropertyField } from "./property-section";
+import { TimelineSection } from "./timeline-section";
+import { useSheet } from "./use-sheet";
+
+const mainPartyOf = ({ parties }: Deal) => parties.find(({ is_main }) => is_main) ?? parties[0];
+const focusTitle = () => document.querySelector("h1")?.focus();
+
+export function DealPage({ id, EndingSheet }: { id: string; EndingSheet?: EndingSheetType }) {
+  const query = useDeal(id);
+  const stages = useStages();
+  const back = useBackToDeals();
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  const deal = gone ? undefined : query.data;
+  const customer = deal && mainPartyOf(deal)?.name;
+  const stage = stages.data?.find(({ id }) => id === deal?.stage_id);
+
+  function retry() {
+    focusTitle();
+    void query.refetch();
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={gone ? "Não encontramos este negócio" : (customer ?? "Negócio")}
+        description={
+          gone
+            ? "Ele pode ter sido removido ou unido a outro cadastro."
+            : deal && (deal.property_title || "Imóvel não informado")
+        }
+        before={
+          <Link
+            href={dealsPath}
+            onClick={back.onClick}
+            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary hover:underline md:h-auto"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Negócios
+          </Link>
+        }
+        details={deal && <DealDetails deal={deal} stage={stage} />}
+        actions={
+          deal &&
+          stage &&
+          stages.data && (
+            <DealActions
+              deal={deal}
+              customer={customer ?? ""}
+              stage={stage}
+              stages={stages.data}
+              EndingSheet={EndingSheet}
+            />
+          )
+        }
+      />
+      {gone && (
+        <Button asChild className="h-11 md:h-9">
+          <Link href={dealsPath}>Ver negócios</Link>
+        </Button>
+      )}
+      {!deal && !gone && query.isError && (
+        <ErrorState
+          description="Não foi possível carregar este negócio."
+          retrying={query.isFetching}
+          onRetry={retry}
+        />
+      )}
+      {deal && query.isRefetchError && (
+        <LoadFailure retrying={query.isFetching} onRetry={retry}>
+          Não foi possível atualizar.
+        </LoadFailure>
+      )}
+      {deal && stages.isLoadingError && (
+        <LoadFailure
+          retrying={stages.isFetching}
+          onRetry={() => {
+            focusTitle();
+            void stages.refetch();
+          }}
+        >
+          Não foi possível carregar as etapas.
+        </LoadFailure>
+      )}
+      {!deal && query.isPending && <LoadingRows rows={8} />}
+      {deal && <OpenDeal deal={deal} stages={stages.data} />}
+    </div>
+  );
+}
+
+function OpenDeal({ deal, stages }: { deal: Deal; stages: Stage[] | undefined }) {
+  const source = useFollowUpSource();
+  const canSeeDocuments = useCanSeeDocuments();
+  const propertyRef = useRef<HTMLHeadingElement>(null);
+  const partiesRef = useRef<HTMLHeadingElement>(null);
+  const propertySheet = useSheet(propertyRef);
+  const newParty = useSheet(partiesRef);
+  const [first, setFirst] = useState<PropertyField>();
+  const main = mainPartyOf(deal);
+  const { closed_on, id, missing, property_title } = deal;
+
+  function editProperty(opener: HTMLElement, field?: PropertyField) {
+    setFirst(field);
+    propertySheet.show(opener);
+  }
+
+  const sections = {
+    missing: { id: "falta-para-fechar", title: "Falta para fechar" },
+    followUps: { id: "proxima-acao", title: "Próxima ação" },
+    people: { id: "responsaveis", title: "Responsáveis e data" },
+    property: { id: "imovel", title: "Imóvel e valores" },
+    parties: { id: "participantes", title: "Participantes" },
+    leads: { id: "interesse", title: "Dados do interesse" },
+    files: { id: "arquivos", title: "Arquivos" },
+    description: { id: "descricao", title: "Descrição" },
+    checklist: { id: "checklist", title: "Checklist" },
+    timeline: { id: "historico", title: "Comentários e histórico" },
+    removal: { id: "remover", title: "Remover negócio" },
+  };
+  const shown = Object.entries(sections).filter(
+    ([name]) => (name !== "missing" || missing) && (name !== "files" || canSeeDocuments),
+  );
+
+  return (
+    <FollowUpProvider
+      source={source}
+      fixed={{ contact: main && { id: main.contact_id, name: main.name }, deal: { id, property_title } }}
+    >
+      {closed_on && (
+        <Alert role="note">
+          <Lock aria-hidden />
+          <AlertDescription className="text-foreground">
+            Negócio fechado em {formatDay(closed_on)}. Imóvel, valores e participantes estão bloqueados.
+          </AlertDescription>
+        </Alert>
+      )}
+      <SectionJump sections={shown.map(([, section]) => section)} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
+        {missing && (
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <MissingSection
+              {...sections.missing}
+              missing={missing}
+              near={isNearClosing(stages, deal.stage_id)}
+              onSolve={(field, opener) => {
+                if (field === "buyer") newParty.show(opener);
+                else if (field !== "closed_on") editProperty(opener, field === "value_cents" ? "value" : field);
+              }}
+            />
+          </div>
+        )}
+        <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <FollowUpsBlock {...sections.followUps} place={{ deal_id: id }} />
+          <PeopleSection {...sections.people} deal={deal} />
+          <PropertySection
+            {...sections.property}
+            deal={deal}
+            control={propertySheet}
+            first={first}
+            headingRef={propertyRef}
+            onEdit={editProperty}
+          />
+          <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
+          <LeadsSection {...sections.leads} deal={deal} />
+          {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
+        </div>
+        <div className="min-w-0 space-y-6 lg:col-start-1">
+          <DescriptionSection {...sections.description} deal={deal} />
+          <ChecklistSection {...sections.checklist} dealId={id} />
+          <TimelineSection {...sections.timeline} dealId={id} />
+          <RemovalSection {...sections.removal} deal={deal} />
+        </div>
+      </div>
+    </FollowUpProvider>
+  );
+}
+
+function RemovalSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { remove } = useDealWrites(deal.id);
+  const report = useFailureReport(deal.id);
+  const { leave } = useBackToDeals();
+
+  async function confirmRemoval() {
+    try {
+      await remove();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) {
+        await report(error);
+        return;
+      }
+    }
+    toast.success("Negócio removido.");
+    leave();
+  }
+
+  return (
+    <RecordSection {...section} headingRef={headingRef}>
+      {deal.closed_on ? (
+        <p className="text-sm text-muted-foreground">Para remover, reabra o negócio antes.</p>
+      ) : (
+        <ConfirmDialog
+          trigger={
+            <Button variant="outline" className="h-11 w-fit text-destructive md:h-9">
+              Remover negócio
+            </Button>
+          }
+          title="Remover este negócio?"
+          description="O cartão sai do quadro. Os clientes continuam cadastrados."
+          confirmLabel="Remover negócio"
+          onConfirm={() => void confirmRemoval()}
+          headingRef={headingRef}
+        />
+      )}
+    </RecordSection>
+  );
+}

@@ -1,0 +1,182 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { rowAfter } from "@/features/customers/shared/components/focus-next";
+import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useDealWrites, type Deal, type DealParty } from "../api/use-deal";
+import { DealSheet } from "./deal-sheet";
+import { EditButton } from "./edit-button";
+import { useFailureReport } from "./failure-report";
+import { personFieldLabel } from "./missing";
+import { NewPartyForm, PartyRoleForm, toPartyBody, type Customer } from "./party-forms";
+import { useSheet, type SheetControl } from "./use-sheet";
+
+const rowId = (contactId: string) => `participante-${contactId}`;
+
+function useMainChange(parties: DealParty[]) {
+  const main = parties.find(({ is_main }) => is_main);
+  const [known, setKnown] = useState(main?.contact_id);
+  const [message, setMessage] = useState("");
+  if (main && main.contact_id !== known) {
+    setKnown(main.contact_id);
+    setMessage(`${main.name} agora é o cliente principal.`);
+  }
+  return message;
+}
+
+export function PartiesSection({
+  deal,
+  adding,
+  headingRef,
+  ...section
+}: {
+  id: string;
+  title: string;
+  deal: Deal;
+  adding: SheetControl;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+}) {
+  const { parties, closed_on } = deal;
+  const [changing, setChanging] = useState<DealParty>();
+  const [registered, setRegistered] = useState<Customer | null>(null);
+  const role = useSheet(headingRef);
+  const landingRef = useRef<HTMLElement>(null);
+  const mainChange = useMainChange(parties);
+
+  useEffect(() => {
+    if (!landingRef.current || document.activeElement !== document.body) return;
+    landingRef.current.focus();
+    landingRef.current = null;
+  }, [parties]);
+
+  return (
+    <RecordSection {...section} headingRef={headingRef}>
+      <ul className="divide-y">
+        {parties.map((party) => (
+          <PartyRow
+            key={party.contact_id}
+            party={party}
+            deal={deal}
+            headingRef={headingRef}
+            landingRef={landingRef}
+            onChangeRole={(opener) => {
+              setChanging(party);
+              role.show(opener);
+            }}
+          />
+        ))}
+      </ul>
+      <p role="status" aria-live="polite" className="text-sm empty:sr-only">
+        {mainChange}
+      </p>
+      {!closed_on && parties.length === 1 && (
+        <p className="text-sm text-muted-foreground">O negócio precisa de pelo menos uma pessoa.</p>
+      )}
+      {!closed_on && (
+        <Button
+          variant="outline"
+          className="h-11 w-fit md:h-9"
+          onClick={(event) => {
+            setRegistered(null);
+            adding.show(event.currentTarget);
+          }}
+        >
+          Adicionar participante
+        </Button>
+      )}
+      <DealSheet title="Adicionar participante" deal={deal} control={adding}>
+        {(props) => (
+          <NewPartyForm
+            {...props}
+            registered={registered}
+            onRegistered={setRegistered}
+            onAdded={(contactId) => {
+              setRegistered(null);
+              adding.landOn(() => document.getElementById(rowId(contactId)));
+            }}
+          />
+        )}
+      </DealSheet>
+      {changing && (
+        <DealSheet title={`Papel de ${changing.name}`} deal={deal} control={role}>
+          {(props) => <PartyRoleForm {...props} contactId={changing.contact_id} />}
+        </DealSheet>
+      )}
+    </RecordSection>
+  );
+}
+
+function PartyRow({
+  party: { contact_id, is_main, name, role, whatsapp },
+  deal,
+  headingRef,
+  landingRef,
+  onChangeRole,
+}: {
+  party: DealParty;
+  deal: Deal;
+  headingRef: React.RefObject<HTMLElement | null>;
+  landingRef: React.RefObject<HTMLElement | null>;
+  onChangeRole: (opener: HTMLElement) => void;
+}) {
+  const rowRef = useRef<HTMLLIElement>(null);
+  const { update } = useDealWrites(deal.id);
+  const report = useFailureReport(deal.id);
+  const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields;
+
+  async function remove() {
+    const row = rowRef.current;
+    if (!row) return;
+    landingRef.current = rowAfter(row) ?? headingRef.current;
+    try {
+      const parties = toPartyBody(deal.parties).filter((party) => party.contact_id !== contact_id);
+      await update(deal.version, { parties });
+    } catch (error) {
+      await report(error);
+      return;
+    }
+    toast.success("Participante removido do negócio.");
+  }
+
+  return (
+    <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
+      <div className="space-y-1">
+        <p className="flex flex-wrap items-center gap-2">
+          <Link href={`/clientes/${contact_id}`} className="min-w-0 font-semibold text-primary underline wrap-anywhere">
+            {name}
+          </Link>
+          {is_main && <Badge variant="secondary">Principal</Badge>}
+        </p>
+        <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+          <span>{partyRoleLabels[role]}</span>
+          <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>
+        </p>
+        {missing && missing.length > 0 && (
+          <p>Falta: {missing.map((field) => personFieldLabel(field, missing)).join(", ")}</p>
+        )}
+      </div>
+      {!deal.closed_on && (
+        <div className="flex flex-wrap gap-2">
+          <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />
+          {deal.parties.length > 1 && (
+            <ConfirmDialog
+              trigger={<EditButton label="Remover do negócio" of={`: ${name}`} />}
+              title={`Remover ${name} deste negócio?`}
+              description="O cadastro do cliente continua."
+              confirmLabel="Remover"
+              onConfirm={() => void remove()}
+              headingRef={landingRef}
+            />
+          )}
+        </div>
+      )}
+    </li>
+  );
+}

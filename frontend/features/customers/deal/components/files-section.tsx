@@ -1,0 +1,116 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ExternalLink } from "lucide-react";
+import { useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { FormField } from "@/components/shared/form-field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useFiles } from "@/features/customers/shared/api/use-files";
+import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
+import { FileList } from "@/features/customers/shared/components/file-list";
+import { RecordBlock } from "@/features/customers/shared/components/record-block";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useDealWrites, type Deal } from "../api/use-deal";
+import { contractSchema } from "../schemas/deal";
+import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
+import { EditButton } from "./edit-button";
+import { useSheet } from "./use-sheet";
+
+export function FilesSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [chosen, setChosen] = useState("");
+  const { query, uploadTo, reload, remove } = useFiles({ deal_id: deal.id });
+  const owner = deal.parties.find(({ contact_id }) => contact_id === chosen)?.contact_id;
+  return (
+    <RecordSection {...section} headingRef={headingRef}>
+      <Contract deal={deal} headingRef={headingRef} />
+      <RecordBlock query={query} headingRef={headingRef}>
+        {(files) => (
+          <>
+            <FileList
+              files={files}
+              headingRef={headingRef}
+              onRemove={remove}
+              onGone={reload}
+              details={(file) => {
+                const name = deal.parties.find(({ contact_id }) => contact_id === file.contact_id)?.name;
+                return name && <p className="text-muted-foreground wrap-anywhere">De {name}</p>;
+              }}
+            />
+            <div className="border-t pt-4">
+              <DocumentUpload savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
+                <FormField label="De quem é?">
+                  {(control) => (
+                    <NativeSelect {...control} value={owner ?? ""} onChange={(event) => setChosen(event.target.value)}>
+                      <NativeSelectOption value="">Do negócio</NativeSelectOption>
+                      {deal.parties.map(({ contact_id, name }) => (
+                        <NativeSelectOption key={contact_id} value={contact_id}>
+                          {name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  )}
+                </FormField>
+              </DocumentUpload>
+            </div>
+          </>
+        )}
+      </RecordBlock>
+    </RecordSection>
+  );
+}
+
+function Contract({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<HTMLElement | null> }) {
+  const edit = useSheet(headingRef);
+  const { contract_url } = deal;
+  return (
+    <div className="space-y-2 border-b pb-4 text-sm">
+      <h3 className="font-semibold">Link do contrato</h3>
+      {contract_url?.startsWith("https://") ? (
+        <a
+          href={contract_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-11 w-fit items-center gap-1 text-primary underline md:min-h-6"
+        >
+          Abrir contrato <span className="sr-only">(nova aba)</span>
+          <ExternalLink className="size-4 shrink-0" aria-hidden />
+        </a>
+      ) : (
+        <p className="text-muted-foreground">Não informado</p>
+      )}
+      <EditButton of="link do contrato" onClick={(event) => edit.show(event.currentTarget)} />
+      <DealSheet title="Editar link do contrato" deal={deal} control={edit}>
+        {(props) => <ContractForm {...props} />}
+      </DealSheet>
+    </div>
+  );
+}
+
+function ContractForm(props: DealFormProps) {
+  const { deal } = props;
+  const { update } = useDealWrites(deal.id);
+  const form = useForm({
+    resolver: zodResolver(contractSchema),
+    defaultValues: { contract_url: deal.contract_url ?? "" },
+  });
+  return (
+    <DealForm
+      {...props}
+      form={form}
+      save={({ contract_url }) => update(deal.version, { contract_url: contract_url || null })}
+    >
+      <FormField
+        label="Link do contrato (opcional)"
+        help="Exemplo: https://exemplo.com/contrato"
+        error={form.formState.errors.contract_url?.message}
+      >
+        {(control) => (
+          <Input {...control} {...form.register("contract_url")} type="url" inputMode="url" autoComplete="off" />
+        )}
+      </FormField>
+    </DealForm>
+  );
+}

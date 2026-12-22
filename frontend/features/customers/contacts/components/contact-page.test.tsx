@@ -140,6 +140,13 @@ describe("data", () => {
     expect(await within(await section("Perfil e origem")).findByText("Lançamento")).toBeInTheDocument();
   });
 
+  it("goes to the section of the address, as the links of a deal ask", async () => {
+    window.location.hash = "#endereco";
+    open();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Endereço" })).toHaveFocus());
+    window.history.replaceState(null, "", "/");
+  });
+
   it("says when the customer is gone or could not be loaded", async () => {
     server.use(http.get("*/api/contacts/:id", () => refuse(422), { once: true }));
     open();
