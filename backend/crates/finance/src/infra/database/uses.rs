@@ -2,11 +2,18 @@ use shared_kernel::UseCaseError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-pub const BOOK_USES: &[&str] = &["SELECT EXISTS (SELECT 1 FROM finance.entries \
-     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)"];
+pub const BOOK_USES: &[&str] = &[
+    "SELECT EXISTS (SELECT 1 FROM finance.entries \
+     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
+    "SELECT EXISTS (SELECT 1 FROM finance.recurring_charges \
+     WHERE workspace_id = $1 AND book_id = $2)",
+];
 
-pub const CATEGORY_USES: &[&str] =
-    &["SELECT EXISTS (SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND category_id = $2)"];
+pub const CATEGORY_USES: &[&str] = &[
+    "SELECT EXISTS (SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND category_id = $2)",
+    "SELECT EXISTS (SELECT 1 FROM finance.recurring_charges \
+     WHERE workspace_id = $1 AND category_id = $2)",
+];
 
 pub async fn is_used(
     conn: &mut PgConnection,
@@ -38,6 +45,7 @@ mod tests {
         "accounts",
         "cards",
         "categories",
+        "charge_payments",
         "opening_balances",
         "subcategories",
     ];

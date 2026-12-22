@@ -64,7 +64,7 @@ impl StoredRecord for CategoryData {
             && is_used(conn, CATEGORY_USES, before.workspace_id(), before.id()).await?
         {
             return Err(UseCaseError::Refused(
-                "Esta categoria tem lançamentos. O grupo e o risco não mudam, porque alterariam \
+                "Esta categoria já está em uso. O grupo e o risco não mudam, porque alterariam \
                  os totais passados."
                     .into(),
             ));
