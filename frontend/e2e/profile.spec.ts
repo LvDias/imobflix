@@ -30,6 +30,7 @@ async function mockProfile(page: Page, profile: Profile) {
 }
 
 async function expectAccessible(page: Page, width: number) {
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
