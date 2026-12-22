@@ -46,6 +46,7 @@ mod tests {
         "cards",
         "categories",
         "charge_payments",
+        "invoice_payments",
         "opening_balances",
         "subcategories",
     ];

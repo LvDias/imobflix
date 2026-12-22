@@ -187,6 +187,16 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.
   - The audit says that the bank and the last 4 digits of an account or card changed, not what they are.
 
+- **Invoices (3B4), all reversible.** backend-dev.
+  - An invoice is identified by its closing date. The month of the due date is only its name, because two invoices can be due in the same month (closing 30 and due 31, in February and March).
+  - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
+  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move.
+  - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - An invoice that closed with nothing in it has no state.
+  - Two payments of the same invoice are undone one at a time.
+  - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
+  - The entries of an invoice come all at once, without pages, because it is paid as a whole.
+
 ### Finance base (3B), all reversible. backend-dev.
 
 - Access to a book belongs to the membership, not to the user, so an invitation after a removal starts from zero without finance listening to `auth`.
