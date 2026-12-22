@@ -1,4 +1,5 @@
 mod amount;
+mod asset_kind;
 mod billing_day;
 mod charge_schedule;
 mod entry_options;
@@ -10,6 +11,7 @@ mod starting_categories;
 pub mod text;
 
 pub use amount::Amount;
+pub use asset_kind::AssetKind;
 pub use billing_day::BillingDay;
 pub use charge_schedule::ChargeSchedule;
 pub(crate) use entry_options::text_enum;

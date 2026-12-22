@@ -4,6 +4,9 @@ mod charge_repository;
 mod entry_list_repository;
 mod entry_repository;
 mod invoice_repository;
+mod loan_payment_repository;
+mod net_worth_repository;
+mod position_repository;
 mod report_repository;
 
 pub use book_repository::{BookAccessRow, BookChange, BookRepository, BookViewer, NewBook};
@@ -12,4 +15,7 @@ pub use charge_repository::{ChargeChange, ChargeRepository, PaymentChange};
 pub use entry_list_repository::{EntryFilter, EntryListRepository, EntryPage, EntrySearch};
 pub use entry_repository::EntryRepository;
 pub use invoice_repository::{BilledDay, InvoiceRepository};
+pub use loan_payment_repository::{LoanChange, LoanPaymentChange, LoanPaymentRepository};
+pub use net_worth_repository::NetWorthRepository;
+pub use position_repository::PositionRepository;
 pub use report_repository::ReportRepository;

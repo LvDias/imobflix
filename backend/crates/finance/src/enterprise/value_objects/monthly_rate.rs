@@ -1,6 +1,7 @@
 use std::fmt;
 
-use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::{Decimal, RoundingStrategy};
 use shared_kernel::UseCaseError;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,12 +36,38 @@ impl MonthlyRate {
         self.0
     }
 
+    pub fn interest_on(self, cents: i64) -> i64 {
+        whole_cents(Decimal::from(cents) * self.fraction())
+    }
+
+    pub fn present_value(self, installment: i64, remaining: u16) -> i64 {
+        let factor = Decimal::ONE + self.fraction();
+        let mut value = Decimal::from(installment);
+        let mut sum = Decimal::ZERO;
+        for _ in 0..remaining {
+            value /= factor;
+            sum += value;
+        }
+        whole_cents(sum)
+    }
+
+    fn fraction(self) -> Decimal {
+        self.0 / Decimal::ONE_HUNDRED
+    }
+
     fn invalid(field: &str) -> UseCaseError {
         UseCaseError::validation(
             field,
             "Informe uma taxa de 0 a 100%, com até 4 casas decimais.",
         )
     }
+}
+
+fn whole_cents(value: Decimal) -> i64 {
+    value
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .to_i64()
+        .unwrap_or(i64::MAX)
 }
 
 impl fmt::Display for MonthlyRate {
@@ -58,6 +85,7 @@ impl fmt::Debug for MonthlyRate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enterprise::value_objects::Amount;
 
     #[test]
     fn keeps_the_exact_decimal_and_answers_it_as_text() {
@@ -84,5 +112,33 @@ mod tests {
                 .error;
             assert_eq!(error.field.as_deref(), Some("monthly_rate"), "{value}");
         }
+    }
+
+    #[test]
+    fn interest_is_rounded_to_the_cent_half_up() {
+        for (rate, cents, expected) in [
+            ("12.5", 95_000, 11_875),
+            ("0.5", 100, 1),
+            ("0.49", 100, 0),
+            ("0", 95_000, 0),
+            ("100", Amount::MAX_CENTS, Amount::MAX_CENTS),
+        ] {
+            let rate = MonthlyRate::parse("monthly_rate", rate).unwrap();
+            assert_eq!(rate.interest_on(cents), expected, "{rate}");
+        }
+    }
+
+    #[test]
+    fn present_value_stays_exact_at_the_limits() {
+        let value = |rate, installment, remaining| {
+            MonthlyRate::parse("monthly_rate", rate)
+                .unwrap()
+                .present_value(installment, remaining)
+        };
+        assert_eq!(value("10", 11_000, 1), 10_000);
+        assert_eq!(value("1.5", 125_000, 18), 1_959_070);
+        assert_eq!(value("1.5", 125_000, 0), 0);
+        assert_eq!(value("0", Amount::MAX_CENTS, 600), Amount::MAX_CENTS * 600);
+        assert_eq!(value("100", Amount::MAX_CENTS, 600), Amount::MAX_CENTS);
     }
 }

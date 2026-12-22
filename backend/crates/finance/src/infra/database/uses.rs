@@ -7,6 +7,12 @@ pub const BOOK_USES: &[&str] = &[
      WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
     "SELECT EXISTS (SELECT 1 FROM finance.recurring_charges \
      WHERE workspace_id = $1 AND book_id = $2)",
+    "SELECT EXISTS (SELECT 1 FROM finance.card_debts \
+     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
+    "SELECT EXISTS (SELECT 1 FROM finance.loans \
+     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
+    "SELECT EXISTS (SELECT 1 FROM finance.assets \
+     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
 ];
 
 pub const CATEGORY_USES: &[&str] = &[
@@ -47,6 +53,7 @@ mod tests {
         "categories",
         "charge_payments",
         "invoice_payments",
+        "loan_payments",
         "opening_balances",
         "subcategories",
     ];

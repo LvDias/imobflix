@@ -259,6 +259,17 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
 - A charge is ended and never removed. Its book then cannot be removed either.
 
+### Debts, assets and net worth (3B8), all reversible. backend-dev.
+
+- The expense of a loan installment has the form of payment "Outro", because the sheet does not ask for it, and the description "Carro (13/48)".
+- A loan goes up to 600 installments, the same limit as the payoff plan.
+- A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
+- The number of paid installments may be corrected by hand, but not below the last one recorded here.
+- The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+- In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty.
+- A removed card stays, with its name, in the debt that already used it.
+- Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
