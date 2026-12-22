@@ -26,7 +26,7 @@ Compare each category's spending with its monthly limit, and see how many months
 - "Faltam R$ 12.000,00" or `CircleCheck` "Meta atingida".
 - How it is counted, always visible: "Conta os investimentos de baixo risco efetivados até hoje. Gasto médio usado: R$ 5.000,00 por mês, dos últimos 12 meses completos." ("dos {N} meses completos deste livro" in a newer book)
 - "Alterar meta": sheet with "Meses de gastos" (number, 1 to 60; starts at 6).
-- **No complete month yet** (criterion 55): "Ainda não dá para calcular a meta. Ela aparece depois do primeiro mês completo de lançamentos." with the amount saved and no bar.
+- **No complete month yet** (criterion 55): "Ainda não dá para calcular a meta. Ela aparece depois do primeiro mês completo de gastos." with the amount saved and no bar.
 - **Nothing saved:** `R$ 0,00` and "Lance um investimento de baixo risco para começar a reserva."
 
 ## Layout
