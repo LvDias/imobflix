@@ -15,7 +15,9 @@ export function staysOutOfAddress(text: string) {
   const code = text.replace(/[.\-/]/g, "");
   if (/^[a-z\d]{9,14}$/i.test(code) && /\d/.test(code) && /[a-z]/i.test(code)) return true;
   const phone = /^\+?[\d\s()-]+$/.test(text) && (/^[+(]/.test(text) || /^\d{2}9\d{8}$/.test(digits));
-  return digits.length >= 9 && !phone;
+  if (phone) return false;
+  if (/^\d[\d.\-/\s]*$/.test(text) || /^\d[\da-z.\-/]*$/i.test(text)) return true;
+  return digits.length >= 9;
 }
 
 export function searchRefusal(text: string, canSeeDocuments: boolean) {

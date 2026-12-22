@@ -13,9 +13,15 @@ describe("staysOutOfAddress", () => {
     "529982247",
     "Bia 529.982.247-25",
     "62999989970",
+    "5",
+    "529",
+    "529.9",
+    "99999",
+    "12ABC",
+    "12.ABC.3",
   ])("keeps %s out", (text) => expect(staysOutOfAddress(text)).toBe(true));
 
-  it.each(["Bia", "bia@exemplo.com", "bia1985@exemplo.com", "Residencial 12", "62999990000", "(62) 99999-0000", "(62) 3222-1111", "+55 62 3222-1111", "+351912345678", "99999", ""])(
+  it.each(["Bia", "bia@exemplo.com", "bia1985@exemplo.com", "Residencial 12", "62999990000", "(62) 99999-0000", "(62) 3222-1111", "+55 62 3222-1111", "+351912345678", "12 de outubro", "Apto 101", ""])(
     "lets %s in",
     (text) => expect(staysOutOfAddress(text)).toBe(false),
   );
