@@ -65,12 +65,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
     let encryption = config.auth.keys.encryption();
+    let storage = Arc::new(PublicUrlStorage::new(config.storage));
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
         config.gateways.email,
         config.gateways.whatsapp,
-        Arc::new(PublicUrlStorage::new(config.storage)),
+        storage.clone(),
     );
     let customers = CustomersContext {
         pool: pool.clone(),
@@ -78,9 +79,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
+        storage,
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
+    tokio::spawn(customers::clean_up(customers.clone()));
     let router = http::router(pool, auth, customers);
     axum::serve(
         listener,

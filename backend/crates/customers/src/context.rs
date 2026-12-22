@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::Encryption;
+use shared_kernel::{Encryption, Storage};
 use sqlx::PgPool;
 
 use crate::application::ports::{Limits, MemberDirectory};
@@ -12,4 +12,5 @@ pub struct CustomersContext {
     pub members: Arc<dyn MemberDirectory>,
     pub limits: Arc<dyn Limits>,
     pub deal_stopped_after_days: i64,
+    pub storage: Arc<dyn Storage>,
 }

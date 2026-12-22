@@ -32,6 +32,18 @@ Taken by the developer of the task, except the first; all reversible.
 - **Birthdays go from today to 30 days ahead,** without companies. Who was born on February 29 also turns a year older on the 28th in common years, so that the record and the agenda agree.
 - **Saving without changing anything** writes no version and no audit record.
 
+## 2026-12-22 — Phase 2, files (C4)
+
+Taken by the developer of the task; all reversible.
+
+- **The keys of the file kinds are the ones of the frontend** (`proof_of_address`, `proof_of_income`). The table changed, because nothing had written to it yet.
+- **The file name goes in a header, not in the address,** so that it does not reach a log.
+- **Opening a file is only for the web channel and limited to 60 per person per hour,** like the reveal of CPF and RG (30), and counted apart.
+- **Removing a file also erases its name,** because the screen promises that it is erased for good.
+- **The cleanup deletes unused files after 12 hours, every 6 hours,** so that even one failed attempt fits in the day of criterion 58.
+- **The proxy accepts bodies up to 21 MB** (it was 11 MB). Each route keeps its own limit in the API.
+- **Open:** a file sent only to a deal stays in the bucket after the deal is removed, out of reach.
+
 ## 2026-12-22 — Phase 2, customers base (C0)
 
 Taken by the developer of the task; all reversible.

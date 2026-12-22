@@ -4,8 +4,8 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityTarget, Contact, ContactData, Deal, DealParty, FollowUp,
-    Lead, Stage,
+    Activity, ActivityContent, ActivityTarget, Contact, ContactData, ContactDocument, Deal,
+    DealParty, FollowUp, Lead, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse};
 
@@ -266,6 +266,22 @@ fn follow_up_fields(follow_up: &FollowUp) -> Fields {
                 .map_or(Value::Null, |_| json!(true)),
         ),
     ]
+}
+
+pub fn contact_document_event(
+    actor: &Actor,
+    action: AuditAction,
+    document: &ContactDocument,
+) -> Result<OutboxEvent, UseCaseError> {
+    let data = document.data();
+    let mut changes = AuditChanges::new().value("kind", data.kind.as_str());
+    for (field, id) in [("contact_id", data.contact_id), ("deal_id", data.deal_id)] {
+        if let Some(id) = id {
+            changes = changes.value(field, id.to_string());
+        }
+    }
+    AuditEntry::new(actor, action, "contact_document", document.id(), changes)
+        .into_event(actor.workspace_id())
 }
 
 fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {

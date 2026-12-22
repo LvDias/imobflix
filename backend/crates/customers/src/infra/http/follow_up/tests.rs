@@ -4,7 +4,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
+use shared_kernel::{Actor, InMemoryStorage, PageRequest, UseCaseError, clock};
 use sqlx::PgPool;
 use time::macros::{date, datetime, time};
 use time::{Date, Time};
@@ -45,6 +45,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         members: Arc::new(directory),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 30,
+        storage: Arc::new(InMemoryStorage::default()),
     };
     super::router(&context).merge(crate::infra::http::activity::router(&context))
 }

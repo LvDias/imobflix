@@ -4,7 +4,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, clock};
+use shared_kernel::{Actor, InMemoryStorage, clock};
 use sqlx::PgPool;
 use time::Duration;
 use time::format_description::well_known::Rfc3339;
@@ -47,6 +47,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         members: Arc::new(members),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 30,
+        storage: Arc::new(InMemoryStorage::default()),
     })
 }
 

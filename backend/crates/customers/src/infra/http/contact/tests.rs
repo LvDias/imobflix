@@ -4,7 +4,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::Actor;
+use shared_kernel::{Actor, InMemoryStorage};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -25,6 +25,7 @@ async fn app(pool: &PgPool) -> Router {
         members: Arc::new(InMemoryMemberDirectory::default()),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
+        storage: Arc::new(InMemoryStorage::default()),
     })
 }
 

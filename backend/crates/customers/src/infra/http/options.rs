@@ -3,8 +3,8 @@ use time::Date;
 use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, LeadIntent, LeadSource, LegalBasis, LossReason, MaritalStatus,
-    PartyRole, PropertyUse, RecordKind, StageKind,
+    ContactProfile, ContactType, DocumentKind, LeadIntent, LeadSource, LegalBasis, LossReason,
+    MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
 };
 
 macro_rules! option_dtos {
@@ -44,6 +44,9 @@ option_dtos! {
     LeadIntentDto = LeadIntent { Buy, Sell }
     LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
     PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }
+    DocumentKindDto = DocumentKind {
+        Identity, Cpf, ProofOfAddress, ProofOfIncome, MaritalStatus, Contract, Other
+    }
     PropertyUseDto = PropertyUse { Residential, Commercial }
     RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }

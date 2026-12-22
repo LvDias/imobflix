@@ -132,6 +132,7 @@ fn router_with(
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
+        storage: Arc::new(InMemoryStorage::default()),
     };
     http::router(pool, auth, customers)
 }
@@ -326,6 +327,9 @@ fn openapi_documents_every_route() {
         "/api/follow-ups",
         "/api/follow-ups/{id}",
         "/api/follow-ups/{id}/complete",
+        "/api/contact-documents",
+        "/api/contact-documents/{id}",
+        "/api/contact-documents/{id}/reveals",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

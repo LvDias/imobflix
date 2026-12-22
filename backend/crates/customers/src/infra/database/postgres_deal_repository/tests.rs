@@ -1,4 +1,4 @@
-use shared_kernel::{Actor, AuditAction};
+use shared_kernel::{Actor, AuditAction, InMemoryStorage};
 use sqlx::PgPool;
 
 use super::*;
@@ -356,6 +356,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
         encryption: encryption(),
         members: Arc::new(members),
         deal_stopped_after_days: 7,
+        storage: Arc::new(InMemoryStorage::default()),
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };
     let app: Router = crate::infra::http::router(&context);

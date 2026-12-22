@@ -55,6 +55,17 @@ These functions take a connection, so that an area composes them in its own tran
 - **Removal** is refused only by a live deal or file. Follow-ups, activities and labels stay on the removed contact: whoever lists them joins `contacts` with `deleted_at IS NULL`.
 - The deals of the record come from `GET /deals?contact_id=` (C2), and labels are written by C5. Days to close ("prazo") needs the close date and belongs to C6.
 
+## Files (C4)
+
+- **Routes:** `GET /contact-documents?contact_id=` or `?deal_id=` (one of them; every file, newest first), `POST /contact-documents?kind=&contact_id=&deal_id=`, `DELETE /contact-documents/{id}`, `POST /contact-documents/{id}/reveals` → `{ data: { url } }`. All need `customer:document`.
+- **Kinds,** the same keys as `documentKindLabels` of the frontend: `identity`, `cpf`, `proof_of_address`, `proof_of_income`, `marital_status`, `contract`, `other`.
+- **Sending:** the body is the raw file, like the profile photo. The name goes in the header `X-File-Name`, as `encodeURIComponent(file.name)`, never in the address, which may reach a log. With `contact_id` and `deal_id` the contact must be in the deal (422 on `deal_id`). A refused file, or the 51st, is 422 on `file`. The permission is checked before the body is read.
+- **Opening** is only for the web channel, writes a `revealed` audit record and is limited to 60 per person per hour, apart from the limit of CPF and RG. The link lasts 2 minutes.
+- **Cancelled upload:** the row is written after the file is in the bucket, so whatever the list shows can be opened. A cancel that arrives late leaves the file saved: the client reloads the list.
+- **Bucket:** the key is `contact-documents/<document id>.<extension>`, without the name. A failed save never deletes the file, because the row may have been written; the cleanup does. It runs at startup and every 6 hours and deletes what is older than 12 hours and has no live row of the same workspace. It finds workspaces by `contacts`: a file always has a contact, or a deal with one.
+- **Removing** erases the name and the file at once. Whoever removes a file another way (C8) sets `deleted_at` and `file_name = ''`; the cleanup takes the object.
+- A merge (C8) may leave more than 50 files in a contact: the list returns them all, and only sending is refused. A file sent only to a deal disappears from the API when the deal is removed, but stays in the bucket.
+
 ## People
 
 `MemberDirectory::list(workspace_id)` returns every person who is or was in the workspace, once, with `is_active` and `is_owner`. The database keeps `user_id` (the one of the `Actor`); the API receives and returns the member's `id`, the same of `GET /members`. Accept only active members in a body. A name of someone who left still comes from here. "Owner or admin" is `customer:manage`.
@@ -71,7 +82,7 @@ These functions take a connection, so that an area composes them in its own tran
 
 1. Folders of the area in `application/usecases/<area>`, `application/repositories/{traits,fakes}`, `infra/database/postgres_<area>_repository.rs`, `infra/http/<area>/mod.rs` with `router(&CustomersContext)` and `ApiDoc`.
 2. One line in each `mod.rs`, and in `infra/http/mod.rs` one `.merge(<area>::router(context))` and one `.merge_from(<area>::ApiDoc::openapi())`. These lines are the only expected conflicts; keep both sides.
-3. What the area needs from outside goes in a public field of `CustomersContext`, filled in `app/src/main.rs` and in `router_with` of `app/src/tests.rs`: `storage` (C4). `limits` exists: `context.limits.reserve(&[(Limit { scope, max, window }, subject)])` admits all or none, over a rolling window of at most 2 days, and answers 429. The scope is `customers.<name>`; in tests use `InMemoryLimits`.
+3. What the area needs from outside goes in a public field of `CustomersContext`, filled in `app/src/main.rs` and in `router_with` of `app/src/tests.rs`. `storage` (the private bucket) and `limits` exist: `context.limits.reserve(&[(Limit { scope, max, window }, subject)])` admits all or none, over a rolling window of at most 2 days, and answers 429. The scope is `customers.<name>`; in tests use `InMemoryLimits`.
 4. The router already runs under `auth::resolve_client_ip`, so a handler may take `ClientIp`.
 5. `lib.rs` allows dead code outside tests while areas are missing. C8 removes that line.
 
