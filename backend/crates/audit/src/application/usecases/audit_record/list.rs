@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
 use crate::application::repositories::traits::{AuditRecordFilter, AuditRecordRepository};
-use crate::application::usecases::audit_record::get::READ_PERMISSION;
+use crate::application::usecases::audit_record::get::{READ_FINANCE_PERMISSION, READ_PERMISSION};
 use crate::enterprise::entities::AuditRecord;
 
 const MAX_ENTITY_LENGTH: usize = 64;
@@ -46,7 +46,12 @@ impl ListAuditRecordsUseCase {
 
         let (data, total) = self
             .audit_record_repository
-            .list(actor.workspace_id(), &request.filter, request.page)
+            .list(
+                actor.workspace_id(),
+                &request.filter,
+                actor.require(READ_FINANCE_PERMISSION).is_ok(),
+                request.page,
+            )
             .await?;
 
         Ok(ListAuditRecordsResponse {
@@ -60,7 +65,9 @@ impl ListAuditRecordsUseCase {
 mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryAuditRecordRepository;
-    use crate::application::usecases::audit_record::test_support::{data, nobody, reader};
+    use crate::application::usecases::audit_record::test_support::{
+        data, finance_reader, nobody, reader,
+    };
     use shared_kernel::clock;
     use time::Duration;
     use uuid::Uuid;
@@ -172,5 +179,31 @@ mod tests {
             .unwrap();
 
         assert_eq!(error.status().as_u16(), 403);
+    }
+
+    #[tokio::test]
+    async fn finance_records_leave_the_list_and_its_total_without_finance_manage() {
+        let repository = Arc::new(InMemoryAuditRecordRepository::default());
+        let workspace_id = Uuid::now_v7();
+        for entity in ["property", "finance.entry"] {
+            let record = AuditRecord::new(data(workspace_id, entity, clock::now())).unwrap();
+            repository.insert(&record).await.unwrap();
+        }
+        let use_case = ListAuditRecordsUseCase::new(repository);
+
+        for (actor, total) in [(reader(workspace_id), 1), (finance_reader(workspace_id), 2)] {
+            let response = use_case
+                .handle(
+                    &actor,
+                    ListAuditRecordsRequest {
+                        filter: AuditRecordFilter::default(),
+                        page: PageRequest::default(),
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.meta.total, total);
+            assert_eq!(response.data.len() as u64, total);
+        }
     }
 }

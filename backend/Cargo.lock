@@ -2134,6 +2134,7 @@ name = "shared_kernel"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "aws-sdk-s3",
  "axum",
  "serde",

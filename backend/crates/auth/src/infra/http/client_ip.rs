@@ -1,47 +1,15 @@
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 
-use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::HeaderMap;
-use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::Response;
 use ipnet::IpNet;
-use shared_kernel::UseCaseError;
+pub use shared_kernel::ClientIp;
 
 use crate::context::AuthContext;
 
 const FORWARDED_FOR: &str = "x-forwarded-for";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClientIp {
-    Address(IpAddr),
-    InvalidForwarded,
-}
-
-impl ClientIp {
-    pub fn limit_subject(&self) -> String {
-        match self {
-            ClientIp::InvalidForwarded => "invalid-forwarded".to_string(),
-            ClientIp::Address(IpAddr::V4(address)) => address.to_string(),
-            ClientIp::Address(IpAddr::V6(address)) => {
-                let [a, b, c, d, ..] = address.segments();
-                Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0).to_string()
-            }
-        }
-    }
-}
-
-impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
-    type Rejection = UseCaseError;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        parts
-            .extensions
-            .get::<ClientIp>()
-            .copied()
-            .ok_or_else(|| UseCaseError::Internal("client address is unavailable".into()))
-    }
-}
 
 pub async fn resolve_client_ip(
     State(context): State<AuthContext>,
@@ -152,14 +120,6 @@ mod tests {
             resolve("10.0.0.2", &[b"\xff\xfe, 198.51.100.1".as_slice()]),
             "198.51.100.1"
         );
-    }
-
-    #[test]
-    fn ipv6_clients_are_limited_by_their_64_bit_network() {
-        let subject = |address: &str| ClientIp::Address(address.parse().unwrap()).limit_subject();
-        assert_eq!(subject("192.0.2.1"), "192.0.2.1");
-        assert_eq!(subject("2001:db8:1:2::1"), subject("2001:db8:1:2:ffff::9"));
-        assert_ne!(subject("2001:db8:1:2::1"), subject("2001:db8:1:3::1"));
     }
 
     #[tokio::test]

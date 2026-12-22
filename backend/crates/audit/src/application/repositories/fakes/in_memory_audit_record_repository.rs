@@ -42,12 +42,14 @@ impl AuditRecordRepository for InMemoryAuditRecordRepository {
         &self,
         workspace_id: Uuid,
         filter: &AuditRecordFilter,
+        includes_finance: bool,
         page: PageRequest,
     ) -> Result<(Vec<AuditRecord>, u64), UseCaseError> {
         let records = self.records.lock().unwrap();
         let mut matching: Vec<AuditRecord> = records
             .iter()
             .filter(|record| record.workspace_id() == workspace_id)
+            .filter(|record| includes_finance || !record.is_finance())
             .filter(|record| {
                 filter
                     .entity

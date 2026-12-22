@@ -11,7 +11,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `deny.toml` | `cargo deny` policy: advisories, permissive licenses, duplicate versions warn |
 | `Dockerfile` | multi-stage build, base images pinned by digest, distroless non-root runtime (build context: `backend/`). Dependencies are cached by building stub sources first, no BuildKit needed; a new crate needs its manifest `COPY` and stub there |
 | `app/` | binary: config from env, Axum router under `/api` (every answer is `no-store`), outbox dispatcher, `auth` background jobs, migrations on startup, OpenAPI |
-| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`, `WORKSPACE_CREATED`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Storage` (S3 + in-memory) |
+| `crates/shared_kernel/` | `clock::now()` (microseconds, like `TIMESTAMPTZ`; use it instead of `now_utc()`), `clock::business_date`/`next_business_day_start` (America/Sao_Paulo), `Actor`, `SignedInUser`, `Channel`, `UseCaseError` (+ HTTP mapping), `PageRequest`/`PageMeta`, outbox (`kernel.outbox`; every event name is a constant of `event_types!`), `AuditEntry` with `AuditChanges` (masks sensitive values), `Document` (CPF/CNPJ), `Encryption` (AES-256-GCM), `ClientIp`, `Storage` (S3 + in-memory) |
 | `crates/audit/` | example module: `audit.records`, use cases `register`/`get`/`list`, `GET /api/audit-records[/{id}]`, `audit.recorded` consumer |
 | `crates/auth/` | users, workspaces, members, invitations, limits ; broker profile |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
@@ -21,7 +21,7 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 ## Key flows
 
 - Request actor: `Actor` is an Axum extractor reading request extensions; missing actor → 401, or 403 `workspace_required` when there is a `SignedInUser`. `auth::protect` fills them from the session; nothing else does.
-- Audit: a module writes its change and `AuditEntry::into_event(..)` via `shared_kernel::outbox::publish` in the same transaction. `app/src/dispatcher.rs` locks pending rows (`FOR UPDATE SKIP LOCKED`), hands each one to the consumer of its type in `Consumers`, marks them processed. A failed delivery backs off exponentially (`attempts`, `next_attempt_at`, `last_error`); after `outbox::MAX_ATTEMPTS` it gets `failed_at` and leaves the queue. `audit.records.event_id` is unique, so redelivery stores once.
+- Audit: a module writes its change and `AuditEntry::into_event(..)` via `shared_kernel::outbox::publish` in the same transaction. `app/src/dispatcher.rs` locks pending rows (`FOR UPDATE SKIP LOCKED`), hands each one to the consumer of its type in `Consumers`, marks them processed. It takes only types registered there: an event without a consumer stays pending and untouched, and its name must be on the waiting list of `app/src/tests.rs`. `publish` refuses a name outside `EVENT_TYPES`. A failed delivery backs off exponentially (`attempts`, `next_attempt_at`, `last_error`); after `outbox::MAX_ATTEMPTS` it gets `failed_at` and leaves the queue. `audit.records.event_id` is unique, so redelivery stores once.
 
 ## Auth and broker profile
 

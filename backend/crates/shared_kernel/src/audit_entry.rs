@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::outbox::AUDIT_RECORDED;
 use crate::{Actor, AuditChanges, Channel, OutboxEvent, UseCaseError};
 
-pub const AUDIT_RECORDED: &str = "audit.recorded";
+pub const FINANCE_ENTITY_PREFIX: &str = "finance.";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuditEntry {

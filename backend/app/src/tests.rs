@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
-    InMemoryWhatsAppGateway, PhoneCodeBudget,
+    InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit,
 };
 use aws_lc_rs::hmac;
 use axum::Router;
@@ -11,7 +11,10 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, InMemoryStorage, clock, outbox};
+use shared_kernel::{
+    Actor, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
+    InMemoryStorage, OutboxEvent, UseCaseError, clock, outbox,
+};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -117,9 +120,18 @@ fn router_with(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
+    http::router(pool, auth)
+}
+
+fn auth_context(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+) -> AuthContext {
     let key = "01".repeat(32);
-    let auth = AuthContext::new(
-        pool.clone(),
+    AuthContext::new(
+        pool,
         AuthConfig {
             keys: AuthKeys::from_hex(&key, &key).unwrap(),
             access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
@@ -133,8 +145,7 @@ fn router_with(
         email_gateway,
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
-    );
-    http::router(pool, auth)
+    )
 }
 
 fn unreachable_pool() -> PgPool {
@@ -377,7 +388,6 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     migrate(&pool).await.unwrap();
     let workspace_id = Uuid::now_v7();
     let broken = outbox::OutboxEvent::new(workspace_id, "audit.recorded", json!({ "bad": true }));
-    let unknown = outbox::OutboxEvent::new(workspace_id, "nobody.listens", json!({}));
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let good = AuditEntry::new(
         &writer,
@@ -389,7 +399,7 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     .into_event(workspace_id)
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    for event in [&broken, &unknown, &good] {
+    for event in [&broken, &good] {
         outbox::publish(&mut tx, event).await.unwrap();
     }
     tx.commit().await.unwrap();
@@ -406,7 +416,7 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(pending, vec![broken.id, unknown.id]);
+    assert_eq!(pending, vec![broken.id]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -430,7 +440,7 @@ async fn dispatcher_skips_events_locked_by_another_worker(pool: PgPool) {
 
     let mut other_worker = pool.begin().await.unwrap();
     assert_eq!(
-        outbox::lock_pending(&mut other_worker, 50)
+        outbox::lock_pending(&mut other_worker, &consumers.event_types(), 50)
             .await
             .unwrap()
             .len(),
@@ -454,11 +464,10 @@ async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events
     let workspace_id = Uuid::now_v7();
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let mut tx = pool.begin().await.unwrap();
-    for _ in 0..60 {
-        for event_type in ["audit.recorded", "nobody.listens"] {
-            let poison = outbox::OutboxEvent::new(workspace_id, event_type, json!({ "bad": true }));
-            outbox::publish(&mut tx, &poison).await.unwrap();
-        }
+    for _ in 0..120 {
+        let poison =
+            outbox::OutboxEvent::new(workspace_id, "audit.recorded", json!({ "bad": true }));
+        outbox::publish(&mut tx, &poison).await.unwrap();
     }
     let good = AuditEntry::new(
         &writer,
@@ -499,7 +508,7 @@ async fn more_than_one_batch_of_poison_backs_off_and_does_not_block_valid_events
 #[sqlx::test(migrations = false)]
 async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let poison = outbox::OutboxEvent::new(Uuid::now_v7(), "nobody.listens", json!({}));
+    let poison = outbox::OutboxEvent::new(Uuid::now_v7(), "audit.recorded", json!({ "bad": true }));
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &poison).await.unwrap();
     tx.commit().await.unwrap();
@@ -525,16 +534,202 @@ async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: Pg
             (
                 attempt.min(outbox::MAX_ATTEMPTS),
                 attempt >= outbox::MAX_ATTEMPTS,
-                Some("internal error: no consumer for nobody.listens".into())
+                Some("internal error: invalid audit.recorded payload: Data".into())
             )
         );
+    }
+}
+
+const WAITING_FOR_A_CONSUMER: [&str; 2] = [DEAL_CLOSED, DEAL_REOPENED];
+
+#[tokio::test]
+async fn every_kernel_event_has_a_consumer_or_is_on_the_waiting_list() {
+    let mut known = dispatcher::Consumers::new(&unreachable_pool()).event_types();
+    known.extend(WAITING_FOR_A_CONSUMER);
+    known.sort_unstable();
+    let mut declared = outbox::EVENT_TYPES.to_vec();
+    declared.sort_unstable();
+
+    assert_eq!(known, declared);
+}
+
+#[sqlx::test(migrations = false)]
+async fn publish_refuses_an_event_name_the_kernel_does_not_declare(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for event_type in ["deal.close", "Deal.closed", ""] {
+        let typo = OutboxEvent::new(Uuid::now_v7(), event_type, json!({}));
+        assert!(outbox::publish(&mut tx, &typo).await.is_err());
+    }
+    for event_type in outbox::EVENT_TYPES {
+        let event = OutboxEvent::new(Uuid::now_v7(), event_type, json!({}));
+        outbox::publish(&mut tx, &event).await.unwrap();
+    }
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+
+    assert_eq!(stored, outbox::EVENT_TYPES.len() as i64);
+}
+
+#[derive(Clone, Default)]
+struct RecordingConsumer {
+    received: Arc<Mutex<Vec<OutboxEvent>>>,
+}
+
+#[async_trait::async_trait]
+impl dispatcher::EventConsumer for RecordingConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.received.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_event_without_a_consumer_waits_untouched_until_one_exists(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let mut tx = pool.begin().await.unwrap();
+    for _ in 0..60 {
+        let closed = OutboxEvent::new(workspace_id, DEAL_CLOSED, json!({}));
+        outbox::publish(&mut tx, &closed).await.unwrap();
+    }
+    let reopened = OutboxEvent::new(workspace_id, DEAL_REOPENED, json!({}));
+    outbox::publish(&mut tx, &reopened).await.unwrap();
+    let workspace_created = OutboxEvent::new(workspace_id, "workspace.created", json!({}));
+    outbox::publish(&mut tx, &workspace_created).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let consumers = dispatcher::Consumers::new(&pool);
+    let mut delivered = 0;
+    for _ in 0..=outbox::MAX_ATTEMPTS {
+        sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        delivered += dispatcher::dispatch_once(&pool, &consumers).await.unwrap();
+    }
+    let untouched: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE event_type LIKE 'deal.%' AND attempts = 0 \
+         AND processed_at IS NULL AND failed_at IS NULL AND last_error IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(delivered, 2);
+    assert_eq!(untouched, 61);
+
+    let finance = RecordingConsumer::default();
+    let consumers = dispatcher::Consumers::new(&pool).with(DEAL_CLOSED, finance.clone());
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let received = finance.received.lock().unwrap().clone();
+    assert_eq!(received.len(), 60);
+    assert!(
+        received
+            .iter()
+            .all(|event| event.event_type == DEAL_CLOSED && event.workspace_id == workspace_id)
+    );
+    let pending: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM kernel.outbox WHERE processed_at IS NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(pending, vec![reopened.id]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn finance_audit_records_exist_only_for_the_owner(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let bia = Person::bia(&pool, "admin").await;
+    let writer = Actor::new(bia.user_id, bia.workspace_id, vec![], Channel::Web);
+    let mut tx = pool.begin().await.unwrap();
+    for entity in ["finance.entry", "property"] {
+        let changes = AuditChanges::new().value("amount_cents", 12_345);
+        let event = AuditEntry::new(&writer, "created", entity, Uuid::now_v7(), changes)
+            .into_event(bia.workspace_id)
+            .unwrap();
+        outbox::publish(&mut tx, &event).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    let id: Uuid =
+        sqlx::query_scalar("SELECT id FROM audit.records WHERE entity = 'finance.entry'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let router = router(pool.clone());
+    let session = bia.sign_in(&router).await;
+    let list = "/api/audit-records?entity=finance.entry";
+    let record = format!("/api/audit-records/{id}");
+
+    for (role, finance_granted, total, status) in [
+        ("admin", false, 0, StatusCode::NOT_FOUND),
+        ("admin", true, 0, StatusCode::NOT_FOUND),
+        ("owner", false, 1, StatusCode::OK),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1, finance_granted = $2 WHERE user_id = $3")
+            .bind(role)
+            .bind(finance_granted)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (_, listed) = get_as(&router, &session, list).await;
+        assert_eq!(listed["meta"]["total"], total, "{role} {finance_granted}");
+        assert_eq!(listed["data"].as_array().unwrap().len(), total);
+        let (opened, _) = get_as(&router, &session, &record).await;
+        assert_eq!(opened, status, "{role} {finance_granted}");
+        let (_, properties) = get_as(&router, &session, "/api/audit-records?entity=property").await;
+        assert_eq!(properties["meta"]["total"], 1);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_route_outside_auth_can_limit_by_client_address(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let auth = auth_context(
+        pool,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let limiter = auth.rate_limiter();
+    let limit = RateLimit::daily("invented_per_ip", 1);
+    let router = Router::new()
+        .route(
+            "/",
+            axum::routing::get(async move |client_ip: ClientIp| {
+                limiter
+                    .reserve(&[(limit, &client_ip.limit_subject())], clock::now())
+                    .await
+                    .map(|_| ())
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            auth,
+            auth::resolve_client_ip,
+        ));
+
+    for (address, expected) in [
+        ([192, 0, 2, 1], StatusCode::OK),
+        ([192, 0, 2, 1], StatusCode::TOO_MANY_REQUESTS),
+        ([192, 0, 2, 2], StatusCode::OK),
+    ] {
+        let mut request = Request::get("/").body(Body::empty()).unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from((address, 4000))));
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected, "{address:?}");
     }
 }
 
 #[sqlx::test(migrations = false)]
 async fn retry_delay_doubles_up_to_one_hour(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let event = outbox::OutboxEvent::new(Uuid::now_v7(), "nobody.listens", json!({}));
+    let event = outbox::OutboxEvent::new(Uuid::now_v7(), DEAL_CLOSED, json!({}));
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &event).await.unwrap();
 

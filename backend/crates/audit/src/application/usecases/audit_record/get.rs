@@ -7,6 +7,7 @@ use crate::application::repositories::traits::AuditRecordRepository;
 use crate::enterprise::entities::AuditRecord;
 
 pub const READ_PERMISSION: &str = "audit:read";
+pub const READ_FINANCE_PERMISSION: &str = "finance:manage";
 
 pub struct GetAuditRecordRequest {
     pub id: Uuid,
@@ -38,6 +39,7 @@ impl GetAuditRecordUseCase {
             .audit_record_repository
             .find_by_id(actor.workspace_id(), request.id)
             .await?
+            .filter(|record| !record.is_finance() || actor.require(READ_FINANCE_PERMISSION).is_ok())
             .ok_or(UseCaseError::NotFound("audit_record"))?;
 
         Ok(GetAuditRecordResponse { data: record })
@@ -48,7 +50,9 @@ impl GetAuditRecordUseCase {
 mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryAuditRecordRepository;
-    use crate::application::usecases::audit_record::test_support::{data, nobody, reader};
+    use crate::application::usecases::audit_record::test_support::{
+        data, finance_reader, nobody, reader,
+    };
     use shared_kernel::clock;
 
     async fn seeded(workspace_id: Uuid) -> (GetAuditRecordUseCase, AuditRecord) {
@@ -105,5 +109,23 @@ mod tests {
             .unwrap();
 
         assert_eq!(error.status().as_u16(), 403);
+    }
+
+    #[tokio::test]
+    async fn a_finance_record_is_404_without_finance_manage() {
+        let workspace_id = Uuid::now_v7();
+        let repository = Arc::new(InMemoryAuditRecordRepository::default());
+        let record = AuditRecord::new(data(workspace_id, "finance.entry", clock::now())).unwrap();
+        repository.insert(&record).await.unwrap();
+        let use_case = GetAuditRecordUseCase::new(repository);
+        let request = || GetAuditRecordRequest { id: record.id() };
+
+        let hidden = use_case.handle(&reader(workspace_id), request()).await;
+        let opened = use_case
+            .handle(&finance_reader(workspace_id), request())
+            .await;
+
+        assert_eq!(hidden.err().unwrap().status().as_u16(), 404);
+        assert_eq!(opened.unwrap().data, record);
     }
 }

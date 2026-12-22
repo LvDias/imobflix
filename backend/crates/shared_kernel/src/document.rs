@@ -1,6 +1,6 @@
 use std::fmt;
 
-use shared_kernel::UseCaseError;
+use crate::UseCaseError;
 
 const CPF_WEIGHTS: [u32; 10] = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 const CNPJ_WEIGHTS: [u32; 13] = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];

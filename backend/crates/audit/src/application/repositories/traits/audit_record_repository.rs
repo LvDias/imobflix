@@ -24,6 +24,7 @@ pub trait AuditRecordRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         filter: &AuditRecordFilter,
+        includes_finance: bool,
         page: PageRequest,
     ) -> Result<(Vec<AuditRecord>, u64), UseCaseError>;
 }

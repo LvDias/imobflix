@@ -229,7 +229,7 @@ impl InvitationRepository for PostgresInvitationRepository {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use shared_kernel::clock;
+    use shared_kernel::{AUDIT_RECORDED, clock};
     use time::Duration;
 
     use super::*;
@@ -260,7 +260,7 @@ mod tests {
             )
         };
         let stored = version(workspace_id, "current");
-        let event = OutboxEvent::new(workspace_id, "test", json!({}));
+        let event = OutboxEvent::new(workspace_id, AUDIT_RECORDED, json!({}));
         assert!(repository.insert(&stored, &event).await.unwrap());
         let member = Member::new(MemberData {
             workspace_id,
@@ -283,7 +283,7 @@ mod tests {
 
         let found = repository.find_pending(workspace_id, id).await.unwrap();
         assert_eq!(found, Some(stored.clone()));
-        let event = OutboxEvent::new(workspace_id, "test", json!({}));
+        let event = OutboxEvent::new(workspace_id, AUDIT_RECORDED, json!({}));
         let accepted = repository.accept(&stored, &member, now, &event).await;
         assert_eq!(accepted.unwrap(), Acceptance::Accepted);
         assert!(!repository.remove(&stored, &event).await.unwrap());

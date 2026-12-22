@@ -2,7 +2,10 @@ pub mod actor;
 pub mod audit_changes;
 pub mod audit_entry;
 pub mod channel;
+pub mod client_ip;
 pub mod clock;
+pub mod document;
+pub mod encryption;
 pub mod error;
 pub mod outbox;
 pub mod pagination;
@@ -10,10 +13,13 @@ pub mod storage;
 
 pub use actor::{Actor, SignedInUser};
 pub use audit_changes::AuditChanges;
-pub use audit_entry::{AUDIT_RECORDED, AuditEntry};
+pub use audit_entry::{AuditEntry, FINANCE_ENTITY_PREFIX};
 pub use channel::Channel;
+pub use client_ip::ClientIp;
+pub use document::{Document, DocumentType};
+pub use encryption::Encryption;
 pub use error::{ErrorBody, ErrorDetail, UseCaseError};
-pub use outbox::{OutboxEvent, WORKSPACE_CREATED};
+pub use outbox::{AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, WORKSPACE_CREATED};
 pub use pagination::{PageMeta, PageRequest};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
 

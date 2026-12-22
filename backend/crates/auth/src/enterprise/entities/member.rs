@@ -137,7 +137,13 @@ mod tests {
             ("member:read", [true, true, true, true, true]),
             ("audit:read", [true, true, false, false, false]),
             ("billing:read", [true, true, false, false, false]),
+            ("customer:read", [true, true, true, false, true]),
+            ("customer:write", [true, true, true, false, true]),
+            ("customer:document", [true, true, true, false, false]),
+            ("customer:manage", [true, true, false, false, false]),
+            ("deal:close", [true, true, true, false, false]),
             ("finance:access", [true, false, false, true, false]),
+            ("finance:manage", [true, false, false, false, false]),
         ];
         for (index, role) in Role::ALL.into_iter().enumerate() {
             let member = Member::new(data(role, false)).unwrap();
@@ -163,6 +169,7 @@ mod tests {
             if matches!(role, Role::Admin | Role::Broker) {
                 let actor = member.unwrap().actor(Channel::Web);
                 assert!(actor.require("finance:access").is_ok());
+                assert!(actor.require("finance:manage").is_err());
             } else {
                 let error = member.unwrap_err().body().error;
                 assert_eq!(error.field.as_deref(), Some("finance_granted"), "{role:?}");

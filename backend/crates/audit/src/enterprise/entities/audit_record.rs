@@ -1,5 +1,5 @@
 use serde_json::Value;
-use shared_kernel::{Channel, UseCaseError};
+use shared_kernel::{Channel, FINANCE_ENTITY_PREFIX, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -69,6 +69,10 @@ impl AuditRecord {
 
     pub fn entity(&self) -> &str {
         &self.data.entity
+    }
+
+    pub fn is_finance(&self) -> bool {
+        self.data.entity.starts_with(FINANCE_ENTITY_PREFIX)
     }
 
     pub fn entity_id(&self) -> Uuid {
