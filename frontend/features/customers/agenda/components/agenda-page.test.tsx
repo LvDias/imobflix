@@ -66,6 +66,7 @@ describe("AgendaPage", () => {
     expect(screen.getByText("Nada para hoje.")).toBeInTheDocument();
     const next = await group("Próximos (25)");
     expect(within(next).getAllByRole("listitem")).toHaveLength(20);
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
     await press("Carregar mais");
     await waitFor(() => expect(within(next).getAllByRole("listitem")[20]).toHaveFocus());
     expect(within(next).getAllByRole("listitem")).toHaveLength(25);
