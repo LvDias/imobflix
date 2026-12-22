@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { LabelBadges } from "@/features/customers/shared/components/label-badge";
+import type { ContactSummary } from "../api/use-contacts";
+import { ContactTags, ProfileBadges } from "./contact-tags";
+
+const missing = <span className="text-muted-foreground">Não informado</span>;
+
+export function ContactList({ contacts, caption }: { contacts: ContactSummary[]; caption: string }) {
+  return (
+    <>
+      <Card className="hidden py-0 md:block">
+        <Table>
+          <TableCaption className="sr-only">{caption}</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nome</TableHead>
+              <TableHead>WhatsApp</TableHead>
+              <TableHead className="hidden xl:table-cell">E-mail</TableHead>
+              <TableHead>Perfis</TableHead>
+              <TableHead>Etiquetas</TableHead>
+              <TableHead>Primeiro contato</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {contacts.map(({ id, name, whatsapp, email, profiles, labels, first_contact_on }) => (
+              <TableRow key={id} className="h-10">
+                <TableCell className="min-w-48 whitespace-normal">
+                  <Link href={`/clientes/${id}`} className="line-clamp-2 text-primary underline wrap-anywhere">
+                    {name}
+                  </Link>
+                </TableCell>
+                <TableCell className="tabular-nums">{formatInternationalPhone(whatsapp)}</TableCell>
+                <TableCell className="hidden min-w-40 whitespace-normal wrap-anywhere xl:table-cell">{email ?? missing}</TableCell>
+                <TableCell className="xl:min-w-46">
+                  <div className="flex flex-wrap gap-1">
+                    <ProfileBadges profiles={profiles} />
+                  </div>
+                </TableCell>
+                <TableCell className="max-w-48">
+                  <div className="flex flex-wrap gap-1">
+                    <LabelBadges labels={labels} />
+                  </div>
+                </TableCell>
+                <TableCell className="tabular-nums">
+                  <time dateTime={first_contact_on}>{formatDay(first_contact_on)}</time>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+      <ul className="space-y-3 md:hidden">
+        {contacts.map(({ id, name, whatsapp, profiles, labels }) => (
+          <li key={id}>
+            <Card className="relative gap-2 p-4">
+              <Link
+                href={`/clientes/${id}`}
+                className="font-semibold text-primary underline after:absolute after:inset-0 after:rounded-xl"
+              >
+                <span className="line-clamp-2 wrap-anywhere">{name}</span>
+              </Link>
+              <p className="text-sm tabular-nums">{formatInternationalPhone(whatsapp)}</p>
+              <ContactTags profiles={profiles} labels={labels} />
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

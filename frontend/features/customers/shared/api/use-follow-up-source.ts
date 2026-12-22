@@ -1,26 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
-import type { ContactQuery } from "../components/contact-search";
 import type { FollowUpSource } from "../components/follow-ups";
+import { searchContacts } from "./contacts";
 import { followUpsKey } from "./follow-ups-key";
 
-const maxResults = 5;
 const dealsPerPage = 100;
-
-async function searchContacts(query: ContactQuery, signal: AbortSignal) {
-  const { data, error, response } =
-    "text" in query
-      ? await api.GET("/api/contacts", { params: { query: { text: query.text, per_page: maxResults } }, signal })
-      : await api.POST("/api/contacts/searches", {
-          body:
-            "document" in query
-              ? { document: query.document, per_page: maxResults }
-              : { document_or_whatsapp: query.documentOrWhatsapp, per_page: maxResults },
-          signal,
-        });
-  if (!data) throw new ApiError(response, error);
-  return data.data;
-}
 
 async function openDeals(contactId: string, signal: AbortSignal) {
   const [deals, stages] = await Promise.all([

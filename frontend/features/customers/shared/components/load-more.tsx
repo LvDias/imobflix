@@ -2,7 +2,7 @@
 
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadFailure } from "./load-failure";
 
 export function LoadMore({
   query: { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage },

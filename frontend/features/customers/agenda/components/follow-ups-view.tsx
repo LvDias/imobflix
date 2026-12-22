@@ -11,8 +11,8 @@ import { NewFollowUpButton, type FollowUp } from "@/features/customers/shared/co
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { useFollowUpsUntilToday, useNextFollowUps } from "../api/use-agenda";
-import { listClass } from "./list-class";
-import { LoadMore } from "./load-more";
+import { listClass } from "@/features/customers/shared/components/list-class";
+import { LoadMore } from "@/features/customers/shared/components/load-more";
 
 export function FollowUpsView({
   untilToday,

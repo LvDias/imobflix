@@ -1,0 +1,405 @@
+"use client";
+
+import { cn } from "cn";
+import { SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useLabels } from "@/features/customers/shared/api/use-labels";
+import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { parseAsOption } from "@/features/customers/shared/components/option-parser";
+import { searchRefusal, staysOutOfAddress, toContactQuery } from "@/features/customers/shared/components/private-search";
+import { ResultMessage } from "@/features/customers/shared/components/result-message";
+import { contactsPerPage, useContacts, type IdentityQuery } from "../api/use-contacts";
+import { ContactList } from "./contact-list";
+import { NewContactForm } from "./new-contact-form";
+
+const address = {
+  busca: createParser({
+    parse: (value) => (staysOutOfAddress(value) ? null : value),
+    serialize: String,
+  }).withDefault(""),
+  perfil: parseAsOption(profileLabels),
+  etiqueta: createParser({
+    parse: (value) => (z.guid().safeParse(value).success ? value : null),
+    serialize: String,
+  }),
+  origem: parseAsOption(sourceLabels),
+  pagina: parseAsInteger.withDefault(1),
+  novo: parseAsStringLiteral(["1"]),
+};
+
+function toIdentity(text: string): IdentityQuery | undefined {
+  const query = toContactQuery(text);
+  if ("document" in query) return query;
+  if ("documentOrWhatsapp" in query) return { document_or_whatsapp: query.documentOrWhatsapp };
+}
+
+export function ContactsPage() {
+  const router = useRouter();
+  const [{ busca, perfil, etiqueta, origem, pagina, novo }, setAddress] = useQueryStates(address);
+  const [hiddenSearch, setHiddenSearch] = useState("");
+  const [filtering, setFiltering] = useState(false);
+  const canSeeDocuments = useCanSeeDocuments();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement>(null);
+  const filtersRef = useRef<HTMLButtonElement>(null);
+
+  const search = hiddenSearch || busca;
+  const identity = toIdentity(search);
+  const refused = searchRefusal(search, canSeeDocuments);
+  const page = Math.max(1, pagina);
+  const { data: labels } = useLabels();
+  const label = labels && !labels.some(({ id }) => id === etiqueta) ? null : etiqueta;
+  const query = useContacts({
+    filters: {
+      text: search || undefined,
+      profile: perfil ?? undefined,
+      label_id: label ?? undefined,
+      source: origem ?? undefined,
+    },
+    identity,
+    page,
+    keepInMemory: !hiddenSearch,
+    enabled: !refused,
+  });
+  const chosen = [perfil, label, origem].filter(Boolean).length;
+  const filtered = search !== "" || chosen > 0;
+  const total = query.data?.meta.total;
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
+
+  function applySearch(text: string) {
+    const hidden = staysOutOfAddress(text);
+    setHiddenSearch(hidden ? text : "");
+    void setAddress({ busca: hidden ? null : text || null, pagina: null });
+  }
+
+  function clear() {
+    setHiddenSearch("");
+    void setAddress({ busca: null, perfil: null, etiqueta: null, origem: null, pagina: null });
+    searchRef.current?.focus();
+  }
+
+  function goTo(next: number) {
+    void setAddress({ pagina: next === 1 ? null : next }, { history: "push" });
+    headingRef.current?.focus();
+  }
+
+  function openNew(event: React.MouseEvent<HTMLButtonElement>) {
+    openerRef.current = event.currentTarget;
+    void setAddress({ novo: "1" });
+  }
+
+  async function goToRecord(id: string) {
+    await setAddress({ novo: null });
+    router.push(`/clientes/${id}`);
+  }
+
+  const filters = (
+    <>
+      <FormField label="Perfil">
+        {(control) => (
+          <NativeSelect
+            {...control}
+            value={perfil ? address.perfil.serialize(perfil) : ""}
+            onChange={(event) =>
+              void setAddress({ perfil: address.perfil.parse(event.target.value), pagina: null })
+            }
+          >
+            <NativeSelectOption value="">Todos</NativeSelectOption>
+            <Options labels={profileLabels} serialize={address.perfil.serialize} />
+          </NativeSelect>
+        )}
+      </FormField>
+      <FormField label="Etiqueta">
+        {(control) => (
+          <NativeSelect
+            {...control}
+            value={label ?? ""}
+            onChange={(event) => void setAddress({ etiqueta: event.target.value || null, pagina: null })}
+          >
+            <NativeSelectOption value="">Todas</NativeSelectOption>
+            {label && !labels && <NativeSelectOption value={label}>Etiqueta escolhida</NativeSelectOption>}
+            {labels?.map(({ id, name }) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      <FormField label="Origem">
+        {(control) => (
+          <NativeSelect
+            {...control}
+            value={origem ? address.origem.serialize(origem) : ""}
+            onChange={(event) =>
+              void setAddress({ origem: address.origem.parse(event.target.value), pagina: null })
+            }
+          >
+            <NativeSelectOption value="">Todas</NativeSelectOption>
+            <Options labels={sourceLabels} serialize={address.origem.serialize} />
+          </NativeSelect>
+        )}
+      </FormField>
+    </>
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Clientes"
+        actions={
+          <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
+            <UserRoundPlus aria-hidden />
+            Novo cliente
+          </Button>
+        }
+      />
+      <div className="space-y-2">
+        <div className="grid items-end gap-3 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+          <div className="lg:col-span-3 xl:col-span-1">
+            <SearchField
+              ref={searchRef}
+              label={
+                canSeeDocuments
+                  ? "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ"
+                  : "Buscar por nome, WhatsApp ou e-mail"
+              }
+              search={search}
+              onSearch={applySearch}
+            >
+              <Button
+                ref={filtersRef}
+                variant="outline"
+                className="h-11 md:h-9 lg:hidden"
+                onClick={() => setFiltering(true)}
+              >
+                <SlidersHorizontal aria-hidden />
+                {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
+              </Button>
+            </SearchField>
+          </div>
+          <div className="hidden lg:contents">{filters}</div>
+        </div>
+        <p role="status" className="text-sm text-muted-foreground empty:sr-only">
+          {refused}
+          {identity && !refused && chosen > 0 && "A busca por CPF ou CNPJ não usa os filtros."}
+        </p>
+      </div>
+      <ResultMessage
+        scope={`${search} ${perfil} ${label} ${origem}`}
+        text={
+          total === undefined || query.isPlaceholderData || refused || filtering
+            ? undefined
+            : total === 0
+              ? "Nenhum cliente encontrado."
+              : `${total} ${total === 1 ? "cliente encontrado" : "clientes encontrados"}.`
+        }
+      />
+      {!refused && (
+        <section className="space-y-4">
+          <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+            Lista de clientes
+          </h2>
+          {query.isLoadingError && (
+            <ErrorState
+              description="Não foi possível carregar seus clientes."
+              retrying={query.isFetching}
+              onRetry={() => {
+                headingRef.current?.focus();
+                void query.refetch();
+              }}
+            />
+          )}
+          {query.isRefetchError && (
+            <LoadFailure
+              retrying={query.isFetching}
+              onRetry={() => {
+                headingRef.current?.focus();
+                void query.refetch();
+              }}
+            >
+              Não foi possível atualizar seus clientes.
+            </LoadFailure>
+          )}
+          {query.isPending && <LoadingRows rows={10} />}
+          {query.data && total === 0 && !filtered && (
+            <EmptyState
+              icon={Users}
+              title="Nenhum cliente ainda"
+              description="Cadastre com nome e WhatsApp. O resto pode vir depois."
+              action={
+                <Button variant="outline" className="h-11 md:h-9" onClick={openNew}>
+                  Novo cliente
+                </Button>
+              }
+            />
+          )}
+          {query.data && total === 0 && filtered && (
+            <EmptyState
+              icon={SearchX}
+              title="Nada encontrado com estes filtros"
+              description="Confira a busca ou tire algum filtro."
+              action={
+                <Button variant="outline" className="h-11 md:h-9" onClick={clear}>
+                  Limpar filtros
+                </Button>
+              }
+            />
+          )}
+          {query.data && query.data.data.length === 0 && total !== 0 && (
+            <EmptyState
+              icon={Users}
+              title="Esta página não existe"
+              description="A lista tem menos páginas do que o endereço pede."
+              action={
+                <Button variant="outline" className="h-11 md:h-9" onClick={() => goTo(1)}>
+                  Ir para a primeira página
+                </Button>
+              }
+            />
+          )}
+          {query.data && total !== undefined && query.data.data.length > 0 && (
+            <div
+              aria-busy={query.isPlaceholderData}
+              className={cn("space-y-4 transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
+            >
+              <ContactList contacts={query.data.data} caption={`Clientes, página ${page} de ${totalPages}`} />
+              {total > contactsPerPage && (
+                <Pagination page={page} totalPages={totalPages} total={total} onPageChange={goTo} />
+              )}
+            </div>
+          )}
+        </section>
+      )}
+      <FormSheet
+        title="Novo cliente"
+        open={novo !== null}
+        onOpenChange={() => void setAddress({ novo: null })}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const opener = openerRef.current?.isConnected ? openerRef.current : newRef.current;
+          opener?.focus();
+        }}
+      >
+        <NewContactForm
+          onCreated={(id, labelsSaved) => {
+            if (labelsSaved) toast.success("Cliente cadastrado.");
+            else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
+            void goToRecord(id);
+          }}
+          onUse={(id) => void goToRecord(id)}
+        />
+      </FormSheet>
+      <FormSheet
+        title="Filtros"
+        open={filtering}
+        onOpenChange={setFiltering}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          filtersRef.current?.focus();
+        }}
+      >
+        {filters}
+        <div className="flex flex-col gap-2">
+          <Button className="h-11" onClick={() => setFiltering(false)}>
+            Ver resultados
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11"
+            onClick={() => {
+              void setAddress({ perfil: null, etiqueta: null, origem: null, pagina: null });
+              setFiltering(false);
+            }}
+          >
+            Limpar filtros
+          </Button>
+        </div>
+      </FormSheet>
+    </div>
+  );
+}
+
+function Options<Option extends string>({
+  labels,
+  serialize,
+}: {
+  labels: Record<Option, string>;
+  serialize: (option: Option) => string;
+}) {
+  return (Object.keys(labels) as Option[]).map((option) => (
+    <NativeSelectOption key={option} value={serialize(option)}>
+      {labels[option]}
+    </NativeSelectOption>
+  ));
+}
+
+function SearchField({
+  label,
+  search,
+  onSearch,
+  ref,
+  children,
+}: {
+  label: string;
+  search: string;
+  onSearch: (text: string) => void;
+  ref: React.Ref<HTMLInputElement>;
+  children: React.ReactNode;
+}) {
+  const [typed, setTyped] = useState(search);
+  const [applied, setApplied] = useState(search);
+  if (search !== applied) {
+    setApplied(search);
+    setTyped(search);
+  }
+  const wanted = typed.trim();
+  const apply = useEffectEvent((text: string) => {
+    setApplied(text);
+    onSearch(text);
+  });
+
+  useEffect(() => {
+    if (wanted === applied) return;
+    const timer = setTimeout(() => apply(wanted), 300);
+    return () => clearTimeout(timer);
+  }, [applied, wanted]);
+
+  return (
+    <FormField label={label}>
+      {(control) => (
+        <div className="flex gap-3">
+          <Input
+            {...control}
+            ref={ref}
+            type="search"
+            autoComplete="off"
+            maxLength={200}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          {children}
+        </div>
+      )}
+    </FormField>
+  );
+}

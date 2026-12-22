@@ -78,7 +78,7 @@ test.describe("desktop keyboard", () => {
     await expect(page).toHaveTitle(`Clientes · ${brandName}`);
     await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeFocused();
     await expect(nav.getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("Disponível em breve").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Nenhum cliente ainda").filter({ visible: true })).toBeVisible();
   });
 
   test("Configurações lists Auditoria and keyboard reaches the audit page with its title", async ({ page }) => {
