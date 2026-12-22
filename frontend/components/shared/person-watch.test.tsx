@@ -113,6 +113,33 @@ it("sends the write when the person is the same", async () => {
   expect(replaceDocument).not.toHaveBeenCalled();
 });
 
+it("tells the other tabs about a sign-up only when it signs the person in", async () => {
+  const { api } = await openPage();
+  const heard = vi.fn();
+  const otherTab = new BroadcastChannel("session");
+  otherTab.onmessage = heard;
+  let completed = false;
+  const answer = () => HttpResponse.json({ data: { completed } });
+  server.use(
+    http.post("*/api/sign-ups/current/email/codes", answer),
+    http.post("*/api/sign-ups/current/email/confirm", answer),
+  );
+  const confirm = () =>
+    api.POST("/api/sign-ups/current/{channel}/confirm", {
+      params: { path: { channel: "email" } },
+      body: { code: "123456" },
+    });
+  await api.POST("/api/sign-ups/current/{channel}/codes", { params: { path: { channel: "email" } } });
+  await confirm();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(heard).not.toHaveBeenCalled();
+
+  completed = true;
+  expect((await confirm()).data?.data.completed).toBe(true);
+  await waitFor(() => expect(heard).toHaveBeenCalledOnce());
+  otherTab.close();
+});
+
 it("tells the other tabs only when the session really changed", async () => {
   const { api } = await openPage();
   const heard = vi.fn();

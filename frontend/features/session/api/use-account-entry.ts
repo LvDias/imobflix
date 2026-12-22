@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 
 export function useAccountEntry(enabled: boolean) {
   return useQuery({
     queryKey: ["account-entry"],
     enabled,
     queryFn: async () => {
-      const response = await fetch(new URL("/api/opened-invitation", window.location.origin));
-      if (response.ok) return "/convite";
+      const { data, error, response } = await api.GET("/api/opened-invitation");
+      if (data) return "/convite";
       if (response.status === 404) return "/criar-conta";
-      throw new ApiError(response);
+      throw new ApiError(response, error);
     },
   });
 }

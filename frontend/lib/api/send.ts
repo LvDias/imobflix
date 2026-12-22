@@ -25,11 +25,20 @@ export function confirmPerson(user: components["schemas"]["CurrentUserDto"]) {
   throw new Error("Another person signed in on this browser");
 }
 
+async function changedSession(request: Request, response: Response) {
+  if (!response.ok || request.method === "GET") return false;
+  const { pathname } = new URL(request.url);
+  if (!pathname.startsWith("/api/sign-ups")) return true;
+  if (!pathname.endsWith("/confirm")) return false;
+  const body: components["schemas"]["SignUpResponse"] = await response.clone().json();
+  return body.data.completed;
+}
+
 async function changeSession(request: Request, limit: number) {
   const response = await navigator.locks.request(sessionLock, () =>
     globalThis.fetch(request, { signal: AbortSignal.timeout(limit) }),
   );
-  if (response.ok && request.method !== "GET") channel?.postMessage("changed");
+  if (await changedSession(request, response)) channel?.postMessage("changed");
   return response;
 }
 
