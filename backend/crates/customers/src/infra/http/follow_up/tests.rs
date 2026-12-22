@@ -4,7 +4,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, PageRequest};
+use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
 use sqlx::PgPool;
 use time::macros::{date, datetime, time};
 use time::{Date, Time};
@@ -15,6 +15,8 @@ use crate::application::ports::Member;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::application::repositories::traits::{FollowUpFilter, FollowUpRepository, FollowUpWhen};
 use crate::context::CustomersContext;
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
+use crate::enterprise::value_objects::RecordKind;
 use crate::infra::database::PostgresFollowUpRepository;
 use crate::test_support::{actor, encryption, insert_contact, insert_deal};
 
@@ -167,6 +169,42 @@ async fn a_follow_up_is_created_changed_and_completed_once(pool: PgPool) {
     for secret in ["reservado", "Atendeu", "Ana"] {
         assert!(audit.iter().all(|(_, text)| !text.contains(secret)));
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, workspace_id, ana.id(), Uuid::now_v7(), due).await;
+    let repository = PostgresFollowUpRepository::new(pool.clone());
+    let open = repository.find(workspace_id, id).await.unwrap().unwrap();
+    let now = clock::now();
+    let completed = open.follow_up.completed(now).unwrap();
+    let result = || {
+        let data = ActivityData {
+            author_id: None,
+            occurred_at: now,
+            content: ActivityContent::Record {
+                target: ActivityTarget::Contact(ana.id()),
+                kind: RecordKind::Call,
+                text: None,
+                amount_cents: None,
+            },
+        };
+        Activity::new(workspace_id, data, now).unwrap()
+    };
+
+    let first = repository.complete(&completed, Some(&result()), &[]).await;
+    let second = repository.complete(&completed, Some(&result()), &[]).await;
+
+    assert!(first.is_ok());
+    assert!(matches!(second, Err(UseCaseError::Conflict(_))));
+    let written: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.activities")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(written, 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]
