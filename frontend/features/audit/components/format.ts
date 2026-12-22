@@ -25,7 +25,13 @@ const channelLabels: Record<string, string> = {
   system: "Sistema",
 };
 
-const actionLabels: Record<string, string> = { created: "Criou", updated: "Alterou", deleted: "Excluiu" };
+const actionLabels: Record<string, string> = {
+  created: "Criou",
+  updated: "Alterou",
+  deleted: "Excluiu",
+  reveal: "Consultou",
+  revealed: "Consultou",
+};
 
 export const channelLabel = (channel: string) => channelLabels[channel] ?? channel;
 export const actionLabel = (action: string) => actionLabels[action] ?? action;

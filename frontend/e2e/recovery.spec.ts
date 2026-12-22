@@ -159,7 +159,7 @@ test("the warning about the last recovery code stays until the person closes it"
   await expect(warning).toBeVisible();
   await page.waitForTimeout(6_000);
   await expect(warning).toBeVisible();
-  await expectAccessible(page, 360, "light");
+  await expectAccessible(page, 360);
   const close = page.getByRole("button", { name: "Fechar" });
   expect((await close.boundingBox())?.height).toBe(44);
   await close.click();

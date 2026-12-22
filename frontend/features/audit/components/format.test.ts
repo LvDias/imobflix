@@ -10,6 +10,8 @@ describe("audit format", () => {
     expect(channelLabel("mcp")).toBe("Assistente de IA");
     expect(channelLabel("fax")).toBe("fax");
     expect(actionLabel("created")).toBe("Criou");
+    expect(actionLabel("reveal")).toBe("Consultou");
+    expect(actionLabel("revealed")).toBe("Consultou");
     expect(actionLabel("merged")).toBe("merged");
   });
 
