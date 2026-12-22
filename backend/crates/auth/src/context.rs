@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use ipnet::IpNet;
+use shared_kernel::Storage;
 use sqlx::PgPool;
 
 use crate::application::current_password::CurrentPasswordCheck;
@@ -35,6 +36,7 @@ pub struct AuthContext {
     pub(crate) rate_limiter: Arc<RateLimiter>,
     pub(crate) email_gateway: Arc<dyn EmailGateway>,
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
+    pub(crate) storage: Arc<dyn Storage>,
 }
 
 impl AuthContext {
@@ -43,6 +45,7 @@ impl AuthContext {
         config: AuthConfig,
         email_gateway: Arc<dyn EmailGateway>,
         whatsapp_gateway: Arc<dyn WhatsAppGateway>,
+        storage: Arc<dyn Storage>,
     ) -> Self {
         let secrets: Arc<dyn Secrets> = Arc::new(AwsLcSecrets::new(&config.keys));
         Self {
@@ -56,6 +59,7 @@ impl AuthContext {
             password_hasher: Arc::new(Argon2PasswordHasher::default()),
             email_gateway,
             whatsapp_gateway,
+            storage,
         }
     }
 

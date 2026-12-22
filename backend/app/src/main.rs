@@ -3,9 +3,11 @@ mod dispatcher;
 mod gateways;
 mod healthcheck;
 mod http;
+mod storage;
 
 use std::error::Error;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use auth::AuthContext;
 use sqlx::PgPool;
@@ -14,6 +16,7 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
 use crate::config::Config;
+use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -52,6 +55,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.auth,
         config.gateways.email,
         config.gateways.whatsapp,
+        Arc::new(PublicUrlStorage::new(config.storage)),
     );
     let router = http::router(pool, auth, config.dev_actor);
     axum::serve(

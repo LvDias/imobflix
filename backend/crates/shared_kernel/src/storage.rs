@@ -15,7 +15,13 @@ const MAX_URL_EXPIRY: Duration = Duration::from_secs(15 * 60);
 
 #[async_trait]
 pub trait Storage: Send + Sync {
-    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError>;
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError>;
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -87,11 +93,18 @@ fn external(error: impl std::fmt::Display) -> UseCaseError {
 
 #[async_trait]
 impl Storage for S3Storage {
-    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError> {
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
         self.client
             .put_object()
             .bucket(&self.bucket)
             .key(scoped_key(workspace_id, key)?)
+            .content_type(content_type)
             .body(ByteStream::from(bytes))
             .send()
             .await
@@ -129,18 +142,30 @@ impl Storage for S3Storage {
     }
 }
 
+struct StoredObject {
+    bytes: Vec<u8>,
+    content_type: String,
+}
+
 #[derive(Default)]
 pub struct InMemoryStorage {
-    objects: Mutex<HashMap<String, Vec<u8>>>,
+    objects: Mutex<HashMap<String, StoredObject>>,
 }
 
 impl InMemoryStorage {
     pub fn get(&self, workspace_id: Uuid, key: &str) -> Option<Vec<u8>> {
         let key = scoped_key(workspace_id, key).ok()?;
-        self.objects.lock().ok()?.get(&key).cloned()
+        Some(self.objects.lock().ok()?.get(&key)?.bytes.clone())
     }
 
-    fn objects(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Vec<u8>>>, UseCaseError> {
+    pub fn content_type(&self, workspace_id: Uuid, key: &str) -> Option<String> {
+        let key = scoped_key(workspace_id, key).ok()?;
+        Some(self.objects.lock().ok()?.get(&key)?.content_type.clone())
+    }
+
+    fn objects(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, HashMap<String, StoredObject>>, UseCaseError> {
         self.objects
             .lock()
             .map_err(|_| UseCaseError::Internal("storage lock poisoned".into()))
@@ -149,9 +174,20 @@ impl InMemoryStorage {
 
 #[async_trait]
 impl Storage for InMemoryStorage {
-    async fn put(&self, workspace_id: Uuid, key: &str, bytes: Vec<u8>) -> Result<(), UseCaseError> {
-        self.objects()?
-            .insert(scoped_key(workspace_id, key)?, bytes);
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        self.objects()?.insert(
+            scoped_key(workspace_id, key)?,
+            StoredObject {
+                bytes,
+                content_type: content_type.to_string(),
+            },
+        );
         Ok(())
     }
 
@@ -205,9 +241,16 @@ mod tests {
         let storage = InMemoryStorage::default();
         let owner = Uuid::now_v7();
         let other = Uuid::now_v7();
-        storage.put(owner, "a.pdf", b"pdf".to_vec()).await.unwrap();
+        storage
+            .put(owner, "a.pdf", b"pdf".to_vec(), "application/pdf")
+            .await
+            .unwrap();
 
         assert_eq!(storage.get(other, "a.pdf"), None);
+        assert_eq!(
+            storage.content_type(owner, "a.pdf").as_deref(),
+            Some("application/pdf")
+        );
         assert!(matches!(
             storage.presigned_get(other, "a.pdf", MINUTE).await,
             Err(UseCaseError::NotFound(_))
@@ -219,6 +262,32 @@ mod tests {
 
         storage.delete(owner, "a.pdf").await.unwrap();
         assert_eq!(storage.get(owner, "a.pdf"), None);
+    }
+
+    #[tokio::test]
+    async fn s3_storage_sends_the_content_type_so_the_browser_can_show_the_file() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        let server = axum::Router::new().fallback(async move |headers: axum::http::HeaderMap| {
+            sender.send(headers).await.unwrap();
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(listener, server).await.unwrap() });
+        let storage = S3Storage::new(S3Config {
+            endpoint,
+            region: "us-east-1".into(),
+            bucket: "imobflix".into(),
+            access_key: "dev-access".into(),
+            secret_key: "dev-secret".into(),
+        });
+
+        storage
+            .put(Uuid::now_v7(), "a.png", b"png".to_vec(), "image/png")
+            .await
+            .unwrap();
+
+        let headers = receiver.recv().await.unwrap();
+        assert_eq!(headers["content-type"], "image/png");
     }
 
     #[tokio::test]
@@ -238,7 +307,10 @@ mod tests {
     async fn rejects_url_expiry_above_15_minutes() {
         let workspace_id = Uuid::now_v7();
         let memory = InMemoryStorage::default();
-        memory.put(workspace_id, "a.pdf", vec![]).await.unwrap();
+        memory
+            .put(workspace_id, "a.pdf", vec![], "application/pdf")
+            .await
+            .unwrap();
         let storages: [&dyn Storage; 2] = [&s3_storage(), &memory];
         for storage in storages {
             assert!(
@@ -269,7 +341,12 @@ mod tests {
                 "../other/a.pdf",
                 "a/../b.pdf",
             ] {
-                assert_invalid(storage.put(workspace_id, key, vec![]).await, "key");
+                assert_invalid(
+                    storage
+                        .put(workspace_id, key, vec![], "application/pdf")
+                        .await,
+                    "key",
+                );
                 assert_invalid(
                     storage.presigned_get(workspace_id, key, MINUTE).await,
                     "key",

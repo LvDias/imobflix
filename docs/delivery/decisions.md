@@ -90,6 +90,13 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
   - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
   - An expired, used, replaced or invalid link returns the same 404.
+- **Broker profile (A4), all reversible.** backend-dev.
+  - A step is "Completa" when it has what a broker is expected to have, not every field. Identificação: names, document and photo. CRECI: one that counts to publish, plus the card photo. Contato: the address. Atuação: cities and specialties. Apresentação: text, languages and experience. Dados bancários: the full account or a Pix key.
+  - Each step has its own version; the photo and the CRECI card save on their own and do not cause a 409.
+  - Opening the CRECI card photo also writes an audit record, like revealing the document or bank data. Its link lasts 2 minutes; the profile photo link, 15.
+  - Values are revealed only through the web channel, never MCP or the extension.
+  - Limits: 120 characters in short fields, 2,000 in long texts, 20 in the CRECI, branch and account numbers and in the name of a social network, 50 tags of 60 characters, 5 extra phones, 10 social links.
+  - Signed URLs use `S3_PUBLIC_ENDPOINT`; without it, `S3_ENDPOINT`.
 
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 

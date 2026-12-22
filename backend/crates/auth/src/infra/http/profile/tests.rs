@@ -1,0 +1,615 @@
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, Response, StatusCode, header};
+use axum::response::IntoResponse;
+use serde_json::{Value, json};
+use shared_kernel::clock;
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::*;
+use crate::application::repositories::traits::UserRepository;
+use crate::enterprise::value_objects::{Device, Role};
+use crate::infra::database::PostgresUserRepository;
+use crate::infra::http::protect;
+use crate::infra::http::session_cookies::session_cookies;
+use crate::test_support::{context, insert_member, insert_user, insert_workspace};
+
+const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
+const HEIC: &[u8] = b"\0\0\0\x18ftypheic\0\0\0\0";
+
+struct Client {
+    router: Router,
+    user_id: Uuid,
+    cookie: String,
+}
+
+impl Client {
+    async fn sign_in(pool: &PgPool, router: &Router, user_id: Uuid) -> Self {
+        let context = context(pool.clone());
+        let user = PostgresUserRepository::new(pool.clone())
+            .find_by_id(user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let now = clock::now();
+        let started = context
+            .session_starter()
+            .start(&user, Device::default(), now)
+            .await
+            .unwrap();
+        let keys = &context.config.access_token_keys;
+        let response = session_cookies(keys, &started.session, None, now).into_response();
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        Self {
+            router: router.clone(),
+            user_id,
+            cookie: cookie.split(';').next().unwrap().to_string(),
+        }
+    }
+
+    async fn response(&self, method: &str, path: &str, body: Body) -> Response<Body> {
+        self.response_from("same-origin", method, path, body).await
+    }
+
+    async fn response_from(
+        &self,
+        site: &str,
+        method: &str,
+        path: &str,
+        body: Body,
+    ) -> Response<Body> {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &self.cookie)
+            .header("sec-fetch-site", site)
+            .body(body)
+            .unwrap();
+        self.router.clone().oneshot(request).await.unwrap()
+    }
+
+    async fn send(&self, method: &str, path: &str, body: impl Into<Body>) -> (u16, Value) {
+        let response = self.response(method, path, body.into()).await;
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    async fn get(&self) -> Value {
+        let (status, body) = self.send("GET", "/profile", "").await;
+        assert_eq!(status, 200);
+        body["data"].clone()
+    }
+
+    async fn put(&self, path: &str, body: Value) -> (u16, Value) {
+        self.send("PUT", path, body.to_string()).await
+    }
+
+    async fn reveal(&self, field: &str) -> (u16, Value) {
+        let body = json!({ "field": field }).to_string();
+        self.send("POST", "/profile/reveals", body).await
+    }
+}
+
+async fn owner(pool: &PgPool, router: &Router, email: &str, phone: &str, cpf: &str) -> Client {
+    let user_id = insert_user(pool, email, phone).await;
+    let workspace_id = insert_workspace(pool, cpf).await;
+    insert_member(pool, workspace_id, user_id, Role::Owner).await;
+    Client::sign_in(pool, router, user_id).await
+}
+
+fn protected_router(pool: &PgPool) -> Router {
+    let context = context(pool.clone());
+    protect(router(&context), &context)
+}
+
+async fn workspace_of(pool: &PgPool, client: &Client) -> Uuid {
+    sqlx::query_scalar("SELECT workspace_id FROM auth.members WHERE user_id = $1")
+        .bind(client.user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn ana_and_bia(pool: &PgPool) -> (Client, Client) {
+    shared_kernel::migrate(pool).await.unwrap();
+    let router = protected_router(pool);
+    (
+        owner(
+            pool,
+            &router,
+            "ana@example.com",
+            "62900000001",
+            "52998224725",
+        )
+        .await,
+        owner(
+            pool,
+            &router,
+            "bia@example.com",
+            "62900000002",
+            "11144477735",
+        )
+        .await,
+    )
+}
+
+fn bank_details(version: i32) -> Value {
+    json!({
+        "version": version,
+        "bank_name": "Banco Inventado",
+        "bank_branch": "4321",
+        "bank_account": "98765432-1",
+        "bank_account_type": "savings",
+        "pix_key": { "type": "phone", "value": "(62) 98888-7766" }
+    })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_profile_is_prefilled_and_nothing_is_started(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+
+    let profile = ana.get().await;
+
+    assert_eq!(profile["private"]["full_name"], "Pessoa Inventada");
+    assert_eq!(
+        profile["private"]["document"],
+        json!({ "type": "cpf", "ending": "25" })
+    );
+    assert_eq!(
+        profile["missing_publishing_items"],
+        json!(["creci", "photo", "address", "service_area"])
+    );
+    assert_eq!(profile["steps"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        profile["steps"][0],
+        json!({ "step": "identification", "status": "not_started", "version": 0 })
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn every_step_is_kept_and_the_profile_becomes_ready_to_publish(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    for (path, body) in [
+        (
+            "/profile/identification",
+            json!({ "version": 0, "full_name": "Ana Inventada", "professional_name": "Ana Imóveis" }),
+        ),
+        (
+            "/profile/creci",
+            json!({ "version": 0, "number": "e-123", "state": "GO", "type": "secondary",
+                    "status": "active", "agency": "Imobiliária Inventada", "position": "Corretora" }),
+        ),
+        (
+            "/profile/contact",
+            json!({ "version": 0, "zip_code": "74000-000", "street": "Rua Inventada", "number": "S/N",
+                    "complement": "", "district": "Centro", "city": "Goiânia", "state": "GO",
+                    "phones": ["(62) 3200-0000"], "website": "ana.example.com",
+                    "social_links": [{ "network": "Instagram", "address": "@ana" }] }),
+        ),
+        (
+            "/profile/service-area",
+            json!({ "version": 0, "cities": ["Goiânia"], "neighborhoods": ["Bueno"], "specialties": ["locação"] }),
+        ),
+        (
+            "/profile/presentation",
+            json!({ "version": 0, "presentation": "Olá.\nSou a Ana.", "languages": ["Português"], "experience": "Dez anos" }),
+        ),
+        ("/profile/bank-details", bank_details(0)),
+    ] {
+        let (status, body) = ana.put(path, body).await;
+        assert_eq!(status, 200, "{path} {body}");
+    }
+    let (status, _) = ana.send("PUT", "/profile/photo", JPG).await;
+    assert_eq!(status, 200);
+    let (status, _) = ana.send("PUT", "/profile/creci-card", JPG).await;
+    assert_eq!(status, 200);
+
+    let mut profile = ana.get().await;
+
+    let photo_url = profile["public"]["photo_url"].take();
+    assert!(photo_url.as_str().unwrap().contains("expires_in=900"));
+    assert_eq!(
+        profile["public"],
+        json!({
+            "professional_name": "Ana Imóveis",
+            "photo_url": null,
+            "creci": { "number": "E-123", "state": "GO", "type": "secondary", "status": "active" },
+            "presentation": "Olá.\nSou a Ana.",
+            "cities": ["Goiânia"],
+            "neighborhoods": ["Bueno"],
+            "specialties": ["locação"],
+            "languages": ["Português"]
+        })
+    );
+    assert_eq!(
+        profile["private"],
+        json!({
+            "full_name": "Ana Inventada",
+            "document": { "type": "cpf", "ending": "25" },
+            "has_creci_card": true,
+            "agency": "Imobiliária Inventada",
+            "position": "Corretora",
+            "zip_code": "74000000",
+            "street": "Rua Inventada",
+            "number": "S/N",
+            "complement": null,
+            "district": "Centro",
+            "city": "Goiânia",
+            "state": "GO",
+            "phones": ["+556232000000"],
+            "website": "https://ana.example.com",
+            "social_links": [{ "network": "Instagram", "address": "@ana" }],
+            "experience": "Dez anos",
+            "bank_name": { "type": null, "ending": null },
+            "bank_branch": { "type": null, "ending": null },
+            "bank_account": { "type": null, "ending": "21" },
+            "bank_account_type": { "type": null, "ending": null },
+            "pix_key": { "type": "phone", "ending": "66" }
+        })
+    );
+    assert_eq!(profile["missing_publishing_items"], json!([]));
+    for step in profile["steps"].as_array().unwrap() {
+        assert_eq!(step["status"], "complete", "{step}");
+        assert_eq!(step["version"], 1, "{step}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn bank_data_is_encrypted_and_bound_to_its_person_and_column(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    assert_eq!(
+        ana.put("/profile/bank-details", bank_details(0)).await.0,
+        200
+    );
+    assert_eq!(
+        bia.put("/profile/bank-details", bank_details(0)).await.0,
+        200
+    );
+
+    let columns: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT unnest(ARRAY[bank_name, bank_branch, bank_account, bank_account_type, pix_key]) \
+         FROM auth.broker_profiles",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(columns.len(), 10);
+    for plain in [
+        "Banco Inventado",
+        "4321",
+        "98765432-1",
+        "savings",
+        "+5562988887766",
+    ] {
+        for column in &columns {
+            let mut windows = column.windows(plain.len());
+            assert!(!windows.any(|part| part == plain.as_bytes()), "{plain}");
+        }
+    }
+    let stored: Vec<u8> =
+        sqlx::query_scalar("SELECT pix_key FROM auth.broker_profiles WHERE user_id = $1")
+            .bind(ana.user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let secrets = crate::test_support::secrets();
+    let context = format!("broker_profiles.pix_key:{}", ana.user_id);
+    assert_eq!(
+        secrets.decrypt(&context, &stored).unwrap(),
+        "+5562988887766"
+    );
+
+    sqlx::query("UPDATE auth.broker_profiles SET pix_key = $2 WHERE user_id = $1")
+        .bind(bia.user_id)
+        .bind(&stored)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, _) = bia.send("GET", "/profile", "").await;
+    assert_eq!(status, 500);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    ana.put("/profile/bank-details", bank_details(0)).await;
+    ana.send("PUT", "/profile/creci-card", JPG).await;
+    sqlx::query("DELETE FROM kernel.outbox")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for (field, value) in [
+        ("document", "52998224725"),
+        ("bank_name", "Banco Inventado"),
+        ("bank_branch", "4321"),
+        ("bank_account", "98765432-1"),
+        ("bank_account_type", "savings"),
+        ("pix_key", "+5562988887766"),
+    ] {
+        let (status, body) = ana.reveal(field).await;
+        assert_eq!((status, &body["data"]["value"]), (200, &json!(value)));
+    }
+    let (status, body) = ana.reveal("creci_card").await;
+    assert_eq!(status, 200);
+    let url = body["data"]["value"].as_str().unwrap();
+    assert!(url.contains("creci_card-") && url.contains("expires_in=120"));
+
+    let ana_workspace_id = workspace_of(&pool, &ana).await;
+    let audits: Vec<(Uuid, Value)> =
+        sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audits.len(), 7);
+    for (workspace_id, payload) in &audits {
+        assert_eq!(*workspace_id, ana_workspace_id);
+        assert_eq!(payload["action"], "reveal");
+        assert_eq!(payload["actor_id"], json!(ana.user_id));
+    }
+    assert_eq!(audits[0].1["changes"], json!({ "field": "document" }));
+    assert_eq!(ana.reveal("full_name").await.0, 422);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_outbox_never_holds_the_original_private_values(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    ana.put(
+        "/profile/identification",
+        json!({ "version": 0, "full_name": "Nome Reservado",
+                "document": { "type": "cnpj", "value": "12.ABC.345/01DE-35" } }),
+    )
+    .await;
+    ana.put(
+        "/profile/contact",
+        json!({ "version": 0, "street": "Rua Reservada", "phones": ["62 3211-2233"],
+                "website": "reservado.example.com" }),
+    )
+    .await;
+    ana.put("/profile/bank-details", bank_details(0)).await;
+    ana.reveal("pix_key").await;
+
+    let payloads: String =
+        sqlx::query_scalar("SELECT string_agg(payload->>'changes', ' ') FROM kernel.outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    for original in [
+        "Nome Reservado",
+        "12ABC34501DE35",
+        "Rua Reservada",
+        "3211",
+        "reservado.example",
+        "Banco Inventado",
+        "4321",
+        "98765432",
+        "savings",
+        "62988887766",
+    ] {
+        assert!(!payloads.contains(original), "{original}");
+    }
+    assert!(payloads.contains("••••••••••••35"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_sessions_saving_the_same_step_give_one_200_and_one_409(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    for version in 0..5 {
+        let area = |city: &str| json!({ "version": version, "cities": [city] });
+
+        let (first, second) = tokio::join!(
+            ana.put("/profile/service-area", area("Goiânia")),
+            ana.put("/profile/service-area", area("Trindade")),
+        );
+
+        let mut statuses = [first.0, second.0];
+        statuses.sort_unstable();
+        assert_eq!(statuses, [200, 409]);
+        let winner = if first.0 == 200 { first.1 } else { second.1 };
+        let profile = ana.get().await;
+        assert_eq!(
+            profile["public"]["cities"],
+            winner["data"]["public"]["cities"]
+        );
+        assert_eq!(profile["steps"][3]["version"], version + 1);
+    }
+    let (status, _) = ana
+        .put("/profile/presentation", json!({ "version": 0 }))
+        .await;
+    assert_eq!(status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_person_never_reads_or_changes_the_profile_of_another_workspace(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    ana.put(
+        "/profile/identification",
+        json!({ "version": 0, "professional_name": "Ana Imóveis" }),
+    )
+    .await;
+    ana.put("/profile/bank-details", bank_details(0)).await;
+    ana.send("PUT", "/profile/photo", JPG).await;
+    ana.send("PUT", "/profile/creci-card", JPG).await;
+    let mut before = ana.get().await;
+
+    let seen = bia.get().await;
+    assert_eq!(seen["public"]["professional_name"], Value::Null);
+    assert_eq!(seen["public"]["photo_url"], Value::Null);
+    assert_eq!(seen["private"]["bank_account"], Value::Null);
+    assert_eq!(bia.reveal("bank_account").await.0, 404);
+    assert_eq!(bia.reveal("creci_card").await.0, 404);
+    assert_eq!(
+        bia.reveal("document").await.1["data"]["value"],
+        "11144477735"
+    );
+    bia.put(
+        "/profile/identification",
+        json!({ "version": 0, "professional_name": "Bia" }),
+    )
+    .await;
+    bia.send("DELETE", "/profile/photo", "").await;
+    bia.send("DELETE", "/profile/creci-card", "").await;
+
+    let mut after = ana.get().await;
+    for profile in [&mut before, &mut after] {
+        assert!(profile["public"]["photo_url"].take().is_string());
+    }
+    assert_eq!(after, before);
+    assert_eq!(ana.reveal("creci_card").await.0, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_colleague_of_the_same_workspace_sees_only_the_own_profile(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let user_id = insert_user(&pool, "caio@example.com", "62900000003").await;
+    let workspace_id = workspace_of(&pool, &ana).await;
+    insert_member(&pool, workspace_id, user_id, Role::Assistant).await;
+    let caio = Client::sign_in(&pool, &ana.router, user_id).await;
+    ana.put("/profile/bank-details", bank_details(0)).await;
+
+    let profile = caio.get().await;
+
+    assert_eq!(profile["private"]["document"], Value::Null);
+    assert_eq!(profile["private"]["bank_account"], Value::Null);
+    assert_eq!(caio.reveal("document").await.0, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn wrong_files_return_422_and_ten_megabytes_pass(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let mut largest = JPG.to_vec();
+    largest.resize(MAX_IMAGE_BYTES, 0);
+    let mut too_large = largest.clone();
+    too_large.push(0);
+
+    for (path, field) in [
+        ("/profile/photo", "photo"),
+        ("/profile/creci-card", "creci_card"),
+    ] {
+        for (bytes, message) in [
+            (HEIC, "Este arquivo não é uma imagem JPG, PNG ou WebP."),
+            (
+                b"".as_slice(),
+                "Este arquivo não é uma imagem JPG, PNG ou WebP.",
+            ),
+            (&too_large, "A foto passa de 10 MB. Escolha outra."),
+        ] {
+            let (status, body) = ana.send("PUT", path, bytes.to_vec()).await;
+            assert_eq!(status, 422);
+            assert_eq!(body["error"]["field"], field);
+            assert_eq!(body["error"]["message"], message);
+        }
+    }
+    assert_eq!(ana.get().await["public"]["photo_url"], Value::Null);
+    let (status, _) = ana.send("PUT", "/profile/photo", largest).await;
+    assert_eq!(status, 200);
+    let (status, body) = ana.send("DELETE", "/profile/photo", "").await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["public"]["photo_url"], Value::Null);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn invalid_bodies_return_422_on_the_field_and_save_nothing(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    for (path, body, field) in [
+        (
+            "/profile/identification",
+            json!({ "version": 0, "document": { "type": "cpf", "value": "52998224724" } }),
+            json!("document"),
+        ),
+        (
+            "/profile/identification",
+            json!({ "version": 0, "document": { "type": "rg", "value": "1" } }),
+            json!("document"),
+        ),
+        (
+            "/profile/identification",
+            json!({ "version": 0, "full_name": "A\u{0}" }),
+            json!("full_name"),
+        ),
+        (
+            "/profile/creci",
+            json!({ "version": 0, "type": "Pessoa física" }),
+            json!("type"),
+        ),
+        (
+            "/profile/contact",
+            json!({ "version": 0, "phones": ["1"] }),
+            json!("phones[0]"),
+        ),
+        (
+            "/profile/bank-details",
+            json!({ "version": 0, "pix_key": { "type": "email", "value": "ana" } }),
+            json!("pix_key"),
+        ),
+        (
+            "/profile/service-area",
+            json!({ "version": 0, "cities": [1] }),
+            json!("cities[0]"),
+        ),
+        ("/profile/service-area", json!({}), Value::Null),
+    ] {
+        let (status, response) = ana.put(path, body).await;
+        assert_eq!(status, 422, "{path}");
+        assert_eq!(response["error"]["field"], field, "{path}");
+    }
+    for step in ana.get().await["steps"].as_array().unwrap() {
+        assert_eq!(step["version"], 0);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let user_id = insert_user(&pool, "caio@example.com", "62900000003").await;
+    let without_workspace = Client::sign_in(&pool, &ana.router, user_id).await;
+    let signed_out = Client {
+        router: ana.router.clone(),
+        user_id,
+        cookie: String::new(),
+    };
+    for (method, path) in [
+        ("GET", "/profile"),
+        ("PUT", "/profile/identification"),
+        ("PUT", "/profile/creci"),
+        ("PUT", "/profile/contact"),
+        ("PUT", "/profile/service-area"),
+        ("PUT", "/profile/presentation"),
+        ("PUT", "/profile/bank-details"),
+        ("POST", "/profile/reveals"),
+        ("PUT", "/profile/photo"),
+        ("DELETE", "/profile/photo"),
+        ("PUT", "/profile/creci-card"),
+        ("DELETE", "/profile/creci-card"),
+    ] {
+        for (client, site, status, code) in [
+            (&signed_out, "same-origin", 401, "unauthorized"),
+            (&without_workspace, "same-origin", 403, "workspace_required"),
+            (&ana, "cross-site", 403, "forbidden"),
+        ] {
+            if method == "GET" && site == "cross-site" {
+                continue;
+            }
+            let response = client
+                .response_from(site, method, path, Body::empty())
+                .await;
+            assert_eq!(response.status().as_u16(), status, "{method} {path}");
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["error"]["code"], code, "{method} {path}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn responses_are_never_cached(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let response = ana.response("GET", "/profile", Body::empty()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+}

@@ -2,10 +2,11 @@ use std::env;
 
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use axum::http::Uri;
-use shared_kernel::{Actor, Channel};
+use shared_kernel::{Actor, Channel, S3Config};
 use uuid::Uuid;
 
 use crate::gateways::{Gateways, gateways};
+use crate::storage::StorageConfig;
 
 const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -20,6 +21,7 @@ pub struct Config {
     pub dev_actor: Option<Actor>,
     pub auth: AuthConfig,
     pub gateways: Gateways,
+    pub storage: StorageConfig,
 }
 
 impl Config {
@@ -72,8 +74,30 @@ impl Config {
                 web_url: web_url(&env::var("WEB_URL").unwrap_or_default(), development)?,
             },
             gateways,
+            storage: storage()?,
         })
     }
+}
+
+fn storage() -> Result<StorageConfig, String> {
+    let endpoint = required("S3_ENDPOINT")?;
+    Ok(StorageConfig {
+        public_endpoint: required("S3_PUBLIC_ENDPOINT").unwrap_or_else(|_| endpoint.clone()),
+        internal: S3Config {
+            endpoint,
+            region: required("S3_REGION")?,
+            bucket: required("S3_BUCKET")?,
+            access_key: required("S3_ACCESS_KEY")?,
+            secret_key: required("S3_SECRET_KEY")?,
+        },
+    })
+}
+
+fn required(name: &str) -> Result<String, String> {
+    env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("{name} is required"))
 }
 
 fn is_development(app_env: Option<&str>) -> bool {

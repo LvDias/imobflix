@@ -13,6 +13,7 @@ shared_kernel.workspace = true
 audit.workspace = true
 auth.workspace = true
 billing.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true

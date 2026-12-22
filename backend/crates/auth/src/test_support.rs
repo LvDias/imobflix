@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Channel, UseCaseError, clock};
+use shared_kernel::{Channel, InMemoryStorage, UseCaseError, clock};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
@@ -52,6 +52,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         config,
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
+        Arc::new(InMemoryStorage::default()),
     );
     context.password_hasher = Arc::new(FakePasswordHasher);
     context
