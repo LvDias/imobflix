@@ -243,6 +243,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **Transfers and reconciliation (3B3), all reversible.** backend-dev.
   - An expense paid with personal money without the personal book waits in Conciliação as a contribution without a pair, as the screen says. Pairing it later adds the personal side to the same transfer.
   - "Desfazer par" on it separates only the personal side: the expense and the contribution of the company stay together.
+  - After "Desfazer par", each entry is an ordinary one of its book: who opens only that book reads its description, note and external reference again, which may name the other book. The texts are not changed; the confirmation of the screen says so.
   - Pairing keeps the date and also the status of each side until someone edits the transfer. It accepts an entry of a card, a charge or a loan, as criterion 67 lists only the groups; then changing or removing the transfer waits for the pair to be undone.
   - A new transfer never uses a card: its method is Transferência, and Outro in an expense paid with personal money, because the form does not ask. A purchase on the personal card is entered in the PF and paired.
   - When a transfer with an entry of a card becomes Efetivado, that entry stays Aguardando: only its invoice settles it.

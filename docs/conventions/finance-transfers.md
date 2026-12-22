@@ -41,6 +41,8 @@ Pairing changes only `transfer_id`: date, status, description, card and origin s
 
 A charge, a loan or a paid invoice keeps control of its entry after a pairing: `PUT` and `DELETE` of the transfer give 409 `refused` until the pair is undone. **3B6 and 3B8**: when you undo a payment whose entry has `transfer_id`, refuse with 409 and ask to undo the pair first; otherwise the other side stays alone. **3B4**: an invoice settles only its own entry; the other side keeps its status.
 
+After the pair is undone, who opens only one of the books reads the text of that entry again ("Retirada para Pessoal" names the other book). **3W10** says so in the confirmation: "Quem vê só um dos livros volta a ler a descrição e a observação do lançamento."
+
 ## Writing
 
 `TransferRepository::write` is the only one that creates or changes a transfer. It locks the row of `finance.transfers` before the books, and gives 409 when its entries are no longer those the use case read, so two people never add two senders. Whatever puts a `transfer_id` in an entry goes through it.
