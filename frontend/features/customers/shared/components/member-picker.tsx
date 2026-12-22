@@ -5,7 +5,7 @@ import { FieldProblem } from "@/components/shared/field-problem";
 import { RadioField } from "@/components/shared/radio-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { useAllMembers } from "../api/use-members";
-import { CheckboxList } from "./checkbox-list";
+import { CheckboxList } from "@/components/shared/checkbox-list";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 

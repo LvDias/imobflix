@@ -35,10 +35,12 @@ for (const width of [360, 1280]) {
     });
 
     test(`the states without a book have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
-      await open(page, `${gallery}?cenario=sem-livros`, width, colorScheme);
+      await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: [] } }));
+      await open(page, gallery, width, colorScheme);
       await expect(page.getByRole("link", { name: "Criar livro" })).toBeVisible();
       await expectAccessible(page, width);
 
+      await page.unroute("**/api/finance/books");
       await open(page, `${gallery}?livro=outro`, width, colorScheme);
       await expect(page.getByText("Livro não encontrado")).toBeVisible();
       await expectAccessible(page, width);

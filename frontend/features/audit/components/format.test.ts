@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, channelLabel, formatDate, hasChanges } from "./format";
+import { actionLabel, channelLabel, entityLabel, formatDate, hasChanges } from "./format";
 
 describe("audit format", () => {
   it("formats dates in São Paulo time without a comma", () => {
@@ -13,6 +13,12 @@ describe("audit format", () => {
     expect(actionLabel("reveal")).toBe("Consultou");
     expect(actionLabel("revealed")).toBe("Consultou");
     expect(actionLabel("merged")).toBe("merged");
+  });
+
+  it("labels the finance records and keeps the name of the others", () => {
+    expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
+    expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
+    expect(entityLabel("contact")).toBe("contact");
   });
 
   it("treats null and empty objects as no changes", () => {

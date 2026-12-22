@@ -21,7 +21,7 @@ import type { FollowUpSource } from "./follow-ups";
 import { isGone } from "./is-gone";
 import { LoadFailure } from "./load-failure";
 import { MemberPicker } from "./member-picker";
-import { SaveFailure, showFieldFailure } from "./save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { timeInput } from "./time-value";
 
 export type FollowUpValues = Required<DueDate> & {

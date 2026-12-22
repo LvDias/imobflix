@@ -1,10 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatShare, formatShortMoney } from "./amounts";
 import { movePeriod, periodLabel, readPeriod } from "./periods";
-import { amountSchema, dateSchema } from "./schemas/fields";
+import { amountSchema, dateSchema, nameSchema, unsignedBalanceSchema } from "./schemas/fields";
 
 const problem = (schema: typeof amountSchema | typeof dateSchema, text: string) =>
   schema.safeParse(text).error?.issues.map(({ message }) => message);
+
+describe("balances and names", () => {
+  it("accepts a zero balance and asks for the sign in its own field", () => {
+    expect(unsignedBalanceSchema.parse("0")).toBe(0);
+    expect(unsignedBalanceSchema.parse("1.234,5")).toBe(123_450);
+    expect(problem(unsignedBalanceSchema, "-10")).toEqual(["Informe o valor sem o sinal e escolha Negativo."]);
+    expect(problem(unsignedBalanceSchema, "1.000.000.000")).toEqual(["Este valor passa do limite."]);
+  });
+
+  it("counts the characters of a name as the API does", () => {
+    expect(nameSchema.parse(` ${"🏠".repeat(60)} `)).toBe("🏠".repeat(60));
+    expect(nameSchema.safeParse("a".repeat(61)).error?.issues[0].message).toBe("Use até 60 caracteres.");
+    expect(nameSchema.safeParse("  ").error?.issues[0].message).toBe("Preencha este campo.");
+  });
+});
 
 describe("amounts", () => {
   it("cuts percentages instead of rounding them", () => {

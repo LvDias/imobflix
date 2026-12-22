@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { CheckboxList } from "./checkbox-list";
+import { CheckboxList } from "@/components/shared/checkbox-list";
 import { LabelBadge, type CustomerLabel } from "./label-badge";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";

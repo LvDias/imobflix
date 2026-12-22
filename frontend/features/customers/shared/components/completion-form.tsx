@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { recordKindLabels } from "../schemas/activity";
 import { completionSchema, resultKinds } from "../schemas/follow-up";
 import { isGone } from "./is-gone";
-import { SaveFailure, showFieldFailure } from "./save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 
 type CompletionValues = z.input<typeof completionSchema>;
 export type FollowUpResult = Pick<CompletionValues, "kind" | "text">;

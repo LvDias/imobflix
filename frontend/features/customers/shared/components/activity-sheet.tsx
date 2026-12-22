@@ -13,7 +13,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { Textarea } from "@/components/ui/textarea";
 import { activitySchema, recordKindLabels, recordKinds, type RecordKind } from "../schemas/activity";
 import { localDateTime, toInstant } from "./dates";
-import { SaveFailure, showFieldFailure } from "./save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { timeInput } from "./time-value";
 
 export type ActivityRecord = {

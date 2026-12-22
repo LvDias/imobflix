@@ -10,7 +10,7 @@ import type { FollowUpValues } from "./follow-up-form";
 import type { FollowUp } from "./follow-ups";
 import { isGone } from "./is-gone";
 import { MemberPicker } from "./member-picker";
-import { SaveFailure, showFieldFailure } from "./save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 
 export function HandOverForm({
   followUp: { action, due_on, due_time, contact, deal },

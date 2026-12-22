@@ -33,8 +33,30 @@ const actionLabels: Record<string, string> = {
   revealed: "Consultou",
 };
 
+const entityLabels: Record<string, string> = {
+  "finance.book": "Livro",
+  "finance.book_access": "Acesso ao livro",
+  "finance.account": "Conta bancária",
+  "finance.card": "Cartão",
+  "finance.category": "Categoria",
+  "finance.subcategory": "Subcategoria",
+  "finance.opening_balance": "Saldo inicial",
+  "finance.entry": "Lançamento",
+  "finance.transfer": "Transferência",
+  "finance.invoice_payment": "Pagamento de fatura",
+  "finance.recurring_charge": "Cobrança",
+  "finance.budget": "Meta",
+  "finance.reserve_goal": "Meta de reserva",
+  "finance.card_debt": "Dívida de cartão",
+  "finance.loan": "Empréstimo",
+  "finance.asset": "Bem",
+  "finance.statement_import": "Importação de extrato",
+  "finance.commission": "Comissão",
+};
+
 export const channelLabel = (channel: string) => channelLabels[channel] ?? channel;
 export const actionLabel = (action: string) => actionLabels[action] ?? action;
+export const entityLabel = (entity: string) => entityLabels[entity] ?? entity;
 export const shortId = (id: string) => id.slice(0, 8);
 
 export function hasChanges(changes: unknown) {

@@ -26,9 +26,15 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   },
 };
 
+export const financeBooks: components["schemas"]["BookDto"][] = [
+  { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1, member_ids: [] },
+  { id: "pessoal", name: "Pessoal", kind: "personal", version: 1, member_ids: [] },
+];
+
 export const test = base.extend({
   context: async ({ context }, provide) => {
     await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
+    await context.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
     await context.route(/\/api\/(follow-ups|contacts|contacts\/birthdays|deals|stages|labels)(\?.*)?$/, (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
     );

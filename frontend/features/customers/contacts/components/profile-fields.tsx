@@ -5,7 +5,7 @@ import { FormField } from "@/components/shared/form-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { CheckboxList } from "@/features/customers/shared/components/checkbox-list";
+import { CheckboxList } from "@/components/shared/checkbox-list";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { profileLabels, type ContactProfile } from "@/features/customers/shared/components/contact-profiles";
 import { LabelPicker } from "@/features/customers/shared/components/label-picker";

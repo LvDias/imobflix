@@ -2,9 +2,9 @@ import { FormField } from "@/components/shared/form-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { Book } from "../api/use-books";
 
-const kinds = { business: "Empresa (PJ)", personal: "Pessoal (PF)" };
+export const bookKinds = { business: "Empresa (PJ)", personal: "Pessoal (PF)" };
 
-export const bookLabel = ({ name, kind }: Book) => `${name} · ${kinds[kind]}`;
+export const bookLabel = ({ name, kind }: Book) => `${name} · ${bookKinds[kind]}`;
 
 export function BookPicker({
   label = "Livro",

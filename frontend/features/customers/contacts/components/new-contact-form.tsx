@@ -11,7 +11,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
-import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useContactWrites } from "../api/use-contacts";
 import { newContactSchema } from "../schemas/contact";
 import { EmailField, NameField, WhatsappField } from "./person-fields";

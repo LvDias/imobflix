@@ -1,0 +1,143 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { staleVersion } from "@/components/shared/messages";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+import { recordGone } from "../messages";
+import type { HeadingRef } from "./record-sheet";
+
+export type Removal = {
+  label: string;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  done: string;
+  run: () => Promise<unknown>;
+};
+
+const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
+const isStale = (error: Error) => isConflict(error) && error.detail?.code !== "refused";
+
+export function RecordForm<Input extends FieldValues, Output, Saved>({
+  form,
+  onSave,
+  done,
+  saveLabel,
+  removal,
+  headingRef,
+  onClose,
+  onSaved = onClose,
+  children,
+}: {
+  form: UseFormReturn<Input, unknown, Output>;
+  onSave: (values: Output) => Promise<Saved>;
+  done: string;
+  saveLabel?: string;
+  removal?: Removal;
+  headingRef: HeadingRef;
+  onClose: () => void;
+  onSaved?: (saved: Saved) => void;
+  children: React.ReactNode;
+}) {
+  const client = useQueryClient();
+  const { isDirty } = useFormState({ control: form.control });
+  const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
+  const save = useMutation({ mutationFn: onSave, onSuccess: reload });
+  const remove = useMutation({ mutationFn: async () => removal?.run(), onSuccess: reload });
+  const saving = save.isPending || save.isSuccess;
+  const removing = remove.isPending || remove.isSuccess;
+  const error = save.error ?? remove.error;
+
+  const settleFailure = async (failure: unknown) => {
+    if (!(failure instanceof ApiError) || isStale(failure)) return;
+    await reload();
+    if (failure.status !== 404) return;
+    toast.error(recordGone);
+    onClose();
+  };
+
+  const submit = form.handleSubmit(async (values) => {
+    if (saving || removing) return;
+    remove.reset();
+    let saved: Saved;
+    try {
+      saved = await save.mutateAsync(values);
+    } catch (failure) {
+      if (showFieldFailure(form, failure)) save.reset();
+      return settleFailure(failure);
+    }
+    toast.success(done);
+    onSaved(saved);
+  });
+
+  const confirmRemoval = async () => {
+    if (saving || removing) return;
+    save.reset();
+    try {
+      await remove.mutateAsync();
+    } catch (failure) {
+      return settleFailure(failure);
+    }
+    if (removal) toast.success(removal.done);
+    onClose();
+  };
+
+  return (
+    <form noValidate method="post" onSubmit={submit} className="space-y-6">
+      {error && (
+        <WriteFailure
+          error={error}
+          onReload={() => {
+            void reload();
+            onClose();
+          }}
+        />
+      )}
+      {children}
+      {removal && (
+        <div className="border-t pt-6">
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={saving || removing}>
+                {removing ? "Aguarde…" : removal.label}
+              </Button>
+            }
+            title={removal.title}
+            description={removal.description}
+            confirmLabel={removal.confirmLabel}
+            onConfirm={() => void confirmRemoval()}
+            headingRef={headingRef}
+          />
+        </div>
+      )}
+      <FormSheetFooter dirty={isDirty} pending={saving || removing} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>
+        {saveLabel}
+      </FormSheetFooter>
+    </form>
+  );
+}
+
+function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
+  if (!isConflict(error)) return <SaveFailure error={error} />;
+  const stale = isStale(error);
+  return (
+    <div ref={focusOnMount} tabIndex={-1}>
+      <FormAlert>
+        <p>{stale ? staleVersion : error.detail?.message}</p>
+        {stale && (
+          <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
+            Recarregar
+          </Button>
+        )}
+      </FormAlert>
+    </div>
+  );
+}
