@@ -18,6 +18,7 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         customer_name: "Ana Inventada".into(),
         property_title: None,
         value_cents: None,
+        ending: None,
         due_on: None,
         labels: Vec::new(),
         next_action: None,

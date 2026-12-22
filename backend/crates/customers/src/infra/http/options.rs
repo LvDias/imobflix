@@ -4,7 +4,8 @@ use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
+    LossReason, MaritalStatus, MissingDealField, MissingPartyField, PartyRole, PropertyUse,
+    RecordKind, StageKind,
 };
 
 macro_rules! option_dtos {
@@ -51,6 +52,8 @@ option_dtos! {
     PropertyUseDto = PropertyUse { Residential, Commercial }
     RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
+    MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
+    MissingPartyFieldDto = MissingPartyField { Document, Rg, Address }
 }
 
 time::serde::format_description!(pub iso_date, Date, "[year]-[month]-[day]");

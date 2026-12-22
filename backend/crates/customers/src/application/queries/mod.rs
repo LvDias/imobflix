@@ -4,5 +4,5 @@ pub mod fakes;
 
 pub use deal_query::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
-    NextAction, PartyDetail, SourceFilter,
+    MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };

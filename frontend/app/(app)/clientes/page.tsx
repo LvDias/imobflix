@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { Suspense } from "react";
+import { ContactsPage } from "@/features/customers/contacts/components/contacts-page";
 
 export const metadata: Metadata = { title: "Clientes" };
 
 export default function Page() {
-  return <PlaceholderPage href="/clientes" />;
+  return (
+    <Suspense>
+      <ContactsPage />
+    </Suspense>
+  );
 }

@@ -35,7 +35,7 @@ export function LabelPicker({
   return (
     <FieldSet ref={groupRef} tabIndex={-1} className="gap-2">
       <FieldLegend variant="label" className="mb-1">
-        Etiquetas
+        Etiquetas (opcional)
       </FieldLegend>
       {isLoadingError && (
         <LoadFailure

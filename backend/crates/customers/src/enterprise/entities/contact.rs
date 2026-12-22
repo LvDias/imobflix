@@ -20,6 +20,21 @@ pub struct Address {
     pub state: Option<String>,
 }
 
+impl Address {
+    pub fn is_complete(&self) -> bool {
+        [
+            &self.zip_code,
+            &self.street,
+            &self.number,
+            &self.district,
+            &self.city,
+            &self.state,
+        ]
+        .into_iter()
+        .all(Option::is_some)
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct ContactData {
     pub contact_type: ContactType,

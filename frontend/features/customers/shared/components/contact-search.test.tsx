@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ContactSearch, toContactQuery, type SearchContacts } from "./contact-search";
+import { ContactSearch, type SearchContacts } from "./contact-search";
+import { toContactQuery } from "./private-search";
 import { bia, renderSignedIn } from "./test-support";
 
 const field = () => screen.getByRole("searchbox", { name: "Buscar cliente" });
@@ -76,6 +77,24 @@ describe("ContactSearch", () => {
     expect(toContactQuery("62999989970")).toEqual({ documentOrWhatsapp: "62999989970" });
     expect(toContactQuery("629.999.899-70")).toEqual({ document: "629.999.899-70" });
   });
+
+  it.each(["529.982.247-2", "529.982.247-26", "Bia 529.982.247-25", "12ABC34501DE3"])(
+    "asks nothing about %s, with or without access to documents",
+    async (text) => {
+      const search = vi.fn<SearchContacts>(async () => [bia]);
+      const { unmount } = renderSignedIn(<ContactSearch search={search} onPick={() => {}} />);
+      await userEvent.click(field());
+      await userEvent.paste(text);
+      expect(await screen.findByText(/Digite o CPF ou CNPJ completo, sem outras palavras/)).toBeInTheDocument();
+      unmount();
+      renderSignedIn(<ContactSearch search={search} onPick={() => {}} />, ["customer:read"]);
+      await userEvent.click(field());
+      await userEvent.paste(text);
+      expect(await screen.findByText(/Você não pode buscar por CPF ou CNPJ/)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(search).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not search by document without access to documents", async () => {
     const search = vi.fn<SearchContacts>(async () => [bia]);

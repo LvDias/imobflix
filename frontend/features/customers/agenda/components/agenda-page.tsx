@@ -16,7 +16,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useBirthdays, useFollowUpsUntilToday, useNextFollowUps, useUnassignedCount } from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
-import { ResultMessage } from "./result-message";
+import { ResultMessage } from "@/features/customers/shared/components/result-message";
 
 const mine = "meus";
 const everyone = "todos";

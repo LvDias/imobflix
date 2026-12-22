@@ -8,7 +8,7 @@ import { nearDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Birthday, useBirthdays } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
-import { listClass } from "./list-class";
+import { listClass } from "@/features/customers/shared/components/list-class";
 
 const weekday = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long" });
 

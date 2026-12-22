@@ -9,6 +9,19 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, closing (C6)
+
+Taken by the developer of the task; all reversible.
+
+- **Anyone who works on customers can mark a deal as lost;** only who has `deal:close` closes and reopens.
+- **Full address is CEP, street, number, district, city and state.** The complement is optional. The issuer of the RG is not required.
+- **Only the typed fee is stored;** the other is always calculated from the sale value.
+- **Someone without `deal:close` can lower the value below the fee.** Refusing would reveal the fee. The closing checks it again.
+- **The contract link, the due date, the description and the people in charge can change in a closed deal.** The rest of what was agreed is locked.
+- **The reason text belongs only to "Outro",** and stays only in the history.
+- **A repeated closing answers 409,** without a second event: the page reloads and shows the closed deal.
+- **Days to close count from the first contact of the main customer.**
+
 ## 2026-12-22 — Phase 2, board (C2)
 
 Taken by the developer of the task; all reversible.
@@ -85,6 +98,20 @@ Taken by the developer of the task; all reversible.
 - **An address with someone who is no longer a member,** or with "Sem responsável" for who cannot manage, shows the person's own follow-ups.
 - **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
 - **"Comece pelo primeiro cliente" appears while there is no customer at all.**
+
+## 2026-12-22 — Phase 2, contacts screens (W1)
+
+Taken by the developer of the task; all reversible.
+
+- **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
+- **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
+- **A search by document ignores the filters,** because the API takes none there, and the page says so.
+- **The role of the customer in each deal is read from the deal itself,** one request per deal shown (10 at a time): `GET /deals?contact_id=` does not return it.
+- **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
+- **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
+- **A revealed number is hidden again after any change to the documents.**
 
 ## 2026-12-22 — Phase 2 spec
 
