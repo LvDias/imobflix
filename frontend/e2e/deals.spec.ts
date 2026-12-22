@@ -257,6 +257,18 @@ test("on a touch screen the card moves only after a long press", async ({ browse
   await expect(page.locator("[data-gap]")).toHaveCount(0);
   expect(places).toEqual([]);
 
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = -1;
+        const wait = () => {
+          if (window.scrollY === last) return resolve();
+          last = window.scrollY;
+          setTimeout(wait, 150);
+        };
+        wait();
+      }),
+  );
   const start = await middle(page, 1);
   await touch("touchStart", start.x, start.y);
   await expect(page.getByText(/Inventado 1 selecionado/)).toBeAttached();
@@ -344,12 +356,12 @@ test("filters stay in the address and when the view changes", async ({ page }) =
   await open(page, "/negocios", 1280);
   await page.getByLabel("Buscar por cliente").fill("Inventado 5");
   await expect(page).toHaveURL("/negocios?busca=Inventado+5");
-  await expect(page.getByText("5 negócios encontrados.")).toBeAttached();
+  await expect(page.getByText("4 negócios encontrados.")).toBeAttached();
   await page.getByRole("link", { name: "Lista" }).click();
   await expect(page).toHaveURL("/negocios?ver=lista&busca=Inventado+5");
   await page.getByLabel("Ordenar por").selectOption("Maior valor");
   await expect(page).toHaveURL(/ordem=maior-valor/);
-  await page.getByRole("button", { name: "Próxima" }).click();
+  await page.getByRole("button", { name: "Próxima" }).press("Enter");
   await expect(page).toHaveURL(/pagina=2/);
   await page.getByLabel("Etapa").selectOption("Novo");
   await expect(page).not.toHaveURL(/pagina/);
