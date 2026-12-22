@@ -24,7 +24,7 @@ Card debts, loans, assets and net worth of a book. Read `finance-base.md` first.
 - `POST` takes an `action_id`, made once per form: a repetition answers the first record. `PUT` takes every field and `version`; one left out is 422. `external_reference` enters only on creation. `DELETE` takes `?version=`.
 - 409 `conflict`: reload. 409 `refused`: show the message.
 - Lists are not paginated and stop at 500 active records per book (409 `refused`).
-- **Plan.** `debts` follow the payment order. `payoff` has `months`, the `year` and `month` it ends and the `interest`; null is "Não quita com o pagamento atual." `total` is null when any debt does not end, and `saving` when either plan has no total.
+- **Plan.** `debts` follow the payment order. `payoff` has `months`, the `year` and `month` it ends and the `interest`; null is "Não quita com o pagamento atual." `total` is null when any debt does not end, and `saving` when either plan has no total. Do not promise that an extra helps every debt: when the first one never ends, it can take money that would reach the others.
 - **Balance.** It is at least 1 cent: a debt that was paid is removed.
 - **Loan.** `number` of a payment is `paid_installments + 1`. A repeated one gives 409 `refused` with "Esta parcela já foi registrada." The category suggested, Amortização, comes from the catalog. `next_due_on` means nothing when `remaining_installments` is 0.
 - The paid count may be typed again, but never below the last installment recorded here. If it was raised by hand, undoing is refused until it goes back.
