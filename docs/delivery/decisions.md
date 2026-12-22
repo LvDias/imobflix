@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-22 — Luan's answers to the Maestro's questions
+
+- **Redemption of an investment:** a sixth group, Resgate, in this phase. It adds to the balance, stays outside Resultado and lowers the accumulated investments of its risk (Phase 3, criterion 95). Replaces F26. Decided by Luan.
+- **Legal confirmations do not block the deploy.** A16, A17 and the Resend transfer stay as recorded and are reviewed later, without waiting for a lawyer. Decided by Luan.
+- **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
+- External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)
@@ -64,7 +71,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **F23. The buyer's name** on a commission needs `customer:read`, which the Financeiro role does not have. Contract of `deal.closed` and `deal.reopened` agreed with the Phase 2 PO.
 - **F24. No account or card numbers.** Only the last 4 digits, optional, so there is no bank data to encrypt.
 - **F25. Opening balance** of a year is typed or, if not, the accumulated of the previous December. Investments made before using Imobflix enter as entries of an earlier year, with the opening balance of the first year typed so that they do not lower it.
-- **F26. No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
+- **F26. (Replaced on 2026-12-22 by Luan: Resgate group, Phase 3 criterion 95.) No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
 
 ## 2026-12-21 — Phase 1 GO
 
