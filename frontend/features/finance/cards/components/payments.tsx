@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatMoney } from "@/components/shared/money";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
@@ -47,6 +48,7 @@ export function Payments({
     <ul className="space-y-3">
       {payments.map(({ id, date, account, total, entry_count }) => {
         const undoing = undo.isPending && undo.variables === id;
+        const which = `R$ ${formatMoney(total)} em ${shortDate(date)}`;
         return (
           <li key={id} className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <p className="text-sm wrap-anywhere">
@@ -65,13 +67,13 @@ export function Payments({
                   variant="outline"
                   className="h-11 md:h-9"
                   aria-disabled={undo.isPending}
-                  aria-label={only || undoing ? undefined : `Desfazer pagamento de ${shortDate(date)}`}
+                  aria-label={only || undoing ? undefined : `Desfazer pagamento de ${which}`}
                 >
                   {undoing ? "Aguarde…" : "Desfazer pagamento"}
                 </Button>
               }
               title="Desfazer o pagamento?"
-              description={undoText(entry_count)}
+              description={only ? undoText(entry_count) : `Pagamento de ${which}. ${undoText(entry_count)}`}
               confirmLabel="Desfazer pagamento"
               onConfirm={() => {
                 if (!undo.isPending) undo.mutate(id);

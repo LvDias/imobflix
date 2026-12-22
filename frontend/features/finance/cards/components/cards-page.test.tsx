@@ -358,13 +358,22 @@ describe("payment", () => {
 
   it("covers only what entered after the first payment", async () => {
     invoice.summary = { ...invoice.summary, total: 134_000, pending: 9_000, pending_count: 1, settled: 125_000 };
-    invoice.payments = [payment("primeiro", { total: 125_000 })];
+    invoice.payments = [
+      payment("primeiro", { total: 100_000 }),
+      payment("segundo", { total: 25_000, entry_count: 1 }),
+    ];
     open(view);
     expect((await screen.findByText(/a pagar de/)).closest("p")).toHaveTextContent(
       "R$ 90,00 a pagar de R$ 1.340,00. O restante já foi pago.",
     );
-    expect(screen.getByRole("button", { name: "Desfazer pagamento de 11/01/2026" })).toBeInTheDocument();
-    expect(await openPayment()).toHaveTextContent("O 1 lançamento que falta passa para Efetivado.");
+    expect(screen.getByRole("button", { name: "Desfazer pagamento de R$ 1.000,00 em 11/01/2026" })).toBeInTheDocument();
+    await press("Desfazer pagamento de R$ 250,00 em 11/01/2026");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Pagamento de R$ 250,00 em 11/01/2026. O lançamento deste pagamento volta");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    const sheet = await openPayment();
+    expect(sheet).toHaveTextContent("O 1 lançamento que falta passa para Efetivado.");
+    expect(sheet).toHaveTextContent("O pagamento é sempre de tudo o que falta.");
   });
 
   it("asks for a bank account when the book has none", async () => {
