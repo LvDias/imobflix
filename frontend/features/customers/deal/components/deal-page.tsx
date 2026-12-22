@@ -213,13 +213,16 @@ function RemovalSection({ deal, ...section }: { id: string; title: string; deal:
   const { remove } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
+  const [removing, setRemoving] = useState(false);
 
   async function confirmRemoval() {
+    setRemoving(true);
     try {
       await remove();
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
         await report(error);
+        setRemoving(false);
         return;
       }
     }
@@ -234,8 +237,15 @@ function RemovalSection({ deal, ...section }: { id: string; title: string; deal:
       ) : (
         <ConfirmDialog
           trigger={
-            <Button variant="outline" className="h-11 w-fit text-destructive md:h-9">
-              Remover negócio
+            <Button
+              variant="outline"
+              className="h-11 w-fit text-destructive aria-disabled:opacity-50 md:h-9"
+              aria-disabled={removing}
+              onClick={(event) => {
+                if (removing) event.preventDefault();
+              }}
+            >
+              {removing ? "Removendo…" : "Remover negócio"}
             </Button>
           }
           title="Remover este negócio?"

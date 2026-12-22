@@ -6,7 +6,7 @@ import type { components } from "@/lib/api/schema";
 type Schemas = components["schemas"];
 
 export type ChecklistItem = Schemas["ChecklistItemDto"];
-type Change = { id: string } & ({ done: boolean } | { text: string } | { by: 1 | -1 });
+type Change = { id: string } & ({ done: boolean } | { text: string; seen: ChecklistItem } | { by: 1 | -1 });
 
 const replace = (items: ChecklistItem[], id: string, change: Partial<ChecklistItem>) =>
   items.map((item) => (item.id === id ? { ...item, ...change } : item));
@@ -43,8 +43,11 @@ export function useChecklist(dealId: string) {
     mutationFn: async ({ id, ...change }: Change) => {
       const items = read();
       const index = items.findIndex((item) => item.id === id);
-      const version = items[index]?.version ?? 0;
-      const body = "by" in change ? { position: index + 1 + change.by } : change;
+      const current = items[index];
+      const isStale = "seen" in change && change.seen.text !== current?.text;
+      const version = (isStale ? change.seen.version : current?.version) ?? 0;
+      const body =
+        "by" in change ? { position: index + 1 + change.by } : "seen" in change ? { text: change.text } : change;
       const saved = await answer(
         api.PATCH("/api/deals/{id}/checklist/{item_id}", {
           params: { path: { id: dealId, item_id: id } },

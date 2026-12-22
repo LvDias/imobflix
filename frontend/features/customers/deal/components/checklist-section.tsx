@@ -87,7 +87,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                     isFirst={index === 0}
                     isLast={index === items.length - 1}
                     onTick={(done) => void change({ id: item.id, done }).catch(reportFailure)}
-                    onRename={(text) => change({ id: item.id, text })}
+                    onRename={(text, seen) => change({ id: item.id, text, seen })}
                     onMove={(by, button) => void move(item, by, button)}
                     onRemove={(row) => void removeItem(item, row)}
                   />
@@ -164,7 +164,7 @@ function NewItem({ onAdd, onAdded }: { onAdd: (text: string) => Promise<unknown>
 }
 
 function ItemRow({
-  item: { text, done },
+  item,
   isFirst,
   isLast,
   onTick,
@@ -176,24 +176,25 @@ function ItemRow({
   isFirst: boolean;
   isLast: boolean;
   onTick: (done: boolean) => void;
-  onRename: (text: string) => Promise<unknown>;
+  onRename: (text: string, seen: ChecklistItem) => Promise<unknown>;
   onMove: (by: 1 | -1, button: HTMLElement) => void;
   onRemove: (row: HTMLElement) => void;
 }) {
+  const { text, done } = item;
   const id = useId();
   const rowRef = useRef<HTMLLIElement>(null);
   const [showsOptions, setShowsOptions] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<ChecklistItem>();
 
   function closeEditing() {
-    setEditing(false);
+    setEditing(undefined);
     requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>("[data-edit]")?.focus());
   }
 
   if (editing) {
     return (
       <li ref={rowRef} tabIndex={-1} className="py-3">
-        <RenameItem text={text} onSave={onRename} onClose={closeEditing} />
+        <RenameItem text={editing.text} onSave={(typed) => onRename(typed, editing)} onClose={closeEditing} />
       </li>
     );
   }
@@ -223,7 +224,7 @@ function ItemRow({
         id={`${id}-options`}
         className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1", !showsOptions && "max-md:hidden")}
       >
-        <ItemAction data-edit icon={Pencil} label="Editar" item={text} onPress={() => setEditing(true)} />
+        <ItemAction data-edit icon={Pencil} label="Editar" item={text} onPress={() => setEditing(item)} />
         <ItemAction icon={ArrowUp} label="Subir" item={text} disabled={isFirst} onPress={(button) => onMove(-1, button)} />
         <ItemAction icon={ArrowDown} label="Descer" item={text} disabled={isLast} onPress={(button) => onMove(1, button)} />
         <ItemAction
@@ -281,7 +282,12 @@ function RenameItem({
   onClose: () => void;
 }) {
   const { form, pending, onSubmit } = useItemForm(text, async (typed) => {
-    if (typed !== text) await onSave(typed);
+    try {
+      if (typed !== text) await onSave(typed);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 409)) throw error;
+      reportFailure(error);
+    }
     onClose();
   });
   return (

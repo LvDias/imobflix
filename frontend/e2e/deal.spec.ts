@@ -250,6 +250,7 @@ test("the link returns to the page of the deals as it was", async ({ page }) => 
   await open(page, 1280, "light", "/negocios?busca=bia");
   await expect(page.getByRole("heading", { level: 1, name: "Negócios" })).toBeVisible();
   await page.evaluate((path) => window.location.assign(path), address);
+  await page.waitForURL(address);
   await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Negócios" }).click();
   await expect(page).toHaveURL("/negocios?busca=bia");

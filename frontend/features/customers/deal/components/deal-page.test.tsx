@@ -524,6 +524,32 @@ describe("checklist", () => {
     expect(items.map(({ text }) => text)).toEqual(["Matrícula", "Vistoria final", "Certidão"]);
   });
 
+  it("never renames over someone else's change, even after the list reloads", async () => {
+    open();
+    await press("Editar Certidão");
+    const field = await screen.findByLabelText("Texto do item");
+    items = items.map((item) => (item.id === "item-1" ? { ...item, text: "Certidão da Bia", version: 2 } : item));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await screen.findByText("2 de 3");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    window.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await userEvent.clear(field);
+    await userEvent.type(field, "Certidão da Ana{Enter}");
+    expect(await screen.findByText(/alterado por outra pessoa/)).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ text: "Certidão da Ana", version: 1 });
+    expect(await screen.findByRole("checkbox", { name: "Certidão da Bia" })).toBeInTheDocument();
+  });
+
+  it("renames right after its own tick without a conflict", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Certidão" }));
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
+    expect(await screen.findByRole("checkbox", { name: "Certidão nova" })).toBeChecked();
+    expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, text: "Certidão nova" }]);
+  });
+
   it("hides the field at 50 items", async () => {
     items = Array.from({ length: 50 }, (_, index) => ({ id: `${index}`, text: `Item ${index}`, done: false, version: 1 }));
     open();
@@ -615,10 +641,15 @@ describe("moving, ending and removing", () => {
   });
 
   it("removes the deal and goes back to the board", async () => {
-    server.use(http.delete("*/api/deals/:id", answerDeal));
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    server.use(http.delete("*/api/deals/:id", () => held.then(answerDeal)));
     open();
     await press("Remover negócio");
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    await press("Removendo…");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    finish();
     expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith("/negocios");
   });
