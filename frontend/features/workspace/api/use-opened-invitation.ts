@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -13,12 +13,21 @@ function takeTokenFromUrl() {
 
 export function useOpenedInvitation(userId: string | null | undefined) {
   const linkToken = useRef<string>(undefined);
+  const takeToken = useCallback(() => {
+    linkToken.current = takeTokenFromUrl() ?? linkToken.current;
+  }, []);
+
+  useEffect(() => {
+    const afterRouterStarts = setTimeout(takeToken);
+    return () => clearTimeout(afterRouterStarts);
+  }, [takeToken]);
+
   return useQuery({
     queryKey: ["opened-invitation", userId],
     enabled: userId !== undefined,
     staleTime: Infinity,
     queryFn: async () => {
-      linkToken.current = takeTokenFromUrl() ?? linkToken.current;
+      takeToken();
       const { data, error, response } = linkToken.current
         ? await api.POST("/api/opened-invitation", { body: { token: linkToken.current } })
         : await api.GET("/api/opened-invitation");

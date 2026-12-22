@@ -9,6 +9,8 @@ const refuse = (route: Route, status: number, field: string | null = null, messa
   route.fulfill({ status, json: { error: { code: "error", field, message } } });
 
 async function expectAccessible(page: Page, width: number) {
+  const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -258,6 +260,38 @@ test("the invitation link survives signing in, leaves no token behind and is acc
   await accept.click();
   await expect(page).toHaveURL("/");
   await expect(page.getByText("Agora você participa da conta Corretora Exemplo.")).toBeVisible();
+});
+
+test("the token leaves the address even while the session check hangs, and is still sent after it", async ({ page }) => {
+  const api = await mockEntry(page, { user: null });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/me", async (route) => {
+    await held;
+    await refuse(route, 401);
+  });
+  await page.goto("/convite#token=valido");
+  await expect(page).toHaveURL("/convite");
+  expect(api.tokens).toEqual([]);
+  release();
+  await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+  await expect(page).toHaveURL("/convite");
+  expect(api.tokens).toEqual(["valido"]);
+});
+
+test("joining works when the browser refuses session storage", async ({ page }) => {
+  await mockEntry(page, { user: { ...owner, workspace: null }, invitation: true });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get: () => {
+        throw new DOMException("Denied", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/convite");
+  await page.getByRole("button", { name: "Aceitar convite" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(heading(page, "Início")).toBeVisible();
 });
 
 test("a second link pasted in the same tab replaces the first, and Agora não goes to the workspace creation", async ({

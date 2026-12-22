@@ -44,14 +44,20 @@ export async function signOut() {
 const arrivalNoticeKey = "arrival-notice";
 
 export function replaceDocument(path: string, arrivalNotice?: string) {
-  if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, arrivalNotice);
+  try {
+    if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, arrivalNotice);
+  } catch {}
   window.location.replace(path);
 }
 
 export function takeArrivalNotice() {
-  const notice = sessionStorage.getItem(arrivalNoticeKey);
-  sessionStorage.removeItem(arrivalNoticeKey);
-  return notice;
+  try {
+    const notice = sessionStorage.getItem(arrivalNoticeKey);
+    sessionStorage.removeItem(arrivalNoticeKey);
+    return notice;
+  } catch {
+    return null;
+  }
 }
 
 export function signInPath({ notice, returnTo = "/" }: { notice?: keyof typeof signInNotices; returnTo?: string }) {
