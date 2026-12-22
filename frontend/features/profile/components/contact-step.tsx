@@ -7,6 +7,7 @@ import { FormField } from "@/components/shared/form-field";
 import { formatInput } from "@/components/shared/format-input";
 import { StateSelect } from "@/components/shared/option-select";
 import { formatPhone, PhoneField } from "@/components/shared/phone-field";
+import { formatZipCode } from "@/components/shared/zip-code";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,11 +19,6 @@ import { neededToPublish } from "./steps";
 
 const maxPhones = 5;
 const maxSocialLinks = 10;
-
-function formatZipCode(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
-}
 
 export function ContactStep(props: StepProps) {
   const own = props.profile.private;

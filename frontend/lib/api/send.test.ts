@@ -46,4 +46,26 @@ describe("sendWithProgress", () => {
     server.use(http.put("*/api/profile/photo", () => HttpResponse.error()));
     await expect(sendWithProgress(() => {})(upload())).rejects.toThrow("Upload failed");
   });
+
+  it("stops the request when it is cancelled, before or during the upload", async () => {
+    const arrived = vi.fn();
+    server.use(
+      http.put("*/api/profile/photo", () => {
+        arrived();
+        return new Promise<Response>(() => {});
+      }),
+    );
+    const cancelled = AbortSignal.abort();
+    await expect(sendWithProgress(() => {})(new Request(upload(), { signal: cancelled }))).rejects.toThrow();
+    expect(arrived).not.toHaveBeenCalled();
+
+    const abort = vi.spyOn(XMLHttpRequest.prototype, "abort");
+    const controller = new AbortController();
+    const sending = sendWithProgress(() => {})(new Request(upload(), { signal: controller.signal }));
+    const failed = expect(sending).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(arrived).toHaveBeenCalledOnce());
+    controller.abort();
+    await failed;
+    expect(abort).toHaveBeenCalledOnce();
+  });
 });
