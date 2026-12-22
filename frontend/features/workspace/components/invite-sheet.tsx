@@ -1,0 +1,103 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { FormField } from "@/components/shared/form-field";
+import { SubmitButton } from "@/components/shared/submit-button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
+import { useInvite } from "../api/use-people";
+import { ActionFailure } from "./action-failure";
+import { FormSheet } from "./form-sheet";
+import { RadioField } from "./radio-field";
+import { assignableRoles, roleOptions } from "./roles";
+
+const schema = z.object({
+  email: z
+    .string()
+    .trim()
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Informe um e-mail válido, como nome@exemplo.com."),
+  role: z.enum(assignableRoles, "Escolha um papel."),
+});
+
+const formFields = schema.keyof();
+const alreadyInvited = "Já existe um convite pendente para este e-mail.";
+
+export function InviteSheet({ isOwner }: { isOwner: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <FormSheet
+      trigger={<Button className="h-11 md:h-9">Convidar pessoa</Button>}
+      title="Convidar pessoa"
+      description="O convite vale por 7 dias."
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <InviteForm isOwner={isOwner} onDone={() => setOpen(false)} />
+    </FormSheet>
+  );
+}
+
+function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void }) {
+  const { mutateAsync, isPending, isSuccess, error } = useInvite();
+  const { control, formState, handleSubmit, register, setError } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { email: "" },
+  });
+  const { errors } = formState;
+  const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
+
+  const submit = handleSubmit(async (values) => {
+    try {
+      await mutateAsync(values);
+    } catch (failure) {
+      const detail = failure instanceof ApiError ? failure.detail : undefined;
+      const refused = formFields.safeParse(detail?.field);
+      const hint = detail?.message === alreadyInvited ? " Use “Reenviar” na lista de convites." : "";
+      if (refused.success) setError(refused.data, { message: `${detail?.message}${hint}` }, { shouldFocus: true });
+      return;
+    }
+    toast.success(`Convite enviado para ${values.email}.`);
+    onDone();
+  });
+
+  return (
+    <form noValidate method="post" onSubmit={submit} className="space-y-6">
+      {error && !field && <ActionFailure error={error} onReload={onDone} />}
+      <FormField label="E-mail" error={errors.email?.message}>
+        {(props) => (
+          <Input
+            {...props}
+            {...register("email")}
+            type="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="md:h-11"
+          />
+        )}
+      </FormField>
+      <Controller
+        control={control}
+        name="role"
+        render={({ field: { value = "", onChange, ...props } }) => (
+          <RadioField
+            {...props}
+            value={value}
+            legend="Papel"
+            options={roleOptions(isOwner)}
+            error={errors.role?.message}
+            onValueChange={onChange}
+          />
+        )}
+      />
+      <SubmitButton pending={isPending || isSuccess} pendingLabel="Enviando…">
+        Enviar convite
+      </SubmitButton>
+    </form>
+  );
+}

@@ -1,0 +1,308 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page, Route } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const refuse = (route: Route, status: number, field: string | null = null, message = "Erro") =>
+  route.fulfill({ status, json: { error: { code: "error", field, message } } });
+
+async function expectAccessible(page: Page, width: number) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+async function view(page: Page, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+}
+
+const heading = (page: Page, name: string, level = 1) => page.getByRole("heading", { level, name });
+
+async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean }) {
+  const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
+  const invitation = (): Schemas["OpenedInvitationDto"] => ({
+    workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
+    role: "assistant",
+    viewer: !api.user ? "signed_out" : api.user.email === owner.email ? "recipient" : "other_email",
+  });
+  const join = (role: string) => {
+    if (api.user) api.user = { ...api.user, workspace: { id: "conta", role, permissions: ["member:read"] } };
+  };
+  await page.route("**/api/me", (route) =>
+    api.user ? route.fulfill({ json: { data: api.user } }) : refuse(route, 401),
+  );
+  await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+  await page.route("**/api/sign-in", (route) => {
+    api.user = { ...owner, workspace: null };
+    return route.fulfill({ json: { data: { status: "signed_in" } } });
+  });
+  await page.route("**/api/opened-invitation", (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      api.opened = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (method === "POST") {
+      const { token } = route.request().postDataJSON();
+      api.tokens.push(token);
+      if (token !== "valido") return refuse(route, 404);
+      api.opened = true;
+    }
+    return api.opened ? route.fulfill({ json: { data: invitation() } }) : refuse(route, 404);
+  });
+  await page.route("**/api/opened-invitation/accept", (route) => {
+    join("assistant");
+    return route.fulfill({ json: { data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } } });
+  });
+  await page.route("**/api/workspaces", (route) => {
+    if (route.request().postDataJSON().document === "111.444.777-35") {
+      return refuse(route, 422, "document", "Não foi possível usar este documento. Fale com o suporte.");
+    }
+    join("owner");
+    return route.fulfill({ status: 201, json: { data: { id: "conta", name: "Ana Exemplo" } } });
+  });
+  return api;
+}
+
+const person = (index: number, changes: Partial<Schemas["MemberDto"]> = {}): Schemas["MemberDto"] => ({
+  id: `0193e0a0-0000-7000-8000-${String(index).padStart(12, "0")}`,
+  name: `Pessoa Exemplo ${index}`,
+  email: `${"endereco.muito.longo.".repeat(3)}${index}@exemplo.com`,
+  role: "broker",
+  finance_granted: false,
+  is_current_user: false,
+  ...changes,
+});
+
+async function mockPeople(page: Page) {
+  const api = {
+    members: [person(0, { name: owner.name, email: owner.email, role: "owner", is_current_user: true }), person(1), person(2)],
+    invitations: [
+      { id: "i1", email: "davi@exemplo.com", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
+      { id: "i2", email: person(9).email ?? "", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+    ] as Schemas["InvitationDto"][],
+    total: 0,
+  };
+  await page.route("**/api/members?**", (route) =>
+    route.fulfill({ json: { data: api.members, meta: { page: 1, per_page: 20, total: api.total || api.members.length } } }),
+  );
+  await page.route("**/api/members/*", (route) => {
+    const id = route.request().url().split("/").at(-1);
+    const member = api.members.find((candidate) => candidate.id === id);
+    if (route.request().method() === "DELETE") api.members = api.members.filter((candidate) => candidate.id !== id);
+    return route.fulfill({ json: { data: member } });
+  });
+  await page.route("**/api/invitations?**", (route) =>
+    route.fulfill({ json: { data: api.invitations, meta: { page: 1, per_page: 20, total: api.invitations.length } } }),
+  );
+  await page.route("**/api/invitations/*", (route) => {
+    const id = route.request().url().split("/").at(-1);
+    api.invitations = api.invitations.filter((invitation) => invitation.id !== id);
+    return route.fulfill({ json: { data: {} } });
+  });
+  return api;
+}
+
+const visibleButton = (page: Page, name: string) => page.getByRole("button", { name }).filter({ visible: true });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`workspace creation has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await mockEntry(page, { user: { ...owner, workspace: null } });
+      await view(page, width, colorScheme);
+      await page.goto("/criar-conta");
+      await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Criar conta" }).click();
+      await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
+      await expect(page.getByLabel("CPF", { exact: true })).toBeFocused();
+      await expectAccessible(page, width);
+      await page.keyboard.type("11144477735");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText(/^Não foi possível usar este documento\./)).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`invitation states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      const api = await mockEntry(page, { user: null, invitation: true });
+      await view(page, width, colorScheme);
+      await page.goto("/convite");
+      await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+      await expectAccessible(page, width);
+      api.user = { ...owner, workspace: null };
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Aceitar convite" })).toBeVisible();
+      await expectAccessible(page, width);
+      api.user = { ...owner, email: "bia@exemplo.com", workspace: null };
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+      await expectAccessible(page, width);
+      api.opened = false;
+      await page.reload();
+      await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`members, sheets and dialogs have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      const api = await mockPeople(page);
+      api.total = 45;
+      await view(page, width, colorScheme);
+      await page.goto("/configuracoes/membros");
+      await expect(page.getByText("Página 1 de 3 · 45 registros")).toBeVisible();
+      await expect(page.getByText("Expira em 28/12/2026").filter({ visible: true })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Convidar pessoa" }).click();
+      const invite = page.getByRole("dialog", { name: "Convidar pessoa" });
+      await invite.getByRole("button", { name: "Enviar convite" }).click();
+      await expect(invite.getByText("Escolha um papel.")).toBeVisible();
+      await expectAccessible(page, width);
+      const box = await invite.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBe(width);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(800);
+      expect(box?.width).toBe(width === 360 ? 360 : 448);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Convidar pessoa" })).toBeFocused();
+
+      await visibleButton(page, "Gerenciar Pessoa Exemplo 1").click();
+      await expect(page.getByRole("checkbox", { name: "Pode ver o financeiro" })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Remover da conta" }).click();
+      await expect(page.getByRole("button", { name: "Cancelar" })).toBeFocused();
+      await expectAccessible(page, width);
+    });
+
+    test(`members alone, loading and error states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      const api = await mockPeople(page);
+      api.members.length = 1;
+      api.invitations = [];
+      await view(page, width, colorScheme);
+      await page.goto("/configuracoes/membros");
+      await expect(page.getByText("Só você por aqui")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.route("**/api/members?**", () => {});
+      await page.reload();
+      await expect(page.getByText("Carregando pessoas…")).toBeAttached();
+      await expectAccessible(page, width);
+      await page.route("**/api/members?**", (route) => refuse(route, 422));
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("creating the workspace leads to the profile with one notice, by keyboard alone", async ({ page }) => {
+  await mockEntry(page, { user: { ...owner, workspace: null } });
+  await view(page, 360);
+  await page.goto("/criar-conta");
+  await expect(page.getByLabel("Nome da conta")).toBeEnabled();
+  await page.getByLabel("Nome da conta").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "Pessoa física (CPF)" })).toBeFocused();
+  await page.keyboard.press("ArrowDown", { delay: 100 });
+  await expect(page.getByRole("radio", { name: "Pessoa jurídica (CNPJ)" })).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("CNPJ", { exact: true })).toBeFocused();
+  await page.keyboard.type("12abc34501de35");
+  await expect(page.getByLabel("CNPJ", { exact: true })).toHaveValue("12.ABC.345/01DE-35");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Criar conta" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
+  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toHaveCount(0);
+});
+
+test("trying again after a lost answer leads into the workspace created", async ({ page }) => {
+  const api = await mockEntry(page, { user: { ...owner, workspace: null } });
+  await page.route("**/api/workspaces", (route) => {
+    api.user = owner;
+    return route.abort();
+  });
+  await page.goto("/criar-conta");
+  await page.getByLabel("CPF", { exact: true }).fill("52998224725");
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(page.getByText(/^Não foi possível concluir\./)).toBeVisible();
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(heading(page, "Início")).toBeVisible();
+});
+
+test("the invitation link survives signing in, leaves no token behind and is accepted by click", async ({ page }) => {
+  const api = await mockEntry(page, { user: null });
+  await view(page, 360);
+  await page.goto("/convite#token=valido");
+  await expect(page.getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/convite");
+  expect(api.tokens).toEqual(["valido"]);
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]))).not.toContain("valido");
+
+  await page.getByRole("link", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL("/entrar?voltar=%2Fconvite");
+  await page.getByLabel("E-mail").fill(owner.email);
+  await page.getByLabel("Senha", { exact: true }).fill("senhalonga1!");
+  await page.keyboard.press("Enter");
+  const accept = page.getByRole("button", { name: "Aceitar convite" });
+  await expect(accept).toBeVisible();
+  expect(api.user?.workspace).toBeNull();
+  expect((await accept.boundingBox())?.height).toBe(44);
+  await accept.click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Agora você participa da conta Corretora Exemplo.")).toBeVisible();
+});
+
+test("a second link pasted in the same tab replaces the first, and Agora não goes to the workspace creation", async ({
+  page,
+}) => {
+  const api = await mockEntry(page, { user: { ...owner, workspace: null } });
+  await page.goto("/convite#token=vencido");
+  await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+  await page.evaluate(() => (window.location.hash = "token=valido"));
+  await page.getByRole("button", { name: "Agora não" }).click();
+  await expect(page).toHaveURL("/criar-conta");
+  expect(api.tokens).toEqual(["vencido", "valido"]);
+});
+
+test("focus goes to a list heading after a removal and after a cancelled invitation", async ({ page }) => {
+  await mockPeople(page);
+  await page.goto("/configuracoes/membros");
+  await visibleButton(page, "Gerenciar Pessoa Exemplo 1").click();
+  await page.getByRole("button", { name: "Remover da conta" }).click();
+  await page.getByRole("button", { name: "Remover membro" }).click();
+  await expect(page.getByText("Pessoa Exemplo 1 não faz mais parte da conta.")).toBeVisible();
+  await expect(heading(page, "Pessoas na conta", 2)).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  for (const [email, title] of [
+    ["davi@exemplo.com", "Convites pendentes"],
+    [person(9).email, "Pessoas na conta"],
+  ]) {
+    await visibleButton(page, `Cancelar convite para ${email}`).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar convite" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(heading(page, title ?? "", 2)).toBeFocused();
+  }
+  await expect(heading(page, "Convites pendentes", 2)).toHaveCount(0);
+});
+
+test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
+  await mockPeople(page);
+  await view(page, 360);
+  await page.goto("/configuracoes/membros");
+  for (const name of ["Gerenciar Pessoa Exemplo 1", "Reenviar convite para davi@exemplo.com"]) {
+    expect(await visibleButton(page, name).boundingBox()).toMatchObject({ height: 44, width: 294 });
+  }
+  await page.getByRole("button", { name: "Convidar pessoa" }).click();
+  for (const row of await page.getByRole("dialog").locator("label", { hasText: "Assistente" }).all()) {
+    expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+});

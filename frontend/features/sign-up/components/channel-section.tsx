@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
+import { failureText } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { requiredField } from "@/components/shared/messages";
@@ -23,7 +24,6 @@ import {
   type ChannelAction,
   type ChannelStatus,
 } from "../api/use-sign-up";
-import { failureText } from "./failure-text";
 import { phoneSchema } from "./phone-schema";
 
 const copy = {

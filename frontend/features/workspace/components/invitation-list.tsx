@@ -1,0 +1,166 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { failureText } from "@/components/shared/failure-text";
+import { staleVersion } from "@/components/shared/messages";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ApiError } from "@/lib/api/client";
+import {
+  isStale,
+  useCancelInvitation,
+  useReloadPeople,
+  useResendInvitation,
+  type Invitation,
+} from "../api/use-people";
+import { roles } from "./roles";
+
+const dateFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" });
+
+type Shared = {
+  isOwner: boolean;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onGone: () => void;
+};
+
+export function InvitationList({
+  invitations,
+  caption,
+  ...shared
+}: Shared & { invitations: Invitation[]; caption: string }) {
+  return (
+    <>
+      <Card className="hidden py-0 md:block">
+        <Table>
+          <TableCaption className="sr-only">{caption}</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>E-mail</TableHead>
+              <TableHead>Papel</TableHead>
+              <TableHead>Validade</TableHead>
+              <TableHead>
+                <span className="sr-only">Ações</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invitations.map((invitation) => (
+              <TableRow key={invitation.id} className="h-13">
+                <TableCell className="break-all whitespace-normal">{invitation.email}</TableCell>
+                <TableCell>
+                  <Badge variant="secondary">{roles[invitation.role].label}</Badge>
+                </TableCell>
+                <TableCell className="tabular-nums">{validity(invitation)}</TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-2">
+                    <InvitationActions invitation={invitation} {...shared} />
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+
+      <ul className="flex flex-col gap-3 md:hidden">
+        {invitations.map((invitation) => (
+          <li key={invitation.id}>
+            <Card className="gap-2 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold break-all">{invitation.email}</p>
+                <Badge variant="secondary">{roles[invitation.role].label}</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground tabular-nums">{validity(invitation)}</p>
+              <InvitationActions invitation={invitation} {...shared} />
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function validity({ is_expired, expires_at }: Invitation) {
+  return is_expired ? "Expirado" : `Expira em ${dateFormat.format(new Date(expires_at))}`;
+}
+
+function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared & { invitation: Invitation }) {
+  const reload = useReloadPeople();
+  const resend = useResendInvitation(invitation.id);
+  const cancel = useCancelInvitation(invitation.id);
+  const busy = resend.isPending || cancel.isPending || cancel.isSuccess;
+  const focusAfterRemoval = useRef<() => void>(undefined);
+  const buttonClass = "h-11 w-full md:h-9 md:w-auto";
+
+  useEffect(() => () => focusAfterRemoval.current?.(), []);
+
+  const fail = (failure: Error) => {
+    if (isStale(failure)) {
+      toast.error(staleVersion, { duration: 10_000, action: { label: "Recarregar", onClick: reload } });
+    } else if (failure instanceof ApiError && failure.status === 404) {
+      focusAfterRemoval.current = onGone;
+      toast.error("Este convite já foi usado ou cancelado.");
+    } else toast.error(failureText(failure));
+  };
+
+  const resendInvitation = () => {
+    if (busy) return;
+    resend.mutate(undefined, {
+      onSuccess: () => toast.success("Convite reenviado. O link anterior não vale mais."),
+      onError: (failure) => {
+        if (failure instanceof ApiError && failure.status === 502) {
+          toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
+        } else fail(failure);
+      },
+    });
+  };
+
+  const cancelInvitation = () => {
+    if (busy) return;
+    cancel.mutate(undefined, {
+      onSuccess: () => {
+        focusAfterRemoval.current = onGone;
+        toast.success("Convite cancelado.");
+      },
+      onError: fail,
+    });
+  };
+
+  return (
+    <>
+      {(isOwner || invitation.role !== "finance") && (
+        <Button
+          variant="outline"
+          className={buttonClass}
+          aria-disabled={busy}
+          aria-label={`${resend.isPending ? "Reenviando…" : "Reenviar"} convite para ${invitation.email}`}
+          onClick={resendInvitation}
+        >
+          {resend.isPending ? "Reenviando…" : "Reenviar"}
+        </Button>
+      )}
+      <ConfirmDialog
+        trigger={
+          <Button
+            variant="outline"
+            className={buttonClass}
+            aria-disabled={busy}
+            aria-label={`Cancelar convite para ${invitation.email}`}
+          >
+            Cancelar convite
+          </Button>
+        }
+        title="Cancelar o convite?"
+        description={`O link enviado para ${invitation.email} deixará de funcionar.`}
+        confirmLabel="Cancelar convite"
+        cancelLabel="Voltar"
+        onConfirm={cancelInvitation}
+        headingRef={headingRef}
+      />
+    </>
+  );
+}
