@@ -3,8 +3,10 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::stored;
-use crate::enterprise::entities::Stage;
+use crate::enterprise::entities::{Funnel, Stage};
 use crate::enterprise::value_objects::StageKind;
+
+const NAME_UNIQUE: &str = "stages_name_unique";
 
 #[derive(sqlx::FromRow)]
 struct StageRow {
@@ -44,19 +46,101 @@ pub async fn list(conn: &mut PgConnection, workspace_id: Uuid) -> Result<Vec<Sta
         return Ok(stages);
     }
     for stage in Stage::first_of(workspace_id) {
-        sqlx::query(
-            "INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, now(), now())",
-        )
-        .bind(stage.id())
-        .bind(stage.workspace_id())
-        .bind(stage.kind().as_str())
-        .bind(stage.name())
-        .bind(stage.position())
-        .execute(&mut *conn)
-        .await?;
+        write(conn, &stage).await?;
     }
     select(conn, workspace_id).await
+}
+
+pub async fn save(
+    conn: &mut PgConnection,
+    before: &Funnel,
+    after: &Funnel,
+) -> Result<(), UseCaseError> {
+    let workspace_id = before.workspace_id();
+    sqlx::query(
+        "SELECT 1 FROM customers.stages \
+         WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .execute(&mut *conn)
+    .await?;
+    if select(conn, workspace_id).await? != before.stages() {
+        return Err(UseCaseError::Conflict("stage".into()));
+    }
+    for stage in before.stages() {
+        if after.find(stage.id()).is_none() {
+            remove(conn, stage).await?;
+        }
+    }
+    for stage in after.stages() {
+        if before.find(stage.id()) != Some(stage) {
+            write(conn, stage).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn remove(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseError> {
+    let deals: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM customers.deals \
+         WHERE workspace_id = $1 AND stage_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(stage.workspace_id())
+    .bind(stage.id())
+    .fetch_one(&mut *conn)
+    .await?;
+    match deals {
+        0 => {}
+        1 => {
+            return Err(UseCaseError::Refused(
+                "Esta etapa tem 1 negócio. Mova-o para outra etapa antes de remover.".into(),
+            ));
+        }
+        _ => {
+            return Err(UseCaseError::Refused(format!(
+                "Esta etapa tem {deals} negócios. Mova-os para outra etapa antes de remover."
+            )));
+        }
+    }
+    sqlx::query(
+        "UPDATE customers.stages SET deleted_at = now(), updated_at = now() \
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(stage.workspace_id())
+    .bind(stage.id())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn write(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseError> {
+    let written = sqlx::query(
+        "INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, now(), now()) \
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position, \
+         updated_at = excluded.updated_at WHERE customers.stages.workspace_id = excluded.workspace_id",
+    )
+    .bind(stage.id())
+    .bind(stage.workspace_id())
+    .bind(stage.kind().as_str())
+    .bind(stage.name())
+    .bind(stage.position())
+    .execute(conn)
+    .await
+    .map_err(name_taken)?;
+    if written.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("stage".into()));
+    }
+    Ok(())
+}
+
+fn name_taken(error: sqlx::Error) -> UseCaseError {
+    match &error {
+        sqlx::Error::Database(database) if database.constraint() == Some(NAME_UNIQUE) => {
+            UseCaseError::validation("name", "Já existe uma etapa com este nome.")
+        }
+        _ => error.into(),
+    }
 }
 
 async fn select(conn: &mut PgConnection, workspace_id: Uuid) -> Result<Vec<Stage>, UseCaseError> {
@@ -74,11 +158,14 @@ async fn select(conn: &mut PgConnection, workspace_id: Uuid) -> Result<Vec<Stage
 
 #[cfg(test)]
 mod tests {
+    use shared_kernel::AuditAction;
     use sqlx::PgPool;
 
     use super::*;
+    use crate::application::audit::stage_event;
     use crate::application::repositories::traits::StageRepository;
     use crate::infra::database::PostgresStageRepository;
+    use crate::test_support::{actor, insert_contact, insert_deal};
 
     #[sqlx::test(migrations = "./migrations")]
     async fn simultaneous_first_requests_create_the_stages_once_per_workspace(pool: PgPool) {
@@ -144,5 +231,105 @@ mod tests {
                 "{statement}"
             );
         }
+    }
+
+    fn saved(stage: &Stage) -> shared_kernel::OutboxEvent {
+        let writer = actor(stage.workspace_id(), &[]);
+        stage_event(&writer, AuditAction::Updated, None, stage).unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn changes_are_saved_once_and_never_over_another_change(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let workspace_id = Uuid::now_v7();
+        let repository = PostgresStageRepository::new(pool.clone());
+        let read = async |workspace_id| {
+            Funnel::restore(workspace_id, repository.list(workspace_id).await.unwrap())
+        };
+        let other = read(Uuid::now_v7()).await;
+        let before = read(workspace_id).await;
+        let event = saved(&before.stages()[0]);
+
+        let adds: Vec<_> = (0..10)
+            .map(|index| {
+                let repository = PostgresStageRepository::new(pool.clone());
+                let (before, event) = (before.clone(), saved(&before.stages()[0]));
+                let (after, _) = before.added(format!("Etapa {index}")).unwrap();
+                tokio::spawn(async move { repository.save(&before, &after, &[event]).await })
+            })
+            .collect();
+        let mut added = 0;
+        for add in adds {
+            match add.await.unwrap() {
+                Ok(()) => added += 1,
+                Err(error) => assert_eq!(error.status().as_u16(), 409),
+            }
+        }
+        assert_eq!(added, 1);
+
+        let before = read(workspace_id).await;
+        assert_eq!(before.stages().len(), 8);
+        let shorter = before.without(before.stages()[1].id()).unwrap();
+        repository.save(&before, &shorter, &[event]).await.unwrap();
+        assert_eq!(read(workspace_id).await, shorter);
+        let mut ids: Vec<Uuid> = shorter.stages()[1..5].iter().map(Stage::id).collect();
+        ids.reverse();
+        let reordered = shorter.reordered(&ids).unwrap();
+        repository.save(&shorter, &reordered, &[]).await.unwrap();
+        assert_eq!(read(workspace_id).await, reordered);
+        let stolen = other.stages()[1].clone();
+        let mut conn = pool.acquire().await.unwrap();
+        let intruder = Stage::restore(
+            stolen.id(),
+            workspace_id,
+            StageKind::Open,
+            "Tomada".into(),
+            5,
+        );
+        let refused = write(&mut conn, &intruder).await.unwrap_err();
+        assert_eq!(refused.status().as_u16(), 409);
+        assert_eq!(read(other.workspace_id()).await, other);
+        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(events, 2);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_repeated_name_is_422_and_a_stage_with_deals_says_how_many(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let repository = PostgresStageRepository::new(pool.clone());
+        let before = Funnel::restore(workspace_id, repository.list(workspace_id).await.unwrap());
+        for name in ["VISITA", "novo", "Documentacao"] {
+            let (after, _) = before.added(name.into()).unwrap();
+            let error = repository.save(&before, &after, &[]).await.unwrap_err();
+            assert_eq!(error.status().as_u16(), 422);
+            assert_eq!(error.body().error.field.as_deref(), Some("name"));
+        }
+
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let visit = before.stages()[2].id();
+        let after = before.without(visit).unwrap();
+        for message in [
+            "Esta etapa tem 1 negócio. Mova-o para outra etapa antes de remover.",
+            "Esta etapa tem 2 negócios. Mova-os para outra etapa antes de remover.",
+        ] {
+            let deal = insert_deal(&pool, &[&ana]).await;
+            sqlx::query("UPDATE customers.deals SET stage_id = $1, position = (SELECT count(*) FROM customers.deals) WHERE id = $2")
+                .bind(visit)
+                .bind(deal.id())
+                .execute(&pool)
+                .await
+                .unwrap();
+            let error = repository.save(&before, &after, &[]).await.unwrap_err();
+            assert_eq!(error.status().as_u16(), 409);
+            assert_eq!(error.body().error.message, message);
+        }
+        sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        repository.save(&before, &after, &[]).await.unwrap();
     }
 }

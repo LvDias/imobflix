@@ -119,6 +119,12 @@ impl Deal {
         })
     }
 
+    pub fn at(&self, position: i64) -> Self {
+        let mut placed = self.clone();
+        placed.data.position = position;
+        placed
+    }
+
     pub fn id(&self) -> Uuid {
         self.id
     }

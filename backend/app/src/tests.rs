@@ -131,6 +131,7 @@ fn router_with(
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+        deal_stopped_after_days: 7,
     };
     http::router(pool, auth, customers)
 }
@@ -311,6 +312,13 @@ fn openapi_documents_every_route() {
         "/api/contacts/birthdays",
         "/api/contacts/{id}",
         "/api/contacts/{id}/reveals",
+        "/api/stages/{id}",
+        "/api/stages/order",
+        "/api/deals",
+        "/api/deals/board",
+        "/api/deals/{id}",
+        "/api/deals/{id}/place",
+        "/api/leads/{id}",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1698,4 +1706,270 @@ async fn finance_members_are_the_ones_with_finance_access_in_the_workspace(pool:
         .await
         .unwrap();
     assert_eq!(members.list(ana.workspace_id).await.unwrap().len(), 1);
+}
+
+async fn call(
+    router: &Router,
+    cookies: &str,
+    method: &str,
+    uri: &str,
+    body: Value,
+) -> (u16, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("sec-fetch-site", "same-origin")
+        .header("cookie", cookies)
+        .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_card_goes_through_the_board_and_its_texts_reach_neither_outbox_nor_audit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let ana = owner.sign_in(&router).await;
+    let member_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+        .bind(owner.user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let ana = ana.as_str();
+    let api =
+        async |method: &str, uri: &str, body: Value| call(&router, ana, method, uri, body).await;
+
+    let (status, stage) = api("POST", "/api/stages", json!({ "name": "Vistoria" })).await;
+    assert_eq!(status, 201);
+    let stage_id = stage["data"]["id"].as_str().unwrap();
+    let uri = format!("/api/stages/{stage_id}");
+    assert_eq!(api("PATCH", &uri, json!({ "name": "Laudo" })).await.0, 200);
+
+    let quick = json!({ "name": "Cliente Secreto", "whatsapp": "62900000009" });
+    let (status, created) = api("POST", "/api/deals", quick).await;
+    assert_eq!(status, 201, "{created}");
+    let deal_id = created["data"]["id"].as_str().unwrap();
+    let uri = format!("/api/deals/{deal_id}");
+    let place = format!("{uri}/place");
+    let to_stage = json!({ "version": 1, "stage_id": stage_id, "place": "first" });
+    let (status, moved) = api("POST", &place, to_stage.clone()).await;
+    assert_eq!((status, &moved["data"]["version"]), (200, &json!(2)));
+    let (status, stale) = api("POST", &place, to_stage).await;
+    assert_eq!((status, &stale["error"]["code"]), (409, &json!("conflict")));
+
+    let removal = api("DELETE", &format!("/api/stages/{stage_id}"), json!({})).await;
+    assert_eq!(removal.0, 409);
+    assert_eq!(removal.1["error"]["code"], "refused");
+    assert_eq!(
+        removal.1["error"]["message"],
+        "Esta etapa tem 1 negócio. Mova-o para outra etapa antes de remover."
+    );
+
+    let edit = json!({
+        "version": 2,
+        "property_title": "Imóvel Secreto",
+        "description": "Descrição Secreta",
+        "value_cents": 35_000_000,
+        "due_on": "2020-01-31",
+        "assignee_ids": [member_id],
+    });
+    assert_eq!(api("PATCH", &uri, edit).await.0, 200);
+    let (_, deal) = api("GET", &uri, json!({})).await;
+    let deal = &deal["data"];
+    assert_eq!(deal["version"], 3);
+    assert_eq!(deal["parties"][0]["name"], "Cliente Secreto");
+    assert_eq!(deal["parties"][0]["is_main"], true);
+    assert_eq!(deal["parties"][0]["role"], "buyer");
+    assert_eq!(
+        deal["assignees"],
+        json!([{ "id": member_id, "name": "Pessoa Inventada" }])
+    );
+    assert_eq!(deal["due_on"], "2020-01-31");
+    assert_eq!(deal["is_late"], true);
+    let lead = &deal["leads"][0];
+    assert_eq!(lead["intent"], "buy");
+    let lead_uri = format!("/api/leads/{}", lead["id"].as_str().unwrap());
+    let edit = json!({ "version": 1, "source": "ad", "message": "Mensagem Secreta" });
+    let (status, lead) = api("PATCH", &lead_uri, edit).await;
+    assert_eq!((status, &lead["data"]["version"]), (200, &json!(2)));
+    let site = json!({ "version": 2, "source": "site" });
+    let (status, refused) = api("PATCH", &lead_uri, site).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("source"))
+    );
+
+    for query in [
+        "",
+        "?assignee=me",
+        &format!("?assignee={member_id}"),
+        "?source=ad&customer=secreto&property=imovel",
+    ] {
+        let (status, board) = api("GET", &format!("/api/deals/board{query}"), json!({})).await;
+        assert_eq!(status, 200, "{board}");
+        assert_eq!(board["data"].as_array().unwrap().len(), 8);
+        assert_eq!(board["data"][5]["stage"]["name"], "Laudo");
+        assert_eq!(board["data"][5]["total"], 1);
+        assert_eq!(board["data"][5]["deals"][0]["id"], deal_id);
+        assert_eq!(board["data"][5]["deals"][0]["due_on"], "2020-01-31");
+    }
+    for (query, total) in [
+        ("?assignee=nobody", 0),
+        ("?source=none", 0),
+        ("?stopped=true&sort=longest_stopped", 0),
+        ("?sort=highest_value&per_page=1", 1),
+    ] {
+        let (status, list) = api("GET", &format!("/api/deals{query}"), json!({})).await;
+        assert_eq!((status, &list["meta"]["total"]), (200, &json!(total)));
+    }
+    for (query, field) in [
+        ("assignee=x", "assignee"),
+        ("source=x", "source"),
+        ("sort=x", "sort"),
+        ("page=0", "page"),
+    ] {
+        let (status, body) = api("GET", &format!("/api/deals?{query}"), json!({})).await;
+        assert_eq!((status, &body["error"]["field"]), (422, &json!(field)));
+    }
+    assert_eq!(api("DELETE", &uri, json!({})).await.0, 200);
+    assert_eq!(api("GET", &uri, json!({})).await.0, 404);
+    assert_eq!(
+        api("PATCH", &lead_uri, json!({ "version": 2 })).await.0,
+        404
+    );
+
+    while dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app))
+        .await
+        .unwrap()
+        > 0
+    {}
+    let stored: String = sqlx::query_scalar(
+        "SELECT (SELECT string_agg(payload::text, ' ') FROM kernel.outbox) || \
+         (SELECT string_agg(changes::text, ' ') FROM audit.records WHERE entity IN ('contact', 'deal', 'lead', 'stage'))",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(stored.contains("Laudo"));
+    assert!(!stored.contains("Secret") && !stored.contains("62900000009"));
+    let seen = json!([deal, api("GET", "/api/deals/board", json!({})).await.1]).to_string();
+    assert!(!seen.contains(owner.email) && !seen.contains("+5562900000001"));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_role_reaches_only_its_part_of_the_board_and_never_another_workspace(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let ana = Person::ana(&pool).await.sign_in(&router).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let bia_session = bia.sign_in(&router).await;
+    let card = json!({ "name": "Cliente Inventado", "whatsapp": "62900000009" });
+    let (_, created) = call(&router, &ana, "POST", "/api/deals", card.clone()).await;
+    let deal_id = created["data"]["id"].as_str().unwrap();
+    let novo = created["data"]["stage_id"].clone();
+    let deal = format!("/api/deals/{deal_id}");
+    let place = format!("{deal}/place");
+    let (_, opened) = call(&router, &ana, "GET", &deal, json!({})).await;
+    let contact_id = opened["data"]["parties"][0]["contact_id"].clone();
+    let foreign_member = opened["data"]["assignees"][0]["id"].clone();
+    let lead = format!(
+        "/api/leads/{}",
+        opened["data"]["leads"][0]["id"].as_str().unwrap()
+    );
+    let stage = format!("/api/stages/{}", {
+        let (_, stages) = call(&router, &ana, "GET", "/api/stages", json!({})).await;
+        stages["data"][1]["id"].as_str().unwrap().to_string()
+    });
+
+    let (_, own) = call(&router, &bia_session, "POST", "/api/deals", card.clone()).await;
+    let own_deal = format!("/api/deals/{}", own["data"]["id"].as_str().unwrap());
+    let own_stage = own["data"]["stage_id"].clone();
+    for (method, uri, body, expected) in [
+        ("GET", deal.clone(), json!({}), 404),
+        ("PATCH", deal.clone(), json!({ "version": 1 }), 404),
+        ("DELETE", deal.clone(), json!({}), 404),
+        ("PATCH", lead.clone(), json!({ "version": 1 }), 404),
+        ("PATCH", stage.clone(), json!({ "name": "Outra" }), 404),
+        ("DELETE", stage.clone(), json!({}), 404),
+        (
+            "POST",
+            place.clone(),
+            json!({ "version": 1, "stage_id": own_stage, "place": "first" }),
+            404,
+        ),
+        (
+            "POST",
+            format!("{own_deal}/place"),
+            json!({ "version": 1, "stage_id": novo, "place": "first" }),
+            422,
+        ),
+        (
+            "POST",
+            format!("{own_deal}/place"),
+            json!({ "version": 1, "stage_id": own_stage, "place": "after", "after_deal_id": deal_id }),
+            409,
+        ),
+        (
+            "POST",
+            "/api/deals".into(),
+            json!({ "contact_id": contact_id }),
+            422,
+        ),
+        (
+            "PATCH",
+            own_deal.clone(),
+            json!({ "version": 1, "parties": [{ "contact_id": contact_id, "role": "buyer" }] }),
+            422,
+        ),
+        (
+            "PATCH",
+            own_deal.clone(),
+            json!({ "version": 1, "assignee_ids": [foreign_member] }),
+            422,
+        ),
+        (
+            "PUT",
+            "/api/stages/order".into(),
+            json!({ "stage_ids": [stage.rsplit('/').next().unwrap()] }),
+            409,
+        ),
+    ] {
+        let (status, answer) = call(&router, &bia_session, method, &uri, body).await;
+        assert_eq!(status, expected, "{method} {uri}: {answer}");
+    }
+    let (_, list) = call(&router, &bia_session, "GET", "/api/deals", json!({})).await;
+    assert_eq!(list["meta"]["total"], 1);
+    let (_, unchanged) = call(&router, &bia_session, "GET", &own_deal, json!({})).await;
+    assert_eq!(unchanged["data"]["version"], 1);
+
+    for (role, reads, writes, manages) in [
+        ("owner", 200, 201, 201),
+        ("admin", 200, 201, 201),
+        ("broker", 200, 201, 403),
+        ("assistant", 200, 201, 403),
+        ("finance", 403, 403, 403),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for uri in ["/api/deals", "/api/deals/board", own_deal.as_str()] {
+            let (status, _) = call(&router, &bia_session, "GET", uri, json!({})).await;
+            assert_eq!(status, reads, "{role} {uri}");
+        }
+        let (status, _) = call(&router, &bia_session, "POST", "/api/deals", card.clone()).await;
+        assert_eq!(status, writes, "{role}");
+        let name = json!({ "name": format!("Etapa {role}") });
+        let (status, _) = call(&router, &bia_session, "POST", "/api/stages", name).await;
+        assert_eq!(status, manages, "{role}");
+    }
 }

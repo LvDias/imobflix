@@ -36,44 +36,68 @@ pub struct LeadData {
 pub struct Lead {
     id: Uuid,
     workspace_id: Uuid,
+    version: i64,
     data: LeadData,
+}
+
+impl LeadData {
+    fn validated(self) -> Result<Self, UseCaseError> {
+        let utm = Utm {
+            source: text::line("utm_source", self.utm.source, SHORT)?,
+            medium: text::line("utm_medium", self.utm.medium, SHORT)?,
+            campaign: text::line("utm_campaign", self.utm.campaign, SHORT)?,
+            term: text::line("utm_term", self.utm.term, SHORT)?,
+            content: text::line("utm_content", self.utm.content, SHORT)?,
+        };
+        Ok(Self {
+            campaign: text::line("campaign", self.campaign, SHORT)?,
+            property_of_interest: text::line(
+                "property_of_interest",
+                self.property_of_interest,
+                text::TITLE,
+            )?,
+            down_payment_cents: text::cents("down_payment_cents", self.down_payment_cents)?,
+            desired_installment_cents: text::cents(
+                "desired_installment_cents",
+                self.desired_installment_cents,
+            )?,
+            message: text::paragraph("message", self.message, LONG)?,
+            external_reference: text::line("external_reference", self.external_reference, SHORT)?,
+            utm,
+            ..self
+        })
+    }
 }
 
 impl Lead {
     pub fn new(workspace_id: Uuid, data: LeadData) -> Result<Self, UseCaseError> {
-        let utm = Utm {
-            source: text::line("utm_source", data.utm.source, SHORT)?,
-            medium: text::line("utm_medium", data.utm.medium, SHORT)?,
-            campaign: text::line("utm_campaign", data.utm.campaign, SHORT)?,
-            term: text::line("utm_term", data.utm.term, SHORT)?,
-            content: text::line("utm_content", data.utm.content, SHORT)?,
-        };
-        let data = LeadData {
-            campaign: text::line("campaign", data.campaign, SHORT)?,
-            property_of_interest: text::line(
-                "property_of_interest",
-                data.property_of_interest,
-                text::TITLE,
-            )?,
-            down_payment_cents: text::cents("down_payment_cents", data.down_payment_cents)?,
-            desired_installment_cents: text::cents(
-                "desired_installment_cents",
-                data.desired_installment_cents,
-            )?,
-            message: text::paragraph("message", data.message, LONG)?,
-            external_reference: text::line("external_reference", data.external_reference, SHORT)?,
-            utm,
-            ..data
-        };
-        Ok(Self::restore(Uuid::now_v7(), workspace_id, data))
+        Ok(Self::restore(
+            Uuid::now_v7(),
+            workspace_id,
+            1,
+            data.validated()?,
+        ))
     }
 
-    pub fn restore(id: Uuid, workspace_id: Uuid, data: LeadData) -> Self {
+    pub fn restore(id: Uuid, workspace_id: Uuid, version: i64, data: LeadData) -> Self {
         Self {
             id,
             workspace_id,
+            version,
             data,
         }
+    }
+
+    pub fn updated(&self, data: LeadData) -> Result<Self, UseCaseError> {
+        Ok(Self {
+            data: data.validated()?,
+            version: self.version + 1,
+            ..self.clone()
+        })
+    }
+
+    pub fn version(&self) -> i64 {
+        self.version
     }
 
     pub fn id(&self) -> Uuid {

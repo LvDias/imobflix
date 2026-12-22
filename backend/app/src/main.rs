@@ -77,6 +77,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+        deal_stopped_after_days: 7,
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));

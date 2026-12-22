@@ -32,7 +32,10 @@ These functions take a connection, so that an area composes them in its own tran
 - **History is automatic.** `deals::insert` and `deals::update` compare before and after and write creation, stage, value, people in charge and parties to `activities` in the same transaction. Never insert a history entry by hand. C6 passes `DealUpdate::outcome` (`DealClosed`, `DealLost`, `DealReopened`), which replaces the stage change. No entry holds the fee, a name or an e-mail; what a person typed is only in `body`, the column C8 erases.
 - `deals::update` compares the version (`before.version()`) and answers 409. It touches parties and people in charge only when they change, and then locks the contacts that enter or leave before the deal.
 - **Before attaching something** to a contact or a deal (activity, follow-up, label, file), call `contacts::hold` or `deals::hold` in the transaction: 404 outside the workspace, and a removal or merge at the same moment waits. A removal or merge takes `FOR UPDATE` on the contact and only then looks for what is attached. Lock contacts before deals, always in order of `id`.
-- `deals.position` is unique in its stage among live deals; lower comes first. Whoever chooses a position locks the stage row `FOR UPDATE` first.
+- `deals.position` is unique in its stage among live deals; lower comes first. Only `places::choose` picks one: it locks the stage row `FOR UPDATE`, leaves gaps, and spreads the column when a gap is over, without moving the version of the other cards. Call it after the contacts are held and before `deals::insert` or `deals::update` (order of locks: contacts, stage, deals). C6 closes with `Placement::First` in the closed stage and C7 enters at the top of Novo.
+- To move a deal, read it again after `places::choose`, as `PostgresDealRepository::place` does: the call may have changed its position.
+- `DealRepository::insert` is the only way to create a card: contact (if new), deal, lead and events in one transaction. `deals::remove` is the only removal.
+- A removed deal keeps its leads, follow-ups, labels and files in their tables: filter `deals.deleted_at IS NULL` when reading them.
 - `stages::list` creates the seven first stages on the first use of a workspace. A flow that needs Novo calls it, never a `SELECT` of its own. Fixed stages have fixed positions (0, 1000, 1001), and the ones in between use 1 to 999. Recognize a stage by `StageKind`, never by its name. The first stages have no audit record: nobody chose them, and the public form creates them without an `Actor`.
 
 ## Entities and values
@@ -40,6 +43,7 @@ These functions take a connection, so that an area composes them in its own tran
 - `X::new` and `x.updated(data)` validate; `restore` is only for the database. `updated` also moves the version. Their `Debug` hides personal data; compare entities in tests with `assert!(a == b)`.
 - `ContactData::named` is the minimal contact: person, legal basis `pre_contract`, first contact today.
 - `LeadSource::parse` accepts `site`, because the database holds it. `LeadSource::chosen_by_person` answers 422 when a person picks it (criterion 17); call it only when the source changes, so that a record that came from the site can be saved again. Only C7 sets it.
+- `Funnel` holds the rules of the stages (20 at most, fixed ones, names). `stages::save` compares the whole funnel under lock and answers 409 when someone else changed it. The open stages always use 1, 2, 3… in order.
 - Closed choices are in `value_objects/options.rs` (`as_str`, `parse`, `ALL`).
 - `application/audit.rs`: `contact_event(actor, action, before, after)` is the only way to audit a contact. It masks WhatsApp, e-mail and document, and only says that name, RG, address, birth date, notes and the like changed. Entities: `contact`, `deal`, `lead`, `stage`, `activity`, `follow_up`, `label`, `contact_document`, `lead_form`.
 
@@ -54,6 +58,14 @@ These functions take a connection, so that an area composes them in its own tran
 ## People
 
 `MemberDirectory::list(workspace_id)` returns every person who is or was in the workspace, once, with `is_active` and `is_owner`. The database keeps `user_id` (the one of the `Actor`); the API receives and returns the member's `id`, the same of `GET /members`. Accept only active members in a body. A name of someone who left still comes from here. "Owner or admin" is `customer:manage`.
+
+## Reading deals
+
+- `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact) and `stopped=true&sort=longest_stopped` (Início).
+- **Late** and **stopped** are decided only in `DealCard`. Next action: the open follow-up with the earliest `due_on`, then `due_time` (without a time goes last), then `id`. With a time it is late after that minute; without one, from the next day on. What keeps a deal moving: the five kinds of record, `stage_changed`, `deal_reopened` and completed follow-ups. Changes of value, people or parties do not. The number of days is `CustomersContext::deal_stopped_after_days`.
+- A person in charge who left stays in the table and is not shown; a deal with only such people is in the filter `assignee=nobody`.
+- Dates of the API use `iso_date` and `sent_date` of `infra/http/options.rs`: without them `time` writes a list of numbers.
+- 409 has two codes: `conflict` (someone else changed it: reload) and `refused` (a rule: show the message).
 
 ## Adding an area
 

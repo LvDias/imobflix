@@ -1,0 +1,207 @@
+use async_trait::async_trait;
+use shared_kernel::{PageRequest, UseCaseError, clock};
+use time::{Date, Duration, OffsetDateTime, Time};
+use uuid::Uuid;
+
+use crate::enterprise::entities::{Deal, DealParty, Lead};
+use crate::enterprise::value_objects::{LeadSource, StageKind, WhatsApp};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AssigneeFilter {
+    User(Uuid),
+    NobodyOf(Vec<Uuid>),
+    NoMatch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceFilter {
+    Is(LeadSource),
+    NotInformed,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct DealFilter {
+    pub assignee: Option<AssigneeFilter>,
+    pub label_id: Option<Uuid>,
+    pub source: Option<SourceFilter>,
+    pub property: Option<String>,
+    pub customer: Option<String>,
+    pub contact_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub stopped_since: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DealSort {
+    #[default]
+    LastChange,
+    HighestValue,
+    LowestValue,
+    DueDate,
+    Board,
+    LongestStopped,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct CardLabel {
+    pub id: Uuid,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct NextAction {
+    pub id: Uuid,
+    pub action: String,
+    pub due_on: Date,
+    pub due_time: Option<Time>,
+}
+
+impl NextAction {
+    fn is_late(&self, now: OffsetDateTime) -> bool {
+        let now = clock::business_time(now).truncate_to_minute();
+        self.due_on < now.date()
+            || (self.due_on == now.date() && self.due_time.is_some_and(|time| time < now.time()))
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DealCard {
+    pub id: Uuid,
+    pub version: i64,
+    pub stage_id: Uuid,
+    pub stage_kind: StageKind,
+    pub contact_id: Uuid,
+    pub customer_name: String,
+    pub property_title: Option<String>,
+    pub value_cents: Option<i64>,
+    pub due_on: Option<Date>,
+    pub labels: Vec<CardLabel>,
+    pub next_action: Option<NextAction>,
+    pub assignees: Vec<Uuid>,
+    pub checklist_done: i64,
+    pub checklist_total: i64,
+    pub last_movement_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+impl DealCard {
+    pub fn is_late(&self, now: OffsetDateTime) -> bool {
+        self.stage_kind.is_open()
+            && (self
+                .due_on
+                .is_some_and(|due_on| due_on < clock::business_date(now))
+                || self
+                    .next_action
+                    .as_ref()
+                    .is_some_and(|next| next.is_late(now)))
+    }
+
+    pub fn stopped_days(&self, now: OffsetDateTime, stopped_after: Duration) -> Option<i64> {
+        let idle = now - self.last_movement_at;
+        (self.stage_kind.is_open() && idle >= stopped_after).then(|| idle.whole_days())
+    }
+}
+
+pub struct BoardPage {
+    pub stage_id: Uuid,
+    pub total: u64,
+    pub cards: Vec<DealCard>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct PartyDetail {
+    pub party: DealParty,
+    pub name: String,
+    pub whatsapp: WhatsApp,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DealDetail {
+    pub deal: Deal,
+    pub card: DealCard,
+    pub parties: Vec<PartyDetail>,
+    pub leads: Vec<Lead>,
+    pub created_at: OffsetDateTime,
+}
+
+#[async_trait]
+pub trait DealQuery: Send + Sync {
+    async fn board(
+        &self,
+        workspace_id: Uuid,
+        filter: &DealFilter,
+        cards_per_stage: i64,
+    ) -> Result<Vec<BoardPage>, UseCaseError>;
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        filter: &DealFilter,
+        sort: DealSort,
+        page: PageRequest,
+    ) -> Result<(Vec<DealCard>, u64), UseCaseError>;
+
+    async fn detail(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<DealDetail>, UseCaseError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::{date, datetime, time};
+
+    use super::*;
+    use crate::application::queries::fakes::card;
+
+    const NOW: OffsetDateTime = datetime!(2026-12-22 15:00:59 UTC);
+    const WEEK: Duration = Duration::days(7);
+
+    #[test]
+    fn an_open_deal_is_late_by_its_due_date_or_by_its_next_action() {
+        let next = |due_on, due_time| {
+            Some(NextAction {
+                id: Uuid::now_v7(),
+                action: "Ligar".into(),
+                due_on,
+                due_time,
+            })
+        };
+        let today = date!(2026 - 12 - 22);
+        let yesterday = date!(2026 - 12 - 21);
+        for (due_on, next_action, late) in [
+            (None, None, false),
+            (Some(today), next(today, None), false),
+            (Some(yesterday), None, true),
+            (None, next(yesterday, None), true),
+            (None, next(today, Some(time!(11:59))), true),
+            (None, next(today, Some(time!(12:00))), false),
+        ] {
+            let open = DealCard {
+                due_on,
+                next_action,
+                ..card(StageKind::Open, NOW)
+            };
+            assert_eq!(open.is_late(NOW), late);
+            for stage_kind in [StageKind::Closed, StageKind::Lost] {
+                let ended = DealCard {
+                    stage_kind,
+                    ..open.clone()
+                };
+                assert!(!ended.is_late(NOW));
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_deal_is_stopped_after_the_configured_days() {
+        let idle = |kind, time: Duration| card(kind, NOW - time).stopped_days(NOW, WEEK);
+        assert_eq!(idle(StageKind::New, WEEK - Duration::SECOND), None);
+        assert_eq!(idle(StageKind::New, WEEK), Some(7));
+        assert_eq!(idle(StageKind::Open, Duration::hours(9 * 24 + 5)), Some(9));
+        assert_eq!(idle(StageKind::Closed, WEEK * 2), None);
+        assert_eq!(idle(StageKind::Lost, WEEK * 2), None);
+    }
+}

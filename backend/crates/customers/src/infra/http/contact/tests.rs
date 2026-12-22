@@ -24,6 +24,7 @@ async fn app(pool: &PgPool) -> Router {
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),
         limits: Arc::new(InMemoryLimits::default()),
+        deal_stopped_after_days: 7,
     })
 }
 

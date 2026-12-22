@@ -1,0 +1,94 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, AuditAction, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::audit::stage_event;
+use crate::application::repositories::traits::StageRepository;
+use crate::enterprise::entities::{Funnel, Stage};
+
+pub struct UpdateStageRequest {
+    pub id: Uuid,
+    pub name: String,
+}
+
+pub struct UpdateStageResponse {
+    pub data: Stage,
+}
+
+pub struct UpdateStageUseCase {
+    stage_repository: Arc<dyn StageRepository>,
+}
+
+impl UpdateStageUseCase {
+    pub fn new(stage_repository: Arc<dyn StageRepository>) -> Self {
+        Self { stage_repository }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: UpdateStageRequest,
+    ) -> Result<UpdateStageResponse, UseCaseError> {
+        actor.require("workspace:write")?;
+
+        let workspace_id = actor.workspace_id();
+        let stages = self.stage_repository.list(workspace_id).await?;
+        let before = Funnel::restore(workspace_id, stages);
+        let after = before.renamed(request.id, request.name)?;
+        let find = |funnel: &Funnel| {
+            funnel
+                .find(request.id)
+                .cloned()
+                .ok_or(UseCaseError::NotFound("stage"))
+        };
+        let (old, stage) = (find(&before)?, find(&after)?);
+        if old != stage {
+            let event = stage_event(actor, AuditAction::Updated, Some(&old), &stage)?;
+            self.stage_repository
+                .save(&before, &after, &[event])
+                .await?;
+        }
+
+        Ok(UpdateStageResponse { data: stage })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::application::repositories::fakes::InMemoryStageRepository;
+    use crate::test_support::actor;
+
+    #[tokio::test]
+    async fn renaming_documentation_keeps_its_kind_and_the_same_name_changes_nothing() {
+        let repository = Arc::new(InMemoryStageRepository::default());
+        let use_case = UpdateStageUseCase::new(repository.clone());
+        let workspace_id = Uuid::now_v7();
+        let documentation = repository.list(workspace_id).await.unwrap()[4].clone();
+        let request = || UpdateStageRequest {
+            id: documentation.id(),
+            name: "Papelada".into(),
+        };
+
+        let broker = actor(workspace_id, &["customer:read", "customer:write"]);
+        let refused = use_case.handle(&broker, request()).await;
+        assert!(matches!(refused, Err(UseCaseError::Forbidden)));
+
+        let owner = actor(workspace_id, &["workspace:write"]);
+        for _ in 0..2 {
+            let stage = use_case.handle(&owner, request()).await.unwrap().data;
+            assert_eq!(stage.name(), "Papelada");
+            assert_eq!(stage.kind(), documentation.kind());
+        }
+        let events = repository.events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].payload["changes"], json!({ "name": "Papelada" }));
+
+        let stranger = actor(Uuid::now_v7(), &["workspace:write"]);
+        let refused = use_case.handle(&stranger, request()).await;
+        assert!(matches!(refused, Err(UseCaseError::NotFound("stage"))));
+    }
+}

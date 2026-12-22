@@ -8,4 +8,4 @@ pub use activity::{Activity, ActivityContent, ActivityData, ActivityTarget, Hist
 pub use contact::{Address, Contact, ContactData};
 pub use deal::{Deal, DealData, DealParty, Property};
 pub use lead::{Lead, LeadData, Utm};
-pub use stage::Stage;
+pub use stage::{Funnel, Stage};
