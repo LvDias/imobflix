@@ -25,6 +25,9 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.7
     container_name: imobflix-rustfs
+    networks:
+      default:
+        aliases: [imobflix-rustfs]
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
@@ -81,6 +84,9 @@ services:
   api:
     image: imobflix-api:dev
     container_name: imobflix-api
+    networks:
+      default:
+        aliases: [imobflix-api]
     build:
       context: ../backend
       dockerfile: Dockerfile
@@ -124,6 +130,9 @@ services:
   web:
     image: imobflix-web:dev
     container_name: imobflix-web
+    networks:
+      default:
+        aliases: [imobflix-web]
     build:
       context: ../frontend
       args:

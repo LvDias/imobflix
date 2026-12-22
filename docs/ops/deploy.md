@@ -53,15 +53,15 @@ Domains:
 
 | Host | Service | Port |
 |---|---|---|
-| `app.example.com` | `caddy` | 80 |
-| `files.example.com` | `caddy` | 9000 |
-| `evolution.example.com`, path `/webhook/meta` only | `evolution` | 8080 (only for `cloud_api`; Meta calls it) |
+| `app.example.com` | `imobflix-caddy` | 80 |
+| `files.example.com` | `imobflix-caddy` | 9000 |
+| `evolution.example.com`, path `/webhook/meta` only | `imobflix-evolution` | 8080 (only for `cloud_api`; Meta calls it) |
 
 No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `migrate` applies the migrations and the database permissions, and `rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
 
@@ -72,7 +72,7 @@ docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTH
 In the body:
 
 - `instanceName` is `EVOLUTION_INSTANCE` and `token` is `EVOLUTION_API_KEY`;
-- `webhook.url` is `http://api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
+- `webhook.url` is `http://imobflix-api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
 
 For `baileys`, open the value of `qrcode.base64` in the answer as an address in the browser and scan it with the sending phone.
 
@@ -169,6 +169,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 ## Decisions behind this setup
 
-- **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://api:8080` directly, so the webhook works without being public. It also checks a JWT.
+- **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
+- **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://imobflix-api:8080` directly, so the webhook works without being public. It also checks a JWT.
 - **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

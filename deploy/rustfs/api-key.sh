@@ -11,7 +11,7 @@ fi
 encode() { jq -rn --arg value "$1" '$value | @uri'; }
 
 RC_CONFIG_DIR=$(mktemp -d)
-RC_HOST_root="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@rustfs:9000"
+RC_HOST_root="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@imobflix-rustfs:9000"
 export RC_CONFIG_DIR RC_HOST_root
 
 tries=0
