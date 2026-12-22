@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use shared_kernel::{UseCaseError, outbox};
 use sqlx::PgConnection;
 use time::Date;
@@ -11,6 +9,7 @@ use crate::enterprise::entities::{Entry, EntryData, EntryRecord, Installment};
 use crate::enterprise::value_objects::{
     Amount, EntryGroup, EntryOrigin, EntryStatus, Frequency, OriginKind, PaymentMethod,
 };
+use crate::infra::database::references::{Reference, hold_references};
 
 macro_rules! entry_columns {
     () => {
@@ -158,51 +157,21 @@ async fn lock_references(conn: &mut PgConnection, batch: &EntryBatch) -> Result<
         .iter()
         .map(|(before, after)| (Some(before.data()), after));
     let written: Vec<_> = created.chain(updated).collect();
-    let newly_used = |reference: fn(&EntryData) -> Option<Uuid>| -> BTreeSet<Uuid> {
-        written
-            .iter()
-            .filter_map(|(before, after)| {
-                let used = reference(after.data());
-                used.filter(|_| before.and_then(reference) != used)
-            })
-            .collect()
-    };
-    let books = written.iter().map(|(_, entry)| entry.book_id()).collect();
-    for (sql, ids) in [
-        (
-            "SELECT id FROM finance.books WHERE workspace_id = $1 AND id = ANY ($2) \
-             AND deleted_at IS NULL ORDER BY id FOR SHARE",
-            books,
-        ),
-        (
-            "SELECT id FROM finance.categories WHERE workspace_id = $1 AND id = ANY ($2) \
-             AND deleted_at IS NULL ORDER BY id FOR SHARE",
-            newly_used(|data| Some(data.category_id)),
-        ),
-        (
-            "SELECT id FROM finance.subcategories WHERE workspace_id = $1 AND id = ANY ($2) \
-             AND deleted_at IS NULL ORDER BY id FOR SHARE",
-            newly_used(|data| data.subcategory_id),
-        ),
-        (
-            "SELECT id FROM finance.accounts WHERE workspace_id = $1 AND id = ANY ($2) \
-             AND deleted_at IS NULL ORDER BY id FOR SHARE",
-            newly_used(|data| data.account_id),
-        ),
-    ] {
-        if ids.is_empty() {
-            continue;
-        }
-        let ids: Vec<Uuid> = ids.into_iter().collect();
-        let locked: Vec<Uuid> = sqlx::query_scalar(sql)
-            .bind(batch.workspace_id())
-            .bind(&ids)
-            .fetch_all(&mut *conn)
-            .await?;
-        if locked.len() != ids.len() {
-            return Err(UseCaseError::Conflict("entry reference".into()));
-        }
-    }
+    let references = written.iter().flat_map(|(before, after)| {
+        let data = after.data();
+        let new = |reference: fn(&EntryData) -> Option<Uuid>| {
+            reference(data).filter(|id| before.and_then(reference) != Some(*id))
+        };
+        [
+            Some(Reference::Book(after.book_id())),
+            new(|data| Some(data.category_id)).map(Reference::Category),
+            new(|data| data.subcategory_id).map(Reference::Subcategory),
+            new(|data| data.account_id).map(Reference::Account),
+        ]
+        .into_iter()
+        .flatten()
+    });
+    hold_references(conn, batch.workspace_id(), references).await?;
     lock_cards(conn, batch.workspace_id(), &written).await
 }
 
@@ -264,6 +233,16 @@ async fn lock_entries(conn: &mut PgConnection, batch: &EntryBatch) -> Result<(),
     Ok(())
 }
 
+fn group_changed_meanwhile(error: sqlx::Error) -> UseCaseError {
+    let constraint = error
+        .as_database_error()
+        .and_then(|error| error.constraint());
+    if constraint == Some("entries_category_fkey") {
+        return UseCaseError::Conflict("entry category".into());
+    }
+    error.into()
+}
+
 async fn insert(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -302,7 +281,8 @@ async fn insert(
     .bind(installment.map(|installment| installment.count.cast_signed()))
     .bind(entry.version())
     .execute(conn)
-    .await?;
+    .await
+    .map_err(group_changed_meanwhile)?;
     Ok(())
 }
 
@@ -344,7 +324,8 @@ async fn update(
     .bind(data.transfer_id)
     .bind(data.invoice_payment_id)
     .execute(conn)
-    .await?;
+    .await
+    .map_err(group_changed_meanwhile)?;
     ensure_written(updated.rows_affected())
 }
 

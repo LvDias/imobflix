@@ -1617,6 +1617,40 @@ async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let bia = Person::bia(&pool, "broker").await.sign_in(&router).await;
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        if !path.starts_with("/api/finance") {
+            continue;
+        }
+        let uri: Vec<String> = path
+            .split('/')
+            .map(|part| match part.starts_with('{') {
+                true => Uuid::now_v7().to_string(),
+                false => part.into(),
+            })
+            .collect();
+        for method in operations.as_object().unwrap().keys() {
+            if !["get", "post", "put", "patch", "delete"].contains(&method.as_str()) {
+                continue;
+            }
+            let request = Request::builder()
+                .method(method.to_uppercase().as_str())
+                .uri(uri.join("/"))
+                .header("sec-fetch-site", "same-origin")
+                .header(header::COOKIE, &bia)
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {path}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn finance_members_are_the_ones_with_finance_access_in_the_workspace(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let ana = Person::ana(&pool).await;

@@ -585,6 +585,32 @@ async fn crossed_changes_and_removals_give_a_conflict_and_not_a_deadlock(pool: P
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_category_that_changed_group_meanwhile_is_a_conflict(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let income = scene.income();
+    let expense = scene.entry(scene.catalog.entry(EntryGroup::Expense));
+    scene
+        .save(EntryBatch::new(&scene.actor).create([expense.clone()]))
+        .await
+        .unwrap();
+    let after = expense
+        .changed(&scene.catalog.book, 1, income.data().clone())
+        .unwrap();
+    sqlx::query("UPDATE finance.categories SET entry_group = 'contribution' WHERE id = $1")
+        .bind(income.data().category_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let batch = || EntryBatch::new(&scene.actor);
+    assert!(is_conflict(scene.save(batch().create([income])).await));
+    assert!(is_conflict(
+        scene.save(batch().update(expense, after)).await
+    ));
+    assert_eq!(scene.counts().await, (1, 1));
+}
+
+#[sqlx::test(migrations = false)]
 async fn saving_without_changes_still_refuses_an_old_version(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let entry = scene.income();
