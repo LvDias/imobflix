@@ -27,6 +27,7 @@ for (const path of ["/", "/entrar", "/termos", "/nao-existe"]) {
     });
     await expect.poll(() => refused.length).toBeGreaterThan(0);
     await expect(page).not.toHaveTitle("injected");
+    await expect(page.locator("html")).toHaveClass(/light|dark/);
 
     const next = await request.get(path);
     expect(next.headers()["content-security-policy"]).not.toContain(nonce);

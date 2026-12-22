@@ -115,6 +115,7 @@ services:
       PHONE_CODE_DAILY_CEILING_CENTS: ${PHONE_CODE_DAILY_CEILING_CENTS:-2000}
       PHONE_CODE_PRICE_MILLS: ${PHONE_CODE_PRICE_MILLS:-35}
       ALERT_EMAIL: ${ALERT_EMAIL:?}
+      NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:?}
       RUST_LOG: ${RUST_LOG:-info}
     healthcheck:
       test: ["CMD", "/usr/local/bin/app", "healthcheck"]
