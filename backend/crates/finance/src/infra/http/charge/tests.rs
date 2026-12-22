@@ -10,7 +10,8 @@ use time::{Date, Duration};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::application::ports::{FinanceMember, InMemoryFinanceMembers};
+use crate::application::ports::{FinanceMember, InMemoryChargeMailer, InMemoryFinanceMembers};
+use crate::application::usecases::charge::send_notices::SendChargeNoticesRequest;
 use crate::context::FinanceContext;
 use crate::enterprise::value_objects::EntryGroup;
 use crate::test_support::{Catalog, actor, grant, insert_book, member, migrated, owner};
@@ -388,4 +389,143 @@ async fn a_payment_paired_with_another_book_is_not_undone_and_both_sides_stay(po
     assert_eq!(sides, 2);
     let (_, after) = scene.send(&scene.bia, "GET", &uri, json!({})).await;
     assert_eq!(after, before);
+}
+
+async fn charges(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM finance.recurring_charges")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_repeated_action_at_once_creates_one_and_is_per_person_and_book(pool: PgPool) {
+    let s = Scene::new(&pool).await;
+    let body = s.body();
+    let (a, b, c) = tokio::join!(
+        s.send(&s.bia, "POST", &s.charges, body.clone()),
+        s.send(&s.bia, "POST", &s.charges, body.clone()),
+        s.send(&s.bia, "POST", &s.charges, body.clone()),
+    );
+    assert_eq!((a.0, b.0, c.0), (201, 201, 201), "{} {} {}", a.1, b.1, c.1);
+    assert_eq!(a.1, b.1);
+    assert_eq!(a.1, c.1);
+    assert_eq!(charges(&pool).await, 1);
+    let mut changed = body.clone();
+    changed["category"] = json!(Uuid::now_v7());
+    let again = s.send(&s.bia, "POST", &s.charges, changed).await;
+    assert_eq!((again.0, &again.1), (201, &a.1));
+    let other = s.send(&s.ana, "POST", &s.charges, body.clone()).await;
+    assert_eq!(other.0, 201);
+    assert_ne!(other.1["data"]["id"], a.1["data"]["id"]);
+    let second = Catalog::stored(&pool, s.ana.workspace_id()).await;
+    let elsewhere = format!("/finance/books/{}/charges", second.book.book_id);
+    let sent = s.send(&s.ana, "POST", &elsewhere, body).await;
+    assert_eq!(sent.0, 404, "{}", sent.1);
+    assert_eq!(charges(&pool).await, 2);
+}
+
+async fn until_waiting(pool: &PgPool) {
+    for _ in 0..400 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        ).fetch_one(pool).await.unwrap();
+        if waiting > 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("nobody waited for the lock");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_charge_waits_for_a_book_or_a_category_leaving_and_is_refused(pool: PgPool) {
+    let s = Scene::new(&pool).await;
+    for sql in [
+        "UPDATE finance.categories SET deleted_at = now()",
+        "UPDATE finance.books SET deleted_at = now()",
+    ] {
+        let mut removal = pool.begin().await.unwrap();
+        sqlx::query(sql).execute(&mut *removal).await.unwrap();
+        let work = async {
+            until_waiting(&pool).await;
+            removal.commit().await.unwrap();
+        };
+        let (sent, ()) = tokio::join!(s.send(&s.ana, "POST", &s.charges, s.body()), work);
+        assert_eq!(sent.0, 409, "{}", sent.1);
+        assert_eq!(charges(&pool).await, 0);
+        sqlx::query("UPDATE finance.categories SET deleted_at = NULL")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_edit_waits_for_its_new_category_leaving_and_is_refused(pool: PgPool) {
+    let s = Scene::new(&pool).await;
+    let charge = s.register().await;
+    let uri = format!("{}/{}", s.charges, charge["id"].as_str().unwrap());
+    let new: Uuid = sqlx::query_scalar("INSERT INTO finance.categories SELECT (jsonb_populate_record(c, jsonb_build_object('id', gen_random_uuid(), 'name', 'Nova'))).* FROM finance.categories c WHERE id = $1 RETURNING id")
+        .bind(s.catalog.category(EntryGroup::Expense)).fetch_one(&pool).await.unwrap();
+    let mut removal = pool.begin().await.unwrap();
+    sqlx::query("UPDATE finance.categories SET deleted_at = now() WHERE id = $1")
+        .bind(new)
+        .execute(&mut *removal)
+        .await
+        .unwrap();
+    let work = async {
+        until_waiting(&pool).await;
+        removal.commit().await.unwrap();
+    };
+    let body = with(
+        s.body(),
+        json!({ "category": new, "subcategory": null, "version": charge["version"] }),
+    );
+    let (sent, ()) = tokio::join!(s.send(&s.ana, "PUT", &uri, body), work);
+    assert_eq!(sent.0, 409, "{}", sent.1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_loses_only_the_book_gets_no_notice_and_the_owner_does(pool: PgPool) {
+    let s = Scene::new(&pool).await;
+    let charge = s.register().await;
+    let uri = format!("{}/{}", s.charges, charge["id"].as_str().unwrap());
+    let titular = FinanceMember {
+        is_owner: true,
+        ..member(s.ana.user_id())
+    };
+    let members = Arc::new(InMemoryFinanceMembers::default());
+    members.set(s.ana.workspace_id(), vec![titular, s.person.clone()]);
+    let mailer = Arc::new(InMemoryChargeMailer::default());
+    let notices = crate::infra::jobs::charge_notices(
+        &FinanceContext::new(pool.clone(), members),
+        mailer.clone(),
+    );
+    let noon = clock::next_business_day_start(clock::now()) - Duration::hours(12);
+    let run = async |days: i64| {
+        let request = SendChargeNoticesRequest {
+            workspace_id: s.ana.workspace_id(),
+            now: noon + Duration::days(days),
+        };
+        notices.handle(request).await.unwrap();
+        mailer
+            .sent()
+            .iter()
+            .map(|email| email.user_id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run(0).await, [s.bia.user_id()]);
+    let removed = sqlx::query("DELETE FROM finance.book_access")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(removed.rows_affected(), 1);
+    assert_eq!(run(1).await, [s.bia.user_id(), s.ana.user_id()]);
+    let (_, seen) = s.send(&s.ana, "GET", &uri, json!({})).await;
+    assert_eq!(seen["data"]["responsible"], Value::Null);
+    let (_, noticed) = s
+        .send(&s.bia, "GET", "/finance/charge-notices", json!({}))
+        .await;
+    assert_eq!(noticed["data"], json!([]));
 }

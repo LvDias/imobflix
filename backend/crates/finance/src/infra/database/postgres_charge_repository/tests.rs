@@ -175,6 +175,36 @@ async fn two_payments_of_the_same_cycle_at_once_create_one_expense(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_old_version_is_refused_and_the_payments_come_newest_first(pool: PgPool) {
+    let stored = stored(&pool, |_, data| data).await;
+    let repository = &stored.repository;
+    repository
+        .save(&stored.payment(&stored.charge))
+        .await
+        .unwrap();
+    let off = stored.charge.changed(ChargeData {
+        is_active: false,
+        ..stored.charge.data().clone()
+    });
+    let stale = stored.change(&stored.charge, off.unwrap());
+    let refused = repository.save(&stale).await;
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    let paid = stored.current().await;
+    assert!(paid.data().is_active);
+
+    repository.save(&stored.payment(&paid)).await.unwrap();
+    let (workspace_id, book_id) = (paid.workspace_id(), paid.book_id());
+    let payments = repository.last_payments(workspace_id, book_id, paid.id(), 5);
+    let due_dates: Vec<Date> = payments
+        .await
+        .unwrap()
+        .iter()
+        .map(|payment| payment.due_date)
+        .collect();
+    assert_eq!(due_dates, [date!(2026 - 03 - 10), date!(2026 - 02 - 10)]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn undoing_removes_the_expense_once_and_the_cycle_can_be_paid_again(pool: PgPool) {
     let stored = stored(&pool, |_, data| data).await;
     let payment = stored.payment(&stored.charge);
