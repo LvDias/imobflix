@@ -43,6 +43,9 @@ impl OutboxEvent {
 }
 
 pub async fn publish(conn: &mut PgConnection, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    if !EVENT_TYPES.contains(&event.event_type.as_str()) {
+        return Err(UseCaseError::Internal("unknown outbox event type".into()));
+    }
     sqlx::query(
         "INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at) VALUES ($1, $2, $3, $4, $5)",
     )

@@ -21,7 +21,7 @@ A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` 
 ## Key flows
 
 - Request actor: `Actor` is an Axum extractor reading request extensions; missing actor → 401, or 403 `workspace_required` when there is a `SignedInUser`. `auth::protect` fills them from the session; nothing else does.
-- Audit: a module writes its change and `AuditEntry::into_event(..)` via `shared_kernel::outbox::publish` in the same transaction. `app/src/dispatcher.rs` locks pending rows (`FOR UPDATE SKIP LOCKED`), hands each one to the consumer of its type in `Consumers`, marks them processed. It takes only types registered there: an event without a consumer stays pending and untouched, and its name must be on the waiting list of `app/src/tests.rs`. A failed delivery backs off exponentially (`attempts`, `next_attempt_at`, `last_error`); after `outbox::MAX_ATTEMPTS` it gets `failed_at` and leaves the queue. `audit.records.event_id` is unique, so redelivery stores once.
+- Audit: a module writes its change and `AuditEntry::into_event(..)` via `shared_kernel::outbox::publish` in the same transaction. `app/src/dispatcher.rs` locks pending rows (`FOR UPDATE SKIP LOCKED`), hands each one to the consumer of its type in `Consumers`, marks them processed. It takes only types registered there: an event without a consumer stays pending and untouched, and its name must be on the waiting list of `app/src/tests.rs`. `publish` refuses a name outside `EVENT_TYPES`. A failed delivery backs off exponentially (`attempts`, `next_attempt_at`, `last_error`); after `outbox::MAX_ATTEMPTS` it gets `failed_at` and leaves the queue. `audit.records.event_id` is unique, so redelivery stores once.
 
 ## Auth and broker profile
 

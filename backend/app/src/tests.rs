@@ -388,7 +388,6 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     migrate(&pool).await.unwrap();
     let workspace_id = Uuid::now_v7();
     let broken = outbox::OutboxEvent::new(workspace_id, "audit.recorded", json!({ "bad": true }));
-    let unknown = outbox::OutboxEvent::new(workspace_id, "nobody.listens", json!({}));
     let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
     let good = AuditEntry::new(
         &writer,
@@ -400,7 +399,7 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     .into_event(workspace_id)
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    for event in [&broken, &unknown, &good] {
+    for event in [&broken, &good] {
         outbox::publish(&mut tx, event).await.unwrap();
     }
     tx.commit().await.unwrap();
@@ -417,7 +416,7 @@ async fn failed_delivery_keeps_the_event_pending_and_others_still_go_through(poo
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(pending, vec![broken.id, unknown.id]);
+    assert_eq!(pending, vec![broken.id]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -552,6 +551,26 @@ async fn every_kernel_event_has_a_consumer_or_is_on_the_waiting_list() {
     declared.sort_unstable();
 
     assert_eq!(known, declared);
+}
+
+#[sqlx::test(migrations = false)]
+async fn publish_refuses_an_event_name_the_kernel_does_not_declare(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for event_type in ["deal.close", "Deal.closed", ""] {
+        let typo = OutboxEvent::new(Uuid::now_v7(), event_type, json!({}));
+        assert!(outbox::publish(&mut tx, &typo).await.is_err());
+    }
+    for event_type in outbox::EVENT_TYPES {
+        let event = OutboxEvent::new(Uuid::now_v7(), event_type, json!({}));
+        outbox::publish(&mut tx, &event).await.unwrap();
+    }
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+
+    assert_eq!(stored, outbox::EVENT_TYPES.len() as i64);
 }
 
 #[derive(Clone, Default)]
@@ -710,7 +729,7 @@ async fn a_route_outside_auth_can_limit_by_client_address(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn retry_delay_doubles_up_to_one_hour(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let event = outbox::OutboxEvent::new(Uuid::now_v7(), "nobody.listens", json!({}));
+    let event = outbox::OutboxEvent::new(Uuid::now_v7(), DEAL_CLOSED, json!({}));
     let mut tx = pool.begin().await.unwrap();
     outbox::publish(&mut tx, &event).await.unwrap();
 

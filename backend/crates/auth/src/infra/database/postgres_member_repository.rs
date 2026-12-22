@@ -159,6 +159,8 @@ impl MemberRepository for PostgresMemberRepository {
 mod tests {
     use serde_json::json;
 
+    use shared_kernel::AUDIT_RECORDED;
+
     use super::*;
     use crate::test_support::{insert_member, insert_user, insert_workspace};
 
@@ -179,7 +181,7 @@ mod tests {
             };
             Member::restore(id, data)
         };
-        let event = OutboxEvent::new(workspace, "test", json!({}));
+        let event = OutboxEvent::new(workspace, AUDIT_RECORDED, json!({}));
         let email = Email::parse("anasilva+x@gmail.com").unwrap();
         let stored = member(workspace, Role::Broker, false);
         let after = member(workspace, Role::Admin, true);
