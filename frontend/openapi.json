@@ -2971,6 +2971,46 @@
         }
       }
     },
+    "/api/stages": {
+      "get": {
+        "tags": [
+          "stage"
+        ],
+        "operationId": "listStages",
+        "responses": {
+          "200": {
+            "description": "Every stage of the funnel, in order; never paginated, because a workspace has at most 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/subscription": {
       "get": {
         "tags": [
@@ -4898,6 +4938,50 @@
           },
           "network": {
             "type": "string"
+          }
+        }
+      },
+      "StageDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StageKindDto"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StageKindDto": {
+        "type": "string",
+        "enum": [
+          "new",
+          "open",
+          "documentation",
+          "closed",
+          "lost"
+        ]
+      },
+      "StageListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageDto"
+            }
           }
         }
       },

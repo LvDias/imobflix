@@ -1,0 +1,235 @@
+use std::fmt;
+
+use shared_kernel::UseCaseError;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::enterprise::value_objects::text::{self, LONG};
+use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum HistoryChange {
+    DealCreated,
+    StageChanged {
+        from: String,
+        to: String,
+    },
+    ValueChanged {
+        from: Option<i64>,
+        to: Option<i64>,
+    },
+    AssigneeAdded {
+        user_id: Uuid,
+    },
+    AssigneeRemoved {
+        user_id: Uuid,
+    },
+    PartyAdded {
+        contact_id: Uuid,
+        role: PartyRole,
+    },
+    PartyRemoved {
+        contact_id: Uuid,
+        role: PartyRole,
+    },
+    PartyRoleChanged {
+        contact_id: Uuid,
+        from: PartyRole,
+        to: PartyRole,
+    },
+    DealClosed {
+        sale_value_cents: i64,
+    },
+    DealLost {
+        reason: LossReason,
+        text: Option<String>,
+    },
+    DealReopened {
+        reason: Option<String>,
+    },
+}
+
+impl fmt::Debug for HistoryChange {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::DealCreated => "DealCreated",
+            Self::StageChanged { .. } => "StageChanged",
+            Self::ValueChanged { .. } => "ValueChanged",
+            Self::AssigneeAdded { .. } => "AssigneeAdded",
+            Self::AssigneeRemoved { .. } => "AssigneeRemoved",
+            Self::PartyAdded { .. } => "PartyAdded",
+            Self::PartyRemoved { .. } => "PartyRemoved",
+            Self::PartyRoleChanged { .. } => "PartyRoleChanged",
+            Self::DealClosed { .. } => "DealClosed",
+            Self::DealLost { .. } => "DealLost",
+            Self::DealReopened { .. } => "DealReopened",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityTarget {
+    Contact(Uuid),
+    Deal(Uuid),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum ActivityContent {
+    Record {
+        target: ActivityTarget,
+        kind: RecordKind,
+        text: Option<String>,
+        amount_cents: Option<i64>,
+    },
+    History {
+        deal_id: Uuid,
+        change: HistoryChange,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ActivityData {
+    pub author_id: Option<Uuid>,
+    pub occurred_at: OffsetDateTime,
+    pub content: ActivityContent,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Activity {
+    id: Uuid,
+    workspace_id: Uuid,
+    data: ActivityData,
+}
+
+impl Activity {
+    pub fn new(
+        workspace_id: Uuid,
+        data: ActivityData,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        if data.occurred_at > now {
+            return Err(UseCaseError::validation(
+                "occurred_at",
+                "Use uma data que já passou.",
+            ));
+        }
+        let content = match data.content {
+            ActivityContent::Record {
+                target,
+                kind,
+                text,
+                amount_cents,
+            } => {
+                let text = text::paragraph("text", text, LONG)?;
+                if kind == RecordKind::Note && text.is_none() {
+                    return Err(UseCaseError::validation("text", "Escreva a anotação."));
+                }
+                if kind != RecordKind::Proposal && amount_cents.is_some() {
+                    return Err(UseCaseError::validation(
+                        "amount_cents",
+                        "Só a proposta tem valor.",
+                    ));
+                }
+                ActivityContent::Record {
+                    target,
+                    kind,
+                    text,
+                    amount_cents: text::cents("amount_cents", amount_cents)?,
+                }
+            }
+            history => history,
+        };
+        let data = ActivityData { content, ..data };
+        Ok(Self::restore(Uuid::now_v7(), workspace_id, data))
+    }
+
+    pub fn restore(id: Uuid, workspace_id: Uuid, data: ActivityData) -> Self {
+        Self {
+            id,
+            workspace_id,
+            data,
+        }
+    }
+
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+
+    pub fn workspace_id(&self) -> Uuid {
+        self.workspace_id
+    }
+
+    pub fn data(&self) -> &ActivityData {
+        &self.data
+    }
+}
+
+impl fmt::Debug for Activity {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Activity({}, ..)", self.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::Duration;
+    use time::macros::datetime;
+
+    use super::*;
+
+    const NOW: OffsetDateTime = datetime!(2026-12-22 12:00 UTC);
+
+    fn record(
+        kind: RecordKind,
+        text: Option<&str>,
+        amount_cents: Option<i64>,
+        occurred_at: OffsetDateTime,
+    ) -> Result<Activity, UseCaseError> {
+        let content = ActivityContent::Record {
+            target: ActivityTarget::Contact(Uuid::now_v7()),
+            kind,
+            text: text.map(String::from),
+            amount_cents,
+        };
+        let data = ActivityData {
+            author_id: Some(Uuid::now_v7()),
+            occurred_at,
+            content,
+        };
+        Activity::new(Uuid::now_v7(), data, NOW)
+    }
+
+    #[test]
+    fn records_need_a_past_date_a_text_in_notes_and_an_amount_only_in_proposals() {
+        assert!(record(RecordKind::Call, None, None, NOW).is_ok());
+        assert!(record(RecordKind::Proposal, None, Some(0), NOW).is_ok());
+        for (result, field) in [
+            (
+                record(RecordKind::Call, None, None, NOW + Duration::SECOND),
+                "occurred_at",
+            ),
+            (record(RecordKind::Note, Some(" "), None, NOW), "text"),
+            (
+                record(RecordKind::Visit, None, Some(1), NOW),
+                "amount_cents",
+            ),
+            (
+                record(RecordKind::Proposal, None, Some(-1), NOW),
+                "amount_cents",
+            ),
+        ] {
+            let error = result.unwrap_err();
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+    }
+
+    #[test]
+    fn debug_hides_what_people_typed() {
+        let activity = record(RecordKind::Note, Some("segredo"), None, NOW).unwrap();
+        assert!(!format!("{activity:?}").contains("segredo"));
+        let change = HistoryChange::DealReopened {
+            reason: Some("segredo".into()),
+        };
+        assert_eq!(format!("{change:?}"), "DealReopened");
+    }
+}

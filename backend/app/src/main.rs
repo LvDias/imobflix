@@ -3,6 +3,7 @@ mod dispatcher;
 mod gateways;
 mod healthcheck;
 mod http;
+mod members;
 mod storage;
 
 use std::error::Error;
@@ -10,12 +11,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use auth::AuthContext;
+use customers::CustomersContext;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
 use crate::config::Config;
+use crate::members::AuthMemberDirectory;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -58,6 +61,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
+    let customers = CustomersContext {
+        pool: pool.clone(),
+        encryption: config.auth.keys.encryption(),
+        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -67,7 +75,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
-    let router = http::router(pool, auth);
+    let router = http::router(pool, auth, customers);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -80,7 +88,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     shared_kernel::migrate(pool).await?;
     audit::migrate(pool).await?;
     auth::migrate(pool).await?;
-    billing::migrate(pool).await
+    billing::migrate(pool).await?;
+    customers::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

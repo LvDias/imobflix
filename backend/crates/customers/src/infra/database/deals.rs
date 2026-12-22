@@ -1,0 +1,544 @@
+use shared_kernel::UseCaseError;
+use sqlx::PgConnection;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::{activities, contacts, stored};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, Deal, DealData, DealParty, HistoryChange, Property,
+};
+use crate::enterprise::value_objects::{PartyRole, PropertyUse};
+
+#[derive(sqlx::FromRow)]
+struct DealRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    version: i64,
+    stage_id: Uuid,
+    position: i64,
+    property_title: Option<String>,
+    development: Option<String>,
+    floor_plan: Option<String>,
+    property_use: Option<String>,
+    property_type: Option<String>,
+    value_cents: Option<i64>,
+    description: Option<String>,
+    due_on: Option<Date>,
+    external_reference: Option<String>,
+    assignees: Vec<Uuid>,
+    party_ids: Vec<Uuid>,
+    party_roles: Vec<String>,
+}
+
+impl TryFrom<DealRow> for Deal {
+    type Error = UseCaseError;
+
+    fn try_from(row: DealRow) -> Result<Self, Self::Error> {
+        let parties = row
+            .party_ids
+            .into_iter()
+            .zip(&row.party_roles)
+            .map(|(contact_id, role)| {
+                stored("deal_parties.role", PartyRole::parse(role))
+                    .map(|role| DealParty { contact_id, role })
+            })
+            .collect::<Result<_, _>>()?;
+        let data = DealData {
+            stage_id: row.stage_id,
+            position: row.position,
+            property: Property {
+                title: row.property_title,
+                development: row.development,
+                floor_plan: row.floor_plan,
+                property_use: row
+                    .property_use
+                    .map(|value| stored("deals.property_use", PropertyUse::parse(&value)))
+                    .transpose()?,
+                property_type: row.property_type,
+            },
+            value_cents: row.value_cents,
+            description: row.description,
+            due_on: row.due_on,
+            assignees: row.assignees,
+            parties,
+            external_reference: row.external_reference,
+        };
+        Ok(Deal::restore(row.id, row.workspace_id, row.version, data))
+    }
+}
+
+pub struct DealUpdate<'a> {
+    pub before: &'a Deal,
+    pub after: &'a Deal,
+    pub outcome: Option<HistoryChange>,
+}
+
+pub async fn find(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Deal>, UseCaseError> {
+    sqlx::query_as::<_, DealRow>(
+        "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_title, d.development, \
+         d.floor_plan, d.property_use, d.property_type, d.value_cents, d.description, d.due_on, \
+         d.external_reference, \
+         ARRAY(SELECT a.user_id FROM customers.deal_assignees a \
+               WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
+         ARRAY(SELECT p.contact_id FROM customers.deal_parties p \
+               WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id ORDER BY p.position) AS party_ids, \
+         ARRAY(SELECT p.role FROM customers.deal_parties p \
+               WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id ORDER BY p.position) AS party_roles \
+         FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = $2 AND d.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .map(TryInto::try_into)
+    .transpose()
+}
+
+pub async fn hold(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT 1 FROM customers.deals \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .map(|_| ())
+    .ok_or(UseCaseError::NotFound("deal"))
+}
+
+pub async fn insert(
+    conn: &mut PgConnection,
+    deal: &Deal,
+    author_id: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let data = deal.data();
+    hold_parties(conn, deal).await?;
+    hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
+    sqlx::query(
+        "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
+         development, floor_plan, property_use, property_type, value_cents, description, due_on, \
+         external_reference, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)",
+    )
+    .bind(deal.id())
+    .bind(deal.workspace_id())
+    .bind(deal.version())
+    .bind(data.stage_id)
+    .bind(data.position)
+    .bind(&data.property.title)
+    .bind(&data.property.development)
+    .bind(&data.property.floor_plan)
+    .bind(data.property.property_use.map(PropertyUse::as_str))
+    .bind(&data.property.property_type)
+    .bind(data.value_cents)
+    .bind(&data.description)
+    .bind(data.due_on)
+    .bind(&data.external_reference)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    insert_people(conn, deal).await?;
+    write_history(conn, deal, vec![HistoryChange::DealCreated], author_id, now).await
+}
+
+pub async fn update(
+    conn: &mut PgConnection,
+    update: DealUpdate<'_>,
+    author_id: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let DealUpdate {
+        before,
+        after,
+        outcome,
+    } = update;
+    let (workspace_id, data) = (before.workspace_id(), after.data());
+    let mut history = after.history_since(before);
+    if before.data().parties != data.parties {
+        hold_parties(conn, after).await?;
+    }
+    if before.data().stage_id != data.stage_id {
+        let from = stage_name(conn, workspace_id, before.data().stage_id).await?;
+        let to = hold_stage(conn, workspace_id, data.stage_id).await?;
+        if outcome.is_none() {
+            history.insert(0, HistoryChange::StageChanged { from, to });
+        }
+    }
+    history.extend(outcome);
+    let updated = sqlx::query(
+        "UPDATE customers.deals SET version = $4, stage_id = $5, position = $6, property_title = $7, \
+         development = $8, floor_plan = $9, property_use = $10, property_type = $11, value_cents = $12, \
+         description = $13, due_on = $14, external_reference = $15, updated_at = $16 \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(before.id())
+    .bind(before.version())
+    .bind(after.version())
+    .bind(data.stage_id)
+    .bind(data.position)
+    .bind(&data.property.title)
+    .bind(&data.property.development)
+    .bind(&data.property.floor_plan)
+    .bind(data.property.property_use.map(PropertyUse::as_str))
+    .bind(&data.property.property_type)
+    .bind(data.value_cents)
+    .bind(&data.description)
+    .bind(data.due_on)
+    .bind(&data.external_reference)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("deal".into()));
+    }
+    for statement in [
+        "DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2",
+        "DELETE FROM customers.deal_assignees WHERE workspace_id = $1 AND deal_id = $2",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace_id)
+            .bind(before.id())
+            .execute(&mut *conn)
+            .await?;
+    }
+    insert_people(conn, after).await?;
+    write_history(conn, after, history, author_id, now).await
+}
+
+async fn hold_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
+    let ids: Vec<Uuid> = deal
+        .data()
+        .parties
+        .iter()
+        .map(|party| party.contact_id)
+        .collect();
+    contacts::hold(conn, deal.workspace_id(), &ids).await
+}
+
+async fn hold_stage(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    stage_id: Uuid,
+) -> Result<String, UseCaseError> {
+    sqlx::query_scalar(
+        "SELECT name FROM customers.stages \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(stage_id)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(UseCaseError::NotFound("stage"))
+}
+
+async fn stage_name(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    stage_id: Uuid,
+) -> Result<String, UseCaseError> {
+    Ok(
+        sqlx::query_scalar("SELECT name FROM customers.stages WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(stage_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+async fn insert_people(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
+    let data = deal.data();
+    let contact_ids: Vec<Uuid> = data.parties.iter().map(|party| party.contact_id).collect();
+    let roles: Vec<&str> = data
+        .parties
+        .iter()
+        .map(|party| party.role.as_str())
+        .collect();
+    sqlx::query(
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         SELECT $1, $2, contact_id, role, position \
+         FROM unnest($3::uuid[], $4::text[]) WITH ORDINALITY AS party (contact_id, role, position)",
+    )
+    .bind(deal.workspace_id())
+    .bind(deal.id())
+    .bind(contact_ids)
+    .bind(roles)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+         SELECT $1, $2, user_id, position \
+         FROM unnest($3::uuid[]) WITH ORDINALITY AS assignee (user_id, position)",
+    )
+    .bind(deal.workspace_id())
+    .bind(deal.id())
+    .bind(&data.assignees)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn write_history(
+    conn: &mut PgConnection,
+    deal: &Deal,
+    changes: Vec<HistoryChange>,
+    author_id: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    for change in changes {
+        let data = ActivityData {
+            author_id,
+            occurred_at: now,
+            content: ActivityContent::History {
+                deal_id: deal.id(),
+                change,
+            },
+        };
+        activities::insert(conn, &Activity::new(deal.workspace_id(), data, now)?).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+    use sqlx::PgPool;
+    use time::macros::date;
+
+    use super::*;
+    use crate::enterprise::entities::Stage;
+    use crate::enterprise::value_objects::LossReason;
+    use crate::infra::database::stages;
+    use crate::test_support::{activities_of_deal, deal_data, insert_contact, insert_deal};
+
+    async fn stages(pool: &PgPool, workspace_id: Uuid) -> Vec<Stage> {
+        let mut conn = pool.acquire().await.unwrap();
+        stages::list(&mut conn, workspace_id).await.unwrap()
+    }
+
+    async fn save(
+        pool: &PgPool,
+        before: &Deal,
+        after: &Deal,
+        outcome: Option<HistoryChange>,
+        author_id: Option<Uuid>,
+    ) -> Result<(), UseCaseError> {
+        let change = DealUpdate {
+            before,
+            after,
+            outcome,
+        };
+        let mut tx = pool.begin().await.unwrap();
+        update(&mut tx, change, author_id, clock::now()).await?;
+        tx.commit().await.unwrap();
+        Ok(())
+    }
+
+    fn history(activities: &[Activity]) -> Vec<HistoryChange> {
+        activities
+            .iter()
+            .filter_map(|activity| match &activity.data().content {
+                ActivityContent::History { change, .. } => Some(change.clone()),
+                ActivityContent::Record { .. } => None,
+            })
+            .collect()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn every_change_writes_its_history_with_author_in_the_same_transaction(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+        let stages = stages(&pool, workspace_id).await;
+        let created = insert_deal(&pool, &[&ana]).await;
+        let author = Some(Uuid::now_v7());
+        let co_buyer = DealParty {
+            contact_id: bia.id(),
+            role: PartyRole::CoBuyer,
+        };
+        let moved = created
+            .updated(DealData {
+                stage_id: stages[2].id(),
+                position: 7,
+                property: Property {
+                    title: Some("Casa Inventada".into()),
+                    development: Some("Residencial".into()),
+                    floor_plan: Some("Tipo A".into()),
+                    property_use: Some(PropertyUse::Residential),
+                    property_type: Some("Casa".into()),
+                },
+                value_cents: Some(35_000_000),
+                description: Some("Texto".into()),
+                due_on: Some(date!(2027 - 01 - 10)),
+                assignees: vec![Uuid::now_v7(), Uuid::now_v7()],
+                parties: vec![created.data().parties[0], co_buyer],
+                external_reference: Some("PLANILHA-7".into()),
+            })
+            .unwrap();
+
+        let mut tx = pool.begin().await.unwrap();
+        let change = DealUpdate {
+            before: &created,
+            after: &moved,
+            outcome: None,
+        };
+        update(&mut tx, change, author, clock::now()).await.unwrap();
+        tx.rollback().await.unwrap();
+        assert_eq!(
+            history(&activities_of_deal(&pool, workspace_id, created.id()).await),
+            [HistoryChange::DealCreated]
+        );
+
+        save(&pool, &created, &moved, None, author).await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let found = find(&mut conn, workspace_id, created.id()).await.unwrap();
+        assert!(found == Some(moved.clone()));
+        let activities = activities_of_deal(&pool, workspace_id, created.id()).await;
+        assert!(
+            activities[1..]
+                .iter()
+                .all(|activity| activity.data().author_id == author)
+        );
+        assert_eq!(
+            history(&activities)[1..],
+            [
+                HistoryChange::StageChanged {
+                    from: "Novo".into(),
+                    to: "Visita".into()
+                },
+                HistoryChange::ValueChanged {
+                    from: None,
+                    to: Some(35_000_000)
+                },
+                HistoryChange::AssigneeAdded {
+                    user_id: moved.data().assignees[0]
+                },
+                HistoryChange::AssigneeAdded {
+                    user_id: moved.data().assignees[1]
+                },
+                HistoryChange::PartyAdded {
+                    contact_id: bia.id(),
+                    role: PartyRole::CoBuyer
+                },
+            ]
+        );
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_outcome_takes_the_place_of_the_stage_change(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let stages = stages(&pool, workspace_id).await;
+        let deal = insert_deal(&pool, &[&ana]).await;
+        let lost = deal
+            .updated(DealData {
+                stage_id: stages[6].id(),
+                ..deal.data().clone()
+            })
+            .unwrap();
+        let outcome = HistoryChange::DealLost {
+            reason: LossReason::Price,
+            text: None,
+        };
+
+        save(&pool, &deal, &lost, Some(outcome.clone()), None)
+            .await
+            .unwrap();
+
+        let activities = activities_of_deal(&pool, workspace_id, deal.id()).await;
+        assert_eq!(history(&activities), [HistoryChange::DealCreated, outcome]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_stale_version_is_409_and_another_workspace_reaches_nothing(pool: PgPool) {
+        let [workspace_id, other] = [Uuid::now_v7(), Uuid::now_v7()];
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let foreign = insert_contact(&pool, other, "Bia Inventada").await;
+        let foreign_stage = stages(&pool, other).await[0].id();
+        let deal = insert_deal(&pool, &[&ana]).await;
+        let first = deal
+            .updated(DealData {
+                value_cents: Some(1),
+                ..deal.data().clone()
+            })
+            .unwrap();
+        save(&pool, &deal, &first, None, None).await.unwrap();
+
+        let stale = save(&pool, &deal, &first, None, None).await.unwrap_err();
+        assert_eq!(stale.status().as_u16(), 409);
+
+        let intruder = Deal::restore(deal.id(), other, first.version(), first.data().clone());
+        let refused = save(&pool, &intruder, &intruder, None, None).await;
+        assert_eq!(refused.unwrap_err().status().as_u16(), 409);
+        let foreign_party = DealParty {
+            contact_id: foreign.id(),
+            role: PartyRole::Buyer,
+        };
+        for data in [
+            DealData {
+                stage_id: foreign_stage,
+                ..first.data().clone()
+            },
+            DealData {
+                parties: vec![foreign_party],
+                ..first.data().clone()
+            },
+        ] {
+            let after = first.updated(data.clone()).unwrap();
+            let error = save(&pool, &first, &after, None, None).await.unwrap_err();
+            assert_eq!(error.status().as_u16(), 404);
+            let created = Deal::new(workspace_id, data).unwrap();
+            let mut tx = pool.begin().await.unwrap();
+            let error = insert(&mut tx, &created, None, clock::now()).await;
+            assert_eq!(error.unwrap_err().status().as_u16(), 404);
+        }
+
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(find(&mut conn, other, deal.id()).await.unwrap().is_none());
+        assert!(hold(&mut conn, other, deal.id()).await.is_err());
+        assert!(hold(&mut conn, workspace_id, deal.id()).await.is_ok());
+        let found = find(&mut conn, workspace_id, deal.id()).await.unwrap();
+        assert!(found == Some(first));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_contact_being_removed_cannot_enter_a_deal(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let stage_id = stages(&pool, workspace_id).await[0].id();
+        let mut removal = pool.begin().await.unwrap();
+        sqlx::query("UPDATE customers.contacts SET deleted_at = now() WHERE id = $1")
+            .bind(ana.id())
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+        let deal = Deal::new(workspace_id, deal_data(stage_id, &[&ana])).unwrap();
+        let creation = tokio::spawn({
+            let pool = pool.clone();
+            async move {
+                let mut tx = pool.begin().await.unwrap();
+                insert(&mut tx, &deal, None, clock::now()).await
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!creation.is_finished());
+
+        removal.commit().await.unwrap();
+
+        assert!(matches!(
+            creation.await.unwrap(),
+            Err(UseCaseError::NotFound("contact"))
+        ));
+    }
+}

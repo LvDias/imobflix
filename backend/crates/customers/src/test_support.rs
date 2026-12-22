@@ -1,0 +1,128 @@
+use shared_kernel::{Actor, Channel, Document, DocumentType, Encryption, clock};
+use sqlx::PgPool;
+use time::macros::date;
+use uuid::Uuid;
+
+use crate::enterprise::entities::{
+    Activity, Address, Contact, ContactData, Deal, DealData, DealParty, Property,
+};
+use crate::enterprise::value_objects::{
+    ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, PartyRole, Rg,
+    WhatsApp,
+};
+use crate::infra::database::{activities, contacts, deals, stages};
+
+pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
+    Actor::new(
+        Uuid::now_v7(),
+        workspace_id,
+        permissions.iter().map(|value| value.to_string()).collect(),
+        Channel::Web,
+    )
+}
+
+pub fn encryption() -> Encryption {
+    Encryption::from_hex(&"02".repeat(32)).unwrap()
+}
+
+pub fn full_contact_data() -> ContactData {
+    let text = |value: &str| Some(value.to_string());
+    ContactData {
+        contact_type: ContactType::Person,
+        name: "Ana Inventada".into(),
+        whatsapp: WhatsApp::parse("62900000001").unwrap(),
+        email: Some(Email::parse("ana@example.com").unwrap()),
+        document: Some(Document::parse(DocumentType::Cpf, "52998224725").unwrap()),
+        rg: Some(Rg::parse("1234567").unwrap()),
+        rg_issuer: text("SSP/GO"),
+        birth_date: Some(date!(1985 - 03 - 12)),
+        marital_status: Some(MaritalStatus::Married),
+        profession: text("Arquiteta"),
+        address: Address {
+            zip_code: text("74000000"),
+            street: text("Rua das Flores"),
+            number: text("10"),
+            complement: text("Casa 2"),
+            district: text("Centro"),
+            city: text("Goiânia"),
+            state: text("GO"),
+        },
+        profiles: vec![ContactProfile::Buyer, ContactProfile::Investor],
+        notes: text("Prefere manhã"),
+        first_contact_on: date!(2026 - 12 - 01),
+        source: Some(LeadSource::Organic),
+        legal_basis: LegalBasis::PreContract,
+        external_reference: text("PLANILHA-7"),
+    }
+}
+
+pub fn deal_data(stage_id: Uuid, buyers: &[&Contact]) -> DealData {
+    DealData {
+        stage_id,
+        position: 0,
+        property: Property::default(),
+        value_cents: None,
+        description: None,
+        due_on: None,
+        assignees: Vec::new(),
+        parties: buyers
+            .iter()
+            .map(|contact| DealParty {
+                contact_id: contact.id(),
+                role: PartyRole::Buyer,
+            })
+            .collect(),
+        external_reference: None,
+    }
+}
+
+pub async fn insert_contact(pool: &PgPool, workspace_id: Uuid, name: &str) -> Contact {
+    let now = clock::now();
+    let whatsapp = WhatsApp::parse("62900000001").unwrap();
+    let data = ContactData::named(name.into(), whatsapp, now);
+    let contact = Contact::new(workspace_id, data, now).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &contact)
+        .await
+        .unwrap();
+    contact
+}
+
+pub async fn insert_deal(pool: &PgPool, buyers: &[&Contact]) -> Deal {
+    let workspace_id = buyers[0].workspace_id();
+    let mut tx = pool.begin().await.unwrap();
+    let stages = stages::list(&mut tx, workspace_id).await.unwrap();
+    let position: i64 = sqlx::query_scalar(
+        "SELECT coalesce(max(position), 0) + 1 FROM customers.deals WHERE stage_id = $1",
+    )
+    .bind(stages[0].id())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let data = DealData {
+        position,
+        ..deal_data(stages[0].id(), buyers)
+    };
+    let deal = Deal::new(workspace_id, data).unwrap();
+    deals::insert(&mut tx, &deal, None, clock::now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    deal
+}
+
+pub async fn activities_of_deal(pool: &PgPool, workspace_id: Uuid, deal_id: Uuid) -> Vec<Activity> {
+    let sql = format!(
+        "SELECT {} FROM customers.activities WHERE workspace_id = $1 AND deal_id = $2 ORDER BY id",
+        activities::COLUMNS
+    );
+    sqlx::query_as::<_, activities::ActivityRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(deal_id)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.try_into().unwrap())
+        .collect()
+}
