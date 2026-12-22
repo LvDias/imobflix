@@ -17,8 +17,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const company: Book = { id: "empresa", name: "Empresa Exemplo", kind: "business" };
-const personal: Book = { id: "pessoal", name: "Pessoal", kind: "personal" };
+const company: Book = { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1 };
+const personal: Book = { id: "pessoal", name: "Pessoal", kind: "personal", version: 1 };
 
 let client: QueryClient;
 let answer: (key: string) => Promise<string>;
@@ -54,6 +54,7 @@ function open(books: Book[] | undefined, search = "", permissions = ["finance:ac
       HttpResponse.json({ data: { id: "ana", workspace: { id: "conta", role: "broker", permissions } } }),
     ),
   );
+  server.use(http.get("*/api/finance/books", () => (books ? HttpResponse.json({ data: books }) : new Promise<never>(() => {}))));
   if (books) client.setQueryData(booksKey, books);
   render(
     <QueryClientProvider client={client}>
@@ -83,8 +84,9 @@ describe("FinancePage", () => {
   });
 
   it("shows the error state when the books fail", async () => {
-    client.getQueryCache().build(client, { queryKey: booksKey }).setState({ status: "error", error: new Error("x") });
     open(undefined);
+    server.use(http.get("*/api/finance/books", () => new HttpResponse(null, { status: 403 })));
+    await act(() => client.resetQueries({ queryKey: booksKey }));
     expect(await screen.findByText("Não foi possível carregar os seus livros.")).toBeInTheDocument();
   });
 
@@ -168,6 +170,18 @@ describe("FinancePage", () => {
     answer = async (key) => key;
     await userEvent.click(screen.getByRole("button", { name: "Ver meus livros" }));
     expect(await screen.findByText("empresa 12")).toBeInTheDocument();
+  });
+
+  it("forgets the answers of a lost book, so an old refusal does not come back", async () => {
+    open([company], "?livro=empresa");
+    await screen.findByText("Resultado empresa 12");
+    answer = () => Promise.reject(new ApiError(new Response(null, { status: 404 })));
+    await act(() => client.refetchQueries({ queryKey: financeKey("empresa") }));
+    await screen.findByText("Livro não encontrado");
+    answer = async () => "De volta";
+    await userEvent.click(screen.getByRole("button", { name: "Ver meus livros" }));
+    expect(await screen.findByText("De volta")).toBeInTheDocument();
+    expect(screen.queryByText("Livro não encontrado")).not.toBeInTheDocument();
   });
 
   it("still announces the new month when only one part of the page fails", async () => {

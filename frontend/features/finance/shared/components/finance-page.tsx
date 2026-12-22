@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { ErrorState } from "@/components/shared/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { financeKey, useBooks, type Book } from "../api/use-books";
+import { useBooks, type Book } from "../api/use-books";
 import { periodLabel, readPeriod, type Period, type PeriodKind } from "../periods";
 import { BookPicker } from "./book-picker";
 import { BookNotFound, NoBooks } from "./book-states";
-import { BlockSkeleton, ReportLostBook } from "./finance-block";
+import { BlockSkeleton } from "./finance-block";
 import { FinanceHeader } from "./finance-header";
+import { BookContent, Showing, useOpenBook } from "./open-book";
 import { PeriodPicker } from "./period-picker";
 import { useFinanceAddress } from "./use-finance-address";
 
@@ -33,9 +33,7 @@ export function FinancePage({
   const contentRef = useRef<HTMLDivElement>(null);
   const { period, yearValid, monthValid } = readPeriod(kind ?? "month", ano, mes);
   const books = query.data;
-  const [lostId, setLostId] = useState<string>();
-  const listed = livro === null ? books?.[0] : books?.find(({ id }) => id === livro);
-  const book = listed?.id === lostId ? undefined : listed;
+  const { book, onLost, leave } = useOpenBook(books);
   const firstBook = livro === null ? book?.id : undefined;
   const wrongYear = kind && !yearValid;
   const wrongMonth = kind && !monthValid;
@@ -85,9 +83,9 @@ export function FinancePage({
           />
         )}
         {empty && <NoBooks />}
-        {lost && <BookNotFound onLeave={() => setLostId(undefined)} />}
+        {lost && <BookNotFound onLeave={leave} />}
         {book && (
-          <BookContent bookId={book.id} onLost={setLostId}>
+          <BookContent bookId={book.id} onLost={onLost}>
             {children({ book, period })}
           </BookContent>
         )}
@@ -95,36 +93,4 @@ export function FinancePage({
       {book && <Showing text={`Mostrando ${showing}.`} bookId={book.id} />}
     </div>
   );
-}
-
-function BookContent({
-  bookId,
-  onLost,
-  children,
-}: {
-  bookId: string;
-  onLost: (bookId: string) => void;
-  children: React.ReactNode;
-}) {
-  const report = useCallback(() => onLost(bookId), [onLost, bookId]);
-  return <ReportLostBook value={report}>{children}</ReportLostBook>;
-}
-
-function Showing({ text, bookId }: { text: string; bookId: string }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const shown = useRef(text);
-  const client = useQueryClient();
-  const queryKey = financeKey(bookId);
-  const fetching = useIsFetching({ queryKey });
-
-  useEffect(() => {
-    if (!ref.current || shown.current === text) return;
-    const queries = client.getQueryCache().findAll({ queryKey: financeKey(bookId), type: "active" });
-    if (queries.some(({ state }) => state.fetchStatus === "fetching")) return;
-    if (queries.length > 0 && queries.every(({ state }) => state.status === "error")) return;
-    shown.current = text;
-    ref.current.textContent = text;
-  }, [text, bookId, fetching, client]);
-
-  return <p ref={ref} role="status" className="sr-only" />;
 }

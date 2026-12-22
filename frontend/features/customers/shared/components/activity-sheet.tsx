@@ -10,10 +10,10 @@ import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
 import { activitySchema, recordKindLabels, recordKinds, type RecordKind } from "../schemas/activity";
 import { localDateTime, toInstant } from "./dates";
-import { SaveFailure, showFieldFailure } from "./save-failure";
 import { timeInput } from "./time-value";
 
 export type ActivityRecord = {

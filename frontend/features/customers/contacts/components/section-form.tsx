@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
-import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useContactWrites, type Contact, type ContactChange } from "../api/use-contacts";
 

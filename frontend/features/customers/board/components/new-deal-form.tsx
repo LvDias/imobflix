@@ -18,7 +18,7 @@ import { findMatches, searchContacts } from "@/features/customers/shared/api/con
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
-import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { createDeal } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 

@@ -1,11 +1,13 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { answered } from "./answered";
 
-export type BookKind = "business" | "personal";
-export type Book = { id: string; name: string; kind: BookKind };
+export type Book = components["schemas"]["BookDto"];
 
 export const financeKey = (scope: string) => ["finance", scope];
 export const booksKey = financeKey("books");
 
 export function useBooks() {
-  return useQuery<Book[]>({ queryKey: booksKey, queryFn: skipToken });
+  return useQuery({ queryKey: booksKey, queryFn: () => answered(api.GET("/api/finance/books")) });
 }

@@ -7,13 +7,13 @@ import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { recordKindLabels } from "../schemas/activity";
 import { completionSchema, resultKinds } from "../schemas/follow-up";
 import { isGone } from "./is-gone";
-import { SaveFailure, showFieldFailure } from "./save-failure";
 
 type CompletionValues = z.input<typeof completionSchema>;
 export type FollowUpResult = Pick<CompletionValues, "kind" | "text">;

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Meter } from "@/components/shared/meter";
 import { Money } from "@/components/shared/money-text";
@@ -9,7 +8,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entryGroups, formatShare } from "@/features/finance/shared/amounts";
-import { booksKey, financeKey, type Book } from "@/features/finance/shared/api/use-books";
+import { financeKey, type Book } from "@/features/finance/shared/api/use-books";
 import { allBooks, chargeCountKey, commissionCountKey } from "@/features/finance/shared/api/use-counts";
 import { FinanceBlock, keepWithinBook } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
@@ -23,11 +22,6 @@ import {
   invoiceStatuses,
 } from "@/features/finance/shared/statuses";
 
-const books: Book[] = [
-  { id: "empresa", name: "Empresa Exemplo", kind: "business" },
-  { id: "pessoal", name: "Pessoal", kind: "personal" },
-];
-
 const rows = Array.from({ length: 12 }, (_, index) => ({
   month: index + 1,
   income: { total: 800_000 + index * 95_000, settled: 700_000 + index * 60_000 },
@@ -39,15 +33,13 @@ const statuses = [entryStatuses, invoiceStatuses, chargeStatuses, budgetStatuses
 
 export function FinanceGallery() {
   const client = useQueryClient();
-  const noBooks = useSearchParams().get("cenario") === "sem-livros";
 
   useEffect(() => {
-    client.setQueryData(booksKey, noBooks ? [] : books);
     client.setQueryData(chargeCountKey(allBooks), 4);
     client.setQueryData(chargeCountKey("empresa"), 3);
     client.setQueryData(chargeCountKey("pessoal"), 1);
     client.setQueryData(commissionCountKey, 1);
-  }, [client, noBooks]);
+  }, [client]);
 
   return (
     <FinancePage
