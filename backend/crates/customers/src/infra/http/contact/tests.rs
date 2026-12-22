@@ -154,6 +154,9 @@ async fn another_workspace_never_reaches_a_contact(pool: PgPool) {
     ] {
         let (status, found) = send(&app, &bia, method, uri, body).await;
         assert_eq!((status, &found["data"]), (200, &json!([])), "{uri}");
+        if uri != "/contacts/matches" {
+            assert_eq!(found["meta"]["total"], 0, "{uri}");
+        }
     }
     let (same_document, _) = send(&app, &bia, "POST", "/contacts", full_body()).await;
     assert_eq!(same_document, 201);
