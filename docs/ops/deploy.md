@@ -61,7 +61,7 @@ No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `migrate` applies the migrations and the database permissions, and `rustfs-key` creates the API's key. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `migrate` applies the migrations and the database permissions, and `rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
 
@@ -145,7 +145,9 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 |---|---|---|
 | `imobflix` | you, for backup and support | superuser |
 | `imobflix_owner` | the `migrate` service only | owns the tables, changes the schema |
-| `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete the audit |
+| `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
+
+Limit: the API itself delivers the audit, so whoever controls the API container can stop new records from being stored and insert false ones. What is already stored stays intact.
 
 `deploy/postgres/roles.sh` creates the last two. It may run again at any time.
 

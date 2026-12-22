@@ -41,11 +41,13 @@ docker stop <rustfs container>
 docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar xz -C /data' < rustfs.tgz
 ```
 
-Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again. Then do the checks of `deploy.md`, section 4.
+Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 
 ## Test a backup
 
 Do it once before real users, then every few months, on a machine that is not the server. It needs only Docker and the two files, decrypted, in the current folder. Nothing here touches production.
+
+Create `rustfs.env` in a text editor, so that the keys do not stay in the terminal history, with the two production values: `RUSTFS_ACCESS_KEY=…` and `RUSTFS_SECRET_KEY=…`.
 
 ```
 docker run -d --name restore-pg -e POSTGRES_USER=imobflix -e POSTGRES_PASSWORD=test postgres:18.7
@@ -56,7 +58,7 @@ docker exec restore-pg psql -U imobflix -c "SELECT (SELECT count(*) FROM auth.us
 
 docker volume create restore-files
 docker run --rm -i -v restore-files:/data postgres:18.7 tar xz -C /data < rustfs.tgz
-docker run -d --name restore-rustfs -e RUSTFS_ACCESS_KEY='<the production one>' -e RUSTFS_SECRET_KEY='<the production one>' -v restore-files:/data rustfs/rustfs:1.0.7
+docker run -d --name restore-rustfs --env-file rustfs.env -v restore-files:/data rustfs/rustfs:1.0.7
 docker exec restore-rustfs sh -c 'until curl -fsS http://localhost:9000/health/ready; do sleep 1; done'
 docker exec restore-rustfs sh -c 'RC_CONFIG_DIR=/tmp RC_HOST_r="http://$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY@localhost:9000" rc object list --recursive r/imobflix-private/'
 ```
@@ -68,5 +70,5 @@ Delete the copies afterwards, they are personal data:
 ```
 docker rm -fv restore-pg restore-rustfs
 docker volume rm restore-files
-rm imobflix.dump rustfs.tgz
+rm imobflix.dump rustfs.tgz rustfs.env
 ```

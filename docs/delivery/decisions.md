@@ -222,7 +222,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Deploy hardening (I1c), all reversible.** backend-dev.
   - Migrations left the API's startup: a `migrate` service runs them once, as `imobflix_owner`, before the API starts. The API container never holds a password that can change the schema.
   - The permissions of `imobflix_app` are one file, applied again on every deploy, table by table. A new table without a permission fails a test instead of being open by default.
-  - The API's bucket key is created again on every deploy, so changing it is changing the variable.
+  - The API's bucket key is created again on every deploy, and every other key with the same permission is removed. To change it: change `S3_ACCESS_KEY` and `S3_SECRET_KEY` and deploy.
   - Audit actions are a closed list in the code: `created`, `updated`, `deleted`, `revealed`. Records written before keep the old words (development only).
   - Postgres logs errors without the detail line, which carried the refused CPF, e-mail or phone.
 
