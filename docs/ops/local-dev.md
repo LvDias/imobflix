@@ -42,6 +42,8 @@ The backend tests use the Postgres in `DATABASE_URL`, so run `make dev` first. `
 
 `make e2e` builds the web app, starts its standalone server and runs the Playwright tests against it. It needs no backend or `make dev`: the tests mock the API. It uses port 3200; for another one, run `make e2e E2E_PORT=3300`. It rebuilds `frontend/.next`, so do not run it while another server is using that folder.
 
+`make e2e-stack` runs the specs of `frontend/e2e-stack` against the real stack: Caddy, web, API, Postgres, RustFS and Mailpit, with codes and links read from Mailpit. It builds the images, starts its own Compose project (`imobflix-e2e`, from `deploy/compose.e2e.yml`), and deletes it with its data at the end, so it can run beside `make dev`. It uses the six ports from 3400 on; for others, `make e2e-stack E2E_STACK_PORT=3500`. While writing specs, run `make e2e-stack-up` once, `make e2e-stack-run` as often as needed, then `make e2e-stack-down`. Docker must be able to mount the repository folder (Colima mounts only the home folder).
+
 ## Stop and reset
 
 - `make down` stops the containers and keeps the data.
