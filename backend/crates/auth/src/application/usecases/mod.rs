@@ -1,3 +1,4 @@
+pub mod contact_change;
 pub mod invitation;
 pub mod marketing_consent;
 pub mod member;

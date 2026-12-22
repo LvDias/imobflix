@@ -54,7 +54,7 @@ impl TryFrom<CodeRow> for VerificationCode {
     }
 }
 
-async fn store_code(
+pub(super) async fn store_code(
     conn: &mut PgConnection,
     code: &VerificationCode,
     now: OffsetDateTime,
@@ -76,7 +76,24 @@ async fn store_code(
     Ok(())
 }
 
-async fn release_phone_of_unfinished_sign_ups(
+pub(super) async fn consume_code(
+    conn: &mut PgConnection,
+    code_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let consumed = sqlx::query(
+        "UPDATE auth.verification_codes SET consumed_at = $2, updated_at = $2 \
+         WHERE id = $1 AND consumed_at IS NULL",
+    )
+    .bind(code_id)
+    .bind(now)
+    .execute(conn)
+    .await?
+    .rows_affected();
+    Ok(consumed == 1)
+}
+
+pub(super) async fn release_phone_of_unfinished_sign_ups(
     conn: &mut PgConnection,
     phone: &str,
     user_id: Uuid,
@@ -244,16 +261,7 @@ impl SignUpRepository for PostgresSignUpRepository {
         now: OffsetDateTime,
     ) -> Result<Confirmation, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let consumed = sqlx::query(
-            "UPDATE auth.verification_codes SET consumed_at = $2, updated_at = $2 \
-             WHERE id = $1 AND consumed_at IS NULL",
-        )
-        .bind(code.id())
-        .bind(now)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if consumed == 0 {
+        if !consume_code(&mut tx, code.id(), now).await? {
             return Ok(Confirmation::Refused);
         }
         let verify = match address {

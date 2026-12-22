@@ -24,7 +24,7 @@ use crate::application::usecases::marketing_consent::update::{
 use crate::application::usecases::sign_up::change_phone::{
     ChangeSignUpPhoneRequest, ChangeSignUpPhoneUseCase,
 };
-use crate::application::usecases::sign_up::code_delivery::CodeDelivery;
+use crate::application::usecases::sign_up::code_delivery::CodeFlow;
 use crate::application::usecases::sign_up::confirm::{
     ConfirmChannelRequest, ConfirmChannelUseCase,
 };
@@ -38,7 +38,7 @@ use crate::context::AuthContext;
 use crate::enterprise::entities::{MarketingConsent, ResendBlock};
 use crate::enterprise::value_objects::ContactChannel;
 use crate::infra::crypto::AccessTokenKeys;
-use crate::infra::database::{PostgresSignUpRepository, PostgresUserRepository};
+use crate::infra::database::PostgresSignUpRepository;
 
 #[cfg(test)]
 mod tests;
@@ -69,16 +69,7 @@ struct UseCases {
 
 pub fn router(context: &AuthContext) -> Router {
     let sign_up_repository = Arc::new(PostgresSignUpRepository::new(context.pool.clone()));
-    let delivery = Arc::new(CodeDelivery {
-        sign_up_repository: sign_up_repository.clone(),
-        user_repository: Arc::new(PostgresUserRepository::new(context.pool.clone())),
-        secrets: context.secrets.clone(),
-        rate_limiter: context.rate_limiter.clone(),
-        email_gateway: context.email_gateway.clone(),
-        whatsapp_gateway: context.whatsapp_gateway.clone(),
-        limits: context.config.limits.clone(),
-        budget: context.config.phone_code_budget.clone(),
-    });
+    let delivery = Arc::new(context.code_delivery(CodeFlow::SignUp));
     let use_cases = Arc::new(UseCases {
         secrets: context.secrets.clone(),
         access_token_keys: context.config.access_token_keys.clone(),

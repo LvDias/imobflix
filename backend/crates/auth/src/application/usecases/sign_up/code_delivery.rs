@@ -12,14 +12,22 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{HashPurpose, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{SignUpRepository, UserRepository};
-use crate::enterprise::entities::{ResendBlock, VerificationCode};
+use crate::enterprise::entities::{CodeState, ResendBlock, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone, RateLimit};
 
 const CODE_LIFETIME: Duration = Duration::minutes(10);
 const SPENDING_ALERTS: RateLimit = RateLimit::daily("phone_code_spending_alerts", 1);
 const EVERY_PHONE: &str = "all";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CodeFlow {
+    SignUp,
+    ContactChange,
+}
+
+#[derive(Clone)]
 pub struct CodeDelivery {
+    pub flow: CodeFlow,
     pub sign_up_repository: Arc<dyn SignUpRepository>,
     pub user_repository: Arc<dyn UserRepository>,
     pub secrets: Arc<dyn Secrets>,
@@ -33,6 +41,11 @@ pub struct CodeDelivery {
 pub struct IssuedCode {
     pub code: VerificationCode,
     plain: String,
+}
+
+pub struct CheckedCode {
+    pub code: VerificationCode,
+    pub refusal: UseCaseError,
 }
 
 #[cfg(test)]
@@ -104,7 +117,7 @@ impl CodeDelivery {
         let plain = self.secrets.generate_code()?;
         let hash = self
             .secrets
-            .hash(purpose(address), &bound_value(id, address, &plain));
+            .hash(self.purpose(address), &bound_value(id, address, &plain));
         Ok(IssuedCode {
             code: VerificationCode::new(id, user_id, address.channel(), hash),
             plain,
@@ -113,10 +126,46 @@ impl CodeDelivery {
 
     pub fn matches(&self, code: &VerificationCode, address: &ContactAddress, typed: &str) -> bool {
         self.secrets.verify(
-            purpose(address),
+            self.purpose(address),
             &bound_value(code.id(), address, typed),
             code.code_hash(),
         )
+    }
+
+    pub async fn check(
+        &self,
+        user_id: Uuid,
+        address: &ContactAddress,
+        typed: &str,
+        now: OffsetDateTime,
+    ) -> Result<CheckedCode, UseCaseError> {
+        let max_attempts = self.max_attempts();
+        let code = self
+            .sign_up_repository
+            .find_code(user_id, address.channel())
+            .await?
+            .ok_or(UseCaseError::CodeExpired)?;
+        match code.state(now, max_attempts) {
+            CodeState::Usable => {}
+            CodeState::NotSent | CodeState::Expired => return Err(UseCaseError::CodeExpired),
+            CodeState::Blocked => return Err(UseCaseError::CodeBlocked),
+            CodeState::Consumed => return Err(UseCaseError::CodeInvalid),
+        }
+        let attempts = self
+            .sign_up_repository
+            .count_attempt(code.id(), max_attempts)
+            .await?
+            .ok_or(UseCaseError::CodeBlocked)?;
+        let refusal = if attempts >= max_attempts {
+            UseCaseError::CodeBlocked
+        } else {
+            UseCaseError::CodeInvalid
+        };
+        if self.matches(&code, address, typed) {
+            Ok(CheckedCode { code, refusal })
+        } else {
+            Err(refusal)
+        }
     }
 
     pub async fn send(
@@ -168,29 +217,51 @@ impl CodeDelivery {
             .await
     }
 
+    fn purpose(&self, address: &ContactAddress) -> HashPurpose<'static> {
+        HashPurpose::Code(match (self.flow, address) {
+            (CodeFlow::SignUp, ContactAddress::Email(_)) => "sign_up_email",
+            (CodeFlow::SignUp, ContactAddress::Phone(_)) => "sign_up_phone",
+            (CodeFlow::ContactChange, ContactAddress::Email(_)) => "contact_change_email",
+            (CodeFlow::ContactChange, ContactAddress::Phone(_)) => "contact_change_phone",
+        })
+    }
+
     async fn send_email(&self, email: &Email, code: &str) -> Result<(), UseCaseError> {
         let has_login = self
             .user_repository
             .find_by_verified_email(email)
             .await?
             .is_some();
-        let (subject, text) = if has_login {
-            (
+        let (subject, text) = match (has_login, self.flow) {
+            (true, CodeFlow::SignUp) => (
                 "Você já tem cadastro no Imobflix",
                 "Alguém tentou fazer um cadastro no Imobflix com este e-mail, que já tem cadastro.\n\n\
                  Se foi você, entre com sua senha ou use \"Esqueci minha senha\" na tela de entrada.\n\n\
                  Se não foi você, ignore esta mensagem. Nada mudou no seu cadastro."
                     .to_string(),
-            )
-        } else {
-            (
+            ),
+            (true, CodeFlow::ContactChange) => (
+                "Você já tem cadastro no Imobflix",
+                "Alguém pediu para usar este e-mail em outro cadastro do Imobflix, mas ele já tem cadastro.\n\n\
+                 Nada mudou no seu cadastro. Se não foi você, ignore esta mensagem."
+                    .to_string(),
+            ),
+            (false, CodeFlow::ContactChange) => (
+                "Seu código do Imobflix",
+                format!(
+                    "Seu código para confirmar o novo e-mail no Imobflix é {code}.\n\n\
+                     Ele vale por 10 minutos. Não passe este código para ninguém.\n\n\
+                     Se você não pediu esta troca, ignore esta mensagem."
+                ),
+            ),
+            (false, CodeFlow::SignUp) => (
                 "Seu código do Imobflix",
                 format!(
                     "Seu código para confirmar o e-mail no Imobflix é {code}.\n\n\
                      Ele vale por 10 minutos. Não passe este código para ninguém.\n\n\
                      Se você não fez este cadastro, ignore esta mensagem."
                 ),
-            )
+            ),
         };
         self.email_gateway
             .send(&EmailMessage {
@@ -259,13 +330,6 @@ impl CodeDelivery {
             }
         }
     }
-}
-
-fn purpose(address: &ContactAddress) -> HashPurpose<'static> {
-    HashPurpose::Code(match address {
-        ContactAddress::Email(_) => "sign_up_email",
-        ContactAddress::Phone(_) => "sign_up_phone",
-    })
 }
 
 fn bound_value(code_id: Uuid, address: &ContactAddress, code: &str) -> String {

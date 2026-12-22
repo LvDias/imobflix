@@ -5,7 +5,7 @@ pub mod get;
 pub mod register;
 pub mod resend_code;
 #[cfg(test)]
-mod scenario;
+pub mod scenario;
 mod verification;
 
 pub use verification::{ChannelState, ChannelStatus, Verification};

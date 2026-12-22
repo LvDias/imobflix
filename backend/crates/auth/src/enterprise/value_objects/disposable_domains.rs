@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use shared_kernel::UseCaseError;
+
 use crate::enterprise::value_objects::Email;
 
 static DISPOSABLE_DOMAINS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
@@ -9,7 +11,17 @@ static DISPOSABLE_DOMAINS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
         .collect()
 });
 
-pub fn is_disposable(email: &Email) -> bool {
+pub fn refuse_disposable(email: &Email) -> Result<(), UseCaseError> {
+    if is_disposable(email) {
+        return Err(UseCaseError::validation(
+            "email",
+            "Não aceitamos e-mails temporários. Use outro endereço.",
+        ));
+    }
+    Ok(())
+}
+
+fn is_disposable(email: &Email) -> bool {
     let domain = email
         .normalized()
         .rsplit_once('@')

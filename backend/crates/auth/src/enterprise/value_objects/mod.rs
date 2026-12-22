@@ -14,7 +14,7 @@ mod role;
 
 pub use contact_address::{ContactAddress, ContactChannel};
 pub use device::Device;
-pub use disposable_domains::is_disposable;
+pub use disposable_domains::refuse_disposable;
 pub use document::{Document, DocumentType};
 pub use email::Email;
 pub use image_file::{ImageFile, MAX_IMAGE_BYTES};

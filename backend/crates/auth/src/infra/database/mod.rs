@@ -1,3 +1,4 @@
+mod postgres_contact_change_repository;
 mod postgres_invitation_repository;
 mod postgres_member_repository;
 mod postgres_membership_repository;
@@ -9,6 +10,7 @@ mod postgres_sign_up_repository;
 mod postgres_user_repository;
 mod postgres_workspace_repository;
 
+pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
 pub use postgres_member_repository::PostgresMemberRepository;
 pub use postgres_membership_repository::PostgresMembershipRepository;

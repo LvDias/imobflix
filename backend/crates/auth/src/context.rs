@@ -11,9 +11,11 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::session_starter::SessionStarter;
+use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::infra::crypto::{AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets};
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresRateLimitRepository, PostgresSessionRepository,
+    PostgresSignUpRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -69,6 +71,20 @@ impl AuthContext {
             self.rate_limiter.clone(),
             self.config.limits.clone(),
         )
+    }
+
+    pub(crate) fn code_delivery(&self, flow: CodeFlow) -> CodeDelivery {
+        CodeDelivery {
+            flow,
+            sign_up_repository: Arc::new(PostgresSignUpRepository::new(self.pool.clone())),
+            user_repository: Arc::new(PostgresUserRepository::new(self.pool.clone())),
+            secrets: self.secrets.clone(),
+            rate_limiter: self.rate_limiter.clone(),
+            email_gateway: self.email_gateway.clone(),
+            whatsapp_gateway: self.whatsapp_gateway.clone(),
+            limits: self.config.limits.clone(),
+            budget: self.config.phone_code_budget.clone(),
+        }
     }
 
     pub(crate) fn session_starter(&self) -> SessionStarter {

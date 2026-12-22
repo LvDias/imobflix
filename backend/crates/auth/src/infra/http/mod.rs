@@ -1,4 +1,5 @@
 pub mod client_ip;
+mod contact_change;
 pub mod cookies;
 mod evolution_webhook;
 pub mod invitation;
@@ -29,6 +30,7 @@ impl OpenApi for ApiDoc {
             .merge_from(invitation::ApiDoc::openapi())
             .merge_from(password::ApiDoc::openapi())
             .merge_from(profile::ApiDoc::openapi())
+            .merge_from(contact_change::ApiDoc::openapi())
     }
 }
 
@@ -42,6 +44,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(invitation::router(&context))
         .merge(password::router(&context))
         .merge(profile::router(&context))
+        .merge(contact_change::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,
