@@ -19,7 +19,7 @@ export function BookPicker({
 }) {
   if (books.length === 1) {
     return (
-      <p className="text-base wrap-anywhere md:text-sm">
+      <p className="text-base wrap-anywhere md:flex md:min-h-9 md:items-center md:gap-1 md:text-sm">
         <span className="font-semibold">{label}:</span> {bookLabel(book)}
       </p>
     );

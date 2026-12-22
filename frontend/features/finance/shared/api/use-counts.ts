@@ -2,10 +2,10 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { financeKey } from "./use-books";
 
 export const allBooks = "all-books";
-export const chargeCountKey = (scope: string) => [...financeKey(scope), "charge-count"];
+export const chargeCountKey = (scope: string | undefined) => [...financeKey("charge-count"), scope];
 export const commissionCountKey = financeKey("commission-count");
 
-export function useChargeCount(scope: string) {
+export function useChargeCount(scope: string | undefined) {
   return useQuery<number>({ queryKey: chargeCountKey(scope), queryFn: skipToken });
 }
 

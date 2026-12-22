@@ -32,7 +32,7 @@ export function NoBooks() {
   );
 }
 
-export function BookNotFound() {
+export function BookNotFound({ onLeave }: { onLeave?: () => void }) {
   const { openBook } = useFinanceAddress();
   return (
     <EmptyState
@@ -44,6 +44,7 @@ export function BookNotFound() {
           className="h-11 md:h-9"
           onClick={() => {
             document.querySelector("h1")?.focus();
+            onLeave?.();
             openBook(null);
           }}
         >

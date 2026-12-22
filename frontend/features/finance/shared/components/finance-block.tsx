@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Delayed } from "@/components/shared/delayed";
@@ -13,6 +13,8 @@ export function keepWithinBook(bookId: string) {
   return <T,>(previous: T | undefined, query: { queryKey: readonly unknown[] } | undefined) =>
     query?.queryKey[1] === bookId ? previous : undefined;
 }
+
+export const ReportLostBook = createContext<(() => void) | null>(null);
 
 const statusOf = (error: Error | null) => (error instanceof ApiError ? error.status : undefined);
 
@@ -28,16 +30,19 @@ export function FinanceBlock<T>({
   children: (data: T) => React.ReactNode;
 }) {
   const client = useQueryClient();
+  const reportLostBook = useContext(ReportLostBook);
   const ref = useRef<HTMLDivElement>(null);
   const status = statusOf(query.error);
   const gone = status === 404;
   const refused = gone || status === 401 || status === 403;
 
   useEffect(() => {
-    if (gone) void client.invalidateQueries({ queryKey: booksKey });
-  }, [gone, client]);
+    if (!gone) return;
+    void client.invalidateQueries({ queryKey: booksKey });
+    reportLostBook?.();
+  }, [gone, client, reportLostBook]);
 
-  if (gone) return <BookNotFound />;
+  if (gone) return reportLostBook ? null : <BookNotFound />;
   const { data } = query;
   return (
     <div

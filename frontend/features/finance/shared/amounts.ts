@@ -23,7 +23,7 @@ export function formatShare(partCents: number, wholeCents: number) {
   return `${(tenths / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1 })}%`;
 }
 
-const shortNumber = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+const shortNumber = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 2 });
 
 export function formatShortMoney(cents: number) {
   return `${cents < 0 ? "−" : ""}R$ ${shortNumber.format(Math.abs(cents) / 100)}`.replace(/\s/g, " ");

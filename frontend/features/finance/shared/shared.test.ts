@@ -14,8 +14,9 @@ describe("amounts", () => {
   });
 
   it("shortens the money of an axis", () => {
-    expect([0, 1_000_000, -1_000_000, 150_000_000].map(formatShortMoney)).toEqual([
+    expect([0, 105_000, 1_000_000, -1_000_000, 150_000_000].map(formatShortMoney)).toEqual([
       "R$ 0",
+      "R$ 1,05 mil",
       "R$ 10 mil",
       "−R$ 10 mil",
       "R$ 1,5 mi",

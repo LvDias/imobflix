@@ -22,20 +22,22 @@ const personal: Book = { id: "pessoal", name: "Pessoal", kind: "personal" };
 
 let client: QueryClient;
 let answer: (key: string) => Promise<string>;
+let second: string | undefined;
 const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   client = createQueryClient();
   answer = async (key) => `Resultado ${key}`;
+  second = undefined;
   onUrlUpdate.mockClear();
   return () => vi.useRealTimers();
 });
 
-function Content({ book, month }: { book: Book; month: number }) {
+function Content({ book, month, name = "sample" }: { book: Book; month: number; name?: string }) {
   const query = useQuery({
-    queryKey: [...financeKey(book.id), "sample", month],
-    queryFn: () => answer(`${book.id} ${month}`),
+    queryKey: [...financeKey(book.id), name, month],
+    queryFn: () => answer(name === "sample" ? `${book.id} ${month}` : name),
     placeholderData: keepWithinBook(book.id),
     retry: false,
   });
@@ -57,7 +59,12 @@ function open(books: Book[] | undefined, search = "", permissions = ["finance:ac
     <QueryClientProvider client={client}>
       <NuqsTestingAdapter searchParams={search} onUrlUpdate={onUrlUpdate} hasMemory>
         <FinancePage title="Lançamentos" period="month-or-year" skeleton={<p>Esqueleto</p>}>
-          {({ book, period }) => <Content book={book} month={period.month} />}
+          {({ book, period }) => (
+            <>
+              <Content book={book} month={period.month} />
+              {second && <Content book={book} month={period.month} name={second} />}
+            </>
+          )}
         </FinancePage>
       </NuqsTestingAdapter>
     </QueryClientProvider>,
@@ -150,6 +157,28 @@ describe("FinancePage", () => {
     await act(() => client.refetchQueries({ queryKey: financeKey("empresa") }));
     expect(await screen.findByText("Livro não encontrado")).toBeInTheDocument();
     expect(screen.queryByText("Resultado empresa 12")).not.toBeInTheDocument();
+  });
+
+  it("says once that the book is gone and lets the person try again", async () => {
+    second = "cards";
+    answer = () => Promise.reject(new ApiError(new Response(null, { status: 404 })));
+    open([company], "?livro=empresa");
+    expect(await screen.findAllByText("Livro não encontrado")).toHaveLength(1);
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    answer = async (key) => key;
+    await userEvent.click(screen.getByRole("button", { name: "Ver meus livros" }));
+    expect(await screen.findByText("empresa 12")).toBeInTheDocument();
+  });
+
+  it("still announces the new month when only one part of the page fails", async () => {
+    second = "cards";
+    answer = (key) => (key === "cards" ? Promise.reject(new Error("x")) : Promise.resolve(key));
+    open([company], "?livro=empresa");
+    await screen.findByText("empresa 12");
+    await userEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Mostrando novembro de 2026, livro Empresa Exemplo."),
+    );
   });
 
   it("tells a member without books to ask, and lets the owner create one", async () => {

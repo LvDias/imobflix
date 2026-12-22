@@ -46,7 +46,7 @@ const places: FinancePlace[] = [
   { label: "Ajustes", path: "/financeiro/ajustes", icon: Settings2 },
 ];
 
-const rowItemClass = "relative flex h-11 items-center px-1.5 text-sm whitespace-nowrap hover:text-primary md:px-3";
+const rowItemClass = "relative flex h-11 items-center px-0.5 text-sm min-[360px]:px-1.5 whitespace-nowrap hover:text-primary md:px-3";
 const rowActiveClass =
   "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-primary";
 
@@ -56,7 +56,7 @@ export function FinanceNav() {
   const { livro, href } = useFinanceAddress();
   const { data: books = [] } = useBooks();
   const { data: user } = useCurrentUser();
-  const { data: charges } = useChargeCount(livro ?? "no-book");
+  const { data: charges } = useChargeCount(livro ?? undefined);
   const { data: commissions } = useCommissionCount();
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);

@@ -100,6 +100,9 @@ test("navigation shows the counts and gives back the focus of Mais", async ({ pa
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
 
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await nav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(nav.getByRole("link")).toHaveCount(6);
   await expect(
