@@ -1,0 +1,132 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { DateField } from "@/components/shared/date-field";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { formatMoney, parseMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { RadioField } from "@/components/shared/radio-field";
+import { Textarea } from "@/components/ui/textarea";
+import { activitySchema, recordKindLabels, recordKinds, type RecordKind } from "../schemas/activity";
+import { localDateTime, toInstant } from "./dates";
+import { SaveFailure, showFieldFailure } from "./save-failure";
+import { timeInput } from "./time-value";
+
+export type ActivityRecord = {
+  kind: RecordKind;
+  occurred_at: string;
+  text?: string | null;
+  amount_cents?: number | null;
+};
+export type SaveActivity = (activity: Required<ActivityRecord>) => Promise<unknown>;
+
+const kindOptions = recordKinds.map((value) => ({ value, label: recordKindLabels[value] }));
+const apiFields: Record<string, "date" | "amount"> = { occurred_at: "date", amount_cents: "amount" };
+
+export function ActivitySheet({
+  open,
+  onOpenChange,
+  ...sheet
+}: Omit<React.ComponentProps<typeof FormSheet>, "title" | "children"> & {
+  saved?: ActivityRecord;
+  onSave: SaveActivity;
+}) {
+  const { saved, onSave, ...props } = sheet;
+  return (
+    <FormSheet
+      {...props}
+      title={saved ? "Editar registro" : "Registrar contato"}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      <ActivityForm saved={saved} onSave={onSave} onSaved={() => onOpenChange(false)} />
+    </FormSheet>
+  );
+}
+
+function ActivityForm({
+  saved,
+  onSave,
+  onSaved,
+}: {
+  saved?: ActivityRecord;
+  onSave: SaveActivity;
+  onSaved: () => void;
+}) {
+  const [start] = useState(() => localDateTime(saved?.occurred_at));
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm({
+    resolver: zodResolver(activitySchema),
+    defaultValues: {
+      kind: saved?.kind ?? "call",
+      ...start,
+      amount: typeof saved?.amount_cents === "number" ? formatMoney(saved.amount_cents) : "",
+      text: saved?.text ?? "",
+    },
+  });
+  const { control, formState, register } = form;
+  const { errors, isDirty, isSubmitting } = formState;
+  const kind = useWatch({ control, name: "kind" });
+
+  const submit = form.handleSubmit(async ({ kind, date, time, amount, text }) => {
+    setFailure(undefined);
+    const sameMoment = saved && date === start.date && time === start.time;
+    try {
+      await onSave({
+        kind,
+        occurred_at: sameMoment ? saved.occurred_at : toInstant(date, time),
+        amount_cents: kind === "proposal" ? (parseMoney(amount) ?? null) : null,
+        text: text || null,
+      });
+    } catch (error) {
+      if (!showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
+      return;
+    }
+    toast.success("Registro salvo.");
+    onSaved();
+  });
+
+  return (
+    <form noValidate className="space-y-6" onSubmit={submit}>
+      {failure && <SaveFailure error={failure} />}
+      <Controller
+        control={control}
+        name="kind"
+        render={({ field: { onChange, ...field } }) => (
+          <RadioField {...field} legend="O que aconteceu?" options={kindOptions} onValueChange={onChange} className="gap-0" />
+        )}
+      />
+      <Controller
+        control={control}
+        name="time"
+        render={({ field: time }) => (
+          <Controller
+            control={control}
+            name="date"
+            render={({ field: date }) => (
+              <DateField
+                {...date}
+                label="Data"
+                error={errors.date?.message}
+                time={{ label: "Horário", error: errors.time?.message, ref: time.ref, ...timeInput(time.value, time.onChange) }}
+              />
+            )}
+          />
+        )}
+      />
+      {kind === "proposal" && (
+        <FormField label="Valor da proposta em reais (opcional)" error={errors.amount?.message}>
+          {(field) => <MoneyField {...field} {...register("amount")} />}
+        </FormField>
+      )}
+      <FormField label={kind === "note" ? "Detalhes" : "Detalhes (opcional)"} error={errors.text?.message}>
+        {(field) => <Textarea {...field} {...register("text")} />}
+      </FormField>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+    </form>
+  );
+}

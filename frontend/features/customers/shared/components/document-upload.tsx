@@ -1,0 +1,172 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
+import { failureText } from "@/components/shared/failure-text";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { FormField } from "@/components/shared/form-field";
+import { OptionSelect } from "@/components/shared/option-select";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+
+export const documentKindLabels = {
+  identity: "RG ou CNH",
+  cpf: "CPF",
+  proof_of_address: "Comprovante de endereço",
+  proof_of_income: "Comprovante de renda",
+  marital_status: "Estado civil",
+  contract: "Contrato",
+  other: "Outro",
+};
+
+export type DocumentKind = keyof typeof documentKindLabels;
+export type UploadDocument = (
+  document: { file: File; kind: DocumentKind },
+  options: { onProgress: (fraction: number) => void; signal: AbortSignal },
+) => Promise<unknown>;
+
+const maxDocuments = 50;
+const maxBytes = 20 * 1024 * 1024;
+const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const kindOptions = Object.entries(documentKindLabels).map(([value, label]) => ({ value, label }));
+const isKind = (value: string): value is DocumentKind => value in documentKindLabels;
+
+function fileProblem(file: File) {
+  if (file.type && !fileTypes.includes(file.type)) return "Este arquivo não é PDF, JPG, PNG ou WebP.";
+  if (file.size > maxBytes) return "O arquivo passa de 20 MB.";
+}
+
+function uploadFailure(error: Error) {
+  const known = error instanceof ApiError && [403, 422, 429].includes(error.status);
+  return known ? failureText(error) : "O envio falhou. Tente de novo.";
+}
+
+export function DocumentUpload({
+  savedCount,
+  upload,
+  children,
+}: {
+  savedCount: number;
+  upload: UploadDocument;
+  children?: React.ReactNode;
+}) {
+  const id = useId();
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sending = useRef<AbortController>(null);
+  const [kind, setKind] = useState<DocumentKind | "">("");
+  const [kindMissing, setKindMissing] = useState(false);
+  const [refused, setRefused] = useState<string>();
+  const [cancelled, setCancelled] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const { error, isPending, isSuccess, mutate, reset } = useMutation({
+    mutationFn: ({ file, kind }: { file: File; kind: DocumentKind }) => {
+      const controller = new AbortController();
+      sending.current = controller;
+      return upload({ file, kind }, { onProgress: setProgress, signal: controller.signal });
+    },
+    onSuccess: () => setKind(""),
+  });
+  const full = savedCount >= maxDocuments;
+  const problem = full
+    ? "Já são 50 arquivos aqui. Remova algum antes de enviar outro."
+    : (refused ?? (error && uploadFailure(error)));
+
+  function start() {
+    if (isPending || full) return;
+    setKindMissing(!kind);
+    if (kind) inputRef.current?.click();
+    else selectRef.current?.focus();
+  }
+
+  function choose(file: File | undefined) {
+    if (!file || !kind) return;
+    const problem = fileProblem(file);
+    setRefused(problem);
+    setCancelled(false);
+    setProgress(0);
+    reset();
+    if (!problem) mutate({ file, kind });
+  }
+
+  return (
+    <div className="space-y-4">
+      {children}
+      <FormField label="Tipo do documento" error={kindMissing && "Escolha o tipo do documento."}>
+        {(control) => (
+          <OptionSelect
+            {...control}
+            ref={selectRef}
+            options={kindOptions}
+            value={kind}
+            disabled={isPending}
+            onChange={(event) => {
+              const { value } = event.target;
+              setKind(isKind(value) ? value : "");
+              setKindMissing(false);
+            }}
+          />
+        )}
+      </FormField>
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        accept={fileTypes.join(",")}
+        aria-label="Arquivo"
+        onChange={(event) => {
+          choose(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            ref={buttonRef}
+            variant="outline"
+            type="button"
+            className="h-11 aria-disabled:opacity-50 md:h-9"
+            aria-disabled={isPending || full}
+            aria-describedby={`${id}-help`}
+            onClick={start}
+          >
+            Escolher arquivo
+          </Button>
+          {isPending && (
+            <Button
+              variant="outline"
+              type="button"
+              className="h-11 md:h-9"
+              onClick={() => {
+                buttonRef.current?.focus();
+                sending.current?.abort();
+                reset();
+                setCancelled(true);
+              }}
+            >
+              Cancelar envio
+            </Button>
+          )}
+        </div>
+        {isPending && (
+          <div className="space-y-1">
+            <progress aria-label="Envio do arquivo" value={progress} className="block h-2 w-full accent-primary" />
+            <p aria-hidden className="text-sm tabular-nums">
+              Enviando… {Math.floor(progress * 100)}%
+            </p>
+          </div>
+        )}
+        <p role="status" className="text-sm empty:sr-only">
+          {isPending && <span className="sr-only">Enviando…</span>}
+          {isSuccess && "Arquivo enviado."}
+          {cancelled && "Envio cancelado."}
+        </p>
+        {problem && <FieldProblem>{problem}</FieldProblem>}
+        <p id={`${id}-help`} className="text-sm text-muted-foreground">
+          PDF, JPG, PNG ou WebP, até 20 MB.
+        </p>
+      </div>
+    </div>
+  );
+}
