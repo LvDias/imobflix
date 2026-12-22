@@ -27,7 +27,7 @@ function masked({ type, ending }: Masked) {
   return `••••${ending}`;
 }
 
-export function revealFailure(error: Error) {
+export function revealFailure(error: Error | null) {
   if (error instanceof ApiError && error.status === 403) return actionForbidden;
   if (error instanceof ApiError && error.status === 429) return tooManyAttempts(error.retryAfter);
   return "Não foi possível mostrar. Tente de novo.";

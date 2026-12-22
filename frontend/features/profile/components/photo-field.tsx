@@ -134,15 +134,16 @@ function SignedImage({
   alt,
   size,
   className,
-  onExpired,
+  onLoad,
+  onError,
 }: {
   url: string;
   alt: string;
   size: number;
   className: string;
-  onExpired: () => void;
+  onLoad?: () => void;
+  onError: () => void;
 }) {
-  const renewed = useRef(false);
   return (
     <Image
       unoptimized
@@ -152,27 +153,29 @@ function SignedImage({
       height={size}
       referrerPolicy="no-referrer"
       className={className}
-      onLoad={() => {
-        renewed.current = false;
-      }}
-      onError={() => {
-        if (renewed.current) return;
-        renewed.current = true;
-        onExpired();
-      }}
+      onLoad={onLoad}
+      onError={onError}
     />
   );
 }
 
 export function PublicPhoto({ url }: { url: string }) {
   const refresh = useRefreshProfile();
+  const renewed = useRef(false);
   return (
     <SignedImage
       url={url}
       alt="Sua foto de perfil"
       size={96}
       className="size-24 rounded-full border object-cover text-xs"
-      onExpired={() => void refresh()}
+      onLoad={() => {
+        renewed.current = false;
+      }}
+      onError={() => {
+        if (renewed.current) return;
+        renewed.current = true;
+        void refresh();
+      }}
     />
   );
 }
@@ -180,10 +183,12 @@ export function PublicPhoto({ url }: { url: string }) {
 export function PrivatePhoto() {
   const { data: url, error, isPending, mutate, reset } = useReveal();
   const [shownUrl, setShownUrl] = useState<string>();
+  const [failed, setFailed] = useState(false);
   if (url && url !== shownUrl) setShownUrl(url);
 
   useLayoutEffect(
     () => () => {
+      setFailed(false);
       setShownUrl(undefined);
       reset();
     },
@@ -198,7 +203,11 @@ export function PrivatePhoto() {
           alt="Sua carteira do CRECI"
           size={480}
           className="h-auto max-h-96 w-full max-w-sm rounded-md border object-contain"
-          onExpired={() => mutate("creci_card")}
+          onError={() => {
+            setFailed(true);
+            setShownUrl(undefined);
+            reset();
+          }}
         />
       )}
       <Button
@@ -208,6 +217,7 @@ export function PrivatePhoto() {
         className="h-11 aria-disabled:opacity-50 md:h-9"
         onClick={() => {
           if (isPending) return;
+          setFailed(false);
           if (shownUrl) {
             setShownUrl(undefined);
             reset();
@@ -216,7 +226,7 @@ export function PrivatePhoto() {
       >
         {shownUrl ? "Ocultar foto" : "Ver foto"}
       </Button>
-      {error && <FieldProblem>{revealFailure(error)}</FieldProblem>}
+      {(error || failed) && <FieldProblem>{revealFailure(error)}</FieldProblem>}
       <p className="text-sm text-muted-foreground">{auditedNote}</p>
     </div>
   );

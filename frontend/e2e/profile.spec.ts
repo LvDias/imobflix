@@ -30,6 +30,8 @@ async function mockProfile(page: Page, profile: Profile) {
 }
 
 async function expectAccessible(page: Page, width: number) {
+  const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -260,7 +262,7 @@ test("a refused or failed upload says why and allows another try", async ({ page
   await expect(page.getByText(wrongType)).toBeHidden();
 });
 
-test("an expired signed address is asked again once, for the photo and for the card", async ({ page }) => {
+test("a failed photo address is renewed once; the audited card waits for a click", async ({ page }) => {
   const api = await mockProfile(page, withPhoto(`${bucket}/foto?0`));
   let reads = 0;
   await page.route("**/api/profile", (route) =>
@@ -275,9 +277,9 @@ test("an expired signed address is asked again once, for the photo and for the c
   await page.getByRole("link", { name: /^CRECI/ }).click();
   expect(api.reveals).toEqual([]);
   await page.getByRole("button", { name: "Ver foto", exact: true }).click();
-  await expect.poll(() => api.reveals).toEqual(["creci_card", "creci_card"]);
+  await expect(page.getByText("Não foi possível mostrar. Tente de novo.")).toBeVisible();
   await page.waitForTimeout(500);
-  expect(api.reveals).toHaveLength(2);
+  expect(api.reveals).toEqual(["creci_card"]);
 });
 
 test("a write is not sent when another person signed in on this browser", async ({ page, context }) => {

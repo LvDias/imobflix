@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -165,6 +165,19 @@ describe("photos", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ocultar foto" }));
     expect(screen.queryByRole("img", { name: "Sua carteira do CRECI" })).not.toBeInTheDocument();
     expect(api.reveals).toEqual(["creci_card"]);
+  });
+
+  it("asks for the CRECI card again only when the person clicks", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=creci");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver foto" }));
+    fireEvent.error(await screen.findByRole("img", { name: "Sua carteira do CRECI" }));
+    expect(await screen.findByText("Não foi possível mostrar. Tente de novo.")).toBeInTheDocument();
+    expect(api.reveals).toEqual(["creci_card"]);
+    await userEvent.click(screen.getByRole("button", { name: "Ver foto" }));
+    expect(await screen.findByRole("img", { name: "Sua carteira do CRECI" })).toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível mostrar. Tente de novo.")).not.toBeInTheDocument();
+    expect(api.reveals).toHaveLength(2);
   });
 });
 
