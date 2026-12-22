@@ -644,6 +644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subscription": {
         parameters: {
             query?: never;
@@ -1128,6 +1144,17 @@ export interface components {
         SocialLinkDto: {
             address?: string;
             network?: string;
+        };
+        StageDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["StageKindDto"];
+            name: string;
+        };
+        /** @enum {string} */
+        StageKindDto: "new" | "open" | "documentation" | "closed" | "lost";
+        StageListResponse: {
+            data: components["schemas"]["StageDto"][];
         };
         StartEmailChangeBody: {
             current_password?: string;
@@ -3731,6 +3758,44 @@ export interface operations {
             };
             /** @description On code: code_invalid, code_expired or code_blocked. On phone: the number belongs to another login */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every stage of the funnel, in order; never paginated, because a workspace has at most 20 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

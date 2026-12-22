@@ -9,6 +9,16 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, customers base (C0)
+
+Taken by the developer of the task; all reversible.
+
+- **The base also creates the tables of follow-ups, labels, checklist and files,** only as schema. The board and the contact list read them while their owners are still being built.
+- **A stage list is not paginated:** the board needs all of them and a workspace has at most 20.
+- **The seven first stages have no audit record.** Nobody chose them, and the public form creates them without an `Actor`.
+- **The audit of a contact says that the name changed, without the name,** because audit records cannot be erased and an anonymized person must not remain there.
+- **WhatsApp accepts the same numbers as the client:** Brazilian mobiles and landlines, and any E.164 number with a known country code.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)

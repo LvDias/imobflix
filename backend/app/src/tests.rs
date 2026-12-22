@@ -10,10 +10,11 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
+use customers::{CustomersContext, Member, MemberDirectory};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
-    InMemoryStorage, OutboxEvent, UseCaseError, clock, outbox,
+    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, clock, outbox,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -21,6 +22,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 const PASSWORD: &str = "senhalonga1!";
@@ -121,7 +123,12 @@ fn router_with(
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
-    http::router(pool, auth)
+    let customers = CustomersContext {
+        pool: pool.clone(),
+        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+    };
+    http::router(pool, auth, customers)
 }
 
 fn auth_context(
@@ -293,6 +300,7 @@ fn openapi_documents_every_route() {
         "/api/marketing-consent",
         "/api/profile",
         "/api/profile/photo",
+        "/api/stages",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1364,4 +1372,107 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
 
     assert_eq!(forgotten, Vec::<String>::new());
     app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_workspace_that_already_existed_gets_its_own_stages_on_the_first_read(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await.sign_in(&router).await;
+    let bia = Person::bia(&pool, "finance").await.sign_in(&router).await;
+
+    let (status, first) = get_as(&router, &ana, "/api/stages").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let stages: Vec<(&str, &str)> = first["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|stage| {
+            (
+                stage["name"].as_str().unwrap(),
+                stage["kind"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        stages,
+        [
+            ("Novo", "new"),
+            ("Em contato", "open"),
+            ("Visita", "open"),
+            ("Proposta", "open"),
+            ("Documentação", "documentation"),
+            ("Fechado", "closed"),
+            ("Perdido", "lost"),
+        ]
+    );
+    assert_eq!(get_as(&router, &ana, "/api/stages").await.1, first);
+    let (forbidden, _) = get_as(&router, &bia, "/api/stages").await;
+    assert_eq!(forbidden, StatusCode::FORBIDDEN);
+    let (signed_out, _) = get_as(&router, "", "/api/stages").await;
+    assert_eq!(signed_out, StatusCode::UNAUTHORIZED);
+
+    sqlx::query("UPDATE auth.members SET role = 'broker' WHERE role = 'finance'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, other) = get_as(&router, &bia, "/api/stages").await;
+    assert_eq!(other["data"].as_array().unwrap().len(), 7);
+    assert_ne!(other["data"][0]["id"], first["data"][0]["id"]);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_member_directory_keeps_who_left_and_lists_each_person_once(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let add = async |deleted: bool| -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at, deleted_at) \
+             VALUES ($1, $2, $3, 'broker', now(), now(), CASE WHEN $4 THEN now() END) RETURNING id",
+        )
+        .bind(Uuid::now_v7())
+        .bind(ana.workspace_id)
+        .bind(bia.user_id)
+        .bind(deleted)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let directory = AuthMemberDirectory::new(pool.clone());
+    let bia_in_ana = async || -> Member {
+        let members = directory.list(ana.workspace_id).await.unwrap();
+        assert_eq!(members.len(), 2);
+        let owner = members.iter().find(|member| member.user_id == ana.user_id);
+        assert!(owner.is_some_and(|member| member.is_owner && member.is_active));
+        members
+            .into_iter()
+            .find(|member| member.user_id == bia.user_id)
+            .unwrap()
+    };
+    sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE workspace_id = $1")
+        .bind(bia.workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let left = add(true).await;
+    let expected = Member {
+        id: left,
+        user_id: bia.user_id,
+        name: "Pessoa Inventada".into(),
+        is_owner: false,
+        is_active: false,
+    };
+    assert_eq!(bia_in_ana().await, expected);
+
+    let back = add(false).await;
+    let expected = Member {
+        id: back,
+        is_active: true,
+        ..expected
+    };
+    assert_eq!(bia_in_ana().await, expected);
 }

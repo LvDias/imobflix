@@ -1,0 +1,20 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
+mod application;
+mod context;
+mod enterprise;
+mod infra;
+
+pub use application::ports::{Member, MemberDirectory};
+pub use context::CustomersContext;
+pub use infra::http::{ApiDoc, router};
+
+pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.create_schema("customers");
+    migrator.dangerous_set_table_name("customers._sqlx_migrations");
+    migrator.run(pool).await
+}
+
+#[cfg(test)]
+mod test_support;
