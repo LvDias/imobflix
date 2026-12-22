@@ -12,7 +12,7 @@ import { staleVersion, submitFailed } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { recordGone } from "../messages";
+import { nothingRemoved, nothingSaved, recordGone } from "../messages";
 import type { HeadingRef } from "./record-sheet";
 
 export type Removal = {
@@ -66,12 +66,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
 
   const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
 
-  const settleFailure = async (failure: unknown) => {
+  const settleFailure = async (failure: unknown, conflictText: string) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
     const closed = isClosed();
     if (gone) toast.error(recordGone);
-    else if (closed && failure instanceof Error) toast.error(failureMessage(failure));
+    else if (closed && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure));
     if (!closed && (!(failure instanceof ApiError) || isStale(failure))) return;
     await reload();
     if (gone && !isClosed()) onClose();
@@ -86,7 +86,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
       saved = await save.mutateAsync(values);
     } catch (failure) {
       if (showFieldFailure(form, failure)) save.reset();
-      return settleFailure(failure);
+      return settleFailure(failure, nothingSaved);
     }
     toast.success(done);
     if (!isClosed()) onSaved(saved);
@@ -99,7 +99,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
     try {
       await remove.mutateAsync();
     } catch (failure) {
-      return settleFailure(failure);
+      return settleFailure(failure, nothingRemoved);
     }
     if (removal) toast.success(removal.done);
     if (!isClosed()) onClose();

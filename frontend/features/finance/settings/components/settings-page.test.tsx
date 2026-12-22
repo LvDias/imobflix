@@ -343,15 +343,20 @@ describe("accounts and cards", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it.each(["save", "remove"])("tells why it failed after the sheet was closed (%s)", async (action) => {
+  const reason = "Este cartão tem lançamentos aguardando.";
+  it.each([
+    ["save", "refused", reason],
+    ["remove", "refused", reason],
+    ["save", "conflict", /Sua alteração não foi salva/],
+    ["remove", "conflict", /Nada foi excluído/],
+  ])("tells why it failed after the sheet was closed (%s, %s)", async (action, code, told) => {
     open("?secao=cartoes&livro=empresa");
-    const reason = "Este cartão tem lançamentos aguardando.";
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
     const handler = async () => {
       sent.push({ method: action, path: "cartao", body: null });
       await answered;
-      return refuse(409, "refused", reason);
+      return refuse(409, code, reason);
     };
     server.use(http.put(`${inBook}/cards/cartao`, handler), http.delete(`${inBook}/cards/cartao`, handler));
     await press("Cartão Azul");
@@ -364,7 +369,7 @@ describe("accounts and cards", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     answer();
-    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(await screen.findByText(told)).toBeInTheDocument();
   });
 
   it("sends once when submitted twice in the same instant", async () => {
