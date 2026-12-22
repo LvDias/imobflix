@@ -221,7 +221,7 @@ test("leaving the page in the middle forgets the password and the key", async ({
   await expect(heading(page, /^Etapa 2/)).toBeVisible();
   await page.getByRole("link", { name: "Clientes", exact: true }).filter({ visible: true }).click();
   await expect(page).toHaveURL("/clientes");
-  expect(await page.content()).not.toContain(secret);
+  await expect.poll(() => page.content()).not.toContain(secret);
   await page.goBack();
   await expect(button(page, "Ativar")).toBeVisible();
   await expect(heading(page, /^Etapa/)).toHaveCount(0);
