@@ -56,3 +56,25 @@
 		respond {err.status_code}
 	}
 }
+
+:9000 {
+	@https header X-Forwarded-Proto https
+	import security_headers
+
+	@file {
+		method GET HEAD
+		path /imobflix-private/*
+	}
+	handle @file {
+		reverse_proxy rustfs:9000
+	}
+
+	handle {
+		respond 404
+	}
+
+	handle_errors {
+		import security_headers
+		respond {err.status_code}
+	}
+}

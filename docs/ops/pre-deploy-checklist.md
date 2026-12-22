@@ -5,8 +5,10 @@ Steps and variables: `deploy.md`.
 Items that must be done before the first production deploy. From security reviews; remove an item only when it is done and verified.
 
 - [ ] Production env sets `APP_ENV=production` explicitly: only `development` relaxes the startup checks (security-qa Phase 0, finding 1).
-- [ ] Separate Postgres role for migrations; the app role has `REVOKE UPDATE, DELETE ON audit.records` (finding 6).
+- [ ] Separate Postgres role for migrations; the app role has `REVOKE UPDATE, DELETE ON audit.records` (finding 6). Needs a backend change: today the API runs the migrations with its own user, a superuser.
 - [ ] RustFS: non-default credentials; daily off-site backup of the bucket and of Postgres, restored once as a test (`deploy.md`, section 7). The production Compose already turns the console off and blocks public access.
+- [ ] The API uses its own RustFS key, limited to the bucket, instead of the root key (security-qa I1b).
+- [ ] `files.` answers 404 for everything but reads of the bucket (`deploy.md`, check 3): the RustFS administration API must never be public (security-qa I1b).
 - [ ] Transactional e-mail provider chosen with Luan's GO; SPF, DKIM and DMARC set.
 - [ ] Sensitive values (CPF, RG, bank data) are masked before they enter audit `changes` (finding 6, applies from Phase 1).
 - [ ] Legal basis for the international transfer to Resend (US storage, 30-day content retention, no ANPD standard clauses) confirmed by a lawyer (LGPD art. 33) before real users.

@@ -5,18 +5,19 @@ For Luan. Agents never deploy. The stack is `deploy/compose.prod.yml`, run as a 
 ```
 browser ── EasyPanel (TLS) ─┬─ app.example.com ───── caddy ─┬─ /api/*  → api
                             │                               └─ the rest → web
-                            └─ files.example.com ─── rustfs (signed links only)
-api ⇄ evolution, api → postgres: private network only
+                            └─ files.example.com ─── caddy ─── GET /imobflix-private/* → rustfs
+api → postgres, rustfs: private network. api ⇄ evolution: another private network
 ```
 
-Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point the site's domain straight at `api` or `web`.
+Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point a domain straight at `api`, `web` or `rustfs`: RustFS answers its administration API on the same port as the files.
 
 ## 1. Before the first deploy
 
 1. DNS: `app.` and `files.` point to the server. They must be different hosts.
 2. HSTS covers every subdomain of the site's host for a year. Use a host whose subdomains are all https.
 3. Resend domain verified, and the WhatsApp number or Meta template ready (`gateways.md`).
-4. The network `10.231.77.0/24` is free on the server (`ip route`). If not, change the subnet, Caddy's address and `TRUSTED_PROXIES` together in the Compose file.
+4. The API still connects to Postgres as a superuser, and runs the migrations with the same user. The checklist asks for a separate role before real users; it needs a backend change first.
+5. The network `10.231.77.0/24` is free on the server (`ip route`). If not, change the subnet, Caddy's address and `TRUSTED_PROXIES` together in the Compose file.
 
 ## 2. Create the service
 
@@ -53,7 +54,7 @@ Domains:
 | Host | Service | Port |
 |---|---|---|
 | `app.example.com` | `caddy` | 80 |
-| `files.example.com` | `rustfs` | 9000 |
+| `files.example.com` | `caddy` | 9000 |
 | `evolution.example.com`, path `/webhook/meta` only | `evolution` | 8080 (only for `cloud_api`; Meta calls it) |
 
 No other service gets a domain, and nothing publishes a port.
@@ -82,11 +83,12 @@ curl -sI https://app.example.com/entrar
 curl -sI https://app.example.com/api/health
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/api/webhooks/evolution
 curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/imobflix-private/
+curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/v3/info
 ```
 
 1. `/entrar`: 200, `strict-transport-security`, and a `content-security-policy` with a `nonce-` that changes on each call and with `https://files.example.com`.
 2. `/api/health`: 200 and `default-src 'none'; frame-ancestors 'none'`.
-3. The webhook: 404. The bucket: 403.
+3. The webhook: 404. The bucket: 403. The RustFS administration: 404.
 4. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
 5. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy.
 
@@ -119,5 +121,5 @@ To restore the files, extract the archive into an empty volume with RustFS stopp
 ## Decisions behind this setup
 
 - **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://api:8080` directly, so the webhook works without being public. It also checks a JWT.
-- **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server.
+- **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. Once you know the address of EasyPanel's proxy, put it in `trusted_proxies` instead of `private_ranges`.
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.
