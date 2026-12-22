@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 
-export function useLoadMore(fetchNextPage: UseInfiniteQueryResult["fetchNextPage"], rows: () => HTMLElement[]) {
+export function useLoadMore(fetchNextPage: () => Promise<{ isError: boolean }>, rows: () => HTMLElement[]) {
   const shown = useRef<Set<HTMLElement>>(null);
 
   useEffect(() => {

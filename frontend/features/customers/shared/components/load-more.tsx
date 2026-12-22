@@ -10,10 +10,9 @@ export function LoadMore({
   listRef,
   children,
 }: {
-  query: Pick<
-    UseInfiniteQueryResult,
-    "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError" | "fetchNextPage"
-  >;
+  query: Pick<UseInfiniteQueryResult, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & {
+    fetchNextPage: () => Promise<{ isError: boolean }>;
+  };
   listRef: React.RefObject<HTMLElement | null>;
   children: string;
 }) {
