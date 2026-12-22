@@ -140,6 +140,12 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - At most 30 revealed profile values per person and hour.
   - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.
 
+- **Web and ops integration (I1b), all reversible.** devops.
+  - Every page renders on request, with nothing prebuilt: a static page cannot carry a nonce. `style-src` keeps `'unsafe-inline'`, which components need for inline styles.
+  - Production is one Compose file for EasyPanel, with Caddy behind it, as in development. Evolution runs in the same file, so its webhook stays private and the public site answers 404 for `/api/webhooks/*`.
+  - Only pages are compressed. `/api/*` answers are small and now carry secrets (two-step setup, recovery codes), so they are not (BREACH).
+  - Only sign-in, sign-out and the confirmation of a sign-up code take the exclusive session lock, for up to 15 s.
+
 Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
 
 ## 2026-12-21

@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Profile } from "../features/profile/api/use-profile";
 import { newProfile, savedProfile } from "../features/profile/components/test-support";
 import { brandName } from "../lib/brand";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 const pixel = Buffer.from(
@@ -27,17 +27,6 @@ async function mockProfile(page: Page, profile: Profile) {
   });
   await page.route(`${bucket}/**`, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
   return api;
-}
-
-async function expectAccessible(page: Page, width: number) {
-  const dark = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
-  await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 const stepHeading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });

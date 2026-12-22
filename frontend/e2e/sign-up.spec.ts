@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 type SignUp = components["schemas"]["SignUpDto"];
@@ -70,14 +70,6 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
     return answer(route);
   });
   return api;
-}
-
-async function expectAccessible(page: Page, width: number) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 async function fillSignUp(page: Page, email = "ana@exemplo.com") {

@@ -1,16 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { brandName } from "../lib/brand";
+import { expectAccessible } from "./axe";
 import { expect, test } from "./test";
-
-const axeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-
-async function expectAccessible(page: Page, width: number) {
-  const results = await new AxeBuilder({ page }).withTags(axeTags).analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-}
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });

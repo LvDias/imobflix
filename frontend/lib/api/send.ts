@@ -4,7 +4,8 @@ type Transport = (request: Request) => Promise<Response>;
 
 const sessionLock = "session";
 const refreshedAtKey = "session-refreshed-at";
-const accessRoutes = /^\/api\/sign-(in|out|ups)(\/|$)/;
+const signUpRoutes = /^\/api\/sign-ups(\/|$)/;
+const sessionRoutes = /^\/api\/(sign-(in|out)(\/|$)|sign-ups\/current\/[^/]+\/confirm$)/;
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
 let pagePerson: string | undefined;
@@ -30,15 +31,14 @@ export function confirmPerson(user: components["schemas"]["CurrentUserDto"]) {
 async function changedSession(request: Request, response: Response) {
   if (!response.ok || request.method === "GET") return false;
   const { pathname } = new URL(request.url);
-  if (!pathname.startsWith("/api/sign-ups")) return true;
-  if (!pathname.endsWith("/confirm")) return false;
+  if (!signUpRoutes.test(pathname)) return true;
   const body: components["schemas"]["SignUpResponse"] = await response.clone().json();
   return body.data.completed;
 }
 
-async function changeSession(request: Request, limit: number) {
+async function changeSession(request: Request) {
   const response = await navigator.locks.request(sessionLock, () =>
-    globalThis.fetch(request, { signal: AbortSignal.timeout(limit) }),
+    globalThis.fetch(request, { signal: AbortSignal.timeout(15_000) }),
   );
   if (await changedSession(request, response)) channel?.postMessage("changed");
   return response;
@@ -99,8 +99,9 @@ export function send(request: Request) {
 }
 
 async function sendThrough(request: Request, transport: Transport) {
-  const access = accessRoutes.exec(new URL(request.url).pathname);
-  if (access) return changeSession(request, access[1] === "ups" ? 60_000 : 15_000);
+  const { pathname } = new URL(request.url);
+  if (sessionRoutes.test(pathname)) return changeSession(request);
+  if (signUpRoutes.test(pathname)) return globalThis.fetch(request, { signal: AbortSignal.timeout(60_000) });
   const attempt = (copy: Request) =>
     request.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport);
   const refreshedAt = localStorage.getItem(refreshedAtKey);

@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { brandName } from "../lib/brand";
+import { expectAccessible } from "./axe";
 import { expect, test } from "./test";
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
@@ -10,14 +10,6 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
   await page.goto(path);
   await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-}
-
-async function expectAccessible(page: Page, width: number) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 for (const width of [360, 1280]) {

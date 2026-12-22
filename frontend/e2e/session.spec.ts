@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { brandName } from "../lib/brand";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 const password = "senhalonga1!";
@@ -39,14 +39,6 @@ async function fakeSession(context: BrowserContext, start: { access: boolean; re
     return route.fulfill({ status: 204 });
   });
   return session;
-}
-
-async function expectAccessible(page: Page, width: number) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });

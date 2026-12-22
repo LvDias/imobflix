@@ -1,8 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
 
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
 import { expect, test } from "./test";
 
 type Subscription = components["schemas"]["SubscriptionDto"];
@@ -13,14 +12,6 @@ const active: Subscription = {
   usage: { period: "2026-12", published_properties: 0, received_leads: 0 },
 };
 const preparing: Subscription = { ...active, status: "preparing", plan: null };
-
-async function expectAccessible(page: Page, width: number) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-}
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {

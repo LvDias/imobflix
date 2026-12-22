@@ -4,6 +4,7 @@ services:
   postgres:
     image: postgres:18.7
     container_name: imobflix-postgres
+    command: ["-c", "max_connections=300"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -95,6 +96,9 @@ services:
       context: ../frontend
       args:
         NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
+    environment:
+      WEB_URL: ${WEB_URL:?}
+      S3_PUBLIC_ENDPOINT: http://localhost:${RUSTFS_PORT:-9000}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

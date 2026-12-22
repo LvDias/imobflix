@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
+import { expectAccessible } from "./axe";
 import { expect, test } from "./test";
-
 
 const records = Array.from({ length: 20 }, (_, i) => ({
   id: `0193e0a0-0000-7000-8000-${String(i).padStart(12, "0")}`,
@@ -25,13 +24,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Página 1 de 3 · 45 registros")).toBeVisible();
       await page.getByRole("button", { name: /^Ver alterações/ }).filter({ visible: true }).first().click();
 
-      const results = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
-      expect(results.violations).toEqual([]);
-
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(scrollWidth).toBeLessThanOrEqual(width);
+      await expectAccessible(page, width);
     });
   }
 }
