@@ -4,17 +4,17 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, clock};
+use shared_kernel::{Actor, InMemoryStorage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::context::CustomersContext;
-use crate::enterprise::entities::{Contact, Deal};
+use crate::enterprise::entities::{ActivityContent, Contact, Deal};
 use crate::infra::database::contacts;
 use crate::test_support::{
-    activities_of_deal, actor, encryption, full_contact_data, insert_contact, insert_deal,
+    activities_of_deal, actor, encryption, full_contact_data, insert_contact, insert_deal, member,
 };
 
 const BROKER: &[&str] = &[
@@ -32,6 +32,7 @@ struct Scene {
     assistant: Actor,
     stages: Vec<Uuid>,
     ana: Contact,
+    member_id: Uuid,
     deal: Deal,
     uri: String,
 }
@@ -56,14 +57,17 @@ async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -
 
 async fn scene(pool: PgPool) -> Scene {
     shared_kernel::migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    let bia = member("Bia Inventada", true);
+    let member_id = bia.id;
     let app = crate::infra::http::router(&CustomersContext {
         pool: pool.clone(),
         encryption: encryption(),
-        members: Arc::new(InMemoryMemberDirectory::default()),
+        members: Arc::new(InMemoryMemberDirectory::default().with(workspace_id, bia)),
         limits: Arc::new(InMemoryLimits::default()),
+        storage: Arc::new(InMemoryStorage::default()),
         deal_stopped_after_days: 7,
     });
-    let workspace_id = Uuid::now_v7();
     let ana = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
     let mut conn = pool.acquire().await.unwrap();
     contacts::insert(&mut conn, &encryption(), &ana)
@@ -84,6 +88,7 @@ async fn scene(pool: PgPool) -> Scene {
         assistant: actor(workspace_id, ASSISTANT),
         stages,
         ana,
+        member_id,
         uri: format!("/deals/{}", deal.id()),
         deal,
         pool,
@@ -177,6 +182,32 @@ async fn a_deal_closes_locks_reopens_and_closes_again_with_a_new_closing(pool: P
     });
     assert_eq!(scene.patch(broker, free).await.0, 200);
 
+    let call = json!({
+        "deal_id": scene.deal.id(), "kind": "note", "text": "Texto",
+        "occurred_at": "2026-12-01T12:00:00-03:00",
+    });
+    let follow_up = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": scene.member_id,
+        "contact_id": scene.ana.id(), "deal_id": scene.deal.id(),
+    });
+    for (uri, body) in [("/activities", call), ("/follow-ups", follow_up)] {
+        let (status, answer) = send(&scene.app, broker, "POST", uri, body).await;
+        assert_eq!(status, 201, "{uri}: {answer}");
+    }
+
+    let upload = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/contact-documents?kind=proof_of_income&contact_id={}&deal_id={}",
+            scene.ana.id(),
+            scene.deal.id()
+        ))
+        .header("X-File-Name", "inventado.pdf")
+        .body(Body::from("%PDF-1.7 inventado"))
+        .unwrap();
+    let app = scene.app.clone().layer(Extension(broker.clone()));
+    assert_eq!(app.oneshot(upload).await.unwrap().status(), 201);
+
     let reopen = json!({ "version": 3, "stage_id": scene.stages[4], "reason": "Valor errado" });
     let (status, reopened) = scene.post(broker, "reopen", reopen).await;
     assert_eq!(status, 200, "{reopened}");
@@ -195,11 +226,9 @@ async fn a_deal_closes_locks_reopens_and_closes_again_with_a_new_closing(pool: P
     let history: Vec<String> = activities_of_deal(&scene.pool, workspace_id, deal_id)
         .await
         .iter()
-        .map(|activity| match &activity.data().content {
-            crate::enterprise::entities::ActivityContent::History { change, .. } => {
-                format!("{change:?}")
-            }
-            _ => String::new(),
+        .filter_map(|activity| match &activity.data().content {
+            ActivityContent::History { change, .. } => Some(format!("{change:?}")),
+            ActivityContent::Record { .. } => None,
         })
         .collect();
     assert_eq!(
@@ -426,7 +455,18 @@ async fn a_buyer_who_loses_data_during_the_closing_stops_it(pool: PgPool) {
         .unwrap();
     let closing = scene.post(&scene.broker, "close", agreed(1));
     let commit = async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let waiting = "SELECT count(*) FROM pg_stat_activity \
+                       WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        for _ in 0..1_000 {
+            let blocked: i64 = sqlx::query_scalar(waiting)
+                .fetch_one(&scene.pool)
+                .await
+                .unwrap();
+            if blocked > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
         edit.commit().await.unwrap();
     };
     let ((status, answer), ()) = tokio::join!(closing, commit);

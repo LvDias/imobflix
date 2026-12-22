@@ -390,6 +390,22 @@ export interface paths {
         patch: operations["updateChecklistItem"];
         trace?: never;
     };
+    "/api/deals/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["closeDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals/{id}/labels": {
         parameters: {
             query?: never;
@@ -406,6 +422,22 @@ export interface paths {
         patch: operations["assignDealLabels"];
         trace?: never;
     };
+    "/api/deals/{id}/lose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loseDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals/{id}/place": {
         parameters: {
             query?: never;
@@ -416,6 +448,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["placeDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deals/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reopenDeal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1760,6 +1808,28 @@ export interface components {
         ChecklistResponse: {
             data: components["schemas"]["ChecklistItemDto"][];
         };
+        /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing */
+        CloseDealBody: {
+            /** Format: date */
+            closed_on?: string | null;
+            fee?: components["schemas"]["FeeBody"] | null;
+            property_title?: string | null;
+            /** Format: int64 */
+            sale_value_cents?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description missing comes only with the code closing_incomplete; every other 422 has the usual shape */
+        CloseDealErrorBody: {
+            error: components["schemas"]["CloseDealErrorDetail"];
+        };
+        CloseDealErrorDetail: {
+            /** @example closing_incomplete */
+            code: string;
+            field?: string | null;
+            message: string;
+            missing?: components["schemas"]["MissingToCloseDto"];
+        };
         /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
         CompleteFollowUpBody: {
             kind?: components["schemas"]["RecordKindDto"] | null;
@@ -1966,6 +2036,8 @@ export interface components {
         DealCardDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             checklist: components["schemas"]["ChecklistCountDto"];
+            /** Format: date */
+            closed_on?: string | null;
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
@@ -1973,6 +2045,7 @@ export interface components {
             id: string;
             is_late: boolean;
             labels: components["schemas"]["CardLabelDto"][];
+            loss_reason?: components["schemas"]["LossReasonDto"] | null;
             next_action?: components["schemas"]["NextActionDto"] | null;
             property_title?: string | null;
             /** Format: uuid */
@@ -1989,21 +2062,33 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer */
         DealDto: {
             assignees: components["schemas"]["AssigneeDto"][];
+            /** Format: date */
+            closed_on?: string | null;
+            contract_url?: string | null;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int64
+             * @example 84
+             */
+            days_to_close?: number | null;
             description?: string | null;
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
             external_reference?: string | null;
+            fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
             /** Format: uuid */
             id: string;
             is_late: boolean;
             labels: components["schemas"]["CardLabelDto"][];
             leads: components["schemas"]["LeadDto"][];
+            loss_reason?: components["schemas"]["LossReasonDto"] | null;
+            missing?: components["schemas"]["MissingToCloseDto"] | null;
             parties: components["schemas"]["DealPartyDto"][];
             property_title?: string | null;
             property_type?: string | null;
@@ -2140,6 +2225,21 @@ export interface components {
             code: string;
             field?: string | null;
             message: string;
+        };
+        /** @description Only the one that was typed; percentage is a text such as 2.6 */
+        FeeBody: {
+            /** Format: int64 */
+            amount_cents: number;
+        } | {
+            percentage: string;
+        };
+        /** @description typed is the one that rules; the other is calculated from value_cents, and is null while it cannot be */
+        FeeDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** @example 2.6000 */
+            percentage?: string | null;
+            typed: components["schemas"]["TypedFeeDto"];
         };
         FinanceMemberDto: {
             /** Format: uuid */
@@ -2294,6 +2394,13 @@ export interface components {
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
+        /** @description text is required for the reason other, and refused for the rest */
+        LoseDealBody: {
+            reason: components["schemas"]["LossReasonDto"];
+            text?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         /** @enum {string} */
         LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
         /** @enum {string} */
@@ -2343,6 +2450,20 @@ export interface components {
         };
         MemberResponse: {
             data: components["schemas"]["MemberDto"];
+        };
+        /** @enum {string} */
+        MissingDealFieldDto: "property_title" | "value_cents" | "fee" | "closed_on" | "buyer";
+        MissingPartyDto: {
+            /** Format: uuid */
+            contact_id: string;
+            fields: components["schemas"]["MissingPartyFieldDto"][];
+            name: string;
+        };
+        /** @enum {string} */
+        MissingPartyFieldDto: "document" | "rg" | "address";
+        MissingToCloseDto: {
+            contacts: components["schemas"]["MissingPartyDto"][];
+            deal: components["schemas"]["MissingDealFieldDto"][];
         };
         NextActionDto: {
             action: string;
@@ -2610,6 +2731,13 @@ export interface components {
             /** Format: uuid */
             category?: string | null;
             name: string;
+        };
+        ReopenDealBody: {
+            reason: string;
+            /** Format: uuid */
+            stage_id: string;
+            /** Format: int64 */
+            version: number;
         };
         RequestPasswordRecoveryBody: {
             email?: string;
@@ -2926,6 +3054,8 @@ export interface components {
         TwoFactorSetupResponseBody: {
             data: components["schemas"]["TwoFactorSetupDto"];
         };
+        /** @enum {string} */
+        TypedFeeDto: "amount_cents" | "percentage";
         TypedValueBody: {
             type?: string;
             value?: string;
@@ -3014,10 +3144,13 @@ export interface components {
         /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
+            /** @example https://exemplo.com/contrato */
+            contract_url?: string | null;
             description?: string | null;
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
+            fee?: components["schemas"]["FeeBody"] | null;
             floor_plan?: string | null;
             parties?: components["schemas"]["DealPartyBody"][] | null;
             property_title?: string | null;
@@ -4817,7 +4950,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission, no workspace yet, fee without deal:close, or contract_url without customer:document */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4835,7 +4968,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Changed by someone else meanwhile */
+            /** @description conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5088,6 +5221,77 @@ export interface operations {
             };
         };
     };
+    closeDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseDealBody"];
+            };
+        };
+        responses: {
+            /** @description Closed, at the top of the closed stage, with the new version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No deal:close or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description closing_incomplete, with everything that is missing by deal and by contact, or an invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloseDealErrorBody"];
+                };
+            };
+        };
+    };
     assignDealLabels: {
         parameters: {
             query?: never;
@@ -5140,6 +5344,77 @@ export interface operations {
                 };
             };
             /** @description A label that does not exist in this workspace, or is in both lists */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    loseDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoseDealBody"];
+            };
+        };
+        responses: {
+            /** @description Lost, at the top of the lost stage, with the new version; placeDeal takes it back to an open stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed by someone else meanwhile; refused: it is closed, or already lost */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No reason, or no text for the reason other */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5211,6 +5486,77 @@ export interface operations {
                 };
             };
             /** @description A stage that does not exist, or place and after_deal_id that do not match */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reopenDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenDealBody"];
+            };
+        };
+        responses: {
+            /** @description Open again, at the top of the chosen stage, with the new version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDealResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No deal:close or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed by someone else meanwhile; refused: it is not closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No reason, or a stage that is not open */
             422: {
                 headers: {
                     [name: string]: unknown;

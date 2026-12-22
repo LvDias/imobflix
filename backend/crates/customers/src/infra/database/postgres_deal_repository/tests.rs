@@ -4,7 +4,9 @@ use sqlx::PgPool;
 use super::*;
 use crate::application::audit::deal_event;
 use crate::application::repositories::traits::StageRepository;
-use crate::enterprise::entities::{Contact, DealData, DealParty, Lead, LeadData, Stage, Utm};
+use crate::enterprise::entities::{
+    Closing, Contact, DealData, DealEnding, DealParty, Lead, LeadData, Stage, Utm,
+};
 use crate::enterprise::value_objects::{LeadIntent, PartyRole};
 use crate::infra::database::PostgresStageRepository;
 use crate::test_support::{actor, buyer, deal_with, encryption, insert_contact, insert_deal};
@@ -495,4 +497,58 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
     .await
     .unwrap();
     assert_eq!(foreign, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool: PgPool) {
+    let scene = scene(pool).await;
+    let deal = scene.add(0).await;
+    let close = async || {
+        let closing = Closing {
+            id: Uuid::now_v7(),
+            closed_on: clock::business_date(clock::now()),
+        };
+        let after = deal
+            .updated(DealData {
+                stage_id: scene.stages[5].id(),
+                ending: Some(DealEnding::Closed(closing)),
+                ..deal.data().clone()
+            })
+            .unwrap();
+        let events = [OutboxEvent::new(
+            deal.workspace_id(),
+            outbox::DEAL_CLOSED,
+            serde_json::json!({ "closing_id": closing.id }),
+        )];
+        let outcome = DealOutcome {
+            before: &deal,
+            after: &after,
+            change: HistoryChange::DealClosed {
+                sale_value_cents: 1,
+            },
+            checked_contacts: Vec::new(),
+            events: &events,
+        };
+        scene
+            .repository
+            .conclude(outcome, scene.writer.user_id())
+            .await
+            .map(|()| closing)
+    };
+
+    let first = close().await.unwrap();
+    let second = close().await.unwrap_err();
+
+    assert_eq!(second.status().as_u16(), 409);
+    let found = scene
+        .repository
+        .find_by_id(deal.workspace_id(), deal.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.closing(), Some(first));
+    let closed = "kernel.outbox WHERE event_type = 'deal.closed'";
+    assert_eq!(scene.count(closed).await, 1);
+    let history = "customers.activities WHERE kind = 'deal_closed'";
+    assert_eq!(scene.count(history).await, 1);
 }

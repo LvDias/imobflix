@@ -2348,7 +2348,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
+            "description": "No permission, no workspace yet, fee without deal:close, or contract_url without customer:document",
             "content": {
               "application/json": {
                 "schema": {
@@ -2368,7 +2368,7 @@
             }
           },
           "409": {
-            "description": "Changed by someone else meanwhile",
+            "description": "conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -2698,6 +2698,97 @@
         }
       }
     },
+    "/api/deals/{id}/close": {
+      "post": {
+        "tags": [
+          "deal"
+        ],
+        "operationId": "closeDeal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseDealBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Closed, at the top of the closed stage, with the new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDealResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No deal:close or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "closing_incomplete, with everything that is missing by deal and by contact, or an invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseDealErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/deals/{id}/labels": {
       "patch": {
         "tags": [
@@ -2768,6 +2859,97 @@
           },
           "422": {
             "description": "A label that does not exist in this workspace, or is in both lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deals/{id}/lose": {
+      "post": {
+        "tags": [
+          "deal"
+        ],
+        "operationId": "loseDeal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoseDealBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Lost, at the top of the lost stage, with the new version; placeDeal takes it back to an open stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDealResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: changed by someone else meanwhile; refused: it is closed, or already lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No reason, or no text for the reason other",
             "content": {
               "application/json": {
                 "schema": {
@@ -2859,6 +3041,97 @@
           },
           "422": {
             "description": "A stage that does not exist, or place and after_deal_id that do not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deals/{id}/reopen": {
+      "post": {
+        "tags": [
+          "deal"
+        ],
+        "operationId": "reopenDeal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenDealBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Open again, at the top of the chosen stage, with the new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDealResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No deal:close or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: changed by someone else meanwhile; refused: it is not closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No reason, or a stage that is not open",
             "content": {
               "application/json": {
                 "schema": {
@@ -10430,6 +10703,88 @@
           }
         }
       },
+      "CloseDealBody": {
+        "type": "object",
+        "description": "What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "closed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "fee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeeBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sale_value_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CloseDealErrorBody": {
+        "type": "object",
+        "description": "missing comes only with the code closing_incomplete; every other 422 has the usual shape",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/CloseDealErrorDetail"
+          }
+        }
+      },
+      "CloseDealErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "closing_incomplete"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/MissingToCloseDto"
+          }
+        }
+      },
       "CompleteFollowUpBody": {
         "type": "object",
         "description": "Both optional: with neither, nothing is recorded; a text without kind is a note",
@@ -11287,6 +11642,13 @@
           "checklist": {
             "$ref": "#/components/schemas/ChecklistCountDto"
           },
+          "closed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "customer": {
             "$ref": "#/components/schemas/CardCustomerDto"
           },
@@ -11309,6 +11671,16 @@
             "items": {
               "$ref": "#/components/schemas/CardLabelDto"
             }
+          },
+          "loss_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LossReasonDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next_action": {
             "oneOf": [
@@ -11357,6 +11729,7 @@
       },
       "DealDto": {
         "type": "object",
+        "description": "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer",
         "required": [
           "id",
           "version",
@@ -11376,9 +11749,30 @@
               "$ref": "#/components/schemas/AssigneeDto"
             }
           },
+          "closed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "contract_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "days_to_close": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "example": 84
           },
           "description": {
             "type": [
@@ -11405,6 +11799,16 @@
               "null"
             ]
           },
+          "fee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "floor_plan": {
             "type": [
               "string",
@@ -11429,6 +11833,26 @@
             "items": {
               "$ref": "#/components/schemas/LeadDto"
             }
+          },
+          "loss_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LossReasonDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MissingToCloseDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "parties": {
             "type": "array",
@@ -11925,6 +12349,60 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "FeeBody": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "amount_cents"
+            ],
+            "properties": {
+              "amount_cents": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "percentage"
+            ],
+            "properties": {
+              "percentage": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Only the one that was typed; percentage is a text such as 2.6"
+      },
+      "FeeDto": {
+        "type": "object",
+        "description": "typed is the one that rules; the other is calculated from value_cents, and is null while it cannot be",
+        "required": [
+          "typed"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2.6000"
+          },
+          "typed": {
+            "$ref": "#/components/schemas/TypedFeeDto"
           }
         }
       },
@@ -12511,6 +12989,30 @@
           "legitimate_interest"
         ]
       },
+      "LoseDealBody": {
+        "type": "object",
+        "description": "text is required for the reason other, and refused for the rest",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/LossReasonDto"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LossReasonDto": {
         "type": "string",
         "enum": [
@@ -12694,6 +13196,68 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/MemberDto"
+          }
+        }
+      },
+      "MissingDealFieldDto": {
+        "type": "string",
+        "enum": [
+          "property_title",
+          "value_cents",
+          "fee",
+          "closed_on",
+          "buyer"
+        ]
+      },
+      "MissingPartyDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "fields"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingPartyFieldDto"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MissingPartyFieldDto": {
+        "type": "string",
+        "enum": [
+          "document",
+          "rg",
+          "address"
+        ]
+      },
+      "MissingToCloseDto": {
+        "type": "object",
+        "required": [
+          "deal",
+          "contacts"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingPartyDto"
+            }
+          },
+          "deal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingDealFieldDto"
+            }
           }
         }
       },
@@ -13821,6 +14385,28 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ReopenDealBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "stage_id",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "stage_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -15013,6 +15599,13 @@
           }
         }
       },
+      "TypedFeeDto": {
+        "type": "string",
+        "enum": [
+          "amount_cents",
+          "percentage"
+        ]
+      },
       "TypedValueBody": {
         "type": "object",
         "properties": {
@@ -15401,6 +15994,14 @@
             },
             "maxItems": 20
           },
+          "contract_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "https://exemplo.com/contrato",
+            "maxLength": 2000
+          },
           "description": {
             "type": [
               "string",
@@ -15419,6 +16020,16 @@
               "null"
             ],
             "format": "date"
+          },
+          "fee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeeBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "floor_plan": {
             "type": [

@@ -4,7 +4,8 @@ use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, MissingDealField, MissingPartyField, PartyRole, PropertyUse, RecordKind, StageKind,
+    LossReason, MaritalStatus, MissingDealField, MissingPartyField, PartyRole, PropertyUse,
+    RecordKind, StageKind,
 };
 
 macro_rules! option_dtos {
