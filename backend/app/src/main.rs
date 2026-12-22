@@ -57,7 +57,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.whatsapp,
         Arc::new(PublicUrlStorage::new(config.storage)),
     );
-    let router = http::router(pool, auth, config.dev_actor);
+    tokio::spawn(auth::send_notices(auth.clone()));
+    tokio::spawn(auth::clean_up(auth.clone()));
+    let router = http::router(pool, auth);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

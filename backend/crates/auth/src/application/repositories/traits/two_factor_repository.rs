@@ -3,7 +3,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
 
 #[async_trait]
 pub trait TwoFactorRepository: Send + Sync {
@@ -22,6 +22,7 @@ pub trait TwoFactorRepository: Send + Sync {
         recovery_codes: &[RecoveryCode],
         now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError>;
 
     async fn consume(
@@ -38,5 +39,6 @@ pub trait TwoFactorRepository: Send + Sync {
         factor: SecondFactor,
         now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError>;
 }

@@ -2,6 +2,7 @@ mod contact_change;
 mod invitation;
 mod marketing_consent;
 mod member;
+mod notice;
 mod password_recovery;
 mod profile;
 mod profile_steps;
@@ -10,20 +11,21 @@ mod sign_up;
 mod two_factor;
 mod user;
 mod verification_code;
+mod workspace;
 
 pub use contact_change::ContactChange;
-pub use marketing_consent::MarketingConsent;
-mod workspace;
+pub use marketing_consent::{MARKETING_CONSENT_VERSION, MarketingConsent};
 
 pub use invitation::{INVITATION_LIFETIME, Invitation, InvitationData};
 pub use member::{Member, MemberData};
+pub use notice::{Notice, NoticeKind};
 pub use password_recovery::PasswordRecovery;
 pub use profile::{Profile, ProfileData, Registration, StoredFile};
 pub use profile_steps::{
     BankDetails, Contact, Creci, Identification, Presentation, ServiceArea, SocialLink, StepData,
 };
 pub use session::{RefreshTokenState, Session};
-pub use sign_up::{MARKETING_CONSENT_VERSION, SignUp, SignUpData, TERMS_VERSION};
+pub use sign_up::{SignUp, SignUpData, TERMS_VERSION};
 pub use two_factor::{RecoveryCode, SecondFactor, TwoFactor};
 pub use user::{User, UserData};
 pub use verification_code::{CodeState, ResendBlock, VerificationCode, VerificationCodeData};

@@ -6,12 +6,13 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::TwoFactorRepository;
-use crate::enterprise::entities::{RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
 
 #[derive(Default)]
 struct Stored {
     rows: Vec<(TwoFactor, Option<i64>)>,
     events: Vec<OutboxEvent>,
+    notices: Vec<Notice>,
 }
 
 impl Stored {
@@ -56,6 +57,10 @@ impl InMemoryTwoFactorRepository {
     pub fn events(&self) -> Vec<OutboxEvent> {
         self.stored.lock().unwrap().events.clone()
     }
+
+    pub fn notices(&self) -> Vec<Notice> {
+        self.stored.lock().unwrap().notices.clone()
+    }
 }
 
 #[async_trait]
@@ -89,6 +94,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         recovery_codes: &[RecoveryCode],
         _now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         let pending = stored
@@ -101,6 +107,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         *row = with_codes(row, recovery_codes.to_vec());
         *last_step = Some(used_step);
         stored.events.extend(event.cloned());
+        stored.notices.push(notice.clone());
         Ok(true)
     }
 
@@ -125,6 +132,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         factor: SecondFactor,
         _now: OffsetDateTime,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         if stored.consume(id, factor).is_none() {
@@ -132,6 +140,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         }
         stored.rows.retain(|(row, _)| row.id() != id);
         stored.events.extend(event.cloned());
+        stored.notices.push(notice.clone());
         Ok(true)
     }
 }

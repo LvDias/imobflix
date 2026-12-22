@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{Actor, AuditChanges, Channel, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditChanges, Channel, Storage, UseCaseError, clock};
 
 use super::{audit, find, signed_url};
+use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::ProfileRepository;
-use crate::enterprise::value_objects::{ProfileFile, SensitiveField};
+use crate::enterprise::value_objects::{ProfileFile, RateLimit, SensitiveField};
 
 const CARD_URL_LIFETIME: Duration = Duration::from_secs(2 * 60);
 
@@ -20,13 +21,22 @@ pub struct RevealProfileFieldResponse {
 pub struct RevealProfileFieldUseCase {
     profile_repository: Arc<dyn ProfileRepository>,
     storage: Arc<dyn Storage>,
+    rate_limiter: Arc<RateLimiter>,
+    reveals_per_user: RateLimit,
 }
 
 impl RevealProfileFieldUseCase {
-    pub fn new(profile_repository: Arc<dyn ProfileRepository>, storage: Arc<dyn Storage>) -> Self {
+    pub fn new(
+        profile_repository: Arc<dyn ProfileRepository>,
+        storage: Arc<dyn Storage>,
+        rate_limiter: Arc<RateLimiter>,
+        reveals_per_user: RateLimit,
+    ) -> Self {
         Self {
             profile_repository,
             storage,
+            rate_limiter,
+            reveals_per_user,
         }
     }
 
@@ -38,6 +48,13 @@ impl RevealProfileFieldUseCase {
         if actor.channel() != Channel::Web {
             return Err(UseCaseError::Forbidden);
         }
+        let _ = self
+            .rate_limiter
+            .reserve(
+                &[(self.reveals_per_user, &actor.user_id().to_string())],
+                clock::now(),
+            )
+            .await?;
         let profile = find(&self.profile_repository, actor).await?;
         let bank = profile.bank_details();
         let value = match request.field {
@@ -71,14 +88,49 @@ impl RevealProfileFieldUseCase {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{fixture, stranger};
+    use super::super::test_support::{Fixture, fixture, stranger};
     use super::*;
+    use crate::application::limits::AuthLimits;
+    use crate::application::repositories::fakes::InMemoryRateLimitRepository;
+    use crate::test_support::secrets;
+
+    fn use_case(fixture: &Fixture) -> RevealProfileFieldUseCase {
+        RevealProfileFieldUseCase::new(
+            fixture.repository.clone(),
+            fixture.storage.clone(),
+            Arc::new(RateLimiter::new(
+                Arc::new(InMemoryRateLimitRepository::default()),
+                secrets(),
+            )),
+            AuthLimits::default().reveals_per_user,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_person_reveals_at_most_thirty_values_per_hour() {
+        let fixture = fixture();
+        let use_case = use_case(&fixture);
+        let reveal = async |actor: &Actor| {
+            let field = SensitiveField::Document;
+            use_case
+                .handle(actor, RevealProfileFieldRequest { field })
+                .await
+                .map(|_| ())
+                .map_err(|error| error.status().as_u16())
+        };
+
+        for _ in 0..30 {
+            assert_eq!(reveal(&fixture.actor).await, Ok(()));
+        }
+        assert_eq!(reveal(&fixture.actor).await, Err(429));
+        assert_eq!(fixture.audit_count(), 30);
+        assert_eq!(reveal(&stranger()).await, Err(404));
+    }
 
     #[tokio::test]
     async fn returns_the_value_and_audits_only_the_name_of_the_field() {
         let fixture = fixture();
-        let use_case =
-            RevealProfileFieldUseCase::new(fixture.repository.clone(), fixture.storage.clone());
+        let use_case = use_case(&fixture);
 
         let revealed = use_case
             .handle(
@@ -103,17 +155,16 @@ mod tests {
             .unwrap()
             .fails_to_write = true;
 
-        let error =
-            RevealProfileFieldUseCase::new(fixture.repository.clone(), fixture.storage.clone())
-                .handle(
-                    &fixture.actor,
-                    RevealProfileFieldRequest {
-                        field: SensitiveField::Document,
-                    },
-                )
-                .await
-                .err()
-                .unwrap();
+        let error = use_case(&fixture)
+            .handle(
+                &fixture.actor,
+                RevealProfileFieldRequest {
+                    field: SensitiveField::Document,
+                },
+            )
+            .await
+            .err()
+            .unwrap();
 
         assert_eq!(error.status().as_u16(), 500);
     }
@@ -128,17 +179,16 @@ mod tests {
             Channel::Mcp,
         );
 
-        let error =
-            RevealProfileFieldUseCase::new(fixture.repository.clone(), fixture.storage.clone())
-                .handle(
-                    &actor,
-                    RevealProfileFieldRequest {
-                        field: SensitiveField::Document,
-                    },
-                )
-                .await
-                .err()
-                .unwrap();
+        let error = use_case(&fixture)
+            .handle(
+                &actor,
+                RevealProfileFieldRequest {
+                    field: SensitiveField::Document,
+                },
+            )
+            .await
+            .err()
+            .unwrap();
 
         assert_eq!(error.status().as_u16(), 403);
         assert_eq!(fixture.audit_count(), 0);
@@ -147,8 +197,7 @@ mod tests {
     #[tokio::test]
     async fn an_empty_field_or_another_person_is_404_without_audit() {
         let fixture = fixture();
-        let use_case =
-            RevealProfileFieldUseCase::new(fixture.repository.clone(), fixture.storage.clone());
+        let use_case = use_case(&fixture);
         for (actor, field) in [
             (fixture.actor.clone(), SensitiveField::PixKey),
             (fixture.actor.clone(), SensitiveField::CreciCard),

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::InMemorySignUpRepository;
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
-use crate::enterprise::entities::{ContactChange, VerificationCode};
+use crate::enterprise::entities::{ContactChange, Notice, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel};
 
 #[async_trait]
@@ -45,6 +45,7 @@ impl ContactChangeRepository for InMemorySignUpRepository {
         change: &ContactChange,
         code: &VerificationCode,
         event: Option<&OutboxEvent>,
+        notice: &Notice,
         now: OffsetDateTime,
     ) -> Result<ContactChangeOutcome, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
@@ -90,6 +91,7 @@ impl ContactChangeRepository for InMemorySignUpRepository {
             }
         }
         stored.audits.extend(event.cloned());
+        stored.notices.push(notice.clone());
         Ok(ContactChangeOutcome::Changed)
     }
 }

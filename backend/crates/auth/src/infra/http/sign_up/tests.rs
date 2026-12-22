@@ -123,7 +123,8 @@ fn sign_up_body(email: &str, phone: &str) -> Value {
         "email": email,
         "phone": phone,
         "password": "senhalonga1!",
-        "terms": true
+        "terms": true,
+        "terms_version": "0.1"
     })
 }
 
@@ -227,6 +228,11 @@ async fn a_missing_field_returns_422_on_itself(pool: PgPool) {
         let reply = api.call("POST", "/sign-ups", "", body).await;
         assert_eq!(reply.status, 422);
         assert_eq!(reply.body["error"]["field"], field);
+    }
+    for version in [json!(""), json!("0.0"), Value::Null] {
+        let mut body = sign_up_body("ana@example.com", "62900000000");
+        body["terms_version"] = version;
+        assert_eq!(api.call("POST", "/sign-ups", "", body).await.status, 422);
     }
     let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.users")
         .fetch_one(&pool)
@@ -473,6 +479,10 @@ async fn marketing_consent_is_optional_dated_and_revocable(pool: PgPool) {
     let api = Api::new(&pool);
     let mut body = sign_up_body("ana@example.com", "62900000000");
     body["marketing_consent"] = json!(true);
+    let outdated = api.call("POST", "/sign-ups", "", body.clone()).await;
+    assert_eq!(outdated.status, 422);
+    assert_eq!(outdated.body["error"]["field"], "marketing_consent");
+    body["marketing_consent_version"] = json!("0.1");
     api.call("POST", "/sign-ups", "", body).await;
     api.sign_up("bia@example.com", "62900000001").await;
     let users: Vec<(Uuid, bool, bool)> = sqlx::query_as(
@@ -511,7 +521,14 @@ async fn marketing_consent_is_optional_dated_and_revocable(pool: PgPool) {
     .await
     .unwrap();
     assert!(kept);
-    let given = send(signed_in(1), "PUT", path, "", json!({ "granted": true })).await;
+    let given = send(
+        signed_in(1),
+        "PUT",
+        path,
+        "",
+        json!({ "granted": true, "version": "0.1" }),
+    )
+    .await;
     assert_eq!(given.body["data"]["granted"], true);
     let missing = send(signed_in(1), "PUT", path, "", json!({})).await;
     assert_eq!(missing.status, 422);
@@ -537,7 +554,7 @@ async fn revoking_inside_a_workspace_is_audited_only_in_that_workspace(pool: PgP
             session_id: Uuid::now_v7(),
         }));
     for granted in [true, true, false] {
-        let body = json!({ "granted": granted });
+        let body = json!({ "granted": granted, "version": "0.1" });
         let reply = send(router.clone(), "PUT", "/marketing-consent", "", body).await;
         assert_eq!(reply.status, 200);
     }

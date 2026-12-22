@@ -18,9 +18,14 @@ impl PostgresRateLimitRepository {
 
 #[async_trait]
 impl RateLimitRepository for PostgresRateLimitRepository {
-    async fn admit_all(&self, hits: &[LimitHit], now: OffsetDateTime) -> Result<(), UseCaseError> {
+    async fn admit_all(
+        &self,
+        hits: &[LimitHit],
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let mut refusals = Vec::new();
+        let mut is_last = false;
         for hit in hits {
             let stored: Vec<OffsetDateTime> = sqlx::query_scalar(
                 "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES ($1, $2, '{}') \
@@ -32,6 +37,7 @@ impl RateLimitRepository for PostgresRateLimitRepository {
             .await?;
             match hit.limit.admit(&stored, now) {
                 Ok(admitted) => {
+                    is_last |= admitted.len() >= hit.limit.max;
                     sqlx::query(
                         "UPDATE auth.rate_limits SET hits = $3 WHERE scope = $1 AND subject_hash = $2",
                     )
@@ -46,7 +52,7 @@ impl RateLimitRepository for PostgresRateLimitRepository {
         }
         longest_wait(refusals)?;
         tx.commit().await?;
-        Ok(())
+        Ok(is_last)
     }
 
     async fn release_all(&self, hits: &[LimitHit], at: OffsetDateTime) -> Result<(), UseCaseError> {

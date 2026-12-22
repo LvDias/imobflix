@@ -12,8 +12,10 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::application::gateways::{EmailMessage, InMemoryEmailGateway, InMemoryWhatsAppGateway};
+use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::enterprise::value_objects::{RateLimit, Role};
 use crate::infra::http::{protect, router as auth_router};
+use crate::infra::jobs::notices;
 use crate::test_support::{code_in, context, insert_member, insert_user, insert_workspace};
 
 const PASSWORD: &str = "senhalonga1!";
@@ -24,6 +26,7 @@ struct Client {
     router: Router,
     emails: Arc<InMemoryEmailGateway>,
     whatsapp: Arc<InMemoryWhatsAppGateway>,
+    notices: Arc<SendDueNoticesUseCase>,
 }
 
 struct Reply {
@@ -61,6 +64,7 @@ impl Client {
         adjust(&mut context);
         Self {
             router: protect(auth_router(context.clone()), &context),
+            notices: Arc::new(notices(&context)),
             emails,
             whatsapp,
         }
@@ -160,6 +164,7 @@ impl Client {
 
     async fn notice(&self, subject: &str) -> EmailMessage {
         for _ in 0..500 {
+            self.notices.handle().await.unwrap();
             let mut notices = self.emails.sent();
             notices.retain(|message| message.subject == subject);
             if let Some(notice) = notices.pop() {
@@ -346,7 +351,7 @@ async fn phone_codes_share_the_daily_spending_ceiling_with_sign_up(pool: PgPool)
     let cookies = client.sign_in("ana@example.com").await.cookies;
     let sign_up = json!({
         "name": "Pessoa Inventada", "email": "caio@example.com", "phone": "62900000003",
-        "password": PASSWORD, "terms": true
+        "password": PASSWORD, "terms": true, "terms_version": "0.1"
     });
     let signed_up = client
         .send("POST", "/sign-ups", "", SAME_ORIGIN, sign_up)

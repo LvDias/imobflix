@@ -2,7 +2,6 @@ pub mod confirm;
 pub mod resend_code;
 #[cfg(test)]
 mod scenario;
-pub mod send_notice;
 pub mod start;
 
 use shared_kernel::{SignedInUser, UseCaseError, clock};
@@ -11,18 +10,12 @@ use time::OffsetDateTime;
 use super::sign_up::code_delivery::CodeDelivery;
 use crate::application::repositories::traits::ContactChangeRepository;
 use crate::enterprise::entities::ContactChange;
-use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email};
+use crate::enterprise::value_objects::{ContactAddress, ContactChannel};
 
 pub struct PendingContactChange {
     pub address: String,
     pub code_expires_at: Option<OffsetDateTime>,
     pub resend_at: Option<OffsetDateTime>,
-}
-
-pub struct ChangedContact {
-    pub channel: ContactChannel,
-    pub notified_email: Email,
-    pub at: OffsetDateTime,
 }
 
 async fn open_change(

@@ -9,6 +9,7 @@ use crate::application::repositories::traits::{
     MembershipRepository, TwoFactorRepository, UserRepository,
 };
 use crate::application::two_factor_codes::TwoFactorCodes;
+use crate::enterprise::entities::{Notice, NoticeKind};
 
 pub struct DisableTwoFactorRequest {
     pub current_password: String,
@@ -72,11 +73,17 @@ impl DisableTwoFactorUseCase {
             Err(error) => return Err(error),
         };
         let reservation = self.codes.reserve_attempt(user.id(), now).await?;
+        let refusal = || {
+            self.codes
+                .refuse_attempt(&user, &reservation, now, refused())
+        };
         let factor = self
             .codes
             .find(&two_factor, &request.code, now)?
-            .filter(|_| password_matches)
-            .ok_or_else(refused)?;
+            .filter(|_| password_matches);
+        let Some(factor) = factor else {
+            return Err(refusal().await);
+        };
         let event = two_factor_event(
             self.membership_repository.as_ref(),
             "deleted",
@@ -87,10 +94,16 @@ impl DisableTwoFactorUseCase {
         .await?;
         if !self
             .two_factor_repository
-            .disable(two_factor.id(), factor, now, event.as_ref())
+            .disable(
+                two_factor.id(),
+                factor,
+                now,
+                event.as_ref(),
+                &Notice::new(&user, NoticeKind::TwoFactorDisabled, now),
+            )
             .await?
         {
-            return Err(refused());
+            return Err(refusal().await);
         }
         self.codes.release_attempt(reservation).await?;
         Ok(DisableTwoFactorResponse {
@@ -135,6 +148,16 @@ mod tests {
         assert!(!disabled.data.enabled);
         assert!(fixture.stored().await.is_none());
         assert_eq!(fixture.two_factors.events()[1].payload["action"], "deleted");
+        let kinds: Vec<NoticeKind> = fixture
+            .two_factors
+            .notices()
+            .iter()
+            .map(|notice| notice.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            [NoticeKind::TwoFactorEnabled, NoticeKind::TwoFactorDisabled]
+        );
         assert!(matches!(
             fixture.try_disable(PASSWORD, &right_code).await.err(),
             Some(UseCaseError::Conflict(_))

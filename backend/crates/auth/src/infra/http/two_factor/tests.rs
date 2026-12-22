@@ -419,3 +419,93 @@ async fn wrong_codes_during_the_setup_are_limited_and_a_new_secret_does_not_rese
     let status = browser.get("/two-factor").await;
     assert_eq!(status.body["data"]["enabled"], false);
 }
+
+async fn notice_kinds(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("SELECT kind FROM auth.notices ORDER BY occurred_at, id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn turning_it_on_and_off_and_a_block_each_leave_one_notice(pool: PgPool) {
+    let mut enabled = enable(&pool).await;
+    assert_eq!(notice_kinds(&pool).await, ["two_factor_enabled"]);
+    let mut browser = at_second_step(&pool).await;
+    for _ in 0..7 {
+        verify(&mut browser, "abc").await;
+    }
+    let expected = ["two_factor_enabled", "second_step_blocked"];
+    assert_eq!(notice_kinds(&pool).await, expected);
+
+    sqlx::query("DELETE FROM auth.rate_limits WHERE scope = 'wrong_second_factors_per_user'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for _ in 0..5 {
+        assert_eq!(verify(&mut browser, "abc").await.status, 422);
+    }
+    assert_eq!(notice_kinds(&pool).await, expected);
+
+    sqlx::query("DELETE FROM auth.rate_limits")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let body = json!({ "current_password": PASSWORD, "code": enabled.next_code() });
+    let disabled = post(&mut enabled.browser, "/two-factor/disable", body).await;
+    assert_eq!(disabled.status, 200);
+    assert_eq!(notice_kinds(&pool).await[2..], ["two_factor_disabled"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_client_that_disconnects_cannot_suppress_the_block_notice(pool: PgPool) {
+    enable(&pool).await;
+    let mut browser = at_second_step(&pool).await;
+    for _ in 0..4 {
+        verify(&mut browser, "abc").await;
+    }
+    let mut lock = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE auth.notices IN EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+    let request = tokio::spawn(async move { verify(&mut browser, "abc").await.status });
+    loop {
+        let is_waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(&mut *lock)
+        .await
+        .unwrap();
+        if is_waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
+    lock.rollback().await.unwrap();
+
+    for _ in 0..200 {
+        if notice_kinds(&pool).await.len() == 2 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the notice was not saved");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_opened_invitation_survives_the_second_step(pool: PgPool) {
+    let enabled = enable(&pool).await;
+    let mut browser = Browser::new(&pool);
+    let invitation = ("__Host-invitation".to_string(), "opened".to_string());
+    browser.cookies.push(invitation);
+
+    browser.sign_in(EMAIL, PASSWORD).await;
+    let verified = verify(&mut browser, &enabled.next_code()).await;
+
+    assert_eq!(verified.status, 200);
+    assert_eq!(browser.cookie("invitation"), Some("opened"));
+}

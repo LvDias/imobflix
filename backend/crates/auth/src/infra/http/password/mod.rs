@@ -9,7 +9,6 @@ use serde::Deserialize;
 use shared_kernel::{ErrorBody, SignedInUser, UseCaseError};
 use utoipa::{OpenApi, ToSchema};
 
-use crate::application::usecases::password::ChangedPassword;
 use crate::application::usecases::password::change::{
     ChangePasswordRequest, ChangePasswordUseCase,
 };
@@ -17,9 +16,6 @@ use crate::application::usecases::password::request_recovery::{
     RequestPasswordRecoveryRequest, RequestPasswordRecoveryUseCase,
 };
 use crate::application::usecases::password::reset::{ResetPasswordRequest, ResetPasswordUseCase};
-use crate::application::usecases::password::send_change_notice::{
-    SendChangeNoticeRequest, SendChangeNoticeUseCase,
-};
 use crate::application::usecases::password::send_recovery_link::{
     SendRecoveryLinkRequest, SendRecoveryLinkUseCase,
 };
@@ -43,21 +39,6 @@ struct PasswordState {
     request_recovery: Arc<RequestPasswordRecoveryUseCase>,
     send_recovery_link: Arc<SendRecoveryLinkUseCase>,
     reset: Arc<ResetPasswordUseCase>,
-    send_change_notice: Arc<SendChangeNoticeUseCase>,
-}
-
-impl PasswordState {
-    fn notify(self, changed: ChangedPassword) {
-        tokio::spawn(async move {
-            let sent = self
-                .send_change_notice
-                .handle(SendChangeNoticeRequest { changed })
-                .await;
-            if let Err(error) = sent {
-                tracing::error!(%error, "password change notice was not sent");
-            }
-        });
-    }
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -82,10 +63,6 @@ pub fn router(context: &AuthContext) -> Router {
             password_repository: passwords.clone(),
             email_gateway: context.email_gateway.clone(),
             secrets: context.secrets.clone(),
-            web_url: context.config.web_url.clone(),
-        }),
-        send_change_notice: Arc::new(SendChangeNoticeUseCase {
-            email_gateway: context.email_gateway.clone(),
             web_url: context.config.web_url.clone(),
         }),
         reset: Arc::new(ResetPasswordUseCase {
@@ -147,7 +124,7 @@ async fn change_password(
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
     finish_even_if_disconnected(async move {
-        let response = state
+        state
             .change
             .handle(
                 &user,
@@ -157,9 +134,7 @@ async fn change_password(
                     ip_subject: client_ip.limit_subject(),
                 },
             )
-            .await?;
-        state.notify(response.data);
-        Ok(())
+            .await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -227,15 +202,13 @@ async fn reset_password(
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
     finish_even_if_disconnected(async move {
-        let response = state
+        state
             .reset
             .handle(ResetPasswordRequest {
                 token: body.token,
                 password: body.password,
             })
-            .await?;
-        state.notify(response.data);
-        Ok(())
+            .await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

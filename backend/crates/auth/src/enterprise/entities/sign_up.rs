@@ -2,10 +2,10 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::MarketingConsent;
 use crate::enterprise::value_objects::{Email, Phone, refuse_disposable};
 
 pub const TERMS_VERSION: &str = "0.1";
-pub const MARKETING_CONSENT_VERSION: &str = "0.1";
 
 const MAX_NAME_CHARS: usize = 120;
 
@@ -14,7 +14,9 @@ pub struct SignUpData<'a> {
     pub email: &'a str,
     pub phone: &'a str,
     pub terms: bool,
+    pub terms_version: &'a str,
     pub marketing_consent: bool,
+    pub marketing_consent_version: &'a str,
 }
 
 pub struct SignUp {
@@ -46,6 +48,15 @@ impl SignUp {
                 "terms",
                 "Para continuar, aceite os termos.",
             ));
+        }
+        if data.terms_version != TERMS_VERSION {
+            return Err(UseCaseError::validation(
+                "terms",
+                "Os termos mudaram. Atualize a página, leia de novo e aceite.",
+            ));
+        }
+        if data.marketing_consent {
+            MarketingConsent::check_version(data.marketing_consent_version)?;
         }
         Ok(Self {
             id: Uuid::now_v7(),
@@ -87,6 +98,7 @@ mod tests {
     use shared_kernel::clock;
 
     use super::*;
+    use crate::enterprise::entities::MARKETING_CONSENT_VERSION;
 
     fn data() -> SignUpData<'static> {
         SignUpData {
@@ -94,7 +106,9 @@ mod tests {
             email: "Ana@Example.com",
             phone: "(62) 90000-0000",
             terms: true,
+            terms_version: "0.1",
             marketing_consent: false,
+            marketing_consent_version: "",
         }
     }
 
@@ -158,6 +172,35 @@ mod tests {
                 },
                 "terms",
             ),
+            (
+                SignUpData {
+                    terms_version: "0.0",
+                    ..data()
+                },
+                "terms",
+            ),
+            (
+                SignUpData {
+                    terms_version: "",
+                    ..data()
+                },
+                "terms",
+            ),
+            (
+                SignUpData {
+                    marketing_consent: true,
+                    marketing_consent_version: "0.0",
+                    ..data()
+                },
+                "marketing_consent",
+            ),
+            (
+                SignUpData {
+                    marketing_consent: true,
+                    ..data()
+                },
+                "marketing_consent",
+            ),
         ] {
             let error = SignUp::new(invalid, clock::now()).err().unwrap();
             assert_eq!(error.status().as_u16(), 422);
@@ -168,6 +211,8 @@ mod tests {
     #[test]
     fn the_accepted_version_is_the_one_shown_on_the_legal_pages() {
         let legal = include_str!("../../../../../../frontend/lib/legal.ts");
-        assert!(legal.contains(&format!("number: \"{TERMS_VERSION}\"")));
+        for version in [TERMS_VERSION, MARKETING_CONSENT_VERSION] {
+            assert!(legal.contains(&format!("number: \"{version}\"")));
+        }
     }
 }

@@ -7,6 +7,7 @@ use crate::enterprise::entities::MarketingConsent;
 
 pub struct UpdateMarketingConsentRequest {
     pub granted: bool,
+    pub version: String,
 }
 
 pub struct UpdateMarketingConsentResponse {
@@ -28,6 +29,9 @@ impl UpdateMarketingConsentUseCase {
         actor: Option<&Actor>,
         request: UpdateMarketingConsentRequest,
     ) -> Result<UpdateMarketingConsentResponse, UseCaseError> {
+        if request.granted {
+            MarketingConsent::check_version(&request.version)?;
+        }
         let audit = actor
             .map(|actor| {
                 AuditEntry::new(
@@ -71,7 +75,14 @@ mod tests {
         let actor = Actor::new(user.user_id, Uuid::now_v7(), vec![], Channel::Web);
         let update = async |actor: Option<&Actor>, granted| {
             use_case
-                .handle(&user, actor, UpdateMarketingConsentRequest { granted })
+                .handle(
+                    &user,
+                    actor,
+                    UpdateMarketingConsentRequest {
+                        granted,
+                        version: if granted { "0.1" } else { "" }.into(),
+                    },
+                )
                 .await
                 .unwrap()
                 .data
@@ -82,6 +93,18 @@ mod tests {
         assert!(update(Some(&actor), false).await.is_none());
         assert!(update(Some(&actor), false).await.is_none());
 
+        for version in ["", "0.0"] {
+            let request = UpdateMarketingConsentRequest {
+                granted: true,
+                version: version.into(),
+            };
+            let refused = use_case.handle(&user, Some(&actor), request).await;
+            let error = refused.err().unwrap();
+            assert_eq!(
+                error.body().error.field.as_deref(),
+                Some("marketing_consent")
+            );
+        }
         let audits = repository.audits();
         assert_eq!(audits.len(), 1);
         assert_eq!(audits[0].workspace_id, actor.workspace_id());

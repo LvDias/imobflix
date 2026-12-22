@@ -233,7 +233,6 @@ impl ProfileRepository for PostgresProfileRepository {
         .transpose()?
         .unwrap_or_default();
         Ok(Some(Profile::restore(
-            user_id,
             Registration {
                 name: registration.name,
                 holder_document: document(

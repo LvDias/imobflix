@@ -2,22 +2,19 @@ use std::sync::Arc;
 
 use shared_kernel::{SignedInUser, UseCaseError, clock};
 
-use super::{ChangedPassword, password_event};
+use super::password_event;
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::ports::PasswordHasher;
 use crate::application::repositories::traits::{
     MembershipRepository, NewPassword, PasswordRepository, UserRepository,
 };
+use crate::enterprise::entities::{Notice, NoticeKind};
 use crate::enterprise::value_objects::Password;
 
 pub struct ChangePasswordRequest {
     pub current_password: String,
     pub password: String,
     pub ip_subject: String,
-}
-
-pub struct ChangePasswordResponse {
-    pub data: ChangedPassword,
 }
 
 pub struct ChangePasswordUseCase {
@@ -33,7 +30,7 @@ impl ChangePasswordUseCase {
         &self,
         signed_in: &SignedInUser,
         request: ChangePasswordRequest,
-    ) -> Result<ChangePasswordResponse, UseCaseError> {
+    ) -> Result<(), UseCaseError> {
         let password = Password::new(request.password)?;
         let user = self
             .user_repository
@@ -54,6 +51,7 @@ impl ChangePasswordUseCase {
                     user_id: user.id(),
                     password_hash: &password_hash,
                     event: event.as_ref(),
+                    notice: &Notice::new(&user, NoticeKind::PasswordChanged, now),
                     now,
                 },
                 user.password_hash(),
@@ -63,12 +61,7 @@ impl ChangePasswordUseCase {
         if !changed {
             return Err(CurrentPasswordCheck::wrong());
         }
-        Ok(ChangePasswordResponse {
-            data: ChangedPassword {
-                email: user.email().clone(),
-                at: now,
-            },
-        })
+        Ok(())
     }
 }
 
@@ -141,6 +134,10 @@ mod tests {
                 kept_session_id: Some(signed_in.session_id),
             }]
         );
+        let notices = &passwords.stored().notices;
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].kind, NoticeKind::PasswordChanged);
+        assert_eq!(notices[0].recipient, "ana@example.com");
     }
 
     #[tokio::test]
@@ -158,5 +155,6 @@ mod tests {
             assert_eq!(error.body().error.field.as_deref(), Some(expected));
         }
         assert!(passwords.stored().replaced.is_empty());
+        assert!(passwords.stored().notices.is_empty());
     }
 }

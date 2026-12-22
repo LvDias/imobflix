@@ -1,6 +1,6 @@
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::http::{Request, Response, StatusCode, header};
+use axum::http::{Request, Response, header};
 use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use shared_kernel::clock;
@@ -604,12 +604,4 @@ async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPoo
             assert_eq!(body["error"]["code"], code, "{method} {path}");
         }
     }
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn responses_are_never_cached(pool: PgPool) {
-    let (ana, _) = ana_and_bia(&pool).await;
-    let response = ana.response("GET", "/profile", Body::empty()).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
 }

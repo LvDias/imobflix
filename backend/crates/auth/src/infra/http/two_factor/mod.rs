@@ -32,6 +32,7 @@ use crate::infra::database::{
 };
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
+use crate::infra::http::finish_even_if_disconnected;
 use crate::infra::http::session_cookies::session_cookies;
 
 #[cfg(test)]
@@ -71,6 +72,7 @@ pub fn router(context: &AuthContext) -> Router {
             codes.clone(),
         )),
         confirm: Arc::new(ConfirmTwoFactorUseCase::new(
+            users.clone(),
             two_factors.clone(),
             memberships.clone(),
             codes.clone(),
@@ -252,10 +254,13 @@ async fn confirm_two_factor(
     body: Result<Json<TwoFactorCodeBody>, JsonRejection>,
 ) -> Result<Json<RecoveryCodesResponseBody>, UseCaseError> {
     let Json(body) = body?;
-    let response = state
-        .confirm
-        .handle(&user, ConfirmTwoFactorRequest { code: body.code })
-        .await?;
+    let response = finish_even_if_disconnected(async move {
+        state
+            .confirm
+            .handle(&user, ConfirmTwoFactorRequest { code: body.code })
+            .await
+    })
+    .await?;
     Ok(Json(RecoveryCodesResponseBody {
         data: RecoveryCodesDto {
             recovery_codes: response.data,
@@ -285,17 +290,15 @@ async fn disable_two_factor(
     body: Result<Json<DisableTwoFactorBody>, JsonRejection>,
 ) -> Result<Json<TwoFactorResponseBody>, UseCaseError> {
     let Json(body) = body?;
-    let response = state
-        .disable
-        .handle(
-            &user,
-            DisableTwoFactorRequest {
-                current_password: body.current_password,
-                code: body.code,
-                ip_subject: client_ip.limit_subject(),
-            },
-        )
-        .await?;
+    let response = finish_even_if_disconnected(async move {
+        let request = DisableTwoFactorRequest {
+            current_password: body.current_password,
+            code: body.code,
+            ip_subject: client_ip.limit_subject(),
+        };
+        state.disable.handle(&user, request).await
+    })
+    .await?;
     Ok(Json(response.data.into()))
 }
 
@@ -323,16 +326,17 @@ async fn verify_second_step(
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let verified = state
-        .verify_second_step
-        .handle(VerifySecondStepRequest {
-            token: read_cookie(&headers, SECOND_STEP.cookie)
-                .unwrap_or_default()
-                .to_string(),
-            code: body.code,
-            user_agent: user_agent.to_string(),
-        })
-        .await;
+    let request = VerifySecondStepRequest {
+        token: read_cookie(&headers, SECOND_STEP.cookie)
+            .unwrap_or_default()
+            .to_string(),
+        code: body.code,
+        user_agent: user_agent.to_string(),
+    };
+    let keys = state.keys.clone();
+    let verified =
+        finish_even_if_disconnected(async move { state.verify_second_step.handle(request).await })
+            .await;
     let clear_second_step = AppendHeaders([(
         header::SET_COOKIE,
         set_cookie(SECOND_STEP.cookie, "", Duration::ZERO)?,
@@ -345,7 +349,7 @@ async fn verify_second_step(
         Err(error) => return Err(error),
     };
     let cookies = session_cookies(
-        &state.keys,
+        &keys,
         &response.data.session,
         Some(&response.data.refresh_token),
         clock::now(),

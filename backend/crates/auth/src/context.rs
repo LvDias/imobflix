@@ -13,12 +13,13 @@ use crate::application::rate_limiter::RateLimiter;
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
+use crate::enterprise::value_objects::Email;
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    PostgresMembershipRepository, PostgresRateLimitRepository, PostgresSessionRepository,
-    PostgresSignUpRepository, PostgresUserRepository,
+    PostgresMembershipRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
+    PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -30,6 +31,7 @@ pub struct AuthConfig {
     pub evolution_webhook_key: Option<String>,
     pub phone_code_budget: PhoneCodeBudget,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 #[derive(Clone)]
@@ -96,6 +98,7 @@ impl AuthContext {
             Arc::new(AwsLcTotp),
             self.rate_limiter.clone(),
             self.config.limits.clone(),
+            Arc::new(PostgresNoticeRepository::new(self.pool.clone())),
         )
     }
 

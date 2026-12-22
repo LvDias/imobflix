@@ -8,14 +8,30 @@ macro_rules! text_enum {
         }
 
         impl $name {
-            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
-
             pub fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$variant => $text),+
                 }
             }
+        }
+    };
+}
 
+macro_rules! listed_enum {
+    ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
+        text_enum!($name { $($variant => $text),+ });
+
+        impl $name {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+        }
+    };
+}
+
+macro_rules! chosen_enum {
+    ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
+        listed_enum!($name { $($variant => $text),+ });
+
+        impl $name {
             pub fn parse(field: &str, value: &str) -> Result<Self, UseCaseError> {
                 Self::ALL
                     .iter()
@@ -25,7 +41,15 @@ macro_rules! text_enum {
                         UseCaseError::validation(field, "Escolha uma opção da lista.")
                     })
             }
+        }
+    };
+}
 
+macro_rules! optional_enum {
+    ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
+        chosen_enum!($name { $($variant => $text),+ });
+
+        impl $name {
             pub fn parse_optional(
                 field: &str,
                 value: Option<String>,
@@ -39,25 +63,25 @@ macro_rules! text_enum {
     };
 }
 
-text_enum!(CreciType {
+optional_enum!(CreciType {
     Individual => "individual",
     Company => "company",
     Secondary => "secondary",
     Intern => "intern",
 });
 
-text_enum!(CreciStatus {
+optional_enum!(CreciStatus {
     Active => "active",
     Suspended => "suspended",
     Cancelled => "cancelled",
 });
 
-text_enum!(AccountType {
+optional_enum!(AccountType {
     Checking => "checking",
     Savings => "savings",
 });
 
-text_enum!(PixKeyType {
+optional_enum!(PixKeyType {
     Cpf => "cpf",
     Cnpj => "cnpj",
     Email => "email",
@@ -65,7 +89,7 @@ text_enum!(PixKeyType {
     Random => "random",
 });
 
-text_enum!(ProfileStep {
+listed_enum!(ProfileStep {
     Identification => "identification",
     Creci => "creci",
     Contact => "contact",
@@ -80,7 +104,7 @@ text_enum!(StepStatus {
     Complete => "complete",
 });
 
-text_enum!(PublishingItem {
+listed_enum!(PublishingItem {
     Document => "document",
     Creci => "creci",
     Photo => "photo",
@@ -93,7 +117,7 @@ text_enum!(ProfileFile {
     CreciCard => "creci_card",
 });
 
-text_enum!(SensitiveField {
+chosen_enum!(SensitiveField {
     Document => "document",
     CreciCard => "creci_card",
     BankName => "bank_name",

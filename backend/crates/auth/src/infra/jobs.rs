@@ -1,0 +1,112 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::sleep;
+
+use crate::application::usecases::cleanup::run::RunCleanupUseCase;
+use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
+use crate::context::AuthContext;
+use crate::infra::database::{PostgresCleanupRepository, PostgresNoticeRepository};
+
+const NOTICE_INTERVAL: Duration = Duration::from_secs(1);
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+pub fn notices(context: &AuthContext) -> SendDueNoticesUseCase {
+    SendDueNoticesUseCase {
+        notice_repository: Arc::new(PostgresNoticeRepository::new(context.pool.clone())),
+        email_gateway: context.email_gateway.clone(),
+        web_url: context.config.web_url.clone(),
+        support_email: context.config.support_email.clone(),
+    }
+}
+
+pub async fn send_notices(context: AuthContext) {
+    let notices = notices(&context);
+    loop {
+        if let Err(error) = notices.handle().await {
+            tracing::error!(%error, "notices were not read, will retry");
+        }
+        sleep(NOTICE_INTERVAL).await;
+    }
+}
+
+pub async fn clean_up(context: AuthContext) {
+    let cleanup = RunCleanupUseCase {
+        cleanup_repository: Arc::new(PostgresCleanupRepository::new(context.pool.clone())),
+        storage: context.storage.clone(),
+    };
+    loop {
+        cleanup.handle().await;
+        sleep(CLEANUP_INTERVAL).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::application::gateways::InMemoryEmailGateway;
+    use crate::application::repositories::traits::{NoticeRepository, UserRepository};
+    use crate::enterprise::entities::{Notice, NoticeKind};
+    use crate::infra::database::PostgresUserRepository;
+    use crate::test_support::{context, insert_user};
+
+    async fn rows(pool: &PgPool) -> i64 {
+        sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM auth.notices) + (SELECT count(*) FROM auth.contact_changes)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn until_empty(pool: &PgPool) {
+        for _ in 0..500 {
+            if rows(pool).await == 0 {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the job did nothing");
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_notice_left_by_a_stopped_process_is_sent_by_the_next_one(pool: PgPool) {
+        let id = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let users = PostgresUserRepository::new(pool.clone());
+        let user = users.find_by_id(id).await.unwrap().unwrap();
+        let notice = Notice::new(&user, NoticeKind::PasswordChanged, clock::now());
+        let repository = PostgresNoticeRepository::new(pool.clone());
+        repository.save(&notice).await.unwrap();
+        let emails = Arc::new(InMemoryEmailGateway::default());
+        let mut context = context(pool.clone());
+        context.email_gateway = emails.clone();
+
+        let job = tokio::spawn(send_notices(context));
+        until_empty(&pool).await;
+        job.abort();
+
+        assert_eq!(emails.sent().len(), 1);
+        assert_eq!(emails.sent()[0].id, notice.id);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_cleanup_runs_as_soon_as_the_process_starts(pool: PgPool) {
+        let id = insert_user(&pool, "ana@example.com", "62900000001").await;
+        sqlx::query(
+            "INSERT INTO auth.contact_changes (user_id, channel, session_id, address, address_normalized, created_at) \
+             VALUES ($1, 'email', $1, 'a@example.com', 'a@example.com', now() - interval '25 hours')",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows(&pool).await, 1);
+
+        let job = tokio::spawn(clean_up(context(pool.clone())));
+        until_empty(&pool).await;
+        job.abort();
+    }
+}

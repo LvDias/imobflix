@@ -11,19 +11,16 @@ use utoipa::{OpenApi, ToSchema};
 
 use super::client_ip::ClientIp;
 use super::finish_even_if_disconnected;
+use crate::application::usecases::contact_change::PendingContactChange;
 use crate::application::usecases::contact_change::confirm::{
     ConfirmContactChangeRequest, ConfirmContactChangeUseCase,
 };
 use crate::application::usecases::contact_change::resend_code::{
     ResendContactCodeRequest, ResendContactCodeUseCase,
 };
-use crate::application::usecases::contact_change::send_notice::{
-    SendContactNoticeRequest, SendContactNoticeUseCase,
-};
 use crate::application::usecases::contact_change::start::{
     StartContactChangeRequest, StartContactChangeUseCase,
 };
-use crate::application::usecases::contact_change::{ChangedContact, PendingContactChange};
 use crate::application::usecases::sign_up::code_delivery::CodeFlow;
 use crate::context::AuthContext;
 use crate::enterprise::value_objects::ContactChannel;
@@ -45,7 +42,6 @@ struct UseCases {
     start: StartContactChangeUseCase,
     resend: ResendContactCodeUseCase,
     confirm: ConfirmContactChangeUseCase,
-    send_notice: SendContactNoticeUseCase,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -64,9 +60,6 @@ pub fn router(context: &AuthContext) -> Router {
         confirm: ConfirmContactChangeUseCase {
             contact_change_repository: contact_changes,
             delivery,
-        },
-        send_notice: SendContactNoticeUseCase {
-            email_gateway: context.email_gateway.clone(),
         },
     });
     Router::new()
@@ -141,18 +134,6 @@ impl From<PendingContactChange> for Json<PendingContactChangeResponse> {
             },
         })
     }
-}
-
-fn notify(use_cases: Arc<UseCases>, changed: ChangedContact) {
-    tokio::spawn(async move {
-        let sent = use_cases
-            .send_notice
-            .handle(SendContactNoticeRequest { changed })
-            .await;
-        if let Err(error) = sent {
-            tracing::error!(%error, "contact change notice was not sent");
-        }
-    });
 }
 
 #[utoipa::path(
@@ -299,7 +280,6 @@ async fn confirm_contact_change(
                 },
             )
             .await?;
-        notify(use_cases, response.changed);
         Ok(response.data)
     })
     .await?;

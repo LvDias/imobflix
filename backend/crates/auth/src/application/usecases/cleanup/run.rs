@@ -1,0 +1,155 @@
+use std::sync::Arc;
+
+use shared_kernel::{Storage, UseCaseError, clock};
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::CleanupRepository;
+use crate::enterprise::entities::{Session, StoredFile};
+
+const RATE_LIMIT_RETENTION: Duration = Duration::days(2);
+const CONTACT_CHANGE_RETENTION: Duration = Duration::DAY;
+const UNUSED_FILE_RETENTION: Duration = Duration::DAY;
+const PROFILE_FILES: &str = "profiles";
+
+pub struct RunCleanupUseCase {
+    pub cleanup_repository: Arc<dyn CleanupRepository>,
+    pub storage: Arc<dyn Storage>,
+}
+
+impl RunCleanupUseCase {
+    pub async fn handle(&self) {
+        let now = clock::now();
+        let repository = &self.cleanup_repository;
+        let (rate_limits, sessions, contact_changes, files) = tokio::join!(
+            repository.delete_rate_limits(now - RATE_LIMIT_RETENTION),
+            repository.delete_sessions(Session::idle_cutoff(now)),
+            repository.delete_contact_changes(now - CONTACT_CHANGE_RETENTION),
+            self.delete_unused_files(now - UNUSED_FILE_RETENTION),
+        );
+        for (target, result) in [
+            ("rate_limits", rate_limits),
+            ("sessions", sessions),
+            ("contact_changes", contact_changes),
+            ("profile_files", files),
+        ] {
+            if let Err(error) = result {
+                tracing::error!(target, %error, "cleanup failed, will run again");
+            }
+        }
+    }
+
+    async fn delete_unused_files(
+        &self,
+        uploaded_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let in_use = self.cleanup_repository.profile_files_in_use().await?;
+        for workspace_id in self.cleanup_repository.workspace_ids().await? {
+            for key in self.storage.list(workspace_id, PROFILE_FILES).await? {
+                let file = StoredFile { workspace_id, key };
+                let is_old = uploaded_at(&file.key).is_some_and(|at| at < uploaded_before);
+                if is_old && !in_use.contains(&file) {
+                    self.delete_file(&file).await;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_file(&self, file: &StoredFile) {
+        let deleted = self.storage.delete(file.workspace_id, &file.key).await;
+        if let Err(error) = deleted {
+            tracing::warn!(workspace_id = %file.workspace_id, key = %file.key, %error, "unused profile file was not deleted");
+        }
+    }
+}
+
+fn uploaded_at(key: &str) -> Option<OffsetDateTime> {
+    let (name, _extension) = key.rsplit_once('.')?;
+    let id = Uuid::parse_str(name.get(name.len().checked_sub(36)?..)?).ok()?;
+    let (seconds, _) = id.get_timestamp()?.to_unix();
+    OffsetDateTime::from_unix_timestamp(i64::try_from(seconds).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use shared_kernel::InMemoryStorage;
+    use uuid::{NoContext, Timestamp};
+
+    use super::*;
+    use crate::application::repositories::fakes::InMemoryCleanupRepository;
+
+    fn key(owner: Uuid, age: Duration) -> String {
+        let seconds = (clock::now() - age).unix_timestamp().unsigned_abs();
+        let id = Uuid::new_v7(Timestamp::from_unix(NoContext, seconds, 0));
+        format!("profiles/{owner}/photo-{id}.jpg")
+    }
+
+    #[tokio::test]
+    async fn only_old_profile_files_nobody_uses_are_deleted() {
+        let [workspace_id, other, owner] = [(); 3].map(|()| Uuid::now_v7());
+        let old = Duration::hours(25);
+        let used = key(owner, old);
+        let same_key_elsewhere = used.clone();
+        let unused = key(owner, old);
+        let recent = key(owner, Duration::hours(23));
+        let unnamed = format!("profiles/{owner}/photo.jpg");
+        let property = key(owner, old).replace("profiles/", "properties/");
+        let storage = Arc::new(InMemoryStorage::default());
+        for (workspace_id, key) in [
+            (workspace_id, &used),
+            (workspace_id, &unused),
+            (workspace_id, &recent),
+            (workspace_id, &unnamed),
+            (workspace_id, &property),
+            (other, &same_key_elsewhere),
+        ] {
+            let stored = storage.put(workspace_id, key, vec![1], "image/jpeg");
+            stored.await.unwrap();
+        }
+        let use_case = RunCleanupUseCase {
+            cleanup_repository: Arc::new(InMemoryCleanupRepository {
+                workspace_ids: vec![workspace_id, other],
+                files_in_use: HashSet::from([StoredFile {
+                    workspace_id,
+                    key: used.clone(),
+                }]),
+                ..InMemoryCleanupRepository::default()
+            }),
+            storage: storage.clone(),
+        };
+
+        use_case.handle().await;
+
+        for key in [&used, &recent, &unnamed, &property] {
+            assert!(storage.get(workspace_id, key).is_some(), "{key}");
+        }
+        assert!(storage.get(workspace_id, &unused).is_none());
+        assert!(storage.get(other, &same_key_elsewhere).is_none());
+    }
+
+    #[tokio::test]
+    async fn each_table_has_its_retention_and_one_failure_does_not_stop_the_others() {
+        let repository = Arc::new(InMemoryCleanupRepository {
+            fails_on_rate_limits: true,
+            ..InMemoryCleanupRepository::default()
+        });
+        let use_case = RunCleanupUseCase {
+            cleanup_repository: repository.clone(),
+            storage: Arc::new(InMemoryStorage::default()),
+        };
+
+        use_case.handle().await;
+
+        let days: Vec<(&str, i64)> = repository
+            .cutoffs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(table, cutoff)| (*table, (clock::now() - *cutoff).whole_days()))
+            .collect();
+        assert_eq!(days, [("sessions", 30), ("contact_changes", 1)]);
+    }
+}

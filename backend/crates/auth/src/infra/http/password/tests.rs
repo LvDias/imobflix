@@ -12,8 +12,10 @@ use uuid::Uuid;
 
 use super::*;
 use crate::application::gateways::{EmailMessage, InMemoryEmailGateway};
+use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
+use crate::infra::jobs::notices;
 use crate::test_support::{
     context, insert_member, insert_unverified_user, insert_user, insert_workspace,
 };
@@ -25,6 +27,7 @@ const NEW: &str = "outrasenha2?";
 struct Client {
     router: Router,
     emails: Arc<InMemoryEmailGateway>,
+    notices: Arc<SendDueNoticesUseCase>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -41,6 +44,7 @@ impl Client {
         context.email_gateway = emails.clone();
         Self {
             router: protect(auth_router(context.clone()), &context),
+            notices: Arc::new(notices(&context)),
             emails,
         }
     }
@@ -115,6 +119,7 @@ impl Client {
     async fn notices(&self, expected: usize) -> Vec<EmailMessage> {
         let mut notices = Vec::new();
         for _ in 0..500 {
+            self.notices.handle().await.unwrap();
             notices = self.emails.sent();
             notices.retain(|message| message.subject == "Sua senha foi alterada");
             if notices.len() >= expected {
@@ -519,4 +524,26 @@ async fn a_client_that_disconnects_during_the_commit_still_causes_one_notice(poo
 
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(client.notices(2).await.len(), 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_reset_does_not_turn_two_step_verification_off(pool: PgPool) {
+    let ana = database(&pool).await;
+    let client = Client::new(&pool);
+    sqlx::query(
+        "INSERT INTO auth.two_factors (id, user_id, encrypted_secret, created_at, enabled_at, last_used_step) \
+         VALUES ($1, $2, 'x', now(), now(), 0)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let token = client.recovery_token().await;
+    assert_eq!(client.reset(&token, NEW).await.status, 204);
+
+    let reply = client.sign_in(NEW).await;
+
+    assert_eq!(reply.body["data"]["status"], "second_step_required");
+    assert!(!client.is_signed_in(&reply.cookies).await);
 }

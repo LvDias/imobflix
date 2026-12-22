@@ -49,7 +49,8 @@ mod tests {
             .await
             .unwrap()
             .data;
-        assert_eq!(own.profile.user_id(), fixture.actor.user_id());
+        let name = &own.profile.identification().full_name;
+        assert_eq!(name.as_deref(), Some("Ana Inventada"));
         assert_eq!(own.photo_url, None);
 
         let error = use_case

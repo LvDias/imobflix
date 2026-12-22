@@ -5,10 +5,9 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::Response;
+use axum::http::StatusCode;
 use axum::routing::{get, post, put};
-use axum::{Json, Router, middleware};
+use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::OpenApi;
 
@@ -74,6 +73,8 @@ pub fn router(context: &AuthContext) -> Router {
         reveal: Arc::new(RevealProfileFieldUseCase::new(
             repository.clone(),
             storage.clone(),
+            context.rate_limiter.clone(),
+            context.config.limits.reveals_per_user,
         )),
         upload_file: Arc::new(UploadProfileFileUseCase::new(
             repository.clone(),
@@ -99,14 +100,6 @@ pub fn router(context: &AuthContext) -> Router {
         .route("/profile/reveals", post(reveal_field))
         .merge(files)
         .with_state(state)
-        .route_layer(middleware::map_response(no_store))
-}
-
-async fn no_store(mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
 }
 
 type ProfileResult = Result<Json<ProfileResponse>, UseCaseError>;
