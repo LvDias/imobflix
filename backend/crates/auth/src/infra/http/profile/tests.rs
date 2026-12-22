@@ -1,35 +1,73 @@
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode, header};
+use axum::response::IntoResponse;
 use serde_json::{Value, json};
-use shared_kernel::{Actor, Channel, SignedInUser};
+use shared_kernel::clock;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::*;
-use crate::enterprise::value_objects::Role;
-use crate::test_support::{
-    context, insert_member, insert_user, insert_workspace, unreachable_context,
-};
+use crate::application::repositories::traits::UserRepository;
+use crate::enterprise::value_objects::{Device, Role};
+use crate::infra::database::PostgresUserRepository;
+use crate::infra::http::protect;
+use crate::infra::http::session_cookies::session_cookies;
+use crate::test_support::{context, insert_member, insert_user, insert_workspace};
 
 const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 const HEIC: &[u8] = b"\0\0\0\x18ftypheic\0\0\0\0";
 
 struct Client {
     router: Router,
-    actor: Actor,
+    user_id: Uuid,
+    cookie: String,
 }
 
 impl Client {
+    async fn sign_in(pool: &PgPool, router: &Router, user_id: Uuid) -> Self {
+        let context = context(pool.clone());
+        let user = PostgresUserRepository::new(pool.clone())
+            .find_by_id(user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let now = clock::now();
+        let started = context
+            .session_starter()
+            .start(&user, Device::default(), now)
+            .await
+            .unwrap();
+        let keys = &context.config.access_token_keys;
+        let response = session_cookies(keys, &started.session, None, now).into_response();
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        Self {
+            router: router.clone(),
+            user_id,
+            cookie: cookie.split(';').next().unwrap().to_string(),
+        }
+    }
+
     async fn response(&self, method: &str, path: &str, body: Body) -> Response<Body> {
-        let mut request = Request::builder()
+        self.response_from("same-origin", method, path, body).await
+    }
+
+    async fn response_from(
+        &self,
+        site: &str,
+        method: &str,
+        path: &str,
+        body: Body,
+    ) -> Response<Body> {
+        let request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &self.cookie)
+            .header("sec-fetch-site", site)
             .body(body)
             .unwrap();
-        request.extensions_mut().insert(self.actor.clone());
         self.router.clone().oneshot(request).await.unwrap()
     }
 
@@ -60,15 +98,25 @@ async fn owner(pool: &PgPool, router: &Router, email: &str, phone: &str, cpf: &s
     let user_id = insert_user(pool, email, phone).await;
     let workspace_id = insert_workspace(pool, cpf).await;
     insert_member(pool, workspace_id, user_id, Role::Owner).await;
-    Client {
-        router: router.clone(),
-        actor: Actor::new(user_id, workspace_id, vec![], Channel::Web),
-    }
+    Client::sign_in(pool, router, user_id).await
+}
+
+fn protected_router(pool: &PgPool) -> Router {
+    let context = context(pool.clone());
+    protect(router(&context), &context)
+}
+
+async fn workspace_of(pool: &PgPool, client: &Client) -> Uuid {
+    sqlx::query_scalar("SELECT workspace_id FROM auth.members WHERE user_id = $1")
+        .bind(client.user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn ana_and_bia(pool: &PgPool) -> (Client, Client) {
     shared_kernel::migrate(pool).await.unwrap();
-    let router = router(&context(pool.clone()));
+    let router = protected_router(pool);
     (
         owner(
             pool,
@@ -244,19 +292,19 @@ async fn bank_data_is_encrypted_and_bound_to_its_person_and_column(pool: PgPool)
     }
     let stored: Vec<u8> =
         sqlx::query_scalar("SELECT pix_key FROM auth.broker_profiles WHERE user_id = $1")
-            .bind(ana.actor.user_id())
+            .bind(ana.user_id)
             .fetch_one(&pool)
             .await
             .unwrap();
     let secrets = crate::test_support::secrets();
-    let context = format!("broker_profiles.pix_key:{}", ana.actor.user_id());
+    let context = format!("broker_profiles.pix_key:{}", ana.user_id);
     assert_eq!(
         secrets.decrypt(&context, &stored).unwrap(),
         "+5562988887766"
     );
 
     sqlx::query("UPDATE auth.broker_profiles SET pix_key = $2 WHERE user_id = $1")
-        .bind(bia.actor.user_id())
+        .bind(bia.user_id)
         .bind(&stored)
         .execute(&pool)
         .await
@@ -291,6 +339,7 @@ async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool
     let url = body["data"]["value"].as_str().unwrap();
     assert!(url.contains("creci_card-") && url.contains("expires_in=120"));
 
+    let ana_workspace_id = workspace_of(&pool, &ana).await;
     let audits: Vec<(Uuid, Value)> =
         sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY id")
             .fetch_all(&pool)
@@ -298,9 +347,9 @@ async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool
             .unwrap();
     assert_eq!(audits.len(), 7);
     for (workspace_id, payload) in &audits {
-        assert_eq!(*workspace_id, ana.actor.workspace_id());
+        assert_eq!(*workspace_id, ana_workspace_id);
         assert_eq!(payload["action"], "reveal");
-        assert_eq!(payload["actor_id"], json!(ana.actor.user_id()));
+        assert_eq!(payload["actor_id"], json!(ana.user_id));
     }
     assert_eq!(audits[0].1["changes"], json!({ "field": "document" }));
     assert_eq!(ana.reveal("full_name").await.0, 422);
@@ -418,11 +467,9 @@ async fn a_person_never_reads_or_changes_the_profile_of_another_workspace(pool: 
 async fn a_colleague_of_the_same_workspace_sees_only_the_own_profile(pool: PgPool) {
     let (ana, _) = ana_and_bia(&pool).await;
     let user_id = insert_user(&pool, "caio@example.com", "62900000003").await;
-    insert_member(&pool, ana.actor.workspace_id(), user_id, Role::Assistant).await;
-    let caio = Client {
-        router: ana.router.clone(),
-        actor: Actor::new(user_id, ana.actor.workspace_id(), vec![], Channel::Web),
-    };
+    let workspace_id = workspace_of(&pool, &ana).await;
+    insert_member(&pool, workspace_id, user_id, Role::Assistant).await;
+    let caio = Client::sign_in(&pool, &ana.router, user_id).await;
     ana.put("/profile/bank-details", bank_details(0)).await;
 
     let profile = caio.get().await;
@@ -516,9 +563,16 @@ async fn invalid_bodies_return_422_on_the_field_and_save_nothing(pool: PgPool) {
     }
 }
 
-#[tokio::test]
-async fn every_route_needs_a_session_and_a_workspace() {
-    let router = router(&unreachable_context());
+#[sqlx::test(migrations = "./migrations")]
+async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let user_id = insert_user(&pool, "caio@example.com", "62900000003").await;
+    let without_workspace = Client::sign_in(&pool, &ana.router, user_id).await;
+    let signed_out = Client {
+        router: ana.router.clone(),
+        user_id,
+        cookie: String::new(),
+    };
     for (method, path) in [
         ("GET", "/profile"),
         ("PUT", "/profile/identification"),
@@ -533,20 +587,21 @@ async fn every_route_needs_a_session_and_a_workspace() {
         ("PUT", "/profile/creci-card"),
         ("DELETE", "/profile/creci-card"),
     ] {
-        for (signed_in, expected) in [(false, 401), (true, 403)] {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .body(Body::empty())
-                .unwrap();
-            if signed_in {
-                request.extensions_mut().insert(SignedInUser {
-                    user_id: Uuid::now_v7(),
-                    session_id: Uuid::now_v7(),
-                });
+        for (client, site, status, code) in [
+            (&signed_out, "same-origin", 401, "unauthorized"),
+            (&without_workspace, "same-origin", 403, "workspace_required"),
+            (&ana, "cross-site", 403, "forbidden"),
+        ] {
+            if method == "GET" && site == "cross-site" {
+                continue;
             }
-            let response = router.clone().oneshot(request).await.unwrap();
-            assert_eq!(response.status().as_u16(), expected, "{method} {path}");
+            let response = client
+                .response_from(site, method, path, Body::empty())
+                .await;
+            assert_eq!(response.status().as_u16(), status, "{method} {path}");
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["error"]["code"], code, "{method} {path}");
         }
     }
 }

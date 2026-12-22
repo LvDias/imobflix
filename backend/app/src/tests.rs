@@ -699,6 +699,24 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
     while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
 
     let response = router
+        .clone()
+        .oneshot(
+            Request::get("/api/profile")
+                .header(header::COOKIE, &session)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let profile: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        profile["data"]["private"]["document"],
+        json!({ "type": "cpf", "ending": "25" })
+    );
+
+    let response = router
         .oneshot(
             Request::get("/api/subscription")
                 .header(header::COOKIE, session)
