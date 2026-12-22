@@ -21,8 +21,7 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
-import { brandName } from "@/lib/brand";
-import { legalVersion } from "@/lib/legal";
+import { legalVersion, marketingConsentText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
@@ -200,7 +199,8 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
               {...props}
               checked={value}
               onCheckedChange={(checked) => onChange(checked === true)}
-              label={`Quero receber novidades e ofertas do ${brandName} (opcional)`}
+              label={marketingConsentText}
+              hint="(opcional)"
               error={errors.marketing_consent?.message}
             />
           )}
@@ -215,10 +215,12 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
 
 function CheckboxRow({
   label,
+  hint,
   error,
   ...props
-}: React.ComponentProps<typeof Checkbox> & { label: string; error?: string }) {
+}: React.ComponentProps<typeof Checkbox> & { label: string; hint?: string; error?: string }) {
   const id = useId();
+  const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
   return (
     <div>
       <Label htmlFor={id} className="min-h-11 leading-snug font-normal">
@@ -226,10 +228,15 @@ function CheckboxRow({
           {...props}
           id={id}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={describedBy || undefined}
         />
         {label}
       </Label>
+      {hint && (
+        <p id={`${id}-hint`} className="pl-7 text-sm text-muted-foreground">
+          {hint}
+        </p>
+      )}
       {error && (
         <FieldError id={`${id}-error`} role={undefined} className="flex items-start gap-1.5">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

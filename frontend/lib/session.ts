@@ -41,20 +41,22 @@ export async function signOut() {
   if (!response.ok) throw new ApiError(response, error);
 }
 
+export type ArrivalNotice = string | { warning: string };
+
 const arrivalNoticeKey = "arrival-notice";
 
-export function replaceDocument(path: string, arrivalNotice?: string) {
+export function replaceDocument(path: string, arrivalNotice?: ArrivalNotice) {
   try {
-    if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, arrivalNotice);
+    if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, JSON.stringify(arrivalNotice));
   } catch {}
   window.location.replace(path);
 }
 
-export function takeArrivalNotice() {
+export function takeArrivalNotice(): ArrivalNotice | null {
   try {
     const notice = sessionStorage.getItem(arrivalNoticeKey);
     sessionStorage.removeItem(arrivalNoticeKey);
-    return notice;
+    return notice && JSON.parse(notice);
   } catch {
     return null;
   }

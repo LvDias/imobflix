@@ -1,0 +1,44 @@
+"use client";
+
+import { useIsMutating } from "@tanstack/react-query";
+import { useLayoutEffect, useState } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { SettingsBackLink } from "@/components/shared/settings-back-link";
+import { securityFormKey } from "../api/use-security";
+import { ContactCard } from "./contact-card";
+import { MarketingCard } from "./marketing-card";
+import { PasswordCard } from "./password-card";
+import { SessionsCard } from "./sessions-card";
+import { TwoFactorCard } from "./two-factor-card";
+
+type FormName = "email" | "phone" | "password" | "two-factor";
+
+export type Forms = { open: FormName | null; locked: boolean; show: (name: FormName | null) => void };
+
+export function SecurityPage() {
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [visit, setVisit] = useState(0);
+  useLayoutEffect(() => () => setVisit((current) => current + 1), []);
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <PageHeader title="Segurança" before={<SettingsBackLink />} />
+      <Cards key={visit} codes={codes} onCodes={setCodes} />
+    </div>
+  );
+}
+
+function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: string[] | null) => void }) {
+  const [open, show] = useState<FormName | null>(null);
+  const sending = useIsMutating({ mutationKey: securityFormKey }) > 0;
+  const forms = { open, show, locked: sending || codes !== null };
+  return (
+    <>
+      <ContactCard forms={forms} />
+      <PasswordCard forms={forms} />
+      <TwoFactorCard forms={forms} codes={codes} onCodes={onCodes} />
+      <MarketingCard />
+      <SessionsCard locked={forms.locked} />
+    </>
+  );
+}

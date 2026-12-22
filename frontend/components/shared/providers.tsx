@@ -51,7 +51,16 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
 function ArrivalNotice() {
   useEffect(() => {
     const notice = takeArrivalNotice();
-    if (notice) toast.success(notice);
+    if (!notice) return;
+    if (typeof notice === "string") {
+      toast.success(notice);
+      return;
+    }
+    toast.warning(notice.warning, {
+      duration: Infinity,
+      action: { label: "Fechar", onClick: () => {} },
+      classNames: { actionButton: "h-11! md:h-9!" },
+    });
   }, []);
   return null;
 }

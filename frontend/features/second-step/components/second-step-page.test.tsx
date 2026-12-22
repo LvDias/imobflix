@@ -62,7 +62,10 @@ describe("SecondStepPage", () => {
     [1, "Você usou um código de recuperação. Resta 1."],
     [
       0,
-      "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+      {
+        warning:
+          "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+      },
     ],
   ])("signs in with a recovery code and says that %i are left", async (left, notice) => {
     const bodies = mockSecondStep(() => signedIn(left));

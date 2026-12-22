@@ -139,6 +139,7 @@ test("main buttons and checkbox rows are 44px tall at 360px and the secondary on
   expect(await page.getByRole("button", { name: "Continuar", exact: true }).boundingBox()).toMatchObject({ height: 44, width: 328 });
   await submit(page);
   const phone = page.getByRole("region", { name: "Celular" });
+  await expect(phone.getByRole("status")).toHaveCount(2);
   const resend = await phone.getByRole("button", { name: /Reenviar/ }).boundingBox();
   const other = await phone.getByRole("button", { name: "Usar outro número" }).boundingBox();
   expect(resend).toMatchObject({ height: 44, width: 328 });

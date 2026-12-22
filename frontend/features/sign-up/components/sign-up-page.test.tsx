@@ -34,7 +34,7 @@ beforeEach(() => {
 
 const submit = () => userEvent.click(screen.getByRole("button", { name: "Continuar" }));
 const terms = () => screen.getByRole("checkbox", { name: /^Li e aceito/ });
-const marketing = () => screen.getByRole("checkbox", { name: /^Quero receber novidades e ofertas do Imobflix/ });
+const marketing = () => screen.getByRole("checkbox", { name: "Quero receber novidades e ofertas do Imobflix" });
 
 async function fill({ phone = "11912345678", password = "senhalonga1!" } = {}) {
   await userEvent.type(screen.getByLabelText("Nome completo"), " Ana Exemplo ");
@@ -61,6 +61,7 @@ describe("SignUpPage", () => {
     renderPage(<SignUpPage />);
     expect(terms()).not.toBeChecked();
     expect(marketing()).not.toBeChecked();
+    expect(marketing()).toHaveAccessibleDescription("(opcional)");
     expect(screen.getByText(`Versão ${legalVersion.number}, de ${legalVersion.date}.`)).toBeInTheDocument();
   });
 
@@ -177,7 +178,7 @@ describe("SignUpPage", () => {
     renderPage(<SignUpPage />);
     await fill();
     await submit();
-    await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(message));
+    await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(expect.stringContaining(message)));
     expect(checkbox()).toHaveFocus();
   });
 

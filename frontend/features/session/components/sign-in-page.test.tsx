@@ -118,6 +118,9 @@ describe("SignInPage", () => {
     expect(email()).toHaveFocus();
     expect(email()).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.type(email(), "x");
+    expect(email()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it.each([
