@@ -11,4 +11,5 @@ pub struct CustomersContext {
     pub encryption: Encryption,
     pub members: Arc<dyn MemberDirectory>,
     pub limits: Arc<dyn Limits>,
+    pub deal_stopped_after_days: i64,
 }

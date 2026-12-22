@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use time::macros::date;
 use uuid::Uuid;
 
+use crate::application::ports::Member;
 use crate::enterprise::entities::{
     Activity, Address, Contact, ContactData, Deal, DealData, DealParty, Property,
 };
@@ -73,6 +74,31 @@ pub fn deal_data(stage_id: Uuid, buyers: &[&Contact]) -> DealData {
             })
             .collect(),
         external_reference: None,
+    }
+}
+
+pub fn buyer(contact_id: Uuid) -> DealParty {
+    DealParty {
+        contact_id,
+        role: PartyRole::Buyer,
+    }
+}
+
+pub fn deal_with(workspace_id: Uuid, stage_id: Uuid, parties: Vec<DealParty>) -> Deal {
+    let data = DealData {
+        parties,
+        ..deal_data(stage_id, &[])
+    };
+    Deal::new(workspace_id, data).unwrap()
+}
+
+pub fn member(name: &str, is_active: bool) -> Member {
+    Member {
+        id: Uuid::now_v7(),
+        user_id: Uuid::now_v7(),
+        name: name.into(),
+        is_owner: false,
+        is_active,
     }
 }
 

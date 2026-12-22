@@ -1,0 +1,327 @@
+use shared_kernel::{Actor, AuditAction};
+use sqlx::PgPool;
+
+use super::*;
+use crate::application::audit::deal_event;
+use crate::application::repositories::traits::StageRepository;
+use crate::enterprise::entities::{Contact, DealData, DealParty, Lead, LeadData, Stage, Utm};
+use crate::enterprise::value_objects::{LeadIntent, PartyRole};
+use crate::infra::database::PostgresStageRepository;
+use crate::test_support::{actor, buyer, deal_with, encryption, insert_contact, insert_deal};
+
+struct Scene {
+    pool: PgPool,
+    writer: Actor,
+    repository: PostgresDealRepository,
+    stages: Vec<Stage>,
+    ana: Contact,
+}
+
+async fn scene(pool: PgPool) -> Scene {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let workspace_id = Uuid::now_v7();
+    Scene {
+        writer: actor(workspace_id, &[]),
+        repository: PostgresDealRepository::new(pool.clone(), encryption()),
+        stages: PostgresStageRepository::new(pool.clone())
+            .list(workspace_id)
+            .await
+            .unwrap(),
+        ana: insert_contact(&pool, workspace_id, "Ana Inventada").await,
+        pool,
+    }
+}
+
+impl Scene {
+    fn event(&self, deal: &Deal) -> OutboxEvent {
+        deal_event(&self.writer, AuditAction::Updated, None, deal).unwrap()
+    }
+
+    fn card(&self, stage_id: Uuid, contact_id: Uuid) -> NewCard {
+        let deal = deal_with(
+            self.writer.workspace_id(),
+            stage_id,
+            vec![buyer(contact_id)],
+        );
+        let lead = LeadData {
+            contact_id,
+            deal_id: deal.id(),
+            intent: LeadIntent::Buy,
+            source: None,
+            campaign: None,
+            utm: Utm::default(),
+            property_of_interest: None,
+            down_payment_cents: None,
+            desired_installment_cents: None,
+            message: None,
+            received_at: clock::now(),
+            external_reference: None,
+        };
+        NewCard {
+            contact: None,
+            lead: Lead::new(self.writer.workspace_id(), lead).unwrap(),
+            deal,
+        }
+    }
+
+    async fn add(&self, stage: usize) -> Deal {
+        let card = self.card(self.stages[stage].id(), self.ana.id());
+        self.repository
+            .insert(&card, self.writer.user_id(), &[self.event(&card.deal)])
+            .await
+            .unwrap();
+        card.deal
+    }
+
+    async fn place(
+        &self,
+        deal: &Deal,
+        stage: usize,
+        placement: Placement,
+    ) -> Result<Deal, UseCaseError> {
+        let after = deal.updated(DealData {
+            stage_id: self.stages[stage].id(),
+            ..deal.data().clone()
+        })?;
+        self.repository
+            .place(deal, &after, placement, self.writer.user_id(), None)
+            .await?;
+        Ok(after)
+    }
+
+    async fn order(&self, stage: usize) -> Vec<Uuid> {
+        sqlx::query_scalar(
+            "SELECT id FROM customers.deals WHERE stage_id = $1 AND deleted_at IS NULL ORDER BY position",
+        )
+        .bind(self.stages[stage].id())
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    async fn count(&self, table: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_card_goes_to_the_top_and_a_failure_stores_nothing(pool: PgPool) {
+    let scene = scene(pool).await;
+    let first = scene.add(1).await;
+    let second = scene.add(1).await;
+    assert_eq!(scene.order(1).await, [second.id(), first.id()]);
+    assert_eq!(scene.count("customers.leads").await, 2);
+    assert_eq!(scene.count("kernel.outbox").await, 2);
+
+    let foreign = insert_contact(&scene.pool, Uuid::now_v7(), "Bia Inventada").await;
+    let elsewhere = PostgresStageRepository::new(scene.pool.clone())
+        .list(foreign.workspace_id())
+        .await
+        .unwrap()[0]
+        .id();
+    let new_contact = |mut card: NewCard| {
+        let now = clock::now();
+        let contact =
+            Contact::new(scene.writer.workspace_id(), scene.ana.data().clone(), now).unwrap();
+        let party = vec![buyer(contact.id())];
+        card = scene.card(card.deal.data().stage_id, contact.id());
+        assert!(card.deal.data().parties == party);
+        card.contact = Some(contact);
+        card
+    };
+    for (field, card) in [
+        ("contact_id", scene.card(scene.stages[0].id(), foreign.id())),
+        (
+            "stage_id",
+            new_contact(scene.card(elsewhere, scene.ana.id())),
+        ),
+    ] {
+        let error = scene
+            .repository
+            .insert(&card, scene.writer.user_id(), &[scene.event(&card.deal)])
+            .await
+            .unwrap_err();
+        assert_eq!(error.status().as_u16(), 422);
+        assert_eq!(error.body().error.field.as_deref(), Some(field));
+    }
+    assert_eq!(scene.count("customers.contacts").await, 2);
+    assert_eq!(scene.count("customers.deals").await, 2);
+    assert_eq!(scene.count("customers.leads").await, 2);
+    assert_eq!(scene.count("kernel.outbox").await, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_card_goes_first_last_or_right_after_another_even_without_free_space(pool: PgPool) {
+    let scene = scene(pool).await;
+    let mut deals = Vec::new();
+    for _ in 0..3 {
+        deals.push(insert_deal(&scene.pool, &[&scene.ana]).await);
+    }
+    let [a, b, c] = [0, 1, 2].map(|index: usize| deals[index].clone());
+    let d = scene.add(1).await;
+
+    let d = scene.place(&d, 0, Placement::After(a.id())).await.unwrap();
+    assert_eq!(scene.order(0).await, [a.id(), d.id(), b.id(), c.id()]);
+    let unmoved = scene.repository.find_by_id(a.workspace_id(), a.id()).await;
+    assert_eq!(unmoved.unwrap().unwrap().version(), a.version());
+
+    let a = scene.place(&a, 0, Placement::Last).await.unwrap();
+    assert_eq!(scene.order(0).await, [d.id(), b.id(), c.id(), a.id()]);
+    let c = scene.place(&c, 0, Placement::First).await.unwrap();
+    assert_eq!(scene.order(0).await, [c.id(), d.id(), b.id(), a.id()]);
+    let d = scene.place(&d, 0, Placement::After(c.id())).await.unwrap();
+    assert_eq!(scene.order(0).await, [c.id(), d.id(), b.id(), a.id()]);
+    let d = scene.place(&d, 0, Placement::After(a.id())).await.unwrap();
+    assert_eq!(scene.order(0).await, [c.id(), b.id(), a.id(), d.id()]);
+
+    let far = scene.add(2).await;
+    for anchor in [far.id(), Uuid::now_v7()] {
+        let error = scene.place(&d, 0, Placement::After(anchor)).await;
+        assert_eq!(error.unwrap_err().status().as_u16(), 409);
+    }
+    assert_eq!(scene.order(0).await, [c.id(), b.id(), a.id(), d.id()]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn twenty_simultaneous_moves_lose_no_card_and_repeat_no_position(pool: PgPool) {
+    let scene = std::sync::Arc::new(scene(pool).await);
+    let mut deals = Vec::new();
+    for _ in 0..20 {
+        deals.push(insert_deal(&scene.pool, &[&scene.ana]).await);
+    }
+    let anchor = scene.add(1).await.id();
+    let moves: Vec<_> = deals
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(index, deal)| {
+            let scene = scene.clone();
+            tokio::spawn(async move {
+                let (stage, placement) = match index % 4 {
+                    0 => (1, Placement::First),
+                    1 => (1, Placement::After(anchor)),
+                    2 => (0, Placement::Last),
+                    _ => (1, Placement::Last),
+                };
+                scene.place(&deal, stage, placement).await
+            })
+        })
+        .collect();
+    for one in moves {
+        one.await.unwrap().unwrap();
+    }
+
+    let mut found = [scene.order(0).await, scene.order(1).await].concat();
+    assert_eq!(scene.order(0).await.len(), 5);
+    found.sort();
+    let mut expected: Vec<Uuid> = deals.iter().map(Deal::id).chain([anchor]).collect();
+    expected.sort();
+    assert_eq!(found, expected);
+    let positions: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT (stage_id, position)) FROM customers.deals WHERE deleted_at IS NULL",
+    )
+    .fetch_one(&scene.pool)
+    .await
+    .unwrap();
+    assert_eq!(positions, 21);
+
+    let one = scene.add(0).await;
+    let races: Vec<_> = (0..20)
+        .map(|index| {
+            let (scene, one) = (scene.clone(), one.clone());
+            tokio::spawn(
+                async move { scene.place(&one, index % 2, Placement::First).await.is_ok() },
+            )
+        })
+        .collect();
+    let mut won = 0;
+    for race in races {
+        won += usize::from(race.await.unwrap());
+    }
+    assert_eq!(won, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool: PgPool) {
+    let scene = scene(pool).await;
+    let a = insert_deal(&scene.pool, &[&scene.ana]).await;
+    let b = insert_deal(&scene.pool, &[&scene.ana]).await;
+    let c = scene.add(1).await;
+    let edited = b
+        .updated(DealData {
+            value_cents: Some(1),
+            ..b.data().clone()
+        })
+        .unwrap();
+    scene.place(&c, 0, Placement::After(a.id())).await.unwrap();
+
+    scene
+        .repository
+        .update(&b, &edited, scene.writer.user_id(), &scene.event(&edited))
+        .await
+        .unwrap();
+
+    assert_eq!(scene.order(0).await, [a.id(), c.id(), b.id()]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_deal_leaves_the_board_and_keeps_its_contact(pool: PgPool) {
+    let scene = scene(pool).await;
+    let deal = insert_deal(&scene.pool, &[&scene.ana]).await;
+    let intruder = Deal::restore(deal.id(), Uuid::now_v7(), 1, deal.data().clone());
+    let refused = scene
+        .repository
+        .remove(&intruder, &scene.event(&deal))
+        .await;
+    assert_eq!(refused.unwrap_err().status().as_u16(), 409);
+
+    scene
+        .repository
+        .remove(&deal, &scene.event(&deal))
+        .await
+        .unwrap();
+
+    assert!(scene.order(0).await.is_empty());
+    let found = scene.repository.find_by_id(deal.workspace_id(), deal.id());
+    assert!(found.await.unwrap().is_none());
+    assert_eq!(
+        scene
+            .count("customers.contacts WHERE deleted_at IS NULL")
+            .await,
+        1
+    );
+    let again = scene.repository.remove(&deal, &scene.event(&deal)).await;
+    assert_eq!(again.unwrap_err().status().as_u16(), 409);
+    assert_eq!(scene.count("kernel.outbox").await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
+    let scene = scene(pool).await;
+    let deal = insert_deal(&scene.pool, &[&scene.ana]).await;
+    let foreign = insert_contact(&scene.pool, Uuid::now_v7(), "Bia Inventada").await;
+    let after = deal
+        .updated(DealData {
+            parties: vec![DealParty {
+                contact_id: foreign.id(),
+                role: PartyRole::Seller,
+            }],
+            ..deal.data().clone()
+        })
+        .unwrap();
+
+    let error = scene
+        .repository
+        .update(&deal, &after, scene.writer.user_id(), &scene.event(&after))
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.status().as_u16(), 422);
+    assert_eq!(error.body().error.field.as_deref(), Some("parties"));
+    let found = scene.repository.find_by_id(deal.workspace_id(), deal.id());
+    assert!(found.await.unwrap() == Some(deal));
+    assert_eq!(scene.count("kernel.outbox").await, 0);
+}

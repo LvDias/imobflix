@@ -77,6 +77,16 @@ options! {
     }
 }
 
+impl StageKind {
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::New | Self::Open | Self::Documentation)
+    }
+
+    pub fn is_fixed(self) -> bool {
+        matches!(self, Self::New | Self::Closed | Self::Lost)
+    }
+}
+
 impl LeadSource {
     pub fn chosen_by_person(source: Option<Self>) -> Result<Option<Self>, UseCaseError> {
         if source == Some(Self::Site) {

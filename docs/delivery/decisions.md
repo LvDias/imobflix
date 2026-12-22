@@ -9,6 +9,19 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-22 — Phase 2, board (C2)
+
+Taken by the developer of the task; all reversible.
+
+- **A new card made for someone who wants to sell enters with the role `seller`,** as in the public form. Quick creation keeps `buyer` (A23).
+- **A new contact made by a card gets the source chosen for the card.**
+- **Moving never closes, loses or reopens.** Those need data or a reason and have their own routes (C6); the move answers 409 with what to do.
+- **What makes a deal "stopped" (A6):** calls, messages, visits, proposals, notes, stage changes and completed follow-ups count as movement. Changing value, people in charge or parties does not.
+- **A new participant who is not registered yet is saved first as a contact,** in a separate request, and stays registered if adding to the deal fails.
+- **Interests (leads) carry their own version,** so that editing one does not conflict with editing the deal. One from the site can be edited, except for its source.
+- **Saving the list of people in charge drops who already left the workspace;** until then they are only hidden. The history keeps both.
+- **Two administrators changing the stages at the same moment:** the second gets 409, whatever the change.
+
 ## 2026-12-22 — Phase 2, contacts (C1)
 
 Taken by the developer of the task, except the first; all reversible.

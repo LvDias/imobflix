@@ -1,4 +1,5 @@
 use serde::{Deserialize, Deserializer, Serialize};
+use time::Date;
 use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
@@ -44,6 +45,14 @@ option_dtos! {
     LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
     PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }
     PropertyUseDto = PropertyUse { Residential, Commercial }
+}
+
+time::serde::format_description!(pub iso_date, Date, "[year]-[month]-[day]");
+
+pub fn sent_date<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<Date>>, D::Error> {
+    iso_date::option::deserialize(deserializer).map(Some)
 }
 
 pub fn sent<'de, T: Deserialize<'de>, D: Deserializer<'de>>(

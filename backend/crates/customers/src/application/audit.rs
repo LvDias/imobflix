@@ -1,7 +1,9 @@
+use serde_json::{Value, json};
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Contact, ContactData};
+use crate::enterprise::entities::{Contact, ContactData, Deal, DealParty, Lead, Stage};
+use crate::enterprise::value_objects::{LeadSource, PropertyUse};
 
 pub fn contact_event(
     actor: &Actor,
@@ -21,6 +23,156 @@ pub fn contact_revealed(
     let changes = AuditChanges::new().value("field", field);
     AuditEntry::new(actor, AuditAction::Revealed, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
+}
+
+pub fn stage_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Stage>,
+    after: &Stage,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new();
+    if before.map(Stage::name) != Some(after.name()) {
+        changes = changes.value("name", after.name());
+    }
+    if before.map(Stage::position) != Some(after.position()) {
+        changes = changes.value("position", after.position());
+    }
+    AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn deal_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Deal>,
+    after: &Deal,
+) -> Result<OutboxEvent, UseCaseError> {
+    let old = before.map(Deal::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    let parties = |parties: &[DealParty]| -> Value {
+        parties
+            .iter()
+            .map(|party| json!({ "contact_id": party.contact_id, "role": party.role.as_str() }))
+            .collect()
+    };
+    for (field, old, new) in [
+        (
+            "stage_id",
+            old.map(|data| json!(data.stage_id)),
+            json!(new.stage_id),
+        ),
+        (
+            "value_cents",
+            old.map(|data| json!(data.value_cents)),
+            json!(new.value_cents),
+        ),
+        (
+            "due_on",
+            old.map(|data| json!(data.due_on.map(|date| date.to_string()))),
+            json!(new.due_on.map(|date| date.to_string())),
+        ),
+        (
+            "property_use",
+            old.map(|data| json!(data.property.property_use.map(PropertyUse::as_str))),
+            json!(new.property.property_use.map(PropertyUse::as_str)),
+        ),
+        (
+            "assignees",
+            old.map(|data| json!(data.assignees)),
+            json!(new.assignees),
+        ),
+        (
+            "parties",
+            old.map(|data| parties(&data.parties)),
+            parties(&new.parties),
+        ),
+    ] {
+        if old.unwrap_or(Value::Null) != new {
+            changes = changes.value(field, new);
+        }
+    }
+    for (field, old, new) in [
+        (
+            "property_title",
+            old.map(|data| &data.property.title),
+            &new.property.title,
+        ),
+        (
+            "development",
+            old.map(|data| &data.property.development),
+            &new.property.development,
+        ),
+        (
+            "floor_plan",
+            old.map(|data| &data.property.floor_plan),
+            &new.property.floor_plan,
+        ),
+        (
+            "property_type",
+            old.map(|data| &data.property.property_type),
+            &new.property.property_type,
+        ),
+        (
+            "description",
+            old.map(|data| &data.description),
+            &new.description,
+        ),
+    ] {
+        if old.unwrap_or(&None) != new {
+            changes = changes.changed(field);
+        }
+    }
+    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn lead_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Lead>,
+    after: &Lead,
+) -> Result<OutboxEvent, UseCaseError> {
+    let old = before.map(Lead::data);
+    let new = after.data();
+    let mut changes = AuditChanges::new();
+    if old.map(|data| data.intent) != Some(new.intent) {
+        changes = changes.value("intent", new.intent.as_str());
+    }
+    if old.and_then(|data| data.source) != new.source {
+        changes = changes.value("source", new.source.map(LeadSource::as_str));
+    }
+    for (field, changed) in [
+        (
+            "campaign",
+            old.and_then(|data| data.campaign.as_ref()) != new.campaign.as_ref(),
+        ),
+        (
+            "utm",
+            old.map(|data| data.utm.clone()).unwrap_or_default() != new.utm,
+        ),
+        (
+            "property_of_interest",
+            old.and_then(|data| data.property_of_interest.as_ref())
+                != new.property_of_interest.as_ref(),
+        ),
+        (
+            "down_payment_cents",
+            old.and_then(|data| data.down_payment_cents) != new.down_payment_cents,
+        ),
+        (
+            "desired_installment_cents",
+            old.and_then(|data| data.desired_installment_cents) != new.desired_installment_cents,
+        ),
+        (
+            "message",
+            old.and_then(|data| data.message.as_ref()) != new.message.as_ref(),
+        ),
+    ] {
+        if changed {
+            changes = changes.changed(field);
+        }
+    }
+    AuditEntry::new(actor, action, "lead", after.id(), changes).into_event(actor.workspace_id())
 }
 
 fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {
@@ -122,7 +274,6 @@ fn contact_changes(before: Option<&Contact>, after: &Contact) -> AuditChanges {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
     use shared_kernel::clock;
 
     use super::*;

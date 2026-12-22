@@ -178,8 +178,10 @@ pub async fn update(
         }
     }
     history.extend(outcome);
+    let stays = before.data().stage_id == data.stage_id && before.data().position == data.position;
     let updated = sqlx::query(
-        "UPDATE customers.deals SET version = $4, stage_id = $5, position = $6, property_title = $7, \
+        "UPDATE customers.deals SET version = $4, stage_id = $5, \
+         position = coalesce($6, position), property_title = $7, \
          development = $8, floor_plan = $9, property_use = $10, property_type = $11, value_cents = $12, \
          description = $13, due_on = $14, external_reference = $15, updated_at = $16 \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
@@ -189,7 +191,7 @@ pub async fn update(
     .bind(before.version())
     .bind(after.version())
     .bind(data.stage_id)
-    .bind(data.position)
+    .bind((!stays).then_some(data.position))
     .bind(&data.property.title)
     .bind(&data.property.development)
     .bind(&data.property.floor_plan)
@@ -224,6 +226,27 @@ pub async fn update(
         insert_assignees(conn, after).await?;
     }
     write_history(conn, after, history, author_id, now).await
+}
+
+pub async fn remove(
+    conn: &mut PgConnection,
+    deal: &Deal,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let removed = sqlx::query(
+        "UPDATE customers.deals SET deleted_at = $4, updated_at = $4, version = version + 1 \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+    )
+    .bind(deal.workspace_id())
+    .bind(deal.id())
+    .bind(deal.version())
+    .bind(now)
+    .execute(conn)
+    .await?;
+    if removed.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("deal".into()));
+    }
+    Ok(())
 }
 
 async fn hold_parties(

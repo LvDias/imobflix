@@ -1,0 +1,393 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use shared_kernel::{PageRequest, UseCaseError};
+use sqlx::types::Json;
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
+use time::{Date, OffsetDateTime, Time};
+use uuid::Uuid;
+
+use super::stored;
+use crate::application::queries::{
+    AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
+    NextAction, PartyDetail, SourceFilter,
+};
+use crate::enterprise::value_objects::{StageKind, WhatsApp};
+use crate::infra::database::{deals, leads};
+
+const LAST_MOVEMENT: &str = "greatest(d.created_at, \
+     (SELECT max(a.occurred_at) FROM customers.activities a \
+      WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.deleted_at IS NULL \
+      AND a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')), \
+     (SELECT max(f.completed_at) FROM customers.follow_ups f \
+      WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
+
+pub struct PostgresDealQuery {
+    pool: PgPool,
+}
+
+impl PostgresDealQuery {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(Deserialize)]
+struct LabelRow {
+    id: Uuid,
+    name: String,
+    color: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct CardRow {
+    id: Uuid,
+    version: i64,
+    stage_id: Uuid,
+    stage_kind: String,
+    contact_id: Uuid,
+    customer_name: String,
+    property_title: Option<String>,
+    value_cents: Option<i64>,
+    due_on: Option<Date>,
+    labels: Json<Vec<LabelRow>>,
+    next_id: Option<Uuid>,
+    next_action: Option<String>,
+    next_due_on: Option<Date>,
+    next_due_time: Option<Time>,
+    assignees: Vec<Uuid>,
+    checklist_done: i64,
+    checklist_total: i64,
+    last_movement_at: OffsetDateTime,
+    updated_at: OffsetDateTime,
+}
+
+impl TryFrom<CardRow> for DealCard {
+    type Error = UseCaseError;
+
+    fn try_from(row: CardRow) -> Result<Self, Self::Error> {
+        let next_action = match (row.next_id, row.next_action, row.next_due_on) {
+            (Some(id), Some(action), Some(due_on)) => Some(NextAction {
+                id,
+                action,
+                due_on,
+                due_time: row.next_due_time,
+            }),
+            _ => None,
+        };
+        Ok(DealCard {
+            id: row.id,
+            version: row.version,
+            stage_id: row.stage_id,
+            stage_kind: stored("stages.kind", StageKind::parse(&row.stage_kind))?,
+            contact_id: row.contact_id,
+            customer_name: row.customer_name,
+            property_title: row.property_title,
+            value_cents: row.value_cents,
+            due_on: row.due_on,
+            labels: row
+                .labels
+                .0
+                .into_iter()
+                .map(|label| CardLabel {
+                    id: label.id,
+                    name: label.name,
+                    color: label.color,
+                })
+                .collect(),
+            next_action,
+            assignees: row.assignees,
+            checklist_done: row.checklist_done,
+            checklist_total: row.checklist_total,
+            last_movement_at: row.last_movement_at,
+            updated_at: row.updated_at,
+        })
+    }
+}
+
+fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter: &DealFilter) {
+    query
+        .push(" FROM customers.deals d WHERE d.deleted_at IS NULL AND d.workspace_id = ")
+        .push_bind(workspace_id);
+    match &filter.assignee {
+        None => {}
+        Some(AssigneeFilter::NoMatch) => {
+            query.push(" AND false");
+        }
+        Some(AssigneeFilter::User(user_id)) => {
+            query
+                .push(
+                    " AND EXISTS (SELECT 1 FROM customers.deal_assignees a \
+                     WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.user_id = ",
+                )
+                .push_bind(*user_id)
+                .push(")");
+        }
+        Some(AssigneeFilter::NobodyOf(user_ids)) => {
+            query
+                .push(
+                    " AND NOT EXISTS (SELECT 1 FROM customers.deal_assignees a \
+                     WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.user_id = ANY (",
+                )
+                .push_bind(user_ids.clone())
+                .push("))");
+        }
+    }
+    if let Some(label_id) = filter.label_id {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM customers.deal_labels dl \
+                 JOIN customers.labels l ON l.workspace_id = dl.workspace_id AND l.id = dl.label_id \
+                 WHERE dl.workspace_id = d.workspace_id AND dl.deal_id = d.id \
+                 AND l.deleted_at IS NULL AND l.id = ",
+            )
+            .push_bind(label_id)
+            .push(")");
+    }
+    match filter.source {
+        None => {}
+        Some(SourceFilter::Is(source)) => {
+            query
+                .push(
+                    " AND EXISTS (SELECT 1 FROM customers.leads l \
+                     WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id \
+                     AND l.deleted_at IS NULL AND l.source = ",
+                )
+                .push_bind(source.as_str())
+                .push(")");
+        }
+        Some(SourceFilter::NotInformed) => {
+            query.push(
+                " AND NOT EXISTS (SELECT 1 FROM customers.leads l \
+                 WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id \
+                 AND l.deleted_at IS NULL AND l.source IS NOT NULL)",
+            );
+        }
+    }
+    if let Some(property) = &filter.property {
+        query
+            .push(
+                " AND strpos(customers.search_key(concat_ws(' ', d.property_title, d.development, \
+                 d.floor_plan, d.property_type)), customers.search_key(",
+            )
+            .push_bind(property.clone())
+            .push(")) > 0");
+    }
+    if let Some(customer) = &filter.customer {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+                 JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+                 WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
+                 AND strpos(c.name_key, customers.search_key(",
+            )
+            .push_bind(customer.clone())
+            .push(")) > 0)");
+    }
+    if let Some(contact_id) = filter.contact_id {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+                 WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = ",
+            )
+            .push_bind(contact_id)
+            .push(")");
+    }
+    if let Some(stage_id) = filter.stage_id {
+        query.push(" AND d.stage_id = ").push_bind(stage_id);
+    }
+    if let Some(stopped_since) = filter.stopped_since {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM customers.stages s \
+                 WHERE s.workspace_id = d.workspace_id AND s.id = d.stage_id \
+                 AND s.kind IN ('new', 'open', 'documentation')) AND ",
+            )
+            .push(LAST_MOVEMENT)
+            .push(" <= ")
+            .push_bind(stopped_since);
+    }
+}
+
+async fn cards(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<DealCard>, UseCaseError> {
+    let sql = format!(
+        "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
+         main.name AS customer_name, d.property_title, d.value_cents, d.due_on, \
+         (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) \
+          ORDER BY l.name_key, l.id), '[]') FROM customers.deal_labels dl \
+          JOIN customers.labels l ON l.workspace_id = dl.workspace_id AND l.id = dl.label_id \
+          WHERE dl.workspace_id = d.workspace_id AND dl.deal_id = d.id AND l.deleted_at IS NULL) AS labels, \
+         next.id AS next_id, next.action AS next_action, next.due_on AS next_due_on, \
+         next.due_time AS next_due_time, \
+         ARRAY(SELECT a.user_id FROM customers.deal_assignees a \
+               WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
+         checklist.done AS checklist_done, checklist.total AS checklist_total, \
+         {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
+         FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
+         JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
+         JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
+         CROSS JOIN LATERAL (SELECT p.contact_id, c.name FROM customers.deal_parties p \
+          JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+          WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
+          ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) main \
+         LEFT JOIN LATERAL (SELECT f.id, f.action, f.due_on, f.due_time FROM customers.follow_ups f \
+          WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.completed_at IS NULL \
+          AND f.deleted_at IS NULL ORDER BY f.due_on, f.due_time, f.id LIMIT 1) next ON true \
+         CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE i.done) AS done, count(*) AS total \
+          FROM customers.deal_checklist_items i WHERE i.workspace_id = d.workspace_id \
+          AND i.deal_id = d.id AND i.deleted_at IS NULL) checklist \
+         ORDER BY picked.place"
+    );
+    sqlx::query_as::<_, CardRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(ids)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
+}
+
+#[async_trait]
+impl DealQuery for PostgresDealQuery {
+    async fn board(
+        &self,
+        workspace_id: Uuid,
+        filter: &DealFilter,
+        cards_per_stage: i64,
+    ) -> Result<Vec<BoardPage>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut query = QueryBuilder::new(
+            "SELECT id, stage_id, total FROM (SELECT d.id, d.stage_id, \
+             count(*) OVER (PARTITION BY d.stage_id) AS total, \
+             row_number() OVER (PARTITION BY d.stage_id ORDER BY d.position) AS place",
+        );
+        push_matching(&mut query, workspace_id, filter);
+        query
+            .push(") AS matching WHERE place <= ")
+            .push_bind(cards_per_stage)
+            .push(" ORDER BY stage_id, place");
+        let picked: Vec<(Uuid, Uuid, i64)> = query.build_query_as().fetch_all(&mut *conn).await?;
+
+        let ids: Vec<Uuid> = picked.iter().map(|(id, _, _)| *id).collect();
+        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, workspace_id, &ids)
+            .await?
+            .into_iter()
+            .map(|card| (card.id, card))
+            .collect();
+        let mut pages: Vec<BoardPage> = Vec::new();
+        for (id, stage_id, total) in picked {
+            if pages.last().is_none_or(|page| page.stage_id != stage_id) {
+                pages.push(BoardPage {
+                    stage_id,
+                    total: total.unsigned_abs(),
+                    cards: Vec::new(),
+                });
+            }
+            if let Some(page) = pages.last_mut() {
+                page.cards.extend(by_id.remove(&id));
+            }
+        }
+        Ok(pages)
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        filter: &DealFilter,
+        sort: DealSort,
+        page: PageRequest,
+    ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut count = QueryBuilder::new("SELECT count(*)");
+        push_matching(&mut count, workspace_id, filter);
+        let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
+
+        let mut query = QueryBuilder::new("SELECT d.id");
+        push_matching(&mut query, workspace_id, filter);
+        query.push(" ORDER BY ");
+        match sort {
+            DealSort::LastChange => query.push("d.updated_at DESC, d.id DESC"),
+            DealSort::HighestValue => query.push("d.value_cents DESC NULLS LAST, d.id DESC"),
+            DealSort::LowestValue => query.push("d.value_cents NULLS LAST, d.id"),
+            DealSort::DueDate => query.push("d.due_on NULLS LAST, d.id"),
+            DealSort::Board => query.push("d.position, d.id"),
+            DealSort::LongestStopped => query.push(LAST_MOVEMENT).push(", d.id"),
+        };
+        query
+            .push(" LIMIT ")
+            .push_bind(page.limit())
+            .push(" OFFSET ")
+            .push_bind(page.offset());
+        let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
+        let cards = cards(&mut conn, workspace_id, &ids).await?;
+        Ok((cards, total.unsigned_abs()))
+    }
+
+    async fn detail(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<DealDetail>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let Some(deal) = deals::find(&mut conn, workspace_id, id).await? else {
+            return Ok(None);
+        };
+        let Some(card) = cards(&mut conn, workspace_id, &[id]).await?.pop() else {
+            return Ok(None);
+        };
+        let contact_ids: Vec<Uuid> = deal
+            .data()
+            .parties
+            .iter()
+            .map(|party| party.contact_id)
+            .collect();
+        let people: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, name, whatsapp FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)",
+        )
+        .bind(workspace_id)
+        .bind(contact_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut people: HashMap<Uuid, (String, String)> = people
+            .into_iter()
+            .map(|(id, name, whatsapp)| (id, (name, whatsapp)))
+            .collect();
+        let parties = deal
+            .data()
+            .parties
+            .iter()
+            .filter_map(|party| {
+                let (name, whatsapp) = people.remove(&party.contact_id)?;
+                Some(PartyDetail {
+                    party: *party,
+                    name,
+                    whatsapp: WhatsApp::restore(whatsapp),
+                })
+            })
+            .collect();
+        let created_at = sqlx::query_scalar(
+            "SELECT created_at FROM customers.deals WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let leads = leads::list_by_deal(&mut conn, workspace_id, id).await?;
+        Ok(Some(DealDetail {
+            deal,
+            card,
+            parties,
+            leads,
+            created_at,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -7,6 +7,10 @@ use super::stored;
 use crate::enterprise::entities::{Lead, LeadData, Utm};
 use crate::enterprise::value_objects::{LeadIntent, LeadSource};
 
+const COLUMNS: &str = "id, workspace_id, version, contact_id, deal_id, intent, source, campaign, utm_source, \
+     utm_medium, utm_campaign, utm_term, utm_content, property_of_interest, down_payment_cents, \
+     desired_installment_cents, message, received_at, external_reference";
+
 #[derive(sqlx::FromRow)]
 struct LeadRow {
     id: Uuid,
@@ -27,6 +31,7 @@ struct LeadRow {
     message: Option<String>,
     received_at: OffsetDateTime,
     external_reference: Option<String>,
+    version: i64,
 }
 
 impl TryFrom<LeadRow> for Lead {
@@ -56,7 +61,7 @@ impl TryFrom<LeadRow> for Lead {
             received_at: row.received_at,
             external_reference: row.external_reference,
         };
-        Ok(Lead::restore(row.id, row.workspace_id, data))
+        Ok(Lead::restore(row.id, row.workspace_id, row.version, data))
     }
 }
 
@@ -65,9 +70,9 @@ pub async fn insert(conn: &mut PgConnection, lead: &Lead) -> Result<(), UseCaseE
     sqlx::query(
         "INSERT INTO customers.leads (id, workspace_id, contact_id, deal_id, intent, source, campaign, \
          utm_source, utm_medium, utm_campaign, utm_term, utm_content, property_of_interest, \
-         down_payment_cents, desired_installment_cents, message, received_at, external_reference, \
+         down_payment_cents, desired_installment_cents, message, received_at, external_reference, version, \
          created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), now())",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now(), now())",
     )
     .bind(lead.id())
     .bind(lead.workspace_id())
@@ -87,9 +92,67 @@ pub async fn insert(conn: &mut PgConnection, lead: &Lead) -> Result<(), UseCaseE
     .bind(&data.message)
     .bind(data.received_at)
     .bind(&data.external_reference)
+    .bind(lead.version())
     .execute(conn)
     .await?;
     Ok(())
+}
+
+pub async fn update(
+    conn: &mut PgConnection,
+    before: &Lead,
+    after: &Lead,
+) -> Result<(), UseCaseError> {
+    let data = after.data();
+    let updated = sqlx::query(
+        "UPDATE customers.leads SET version = $4, intent = $5, source = $6, campaign = $7, \
+         utm_source = $8, utm_medium = $9, utm_campaign = $10, utm_term = $11, utm_content = $12, \
+         property_of_interest = $13, down_payment_cents = $14, desired_installment_cents = $15, \
+         message = $16, updated_at = now() \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+    )
+    .bind(before.workspace_id())
+    .bind(before.id())
+    .bind(before.version())
+    .bind(after.version())
+    .bind(data.intent.as_str())
+    .bind(data.source.map(LeadSource::as_str))
+    .bind(&data.campaign)
+    .bind(&data.utm.source)
+    .bind(&data.utm.medium)
+    .bind(&data.utm.campaign)
+    .bind(&data.utm.term)
+    .bind(&data.utm.content)
+    .bind(&data.property_of_interest)
+    .bind(data.down_payment_cents)
+    .bind(data.desired_installment_cents)
+    .bind(&data.message)
+    .execute(conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("lead".into()));
+    }
+    Ok(())
+}
+
+pub async fn find(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Lead>, UseCaseError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM customers.leads \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+         AND deal_id IN (SELECT d.id FROM customers.deals d \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL)"
+    );
+    sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
 }
 
 pub async fn list_by_deal(
@@ -97,19 +160,18 @@ pub async fn list_by_deal(
     workspace_id: Uuid,
     deal_id: Uuid,
 ) -> Result<Vec<Lead>, UseCaseError> {
-    sqlx::query_as::<_, LeadRow>(
-        "SELECT id, workspace_id, contact_id, deal_id, intent, source, campaign, utm_source, utm_medium, \
-         utm_campaign, utm_term, utm_content, property_of_interest, down_payment_cents, \
-         desired_installment_cents, message, received_at, external_reference FROM customers.leads \
-         WHERE workspace_id = $1 AND deal_id = $2 AND deleted_at IS NULL ORDER BY received_at DESC, id DESC",
-    )
-    .bind(workspace_id)
-    .bind(deal_id)
-    .fetch_all(conn)
-    .await?
-    .into_iter()
-    .map(TryInto::try_into)
-    .collect()
+    let sql = format!(
+        "SELECT {COLUMNS} FROM customers.leads \
+         WHERE workspace_id = $1 AND deal_id = $2 AND deleted_at IS NULL ORDER BY received_at DESC, id DESC"
+    );
+    sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(deal_id)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
 }
 
 #[cfg(test)]
@@ -153,7 +215,21 @@ mod tests {
         insert(&mut conn, &lead).await.unwrap();
 
         let found = list_by_deal(&mut conn, ana, deal.id()).await.unwrap();
-        assert!(found == [lead]);
+        assert!(found == [lead.clone()]);
+        let changed = LeadData {
+            source: None,
+            utm: Utm::default(),
+            message: text("Outra mensagem"),
+            ..data.clone()
+        };
+        let changed = lead.updated(changed).unwrap();
+        update(&mut conn, &lead, &changed).await.unwrap();
+        let stale = update(&mut conn, &lead, &changed).await.unwrap_err();
+        assert_eq!(stale.status().as_u16(), 409);
+        assert!(find(&mut conn, ana, lead.id()).await.unwrap() == Some(changed.clone()));
+        assert!(find(&mut conn, bia, lead.id()).await.unwrap().is_none());
+        let intruder = Lead::restore(lead.id(), bia, changed.version(), data.clone());
+        assert!(update(&mut conn, &intruder, &intruder).await.is_err());
         let elsewhere = list_by_deal(&mut conn, bia, deal.id()).await.unwrap();
         assert!(elsewhere.is_empty());
         let mixed = LeadData {

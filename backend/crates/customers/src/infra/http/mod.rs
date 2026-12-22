@@ -1,4 +1,6 @@
 mod contact;
+mod deal;
+mod lead;
 mod options;
 mod stage;
 
@@ -11,7 +13,10 @@ pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
-        stage::ApiDoc::openapi().merge_from(contact::ApiDoc::openapi())
+        stage::ApiDoc::openapi()
+            .merge_from(contact::ApiDoc::openapi())
+            .merge_from(deal::ApiDoc::openapi())
+            .merge_from(lead::ApiDoc::openapi())
     }
 }
 
@@ -19,4 +24,6 @@ pub fn router(context: &CustomersContext) -> Router {
     Router::new()
         .merge(stage::router(context))
         .merge(contact::router(context))
+        .merge(deal::router(context))
+        .merge(lead::router(context))
 }
