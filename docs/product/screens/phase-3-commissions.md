@@ -1,0 +1,67 @@
+# Comissões (`/financeiro/comissoes`)
+
+Uses `phase-3-shared.md`. The commission is the broker's own fee, created when a deal reaches Fechado.
+
+## Purpose
+
+Turn a closed sale into money to receive, after the person checks amount, dates and book.
+
+`h1` "Comissões"; description "Vendas fechadas que ainda precisam entrar no financeiro." No book picker: a commission has no book until it is confirmed. Four lists, chosen by links with `aria-current` (`?ver=`): "A revisar ({N})", "Pendências ({N})", "Confirmadas", "Encerradas". Below md they are a native select, "Mostrar".
+
+**Who sees it** (criteria 80 and 83): only people who can open a PJ book. The others do not get the item in the navigation; by address, "Você precisa ter acesso a um livro da empresa para ver as comissões." With no PJ book at all, the Titular sees the waiting commissions with "Crie um livro da empresa para confirmar as comissões." and "Criar livro"; "Revisar" is not rendered.
+
+## To review
+
+- Text: "Ficam fora de todos os totais até você confirmar."
+- **Row:** the deal name, "Fechado em 20/12/2026", fee amount, and "2,6% de R$ 350.000,00". Buttons "Revisar" and "Descartar". No phone, document or other customer data shows here.
+- **Deal name:** "{imóvel} · {comprador}". The buyer only for those who can see customers; the property alone when there is no buyer to show; with neither, "Negócio fechado em 22/12/2026". It is a link only for those who can open Negócios.
+
+**Sheet "Revisar comissão":**
+
+| Field | Behavior |
+|---|---|
+| "Livro" | only the PJ books the person sees; plain text when there is one |
+| "Valor da comissão" | from the deal; may change. If it does: "O valor no negócio continua R$ 8.000,00." |
+| "Categoria" | income categories of the book; starts on "Vendas diretas" when it exists |
+| "Receber em" + "vezes" | 1 to 120 |
+| "Data" / "Data da 1ª parcela" | starts today |
+
+- From 2 installments on, an editable list: "Parcela 1", date and amount of each, prefilled monthly with the extra cents in the first. Changing an amount does not change the others: "Soma das parcelas: R$ 7.900,00. Faltam R$ 100,00." (or "Passou R$ 100,00."). On confirming with a difference, a `ConfirmDialog` that is not destructive: "Confirmar com diferença?", "As parcelas somam R$ 7.900,00 e a comissão é de R$ 8.000,00. Só as parcelas entram no financeiro.", "Rever parcelas" / "Confirmar assim". "Dividir igualmente" starts over.
+- "Cria {N} receitas aguardando no livro {nome}. Quando receber, marque como efetivado."
+- Button "Confirmar comissão". Toast "Comissão confirmada." with "Ver lançamentos".
+
+**"Descartar":** `ConfirmDialog` "Descartar a comissão?", "Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas.", "Descartar comissão".
+
+## Pending issues
+
+A deal reopened **after some of the commission was already received** (criterion 84). Nothing is changed by itself.
+
+- Row: `CircleAlert` "Negócio reaberto depois do recebimento", deal name, "Já recebido: R$ 4.000,00" and "Ainda aguardando: R$ 4.000,00". Text: "Nada foi alterado. Decida o que fazer com os lançamentos e marque como resolvida."
+- "Ver lançamentos" opens the entries of this commission, where each can be cancelled or changed.
+- "Marcar como resolvida": `ConfirmDialog` (not destructive) "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
+- The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio tem outra comissão com pendência."
+
+## Confirmed
+
+Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its entries. Those in books the person cannot see are not listed.
+
+## Closed
+
+"Encerradas" has the ones that will bring nothing in, with the reason as a badge:
+
+| Reason | Text | Action |
+|---|---|---|
+| "Descartada" | "Descartada em 23/12/2026." | "Restaurar" → back to A revisar, toast "Comissão de volta em A revisar." |
+| "Negócio reaberto" | "O negócio foi reaberto em 23/12/2026." With entries created and none received, plus "Os lançamentos passaram para Cancelado." | none |
+
+## Layout
+
+360 px: cards, buttons full width. ≥ md: table. Installments in the sheet: date and amount on one line at both sizes (164 px each at 360 px).
+
+## States
+
+- **Loading:** 3 skeleton rows.
+- **Nothing to review:** icon `BadgeDollarSign`, "Nenhuma comissão para revisar", "Quando um negócio for fechado, a comissão aparece aqui."
+- **No issue:** "Nenhuma pendência." **None confirmed:** "Nenhuma comissão confirmada."
+- **Already reviewed by someone else (409):** "Esta comissão já foi revisada." and the list reloads.
+- **Error:** "Não foi possível carregar as comissões."
