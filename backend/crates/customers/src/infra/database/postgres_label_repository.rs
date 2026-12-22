@@ -4,7 +4,9 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::stored;
-use crate::application::repositories::traits::{LabelRepository, LabelTarget, LabelUsage};
+use crate::application::repositories::traits::{
+    AssignmentAudit, LabelRepository, LabelTarget, LabelUsage,
+};
 use crate::enterprise::entities::{
     Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label,
 };
@@ -80,6 +82,21 @@ async fn lock(
         .await?
         .map(|_| ())
         .ok_or_else(|| target.not_found())
+}
+
+async fn change(
+    conn: &mut PgConnection,
+    sql: &'static str,
+    workspace_id: Uuid,
+    id: Uuid,
+    labels: &[Uuid],
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(sql)
+        .bind(workspace_id)
+        .bind(id)
+        .bind(labels)
+        .fetch_all(conn)
+        .await?)
 }
 
 #[async_trait]
@@ -266,21 +283,21 @@ impl LabelRepository for PostgresLabelRepository {
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],
-        audit: OutboxEvent,
+        audit: AssignmentAudit<'_>,
     ) -> Result<(), UseCaseError> {
         let (delete, insert, id) = match target {
             LabelTarget::Contact(id) => (
                 "DELETE FROM customers.contact_labels \
-                 WHERE workspace_id = $1 AND contact_id = $2 AND label_id = ANY ($3)",
+                 WHERE workspace_id = $1 AND contact_id = $2 AND label_id = ANY ($3) RETURNING label_id",
                 "INSERT INTO customers.contact_labels (workspace_id, contact_id, label_id) \
-                 SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING",
+                 SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING RETURNING label_id",
                 id,
             ),
             LabelTarget::Deal(id) => (
                 "DELETE FROM customers.deal_labels \
-                 WHERE workspace_id = $1 AND deal_id = $2 AND label_id = ANY ($3)",
+                 WHERE workspace_id = $1 AND deal_id = $2 AND label_id = ANY ($3) RETURNING label_id",
                 "INSERT INTO customers.deal_labels (workspace_id, deal_id, label_id) \
-                 SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING",
+                 SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING RETURNING label_id",
                 id,
             ),
         };
@@ -297,15 +314,12 @@ impl LabelRepository for PostgresLabelRepository {
         if !add.iter().all(|id| held.contains(id)) {
             return Err(unknown_label("add"));
         }
-        for (sql, labels) in [(delete, remove), (insert, add)] {
-            sqlx::query(sql)
-                .bind(workspace_id)
-                .bind(id)
-                .bind(labels)
-                .execute(&mut *tx)
-                .await?;
+        let removed = change(&mut tx, delete, workspace_id, id, remove).await?;
+        let added = change(&mut tx, insert, workspace_id, id, add).await?;
+        if added.is_empty() && removed.is_empty() {
+            return Ok(());
         }
-        outbox::publish(&mut tx, &audit).await?;
+        outbox::publish(&mut tx, &audit(&added, &removed)?).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -352,9 +366,11 @@ mod tests {
         add: &[Uuid],
         remove: &[Uuid],
     ) -> Result<(), UseCaseError> {
-        let audit = labels_assigned(&actor(workspace_id, &[]), target, add, remove).unwrap();
+        let writer = actor(workspace_id, &[]);
         repository
-            .assign(workspace_id, target, add, remove, audit)
+            .assign(workspace_id, target, add, remove, &|added, removed| {
+                labels_assigned(&writer, target, added, removed)
+            })
             .await
     }
 
@@ -602,6 +618,54 @@ mod tests {
         }
         let links = count(&pool, "SELECT count(*) FROM customers.contact_labels").await;
         assert_eq!(links, 0);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_same_change_at_the_same_time_is_audited_once(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let workspace_id = Uuid::now_v7();
+        let contact = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+        let target = LabelTarget::Contact(contact.id());
+        let (one, two) = (label(workspace_id, "Um"), label(workspace_id, "Dois"));
+        register(&repository, &one).await.unwrap();
+        register(&repository, &two).await.unwrap();
+        let (one, two) = (one.id(), two.id());
+
+        for (add, remove) in [(vec![one], vec![]), (vec![], vec![one])] {
+            let requests: Vec<_> = (0..8)
+                .map(|_| {
+                    let (repository, add, remove) =
+                        (repository.clone(), add.clone(), remove.clone());
+                    tokio::spawn(async move {
+                        assign(&repository, workspace_id, target, &add, &remove).await
+                    })
+                })
+                .collect();
+            for request in requests {
+                request.await.unwrap().unwrap();
+            }
+        }
+        for add in [&[one][..], &[one, two]] {
+            assign(&repository, workspace_id, target, add, &[])
+                .await
+                .unwrap();
+        }
+
+        let changes: Vec<serde_json::Value> = sqlx::query_scalar(
+            "SELECT payload->'changes' FROM kernel.outbox WHERE payload->>'entity' = 'contact' ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            changes,
+            [
+                serde_json::json!({ "labels_added": [one] }),
+                serde_json::json!({ "labels_removed": [one] }),
+                serde_json::json!({ "labels_added": [one] }),
+                serde_json::json!({ "labels_added": [two] }),
+            ]
+        );
     }
 
     #[sqlx::test(migrations = "./migrations")]

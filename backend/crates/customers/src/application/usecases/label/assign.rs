@@ -63,9 +63,10 @@ impl AssignLabelsUseCase {
             return Ok(AssignLabelsResponse { data: current });
         }
         let (add, remove) = (sorted(add), sorted(remove));
-        let audit = labels_assigned(actor, target, &add, &remove)?;
         self.label_repository
-            .assign(workspace_id, target, &add, &remove, audit)
+            .assign(workspace_id, target, &add, &remove, &|added, removed| {
+                labels_assigned(actor, target, added, removed)
+            })
             .await?;
 
         Ok(AssignLabelsResponse {

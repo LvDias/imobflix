@@ -17,7 +17,7 @@
 | `deal_checklist_items` | C5 | C2 ("3/7") |
 | `contact_documents` | C4 | C1 (criterion 10) |
 
-- The tables of `follow_ups` and `contact_documents` exist only as schema until C3 and C4: their entity, repository and rules belong to the area. They are in the base because areas that run at the same time read them. A test that needs a row of another area inserts it with SQL.
+- The entity, repository and rules of a table belong to its area. The tables are in the base because areas that run at the same time read them. A test that needs a row of another area inserts it with SQL.
 - New columns come in the area's own migration: `2026122221<task><nn>_customers_<area>.sql`, with `<task>` 01 for C1 to 08 for C8 (`20261222210201_customers_board.sql` is the first of C2). Never edit the base migration after it is merged.
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
 - Foreign keys carry `workspace_id` (`(workspace_id, contact_id)`), so a row can never point to another workspace. Do the same in new tables, and give the parent `UNIQUE (workspace_id, id)`.

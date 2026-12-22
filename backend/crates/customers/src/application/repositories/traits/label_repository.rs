@@ -25,6 +25,9 @@ impl LabelTarget {
     }
 }
 
+pub type AssignmentAudit<'a> =
+    &'a (dyn Fn(&[Uuid], &[Uuid]) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
 #[async_trait]
 pub trait LabelRepository: Send + Sync {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<LabelUsage>, UseCaseError>;
@@ -59,6 +62,6 @@ pub trait LabelRepository: Send + Sync {
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],
-        audit: OutboxEvent,
+        audit: AssignmentAudit<'_>,
     ) -> Result<(), UseCaseError>;
 }

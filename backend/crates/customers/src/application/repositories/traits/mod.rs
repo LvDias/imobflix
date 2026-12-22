@@ -19,6 +19,6 @@ pub use deal_repository::{DealRepository, NewCard};
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
-pub use label_repository::{LabelRepository, LabelTarget, LabelUsage};
+pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_repository::LeadRepository;
 pub use stage_repository::StageRepository;

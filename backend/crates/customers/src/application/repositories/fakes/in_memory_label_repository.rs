@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{LabelRepository, LabelTarget, LabelUsage};
+use crate::application::repositories::traits::{
+    AssignmentAudit, LabelRepository, LabelTarget, LabelUsage,
+};
 use crate::enterprise::entities::{Label, MAX_LABELS, label_limit_reached, label_name_taken};
 
 #[derive(Default)]
@@ -144,12 +146,12 @@ impl LabelRepository for InMemoryLabelRepository {
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],
-        audit: OutboxEvent,
+        audit: AssignmentAudit<'_>,
     ) -> Result<(), UseCaseError> {
         let mut links = self.links.lock().unwrap();
         links.retain(|(owner, label)| *owner != target || !remove.contains(label));
         links.extend(add.iter().map(|label| (target, *label)));
-        self.audits.lock().unwrap().push(audit);
+        self.audits.lock().unwrap().push(audit(add, remove)?);
         Ok(())
     }
 }
