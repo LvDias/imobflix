@@ -8,12 +8,12 @@ use uuid::Uuid;
 
 use crate::application::ports::FinanceMember;
 use crate::enterprise::entities::{
-    Account, AccountData, Book, BookCatalog, Card, CardData, Category, CategoryData, ChargeData,
-    EntryData, Subcategory, SubcategoryData,
+    Account, AccountData, AssetData, Book, BookCatalog, Card, CardData, CardDebtData, Category,
+    CategoryData, ChargeData, EntryData, LoanData, Subcategory, SubcategoryData,
 };
 use crate::enterprise::value_objects::{
-    Amount, BillingDay, BookKind, ChargeSchedule, EntryGroup, EntryOrigin, EntryStatus, Frequency,
-    LastDigits, PaymentMethod, Risk,
+    Amount, AssetKind, BillingDay, BookKind, ChargeSchedule, EntryGroup, EntryOrigin, EntryStatus,
+    Frequency, LastDigits, MonthlyRate, PaymentMethod, Risk,
 };
 
 pub async fn migrated(pool: &PgPool) {
@@ -160,6 +160,41 @@ pub fn charge_data(catalog: &Catalog) -> ChargeData {
         starts_on: date!(2026 - 01 - 15),
         paid_until: None,
         ended_on: None,
+        external_reference: None,
+    }
+}
+
+pub fn card_debt_data() -> CardDebtData {
+    CardDebtData {
+        name: "Dívida inventada".into(),
+        balance: cents(320_000),
+        monthly_rate: MonthlyRate::parse("monthly_rate", "12.5").unwrap(),
+        monthly_payment: cents(60_000),
+        card_id: None,
+        external_reference: None,
+    }
+}
+
+pub fn loan_data() -> LoanData {
+    LoanData {
+        name: "Carro".into(),
+        installment: cents(125_000),
+        total_installments: 48,
+        paid_installments: 30,
+        next_due_on: date!(2026 - 02 - 10),
+        due_day: BillingDay::new("next_due_on", 10).unwrap(),
+        monthly_rate: Some(MonthlyRate::parse("monthly_rate", "1.5").unwrap()),
+        external_reference: None,
+    }
+}
+
+pub fn asset_data(value: i64) -> AssetData {
+    AssetData {
+        name: "Bem inventado".into(),
+        kind: AssetKind::Equipment,
+        value: cents(value),
+        valued_on: date!(2026 - 01 - 10),
+        note: None,
         external_reference: None,
     }
 }
