@@ -9,206 +9,6 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/api/activities": {
-      "post": {
-        "tags": [
-          "activity"
-        ],
-        "operationId": "registerActivity",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterActivityBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Registered, with the caller as author",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/activities/{id}": {
-      "put": {
-        "tags": [
-          "activity"
-        ],
-        "operationId": "updateActivity",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateActivityBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Saved; the author and the contact or deal stay",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission, or neither the author, the owner nor an admin",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace, or an entry written by the system",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid kind, occurred_at, text or amount_cents",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "activity"
-        ],
-        "operationId": "removeActivity",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission, or neither the author, the owner nor an admin",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace, or an entry written by the system",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/audit-records": {
       "get": {
         "tags": [
@@ -1347,62 +1147,30 @@
         }
       }
     },
-    "/api/contacts/{id}/timeline": {
+    "/api/finance/books": {
       "get": {
         "tags": [
-          "activity"
+          "finance_book"
         ],
-        "operationId": "listContactTimeline",
+        "operationId": "listFinanceBooks",
         "parameters": [
           {
-            "name": "id",
-            "in": "path",
-            "required": true,
+            "name": "member_id",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "per_page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "record",
-                "history"
-              ]
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "What happened to the contact and to its deals, newest first",
+            "description": "The books this person opens, by name; never paginated. member_ids says who else opens each one now and is null for who is not the owner. With member_id (owner only), the books that member opens as soon as the member has finance access, even without it now",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimelineResponse"
+                  "$ref": "#/components/schemas/BookListResponse"
                 }
               }
             }
@@ -1418,175 +1186,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Contact not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/deals": {
-      "get": {
-        "tags": [
-          "deal"
-        ],
-        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals",
-        "operationId": "listDeals",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "per_page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "assignee",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "label_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "property",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
-          },
-          {
-            "name": "customer",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
-          },
-          {
-            "name": "contact_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "stage_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "stopped",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "last_change",
-                "highest_value",
-                "lowest_value",
-                "due_date",
-                "board",
-                "longest_stopped"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK; deals without a value or a due date go last",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DealListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
+            "description": "No finance access, or member_id from who is not the owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -1609,14 +1209,14 @@
       },
       "post": {
         "tags": [
-          "deal"
+          "finance_book"
         ],
-        "operationId": "createDeal",
+        "operationId": "registerFinanceBook",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateDealBody"
+                "$ref": "#/components/schemas/RegisterBookBody"
               }
             }
           },
@@ -1624,11 +1224,11 @@
         },
         "responses": {
           "201": {
-            "description": "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge",
+            "description": "Created with the starting categories, except the names in left_out_categories, and open only to the owner. The client makes action_id; repeating it gives the same book",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedDealResponse"
+                  "$ref": "#/components/schemas/BookResponse"
                 }
               }
             }
@@ -1644,164 +1244,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid field, a contact that is not registered, or a stage that is not open",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/deals/board": {
-      "get": {
-        "tags": [
-          "deal"
-        ],
-        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal",
-        "operationId": "getBoard",
-        "parameters": [
-          {
-            "name": "assignee",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "label_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "property",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
-          },
-          {
-            "name": "customer",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Every stage in order, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BoardResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/deals/{id}": {
-      "get": {
-        "tags": [
-          "deal"
-        ],
-        "operationId": "getDeal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DealResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
+            "description": "Not the owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -1811,155 +1254,7 @@
             }
           },
           "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "deal"
-        ],
-        "operationId": "removeDeal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The removed deal; its contacts stay",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SavedDealResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "refused: a closed deal must be reopened first; conflict: changed by someone else meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "deal"
-        ],
-        "operationId": "updateDeal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateDealBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Saved, with the new version",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SavedDealResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Changed by someone else meanwhile",
+            "description": "The book of this action_id was removed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -1969,7 +1264,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, a person in charge who is not a member, or a contact that is not registered",
+            "description": "Invalid field",
             "content": {
               "application/json": {
                 "schema": {
@@ -1981,380 +1276,15 @@
         }
       }
     },
-    "/api/deals/{id}/place": {
-      "post": {
-        "tags": [
-          "deal"
-        ],
-        "operationId": "placeDeal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlaceDealBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Moved, with the new version",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SavedDealResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission, no workspace yet, or the closed stage without deal:close",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict: the card changed, or the one above is no longer in that stage; refused: closing, losing and reopening have their own routes, and the message says what to do",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A stage that does not exist, or place and after_deal_id that do not match",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/deals/{id}/timeline": {
-      "get": {
-        "tags": [
-          "activity"
-        ],
-        "operationId": "listDealTimeline",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "per_page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "record",
-                "history"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Comments, records and history of the deal, newest first",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TimelineResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Deal not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/follow-ups": {
-      "get": {
-        "tags": [
-          "follow_up"
-        ],
-        "description": "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=until_today is late and today together, late first",
-        "operationId": "listFollowUps",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "per_page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "when",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "late",
-                "today",
-                "until_today",
-                "next"
-              ]
-            }
-          },
-          {
-            "name": "assignee",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "contact_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "deal_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FollowUpListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet, or assignee=nobody without customer:manage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "follow_up"
-        ],
-        "operationId": "registerFollowUp",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FollowUpBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Registered",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FollowUpResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/follow-ups/{id}": {
+    "/api/finance/books/{book_id}": {
       "put": {
         "tags": [
-          "follow_up"
+          "finance_book"
         ],
-        "operationId": "updateFollowUp",
+        "operationId": "updateFinanceBook",
         "parameters": [
           {
-            "name": "id",
+            "name": "book_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2367,7 +1297,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FollowUpBody"
+                "$ref": "#/components/schemas/UpdateBookBody"
               }
             }
           },
@@ -2375,11 +1305,11 @@
         },
         "responses": {
           "200": {
-            "description": "Saved",
+            "description": "Name and access saved together: member_ids is everyone who opens the book besides the owner, and whoever is not there loses it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FollowUpResponse"
+                  "$ref": "#/components/schemas/BookResponse"
                 }
               }
             }
@@ -2395,7 +1325,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
+            "description": "Not the owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -2405,7 +1335,7 @@
             }
           },
           "404": {
-            "description": "Not found in this workspace",
+            "description": "No such book in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -2415,7 +1345,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "Stale version",
             "content": {
               "application/json": {
                 "schema": {
@@ -2425,7 +1355,7 @@
             }
           },
           "422": {
-            "description": "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id",
+            "description": "Invalid name, or a member without finance access (field member_ids)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2438,12 +1368,12 @@
       },
       "delete": {
         "tags": [
-          "follow_up"
+          "finance_book"
         ],
-        "operationId": "removeFollowUp",
+        "operationId": "removeFinanceBook",
         "parameters": [
           {
-            "name": "id",
+            "name": "book_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2458,7 +1388,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FollowUpResponse"
+                  "$ref": "#/components/schemas/BookResponse"
                 }
               }
             }
@@ -2474,7 +1404,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
+            "description": "Not the owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -2484,7 +1414,7 @@
             }
           },
           "404": {
-            "description": "Not found in this workspace",
+            "description": "No such book in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -2494,7 +1424,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "It has records (refused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2506,13 +1436,113 @@
         }
       }
     },
-    "/api/follow-ups/{id}/complete": {
+    "/api/finance/books/{book_id}/accounts": {
       "post": {
         "tags": [
-          "follow_up"
+          "finance_catalog"
         ],
-        "operationId": "completeFollowUp",
+        "operationId": "registerFinanceAccount",
         "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAccountBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The book was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/accounts/{id}": {
+      "put": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "updateFinanceAccount",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -2527,7 +1557,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CompleteFollowUpBody"
+                "$ref": "#/components/schemas/UpdateAccountBody"
               }
             }
           },
@@ -2535,11 +1565,11 @@
         },
         "responses": {
           "200": {
-            "description": "Completed; the result, if any, is in the timeline of the deal or, without one, of the contact",
+            "description": "Saved; an optional field left out is erased",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FollowUpResponse"
+                  "$ref": "#/components/schemas/AccountResponse"
                 }
               }
             }
@@ -2555,7 +1585,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
+            "description": "No finance access",
             "content": {
               "application/json": {
                 "schema": {
@@ -2565,7 +1595,7 @@
             }
           },
           "404": {
-            "description": "Not found in this workspace",
+            "description": "No such record in a book of this person",
             "content": {
               "application/json": {
                 "schema": {
@@ -2575,7 +1605,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "Stale version",
             "content": {
               "application/json": {
                 "schema": {
@@ -2585,7 +1615,1057 @@
             }
           },
           "422": {
-            "description": "Invalid kind or text",
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "removeFinanceAccount",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed; old entries keep it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/cards": {
+      "post": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "registerFinanceCard",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The book was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/cards/{id}": {
+      "put": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "updateFinanceCard",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; an optional field left out is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "removeFinanceCard",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed; old entries keep it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It has pending entries (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/catalog": {
+      "get": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "getFinanceCatalog",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the book offers now, by name; what was removed is out. Never paginated. limit is in cents. A subcategory without category is of all of them. ids_with_entries has what an entry uses or used, a removed entry included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/categories": {
+      "post": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "registerFinanceCategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCategoryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The book was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/categories/{id}": {
+      "put": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "updateFinanceCategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; an optional field left out is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, or it has entries and the group or risk changed (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a repeated name (field name)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "removeFinanceCategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed; old entries keep it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/subcategories": {
+      "post": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "registerFinanceSubcategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterSubcategoryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubcategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The book or the category was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, a repeated name (field name) or a category of another book (field category)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/subcategories/{id}": {
+      "put": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "updateFinanceSubcategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSubcategoryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; an optional field left out is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubcategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, or it has entries and the category changed (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, a repeated name (field name) or a category of another book (field category)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance_catalog"
+        ],
+        "operationId": "removeFinanceSubcategory",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed; old entries keep it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubcategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record in a book of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/members": {
+      "get": {
+        "tags": [
+          "finance_book"
+        ],
+        "operationId": "listFinanceMembers",
+        "responses": {
+          "200": {
+            "description": "Who has finance access now, without the owner. Never paginated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceMemberListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/starting-categories": {
+      "get": {
+        "tags": [
+          "finance_book"
+        ],
+        "operationId": "listFinanceStartingCategories",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "business",
+                "personal"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new book of this kind starts with; a subcategory is created with its category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingCategoryListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -2928,97 +3008,6 @@
           },
           "502": {
             "description": "The e-mail was refused; the previous link no longer works, resend again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/leads/{id}": {
-      "patch": {
-        "tags": [
-          "lead"
-        ],
-        "operationId": "updateLead",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateLeadBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeadResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace, or its deal was removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Changed by someone else meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid field; the source site neither enters nor leaves by hand",
             "content": {
               "application/json": {
                 "schema": {
@@ -5216,314 +5205,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "stage"
-        ],
-        "operationId": "createStage",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "The new stage, right before the closed one",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Someone else changed the funnel meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid or repeated name, or 20 stages already",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/stages/order": {
-      "put": {
-        "tags": [
-          "stage"
-        ],
-        "operationId": "reorderStages",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageOrderBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Every stage in the new order",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The list is not the current one: it must have every stage between the first and the closed one, each once",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A fixed stage in the list",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/stages/{id}": {
-      "delete": {
-        "tags": [
-          "stage"
-        ],
-        "operationId": "removeStage",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The removed stage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "refused: the stage has deals, and the message says how many; conflict: someone else changed the funnel meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A fixed stage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "stage"
-        ],
-        "operationId": "updateStage",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The renamed stage; its kind never changes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "No permission or no workspace yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Someone else changed the funnel meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid or repeated name, or a fixed stage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/subscription": {
@@ -5907,78 +5588,47 @@
   },
   "components": {
     "schemas": {
-      "ActivityDto": {
+      "AccountDto": {
         "type": "object",
         "required": [
           "id",
-          "kind",
-          "occurred_at"
+          "name",
+          "version"
         ],
         "properties": {
-          "amount_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "contact_id": {
+          "bank": {
             "type": [
               "string",
               "null"
-            ],
-            "format": "uuid"
-          },
-          "deal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
+            ]
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "kind": {
-            "$ref": "#/components/schemas/RecordKindDto"
-          },
-          "occurred_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "text": {
+          "last_digits": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
-      "ActivityResponse": {
+      "AccountResponse": {
         "type": "object",
         "required": [
           "data"
         ],
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/ActivityDto"
-          }
-        }
-      },
-      "AssigneeDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
+            "$ref": "#/components/schemas/AccountDto"
           }
         }
       },
@@ -6153,32 +5803,49 @@
           }
         }
       },
-      "BoardColumnDto": {
+      "BookDto": {
         "type": "object",
         "required": [
-          "stage",
-          "total",
-          "deals"
+          "id",
+          "name",
+          "kind",
+          "version"
         ],
         "properties": {
-          "deals": {
-            "type": "array",
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookKindDto"
+          },
+          "member_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
-              "$ref": "#/components/schemas/DealCardDto"
-            },
-            "maxItems": 30
+              "type": "string",
+              "format": "uuid"
+            }
           },
-          "stage": {
-            "$ref": "#/components/schemas/StageDto"
+          "name": {
+            "type": "string"
           },
-          "total": {
+          "version": {
             "type": "integer",
-            "format": "int64",
-            "minimum": 0
+            "format": "int32"
           }
         }
       },
-      "BoardResponse": {
+      "BookKindDto": {
+        "type": "string",
+        "enum": [
+          "business",
+          "personal"
+        ]
+      },
+      "BookListResponse": {
         "type": "object",
         "required": [
           "data"
@@ -6187,38 +5854,154 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/BoardColumnDto"
+              "$ref": "#/components/schemas/BookDto"
             }
           }
         }
       },
-      "CardCustomerDto": {
+      "BookResponse": {
         "type": "object",
         "required": [
-          "contact_id",
-          "name"
+          "data"
         ],
         "properties": {
-          "contact_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
+          "data": {
+            "$ref": "#/components/schemas/BookDto"
           }
         }
       },
-      "CardLabelDto": {
+      "CardDto": {
         "type": "object",
         "required": [
           "id",
           "name",
-          "color"
+          "limit",
+          "closing_day",
+          "due_day",
+          "version"
         ],
         "properties": {
-          "color": {
+          "closing_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
             "type": "string",
-            "example": "blue"
+            "format": "uuid"
+          },
+          "last_digits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CardResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CardDto"
+          }
+        }
+      },
+      "CatalogDto": {
+        "type": "object",
+        "required": [
+          "categories",
+          "subcategories",
+          "accounts",
+          "cards",
+          "ids_with_entries"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDto"
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardDto"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryDto"
+            }
+          },
+          "ids_with_entries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "subcategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubcategoryDto"
+            }
+          }
+        }
+      },
+      "CatalogResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogDto"
+          }
+        }
+      },
+      "CategoryDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "group",
+          "version"
+        ],
+        "properties": {
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/EntryGroupDto"
           },
           "id": {
             "type": "string",
@@ -6226,6 +6009,31 @@
           },
           "name": {
             "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CategoryDto"
           }
         }
       },
@@ -6305,46 +6113,6 @@
           },
           "state": {
             "$ref": "#/components/schemas/ChannelStateDto"
-          }
-        }
-      },
-      "ChecklistCountDto": {
-        "type": "object",
-        "required": [
-          "done",
-          "total"
-        ],
-        "properties": {
-          "done": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "CompleteFollowUpBody": {
-        "type": "object",
-        "description": "Both optional: with neither, nothing is recorded; a text without kind is a note",
-        "properties": {
-          "kind": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RecordKindDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "text": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 2000
           }
         }
       },
@@ -6832,72 +6600,6 @@
           }
         }
       },
-      "CreateDealBody": {
-        "type": "object",
-        "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact",
-        "properties": {
-          "contact_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "intent": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LeadIntentDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LeadSourceDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stage_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "value_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "whatsapp": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
       "CreateInvitationBody": {
         "type": "object",
         "properties": {
@@ -7075,319 +6777,6 @@
           }
         }
       },
-      "DealCardDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "version",
-          "stage_id",
-          "customer",
-          "labels",
-          "assignees",
-          "checklist",
-          "is_late",
-          "updated_at"
-        ],
-        "properties": {
-          "assignees": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AssigneeDto"
-            }
-          },
-          "checklist": {
-            "$ref": "#/components/schemas/ChecklistCountDto"
-          },
-          "customer": {
-            "$ref": "#/components/schemas/CardCustomerDto"
-          },
-          "due_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_late": {
-            "type": "boolean"
-          },
-          "labels": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CardLabelDto"
-            }
-          },
-          "next_action": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/NextActionDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "stage_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stopped_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "example": 9
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "value_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "DealDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "version",
-          "stage_id",
-          "parties",
-          "assignees",
-          "labels",
-          "leads",
-          "is_late",
-          "created_at",
-          "updated_at"
-        ],
-        "properties": {
-          "assignees": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AssigneeDto"
-            }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "development": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "due_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "external_reference": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "floor_plan": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_late": {
-            "type": "boolean"
-          },
-          "labels": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CardLabelDto"
-            }
-          },
-          "leads": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeadDto"
-            }
-          },
-          "parties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DealPartyDto"
-            }
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_type": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_use": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PropertyUseDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stage_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stopped_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "value_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "DealLinkDto": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "DealListResponse": {
-        "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DealCardDto"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PageMeta"
-          }
-        }
-      },
-      "DealPartyBody": {
-        "type": "object",
-        "required": [
-          "contact_id",
-          "role"
-        ],
-        "properties": {
-          "contact_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "role": {
-            "$ref": "#/components/schemas/PartyRoleDto"
-          }
-        }
-      },
-      "DealPartyDto": {
-        "type": "object",
-        "required": [
-          "contact_id",
-          "role",
-          "name",
-          "whatsapp",
-          "is_main"
-        ],
-        "properties": {
-          "contact_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_main": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/PartyRoleDto"
-          },
-          "whatsapp": {
-            "type": "string"
-          }
-        }
-      },
-      "DealResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/DealDto"
-          }
-        }
-      },
       "DisableTwoFactorBody": {
         "type": "object",
         "properties": {
@@ -7404,6 +6793,17 @@
         "enum": [
           "cpf",
           "cnpj"
+        ]
+      },
+      "EntryGroupDto": {
+        "type": "string",
+        "enum": [
+          "income",
+          "expense",
+          "investment",
+          "redemption",
+          "contribution",
+          "withdrawal"
         ]
       },
       "ErrorBody": {
@@ -7438,120 +6838,7 @@
           }
         }
       },
-      "FollowUpBody": {
-        "type": "object",
-        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal",
-        "required": [
-          "action",
-          "due_on",
-          "assignee_id",
-          "contact_id"
-        ],
-        "properties": {
-          "action": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "assignee_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "contact_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "deal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "due_on": {
-            "type": "string",
-            "format": "date"
-          },
-          "due_time": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "14:30"
-          }
-        }
-      },
-      "FollowUpDto": {
-        "type": "object",
-        "description": "assignee is null when who was in charge is no longer in the workspace",
-        "required": [
-          "id",
-          "action",
-          "due_on",
-          "contact"
-        ],
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "assignee": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/FollowUpPersonDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "contact": {
-            "$ref": "#/components/schemas/FollowUpPersonDto"
-          },
-          "deal": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/DealLinkDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "due_on": {
-            "type": "string",
-            "format": "date"
-          },
-          "due_time": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "14:30"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      },
-      "FollowUpListResponse": {
-        "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FollowUpDto"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PageMeta"
-          }
-        }
-      },
-      "FollowUpPersonDto": {
+      "FinanceMemberDto": {
         "type": "object",
         "required": [
           "id",
@@ -7567,14 +6854,17 @@
           }
         }
       },
-      "FollowUpResponse": {
+      "FinanceMemberListResponse": {
         "type": "object",
         "required": [
           "data"
         ],
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/FollowUpDto"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceMemberDto"
+            }
           }
         }
       },
@@ -7741,138 +7031,6 @@
           }
         }
       },
-      "LeadDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "version",
-          "contact_id",
-          "deal_id",
-          "intent",
-          "received_at"
-        ],
-        "properties": {
-          "campaign": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "contact_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "deal_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "desired_installment_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "down_payment_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "external_reference": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "intent": {
-            "$ref": "#/components/schemas/LeadIntentDto"
-          },
-          "message": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_of_interest": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "received_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "source": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LeadSourceDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "utm_campaign": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_content": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_medium": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_term": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "LeadIntentDto": {
-        "type": "string",
-        "enum": [
-          "buy",
-          "sell"
-        ]
-      },
-      "LeadResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/LeadDto"
-          }
-        }
-      },
       "LeadSourceDto": {
         "type": "string",
         "enum": [
@@ -7891,17 +7049,6 @@
           "consent",
           "pre_contract",
           "legitimate_interest"
-        ]
-      },
-      "LossReasonDto": {
-        "type": "string",
-        "enum": [
-          "price",
-          "credit_denied",
-          "bought_elsewhere",
-          "gave_up",
-          "no_answer",
-          "other"
         ]
       },
       "MaritalStatusDto": {
@@ -8079,34 +7226,6 @@
           }
         }
       },
-      "NextActionDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "action",
-          "due_on"
-        ],
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "due_on": {
-            "type": "string",
-            "format": "date"
-          },
-          "due_time": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "14:30"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      },
       "OpenInvitationBody": {
         "type": "object",
         "properties": {
@@ -8170,14 +7289,6 @@
           }
         }
       },
-      "PartyRoleDto": {
-        "type": "string",
-        "enum": [
-          "buyer",
-          "co_buyer",
-          "seller"
-        ]
-      },
       "PendingContactChangeDto": {
         "type": "object",
         "required": [
@@ -8213,43 +7324,6 @@
             "$ref": "#/components/schemas/PendingContactChangeDto"
           }
         }
-      },
-      "PlaceDealBody": {
-        "type": "object",
-        "description": "after_deal_id is the card right above, sent only when place is after; first and last count the whole stage",
-        "required": [
-          "version",
-          "stage_id",
-          "place"
-        ],
-        "properties": {
-          "after_deal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "place": {
-            "$ref": "#/components/schemas/PlaceDto"
-          },
-          "stage_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "PlaceDto": {
-        "type": "string",
-        "enum": [
-          "first",
-          "last",
-          "after"
-        ]
       },
       "PlanDto": {
         "type": "object",
@@ -8510,13 +7584,6 @@
           }
         }
       },
-      "PropertyUseDto": {
-        "type": "string",
-        "enum": [
-          "residential",
-          "commercial"
-        ]
-      },
       "PublicCreciDto": {
         "type": "object",
         "properties": {
@@ -8605,16 +7672,6 @@
           }
         }
       },
-      "RecordKindDto": {
-        "type": "string",
-        "enum": [
-          "call",
-          "message",
-          "visit",
-          "proposal",
-          "note"
-        ]
-      },
       "RecoveryCodesDto": {
         "type": "object",
         "required": [
@@ -8640,49 +7697,121 @@
           }
         }
       },
-      "RegisterActivityBody": {
+      "RegisterAccountBody": {
         "type": "object",
-        "description": "Exactly one of contact_id and deal_id. A comment on the card is a note on the deal",
         "required": [
-          "kind",
-          "occurred_at"
+          "name"
         ],
         "properties": {
-          "amount_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "contact_id": {
+          "bank": {
             "type": [
               "string",
               "null"
-            ],
-            "format": "uuid"
+            ]
           },
-          "deal_id": {
+          "last_digits": {
             "type": [
               "string",
               "null"
-            ],
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterBookBody": {
+        "type": "object",
+        "required": [
+          "action_id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
             "format": "uuid"
           },
           "kind": {
-            "$ref": "#/components/schemas/RecordKindDto"
+            "$ref": "#/components/schemas/BookKindDto"
           },
-          "occurred_at": {
-            "type": "string",
-            "format": "date-time"
+          "left_out_categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
-          "text": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterCardBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "limit",
+          "closing_day",
+          "due_day"
+        ],
+        "properties": {
+          "closing_day": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "external_reference": {
             "type": [
               "string",
               "null"
-            ],
-            "maxLength": 2000
+            ]
+          },
+          "last_digits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterCategoryBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "group"
+        ],
+        "properties": {
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/EntryGroupDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -8847,6 +7976,24 @@
           }
         }
       },
+      "RegisterSubcategoryBody": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RequestPasswordRecoveryBody": {
         "type": "object",
         "properties": {
@@ -8944,6 +8091,14 @@
           }
         }
       },
+      "RiskDto": {
+        "type": "string",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
       "RoleDto": {
         "type": "string",
         "enum": [
@@ -8953,39 +8108,6 @@
           "finance",
           "assistant"
         ]
-      },
-      "SavedDealDto": {
-        "type": "object",
-        "required": [
-          "id",
-          "version",
-          "stage_id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stage_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "SavedDealResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SavedDealDto"
-          }
-        }
       },
       "SearchContactsBody": {
         "type": "object",
@@ -9217,14 +8339,6 @@
           }
         }
       },
-      "StageBody": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
       "StageDto": {
         "type": "object",
         "required": [
@@ -9269,33 +8383,6 @@
           }
         }
       },
-      "StageOrderBody": {
-        "type": "object",
-        "required": [
-          "stage_ids"
-        ],
-        "properties": {
-          "stage_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "maxItems": 17
-          }
-        }
-      },
-      "StageResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/StageDto"
-          }
-        }
-      },
       "StartEmailChangeBody": {
         "type": "object",
         "properties": {
@@ -9326,6 +8413,51 @@
           }
         }
       },
+      "StartingCategoryDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/EntryGroupDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StartingCategoryListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StartingCategoryDto"
+            }
+          }
+        }
+      },
       "StepDto": {
         "type": "object",
         "required": [
@@ -9345,6 +8477,45 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SubcategoryDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SubcategoryResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SubcategoryDto"
           }
         }
       },
@@ -9390,356 +8561,6 @@
           "preparing",
           "active"
         ]
-      },
-      "TimelineChangeDto": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "deal_created"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "from",
-              "to",
-              "kind"
-            ],
-            "properties": {
-              "from": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "stage_changed"
-                ]
-              },
-              "to": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "from",
-              "to",
-              "kind"
-            ],
-            "properties": {
-              "from": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int64"
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "value_changed"
-                ]
-              },
-              "to": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int64"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "assignee_added"
-                ]
-              },
-              "name": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "assignee_removed"
-                ]
-              },
-              "name": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "role",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "party_added"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "role": {
-                "$ref": "#/components/schemas/PartyRoleDto"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "role",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "party_removed"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "role": {
-                "$ref": "#/components/schemas/PartyRoleDto"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "from",
-              "to",
-              "kind"
-            ],
-            "properties": {
-              "from": {
-                "$ref": "#/components/schemas/PartyRoleDto"
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "party_role_changed"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "to": {
-                "$ref": "#/components/schemas/PartyRoleDto"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "deal_closed"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "reason",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "deal_lost"
-                ]
-              },
-              "reason": {
-                "$ref": "#/components/schemas/LossReasonDto"
-              },
-              "text": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "deal_reopened"
-                ]
-              },
-              "reason": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            }
-          }
-        ]
-      },
-      "TimelineContentDto": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "kind",
-              "can_edit",
-              "type"
-            ],
-            "properties": {
-              "amount_cents": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int64"
-              },
-              "can_edit": {
-                "type": "boolean"
-              },
-              "kind": {
-                "$ref": "#/components/schemas/RecordKindDto"
-              },
-              "text": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "record"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "change",
-              "type"
-            ],
-            "properties": {
-              "change": {
-                "$ref": "#/components/schemas/TimelineChangeDto"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "history"
-                ]
-              }
-            }
-          }
-        ]
-      },
-      "TimelineEntryDto": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/TimelineContentDto"
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "occurred_at"
-            ],
-            "properties": {
-              "author": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "deal": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/DealLinkDto"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "occurred_at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            }
-          }
-        ],
-        "description": "author is null when the system did it"
-      },
-      "TimelineResponse": {
-        "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimelineEntryDto"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PageMeta"
-          }
-        }
       },
       "TwoFactorCodeBody": {
         "type": "object",
@@ -9814,35 +8635,134 @@
           }
         }
       },
-      "UpdateActivityBody": {
+      "UpdateAccountBody": {
         "type": "object",
-        "description": "The whole record: an omitted text or amount_cents is erased",
         "required": [
-          "kind",
-          "occurred_at"
+          "version",
+          "name"
         ],
         "properties": {
-          "amount_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "kind": {
-            "$ref": "#/components/schemas/RecordKindDto"
-          },
-          "occurred_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "text": {
+          "bank": {
             "type": [
               "string",
               "null"
-            ],
-            "maxLength": 2000
+            ]
+          },
+          "last_digits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateBookBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "member_ids"
+        ],
+        "properties": {
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateCardBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "limit",
+          "closing_day",
+          "due_day"
+        ],
+        "properties": {
+          "closing_day": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_digits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateCategoryBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "group"
+        ],
+        "properties": {
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/EntryGroupDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -10016,193 +8936,6 @@
           }
         }
       },
-      "UpdateDealBody": {
-        "type": "object",
-        "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer",
-        "required": [
-          "version"
-        ],
-        "properties": {
-          "assignee_ids": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "maxItems": 20
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "development": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "due_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "floor_plan": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "parties": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DealPartyBody"
-            },
-            "maxItems": 60,
-            "minItems": 1
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_type": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_use": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PropertyUseDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "value_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "UpdateLeadBody": {
-        "type": "object",
-        "description": "Every field but version: omit to keep the saved value, null to clear it",
-        "required": [
-          "version"
-        ],
-        "properties": {
-          "campaign": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "desired_installment_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "down_payment_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "intent": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LeadIntentDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "message": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_of_interest": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LeadSourceDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "utm_campaign": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_content": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_medium": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "utm_term": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "UpdateMemberBody": {
         "type": "object",
         "properties": {
@@ -10214,6 +8947,29 @@
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
+      "UpdateSubcategoryBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

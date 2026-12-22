@@ -4,6 +4,7 @@ mod entry_options;
 mod last_digits;
 mod month;
 mod monthly_rate;
+mod starting_categories;
 pub mod text;
 
 pub use amount::Amount;
@@ -15,3 +16,4 @@ pub use entry_options::{
 pub use last_digits::LastDigits;
 pub use month::Month;
 pub use monthly_rate::MonthlyRate;
+pub use starting_categories::{StartingCategory, starting_categories};

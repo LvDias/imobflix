@@ -39,6 +39,16 @@ impl Book {
         }
     }
 
+    pub fn renamed(&self, expected_version: i32, name: &str) -> Result<Self, UseCaseError> {
+        if expected_version != self.version {
+            return Err(UseCaseError::Conflict("book".into()));
+        }
+        Ok(Self {
+            name: text::required("name", name, text::NAME_MAX)?,
+            ..self.clone()
+        })
+    }
+
     pub fn id(&self) -> Uuid {
         self.id
     }

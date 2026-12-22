@@ -4,38 +4,6 @@
  */
 
 export interface paths {
-    "/api/activities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["registerActivity"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/activities/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["updateActivity"];
-        post?: never;
-        delete: operations["removeActivity"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -228,73 +196,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/contacts/{id}/timeline": {
+    "/api/finance/books": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listContactTimeline"];
+        get: operations["listFinanceBooks"];
         put?: never;
-        post?: never;
+        post: operations["registerFinanceBook"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/deals": {
+    "/api/finance/books/{book_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals */
-        get: operations["listDeals"];
-        put?: never;
-        post: operations["createDeal"];
-        delete?: never;
+        get?: never;
+        put: operations["updateFinanceBook"];
+        post?: never;
+        delete: operations["removeFinanceBook"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/deals/board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal */
-        get: operations["getBoard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/deals/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getDeal"];
-        put?: never;
-        post?: never;
-        delete: operations["removeDeal"];
-        options?: never;
-        head?: never;
-        patch: operations["updateDeal"];
-        trace?: never;
-    };
-    "/api/deals/{id}/place": {
+    "/api/finance/books/{book_id}/accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -303,47 +237,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["placeDeal"];
+        post: operations["registerFinanceAccount"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/deals/{id}/timeline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listDealTimeline"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/follow-ups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=until_today is late and today together, late first */
-        get: operations["listFollowUps"];
-        put?: never;
-        post: operations["registerFollowUp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/follow-ups/{id}": {
+    "/api/finance/books/{book_id}/accounts/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -351,15 +252,15 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["updateFollowUp"];
+        put: operations["updateFinanceAccount"];
         post?: never;
-        delete: operations["removeFollowUp"];
+        delete: operations["removeFinanceAccount"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/follow-ups/{id}/complete": {
+    "/api/finance/books/{book_id}/cards": {
         parameters: {
             query?: never;
             header?: never;
@@ -368,7 +269,135 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["completeFollowUp"];
+        post: operations["registerFinanceCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/cards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceCard"];
+        post?: never;
+        delete: operations["removeFinanceCard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinanceCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerFinanceCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceCategory"];
+        post?: never;
+        delete: operations["removeFinanceCategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/subcategories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerFinanceSubcategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/subcategories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceSubcategory"];
+        post?: never;
+        delete: operations["removeFinanceSubcategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/starting-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceStartingCategories"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -437,22 +466,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/leads/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateLead"];
         trace?: never;
     };
     "/api/marketing-consent": {
@@ -944,43 +957,11 @@ export interface paths {
         };
         get: operations["listStages"];
         put?: never;
-        post: operations["createStage"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/stages/order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["reorderStages"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/stages/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["removeStage"];
-        options?: never;
-        head?: never;
-        patch: operations["updateStage"];
         trace?: never;
     };
     "/api/subscription": {
@@ -1067,27 +1048,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        ActivityDto: {
-            /** Format: int64 */
-            amount_cents?: number | null;
-            /** Format: uuid */
-            contact_id?: string | null;
-            /** Format: uuid */
-            deal_id?: string | null;
+        AccountDto: {
+            bank?: string | null;
             /** Format: uuid */
             id: string;
-            kind: components["schemas"]["RecordKindDto"];
-            /** Format: date-time */
-            occurred_at: string;
-            text?: string | null;
-        };
-        ActivityResponse: {
-            data: components["schemas"]["ActivityDto"];
-        };
-        AssigneeDto: {
-            /** Format: uuid */
-            id: string;
+            last_digits?: string | null;
             name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        AccountResponse: {
+            data: components["schemas"]["AccountDto"];
         };
         AuditRecordDto: {
             action: string;
@@ -1137,26 +1108,63 @@ export interface components {
             data: components["schemas"]["BirthdayDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        BoardColumnDto: {
-            deals: components["schemas"]["DealCardDto"][];
-            stage: components["schemas"]["StageDto"];
-            /** Format: int64 */
-            total: number;
-        };
-        BoardResponse: {
-            data: components["schemas"]["BoardColumnDto"][];
-        };
-        CardCustomerDto: {
+        BookDto: {
             /** Format: uuid */
-            contact_id: string;
+            id: string;
+            kind: components["schemas"]["BookKindDto"];
+            member_ids?: string[] | null;
             name: string;
+            /** Format: int32 */
+            version: number;
         };
-        CardLabelDto: {
-            /** @example blue */
-            color: string;
+        /** @enum {string} */
+        BookKindDto: "business" | "personal";
+        BookListResponse: {
+            data: components["schemas"]["BookDto"][];
+        };
+        BookResponse: {
+            data: components["schemas"]["BookDto"];
+        };
+        CardDto: {
+            /** Format: int32 */
+            closing_day: number;
+            /** Format: int32 */
+            due_day: number;
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            last_digits?: string | null;
+            /** Format: int64 */
+            limit: number;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        CardResponse: {
+            data: components["schemas"]["CardDto"];
+        };
+        CatalogDto: {
+            accounts: components["schemas"]["AccountDto"][];
+            cards: components["schemas"]["CardDto"][];
+            categories: components["schemas"]["CategoryDto"][];
+            ids_with_entries: string[];
+            subcategories: components["schemas"]["SubcategoryDto"][];
+        };
+        CatalogResponse: {
+            data: components["schemas"]["CatalogDto"];
+        };
+        CategoryDto: {
+            external_reference?: string | null;
+            group: components["schemas"]["EntryGroupDto"];
             /** Format: uuid */
             id: string;
             name: string;
+            risk?: components["schemas"]["RiskDto"] | null;
+            /** Format: int32 */
+            version: number;
+        };
+        CategoryResponse: {
+            data: components["schemas"]["CategoryDto"];
         };
         ChangePasswordBody: {
             current_password?: string;
@@ -1177,17 +1185,6 @@ export interface components {
             resend_available_at?: string | null;
             resend_block?: components["schemas"]["ResendBlockDto"] | null;
             state: components["schemas"]["ChannelStateDto"];
-        };
-        ChecklistCountDto: {
-            /** Format: int64 */
-            done: number;
-            /** Format: int64 */
-            total: number;
-        };
-        /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
-        CompleteFollowUpBody: {
-            kind?: components["schemas"]["RecordKindDto"] | null;
-            text?: string | null;
         };
         ConfirmChannelBody: {
             /** @example 123456 */
@@ -1299,20 +1296,6 @@ export interface components {
         ContactsResponse: {
             data: components["schemas"]["ContactsDto"];
         };
-        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
-        CreateDealBody: {
-            /** Format: uuid */
-            contact_id?: string | null;
-            intent?: components["schemas"]["LeadIntentDto"] | null;
-            name?: string | null;
-            property_title?: string | null;
-            source?: components["schemas"]["LeadSourceDto"] | null;
-            /** Format: uuid */
-            stage_id?: string | null;
-            /** Format: int64 */
-            value_cents?: number | null;
-            whatsapp?: string | null;
-        };
         CreateInvitationBody: {
             email?: string;
             role?: components["schemas"]["RoleDto"];
@@ -1363,93 +1346,14 @@ export interface components {
             permissions: string[];
             role: string;
         };
-        DealCardDto: {
-            assignees: components["schemas"]["AssigneeDto"][];
-            checklist: components["schemas"]["ChecklistCountDto"];
-            customer: components["schemas"]["CardCustomerDto"];
-            /** Format: date */
-            due_on?: string | null;
-            /** Format: uuid */
-            id: string;
-            is_late: boolean;
-            labels: components["schemas"]["CardLabelDto"][];
-            next_action?: components["schemas"]["NextActionDto"] | null;
-            property_title?: string | null;
-            /** Format: uuid */
-            stage_id: string;
-            /**
-             * Format: int64
-             * @example 9
-             */
-            stopped_days?: number | null;
-            /** Format: date-time */
-            updated_at: string;
-            /** Format: int64 */
-            value_cents?: number | null;
-            /** Format: int64 */
-            version: number;
-        };
-        DealDto: {
-            assignees: components["schemas"]["AssigneeDto"][];
-            /** Format: date-time */
-            created_at: string;
-            description?: string | null;
-            development?: string | null;
-            /** Format: date */
-            due_on?: string | null;
-            external_reference?: string | null;
-            floor_plan?: string | null;
-            /** Format: uuid */
-            id: string;
-            is_late: boolean;
-            labels: components["schemas"]["CardLabelDto"][];
-            leads: components["schemas"]["LeadDto"][];
-            parties: components["schemas"]["DealPartyDto"][];
-            property_title?: string | null;
-            property_type?: string | null;
-            property_use?: components["schemas"]["PropertyUseDto"] | null;
-            /** Format: uuid */
-            stage_id: string;
-            /** Format: int64 */
-            stopped_days?: number | null;
-            /** Format: date-time */
-            updated_at: string;
-            /** Format: int64 */
-            value_cents?: number | null;
-            /** Format: int64 */
-            version: number;
-        };
-        DealLinkDto: {
-            /** Format: uuid */
-            id: string;
-            property_title?: string | null;
-        };
-        DealListResponse: {
-            data: components["schemas"]["DealCardDto"][];
-            meta: components["schemas"]["PageMeta"];
-        };
-        DealPartyBody: {
-            /** Format: uuid */
-            contact_id: string;
-            role: components["schemas"]["PartyRoleDto"];
-        };
-        DealPartyDto: {
-            /** Format: uuid */
-            contact_id: string;
-            is_main: boolean;
-            name: string;
-            role: components["schemas"]["PartyRoleDto"];
-            whatsapp: string;
-        };
-        DealResponse: {
-            data: components["schemas"]["DealDto"];
-        };
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
         };
         /** @enum {string} */
         DocumentTypeDto: "cpf" | "cnpj";
+        /** @enum {string} */
+        EntryGroupDto: "income" | "expense" | "investment" | "redemption" | "contribution" | "withdrawal";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -1458,44 +1362,13 @@ export interface components {
             field?: string | null;
             message: string;
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal */
-        FollowUpBody: {
-            action: string;
-            /** Format: uuid */
-            assignee_id: string;
-            /** Format: uuid */
-            contact_id: string;
-            /** Format: uuid */
-            deal_id?: string | null;
-            /** Format: date */
-            due_on: string;
-            /** @example 14:30 */
-            due_time?: string | null;
-        };
-        /** @description assignee is null when who was in charge is no longer in the workspace */
-        FollowUpDto: {
-            action: string;
-            assignee?: components["schemas"]["FollowUpPersonDto"] | null;
-            contact: components["schemas"]["FollowUpPersonDto"];
-            deal?: components["schemas"]["DealLinkDto"] | null;
-            /** Format: date */
-            due_on: string;
-            /** @example 14:30 */
-            due_time?: string | null;
-            /** Format: uuid */
-            id: string;
-        };
-        FollowUpListResponse: {
-            data: components["schemas"]["FollowUpDto"][];
-            meta: components["schemas"]["PageMeta"];
-        };
-        FollowUpPersonDto: {
+        FinanceMemberDto: {
             /** Format: uuid */
             id: string;
             name: string;
         };
-        FollowUpResponse: {
-            data: components["schemas"]["FollowUpDto"];
+        FinanceMemberListResponse: {
+            data: components["schemas"]["FinanceMemberDto"][];
         };
         HealthResponse: {
             status: string;
@@ -1541,44 +1414,10 @@ export interface components {
             id: string;
             name: string;
         };
-        LeadDto: {
-            campaign?: string | null;
-            /** Format: uuid */
-            contact_id: string;
-            /** Format: uuid */
-            deal_id: string;
-            /** Format: int64 */
-            desired_installment_cents?: number | null;
-            /** Format: int64 */
-            down_payment_cents?: number | null;
-            external_reference?: string | null;
-            /** Format: uuid */
-            id: string;
-            intent: components["schemas"]["LeadIntentDto"];
-            message?: string | null;
-            property_of_interest?: string | null;
-            /** Format: date-time */
-            received_at: string;
-            source?: components["schemas"]["LeadSourceDto"] | null;
-            utm_campaign?: string | null;
-            utm_content?: string | null;
-            utm_medium?: string | null;
-            utm_source?: string | null;
-            utm_term?: string | null;
-            /** Format: int64 */
-            version: number;
-        };
-        /** @enum {string} */
-        LeadIntentDto: "buy" | "sell";
-        LeadResponse: {
-            data: components["schemas"]["LeadDto"];
-        };
         /** @enum {string} */
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
-        /** @enum {string} */
-        LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
         /** @enum {string} */
         MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
         MarketingConsentBody: {
@@ -1627,15 +1466,6 @@ export interface components {
         MemberResponse: {
             data: components["schemas"]["MemberDto"];
         };
-        NextActionDto: {
-            action: string;
-            /** Format: date */
-            due_on: string;
-            /** @example 14:30 */
-            due_time?: string | null;
-            /** Format: uuid */
-            id: string;
-        };
         OpenInvitationBody: {
             token?: string;
         };
@@ -1655,8 +1485,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        /** @enum {string} */
-        PartyRoleDto: "buyer" | "co_buyer" | "seller";
         PendingContactChangeDto: {
             address: string;
             /** Format: date-time */
@@ -1667,18 +1495,6 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
-        /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
-        PlaceDealBody: {
-            /** Format: uuid */
-            after_deal_id?: string | null;
-            place: components["schemas"]["PlaceDto"];
-            /** Format: uuid */
-            stage_id: string;
-            /** Format: int64 */
-            version: number;
-        };
-        /** @enum {string} */
-        PlaceDto: "first" | "last" | "after";
         PlanDto: {
             name: string;
             /** Format: int64 */
@@ -1734,8 +1550,6 @@ export interface components {
         ProfileResponse: {
             data: components["schemas"]["ProfileDto"];
         };
-        /** @enum {string} */
-        PropertyUseDto: "residential" | "commercial";
         PublicCreciDto: {
             number?: string | null;
             state?: string | null;
@@ -1754,26 +1568,40 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
-        /** @enum {string} */
-        RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
         RecoveryCodesDto: {
             recovery_codes: string[];
         };
         RecoveryCodesResponseBody: {
             data: components["schemas"]["RecoveryCodesDto"];
         };
-        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal */
-        RegisterActivityBody: {
+        RegisterAccountBody: {
+            bank?: string | null;
+            last_digits?: string | null;
+            name: string;
+        };
+        RegisterBookBody: {
+            /** Format: uuid */
+            action_id: string;
+            kind: components["schemas"]["BookKindDto"];
+            left_out_categories?: string[];
+            name: string;
+        };
+        RegisterCardBody: {
             /** Format: int64 */
-            amount_cents?: number | null;
-            /** Format: uuid */
-            contact_id?: string | null;
-            /** Format: uuid */
-            deal_id?: string | null;
-            kind: components["schemas"]["RecordKindDto"];
-            /** Format: date-time */
-            occurred_at: string;
-            text?: string | null;
+            closing_day: number;
+            /** Format: int64 */
+            due_day: number;
+            external_reference?: string | null;
+            last_digits?: string | null;
+            /** Format: int64 */
+            limit: number;
+            name: string;
+        };
+        RegisterCategoryBody: {
+            external_reference?: string | null;
+            group: components["schemas"]["EntryGroupDto"];
+            name: string;
+            risk?: components["schemas"]["RiskDto"] | null;
         };
         /** @description Only name and whatsapp are required. document, rg and rg_issuer need customer:document */
         RegisterContactBody: {
@@ -1801,6 +1629,11 @@ export interface components {
             street?: string | null;
             whatsapp: string;
             zip_code?: string | null;
+        };
+        RegisterSubcategoryBody: {
+            /** Format: uuid */
+            category?: string | null;
+            name: string;
         };
         RequestPasswordRecoveryBody: {
             email?: string;
@@ -1833,18 +1666,9 @@ export interface components {
             value: string;
         };
         /** @enum {string} */
+        RiskDto: "high" | "medium" | "low";
+        /** @enum {string} */
         RoleDto: "owner" | "admin" | "broker" | "finance" | "assistant";
-        SavedDealDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            stage_id: string;
-            /** Format: int64 */
-            version: number;
-        };
-        SavedDealResponse: {
-            data: components["schemas"]["SavedDealDto"];
-        };
         /** @description Exactly one of document and document_or_whatsapp */
         SearchContactsBody: {
             document?: string | null;
@@ -1908,9 +1732,6 @@ export interface components {
             address?: string;
             network?: string;
         };
-        StageBody: {
-            name?: string;
-        };
         StageDto: {
             /** Format: uuid */
             id: string;
@@ -1921,12 +1742,6 @@ export interface components {
         StageKindDto: "new" | "open" | "documentation" | "closed" | "lost";
         StageListResponse: {
             data: components["schemas"]["StageDto"][];
-        };
-        StageOrderBody: {
-            stage_ids: string[];
-        };
-        StageResponse: {
-            data: components["schemas"]["StageDto"];
         };
         StartEmailChangeBody: {
             current_password?: string;
@@ -1939,6 +1754,15 @@ export interface components {
         StartTwoFactorBody: {
             current_password?: string;
         };
+        StartingCategoryDto: {
+            group: components["schemas"]["EntryGroupDto"];
+            name: string;
+            risk?: components["schemas"]["RiskDto"] | null;
+            subcategory?: string | null;
+        };
+        StartingCategoryListResponse: {
+            data: components["schemas"]["StartingCategoryDto"][];
+        };
         StepDto: {
             /** @example not_started */
             status: string;
@@ -1946,6 +1770,18 @@ export interface components {
             step: string;
             /** Format: int32 */
             version: number;
+        };
+        SubcategoryDto: {
+            /** Format: uuid */
+            category?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        SubcategoryResponse: {
+            data: components["schemas"]["SubcategoryDto"];
         };
         SubscriptionDto: {
             plan?: components["schemas"]["PlanDto"] | null;
@@ -1957,84 +1793,6 @@ export interface components {
         };
         /** @enum {string} */
         SubscriptionStatusDto: "preparing" | "active";
-        TimelineChangeDto: {
-            /** @enum {string} */
-            kind: "deal_created";
-        } | {
-            from: string;
-            /** @enum {string} */
-            kind: "stage_changed";
-            to: string;
-        } | {
-            /** Format: int64 */
-            from: number | null;
-            /** @enum {string} */
-            kind: "value_changed";
-            /** Format: int64 */
-            to: number | null;
-        } | {
-            /** @enum {string} */
-            kind: "assignee_added";
-            name: string;
-        } | {
-            /** @enum {string} */
-            kind: "assignee_removed";
-            name: string;
-        } | {
-            /** @enum {string} */
-            kind: "party_added";
-            name: string;
-            role: components["schemas"]["PartyRoleDto"];
-        } | {
-            /** @enum {string} */
-            kind: "party_removed";
-            name: string;
-            role: components["schemas"]["PartyRoleDto"];
-        } | {
-            from: components["schemas"]["PartyRoleDto"];
-            /** @enum {string} */
-            kind: "party_role_changed";
-            name: string;
-            to: components["schemas"]["PartyRoleDto"];
-        } | {
-            /** @enum {string} */
-            kind: "deal_closed";
-        } | {
-            /** @enum {string} */
-            kind: "deal_lost";
-            reason: components["schemas"]["LossReasonDto"];
-            text?: string | null;
-        } | {
-            /** @enum {string} */
-            kind: "deal_reopened";
-            reason?: string | null;
-        };
-        TimelineContentDto: {
-            /** Format: int64 */
-            amount_cents?: number | null;
-            can_edit: boolean;
-            kind: components["schemas"]["RecordKindDto"];
-            text?: string | null;
-            /** @enum {string} */
-            type: "record";
-        } | {
-            change: components["schemas"]["TimelineChangeDto"];
-            /** @enum {string} */
-            type: "history";
-        };
-        /** @description author is null when the system did it */
-        TimelineEntryDto: components["schemas"]["TimelineContentDto"] & {
-            author?: string | null;
-            deal?: components["schemas"]["DealLinkDto"] | null;
-            /** Format: uuid */
-            id: string;
-            /** Format: date-time */
-            occurred_at: string;
-        };
-        TimelineResponse: {
-            data: components["schemas"]["TimelineEntryDto"][];
-            meta: components["schemas"]["PageMeta"];
-        };
         TwoFactorCodeBody: {
             code?: string;
         };
@@ -2057,14 +1815,39 @@ export interface components {
             type?: string;
             value?: string;
         };
-        /** @description The whole record: an omitted text or amount_cents is erased */
-        UpdateActivityBody: {
+        UpdateAccountBody: {
+            bank?: string | null;
+            last_digits?: string | null;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateBookBody: {
+            member_ids: string[];
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateCardBody: {
             /** Format: int64 */
-            amount_cents?: number | null;
-            kind: components["schemas"]["RecordKindDto"];
-            /** Format: date-time */
-            occurred_at: string;
-            text?: string | null;
+            closing_day: number;
+            /** Format: int64 */
+            due_day: number;
+            external_reference?: string | null;
+            last_digits?: string | null;
+            /** Format: int64 */
+            limit: number;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateCategoryBody: {
+            external_reference?: string | null;
+            group: components["schemas"]["EntryGroupDto"];
+            name: string;
+            risk?: components["schemas"]["RiskDto"] | null;
+            /** Format: int32 */
+            version: number;
         };
         /** @description Omit a field to keep the saved value, send null to clear it. document, rg and rg_issuer need customer:document */
         UpdateContactBody: {
@@ -2095,45 +1878,16 @@ export interface components {
             whatsapp?: string | null;
             zip_code?: string | null;
         };
-        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer */
-        UpdateDealBody: {
-            assignee_ids?: string[] | null;
-            description?: string | null;
-            development?: string | null;
-            /** Format: date */
-            due_on?: string | null;
-            floor_plan?: string | null;
-            parties?: components["schemas"]["DealPartyBody"][] | null;
-            property_title?: string | null;
-            property_type?: string | null;
-            property_use?: components["schemas"]["PropertyUseDto"] | null;
-            /** Format: int64 */
-            value_cents?: number | null;
-            /** Format: int64 */
-            version: number;
-        };
-        /** @description Every field but version: omit to keep the saved value, null to clear it */
-        UpdateLeadBody: {
-            campaign?: string | null;
-            /** Format: int64 */
-            desired_installment_cents?: number | null;
-            /** Format: int64 */
-            down_payment_cents?: number | null;
-            intent?: components["schemas"]["LeadIntentDto"] | null;
-            message?: string | null;
-            property_of_interest?: string | null;
-            source?: components["schemas"]["LeadSourceDto"] | null;
-            utm_campaign?: string | null;
-            utm_content?: string | null;
-            utm_medium?: string | null;
-            utm_source?: string | null;
-            utm_term?: string | null;
-            /** Format: int64 */
-            version: number;
-        };
         UpdateMemberBody: {
             finance_granted?: boolean | null;
             role?: components["schemas"]["RoleDto"];
+        };
+        UpdateSubcategoryBody: {
+            /** Format: uuid */
+            category?: string | null;
+            name: string;
+            /** Format: int32 */
+            version: number;
         };
         UsageDto: {
             /** @example 2026-12 */
@@ -2160,168 +1914,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    registerActivity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterActivityBody"];
-            };
-        };
-        responses: {
-            /** @description Registered, with the caller as author */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActivityResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    updateActivity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateActivityBody"];
-            };
-        };
-        responses: {
-            /** @description Saved; the author and the contact or deal stay */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActivityResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission, or neither the author, the owner nor an admin */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace, or an entry written by the system */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid kind, occurred_at, text or amount_cents */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    removeActivity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActivityResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission, or neither the author, the owner nor an admin */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace, or an entry written by the system */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     listAuditRecords: {
         parameters: {
             query?: {
@@ -3198,82 +2790,10 @@ export interface operations {
             };
         };
     };
-    listContactTimeline: {
+    listFinanceBooks: {
         parameters: {
             query?: {
-                page?: number;
-                per_page?: number;
-                type?: "record" | "history";
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What happened to the contact and to its deals, newest first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimelineResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Contact not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid query */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    listDeals: {
-        parameters: {
-            query?: {
-                page?: number;
-                per_page?: number;
-                assignee?: string;
-                label_id?: string;
-                source?: string;
-                property?: string;
-                customer?: string;
-                contact_id?: string;
-                stage_id?: string;
-                stopped?: boolean;
-                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
+                member_id?: string;
             };
             header?: never;
             path?: never;
@@ -3281,13 +2801,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last */
+            /** @description The books this person opens, by name; never paginated. member_ids says who else opens each one now and is null for who is not the owner. With member_id (owner only), the books that member opens as soon as the member has finance access, even without it now */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DealListResponse"];
+                    "application/json": components["schemas"]["BookListResponse"];
                 };
             };
             /** @description Not logged in */
@@ -3299,7 +2819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No finance access, or member_id from who is not the owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3319,7 +2839,7 @@ export interface operations {
             };
         };
     };
-    createDeal: {
+    registerFinanceBook: {
         parameters: {
             query?: never;
             header?: never;
@@ -3328,17 +2848,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateDealBody"];
+                "application/json": components["schemas"]["RegisterBookBody"];
             };
         };
         responses: {
-            /** @description The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge */
+            /** @description Created with the starting categories, except the names in left_out_categories, and open only to the owner. The client makes action_id; repeating it gives the same book */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SavedDealResponse"];
+                    "application/json": components["schemas"]["BookResponse"];
                 };
             };
             /** @description Not logged in */
@@ -3350,7 +2870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description Not the owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3359,7 +2879,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a contact that is not registered, or a stage that is not open */
+            /** @description The book of this action_id was removed meanwhile */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3370,77 +2899,28 @@ export interface operations {
             };
         };
     };
-    getBoard: {
-        parameters: {
-            query?: {
-                assignee?: string;
-                label_id?: string;
-                source?: string;
-                property?: string;
-                customer?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Every stage in order, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BoardResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid query */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    getDeal: {
+    updateFinanceBook: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                book_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBookBody"];
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Name and access saved together: member_ids is everyone who opens the book besides the owner, and whoever is not there loses it */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DealResponse"];
+                    "application/json": components["schemas"]["BookResponse"];
                 };
             };
             /** @description Not logged in */
@@ -3452,7 +2932,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description Not the owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3461,7 +2941,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace */
+            /** @description No such book in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3470,56 +2950,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-        };
-    };
-    removeDeal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The removed deal; its contacts stay */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SavedDealResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description refused: a closed deal must be reopened first; conflict: changed by someone else meanwhile */
+            /** @description Stale version */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3528,394 +2959,23 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Invalid name, or a member without finance access (field member_ids) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
-    updateDeal: {
+    removeFinanceBook: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateDealBody"];
-            };
-        };
-        responses: {
-            /** @description Saved, with the new version */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SavedDealResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Changed by someone else meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid field, a person in charge who is not a member, or a contact that is not registered */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    placeDeal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlaceDealBody"];
-            };
-        };
-        responses: {
-            /** @description Moved, with the new version */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SavedDealResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission, no workspace yet, or the closed stage without deal:close */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description conflict: the card changed, or the one above is no longer in that stage; refused: closing, losing and reopening have their own routes, and the message says what to do */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description A stage that does not exist, or place and after_deal_id that do not match */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    listDealTimeline: {
-        parameters: {
-            query?: {
-                page?: number;
-                per_page?: number;
-                type?: "record" | "history";
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Comments, records and history of the deal, newest first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimelineResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Deal not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid query */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    listFollowUps: {
-        parameters: {
-            query?: {
-                page?: number;
-                per_page?: number;
-                when?: "late" | "today" | "until_today" | "next";
-                assignee?: string;
-                contact_id?: string;
-                deal_id?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FollowUpListResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet, or assignee=nobody without customer:manage */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid query */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    registerFollowUp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FollowUpBody"];
-            };
-        };
-        responses: {
-            /** @description Registered */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FollowUpResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    updateFollowUp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FollowUpBody"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FollowUpResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Already completed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    removeFollowUp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
+                book_id: string;
             };
             cookie?: never;
         };
@@ -3927,7 +2987,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FollowUpResponse"];
+                    "application/json": components["schemas"]["BookResponse"];
                 };
             };
             /** @description Not logged in */
@@ -3939,7 +2999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description Not the owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3948,7 +3008,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace */
+            /** @description No such book in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3957,7 +3017,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description It has records (refused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3968,28 +3028,28 @@ export interface operations {
             };
         };
     };
-    completeFollowUp: {
+    registerFinanceAccount: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                book_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CompleteFollowUpBody"];
+                "application/json": components["schemas"]["RegisterAccountBody"];
             };
         };
         responses: {
-            /** @description Completed; the result, if any, is in the timeline of the deal or, without one, of the contact */
-            200: {
+            /** @description Registered */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FollowUpResponse"];
+                    "application/json": components["schemas"]["AccountResponse"];
                 };
             };
             /** @description Not logged in */
@@ -4001,7 +3061,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No finance access */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4010,7 +3070,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace */
+            /** @description No such book for this person */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4019,7 +3079,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description The book was removed meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4028,7 +3088,880 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind or text */
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccountBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; an optional field left out is erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; old entries keep it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCardBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; an optional field left out is erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; old entries keep it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It has pending entries (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getFinanceCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the book offers now, by name; what was removed is out. Never paginated. limit is in cents. A subcategory without category is of all of them. ids_with_entries has what an entry uses or used, a removed entry included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCategoryBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; an optional field left out is erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version, or it has entries and the group or risk changed (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a repeated name (field name) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; old entries keep it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceSubcategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterSubcategoryBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubcategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book or the category was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, a repeated name (field name) or a category of another book (field category) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceSubcategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSubcategoryBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; an optional field left out is erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubcategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version, or it has entries and the category changed (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, a repeated name (field name) or a category of another book (field category) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceSubcategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; old entries keep it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubcategoryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFinanceMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who has finance access now, without the owner. Never paginated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceMemberListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFinanceStartingCategories: {
+        parameters: {
+            query: {
+                kind: "business" | "personal";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new book of this kind starts with; a subcategory is created with its category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartingCategoryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid kind */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4312,77 +4245,6 @@ export interface operations {
             };
             /** @description The e-mail was refused; the previous link no longer works, resend again */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    updateLead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateLeadBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeadResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace, or its deal was removed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Changed by someone else meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid field; the source site neither enters nor leaves by hand */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6300,264 +6162,6 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    createStage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StageBody"];
-            };
-        };
-        responses: {
-            /** @description The new stage, right before the closed one */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Someone else changed the funnel meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid or repeated name, or 20 stages already */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    reorderStages: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StageOrderBody"];
-            };
-        };
-        responses: {
-            /** @description Every stage in the new order */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageListResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description The list is not the current one: it must have every stage between the first and the closed one, each once */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description A fixed stage in the list */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    removeStage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The removed stage */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description refused: the stage has deals, and the message says how many; conflict: someone else changed the funnel meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description A fixed stage */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    updateStage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StageBody"];
-            };
-        };
-        responses: {
-            /** @description The renamed stage; its kind never changes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Someone else changed the funnel meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid or repeated name, or a fixed stage */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

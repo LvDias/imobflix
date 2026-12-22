@@ -1,4 +1,8 @@
+mod book;
+mod catalog;
 pub mod dto;
+#[cfg(test)]
+mod tests;
 
 use axum::Router;
 use axum::extract::Request;
@@ -10,12 +14,20 @@ use utoipa::OpenApi;
 use crate::application::book_access::ACCESS_PERMISSION;
 use crate::context::FinanceContext;
 
-#[derive(OpenApi)]
-#[openapi()]
 pub struct ApiDoc;
 
-pub fn router(_context: FinanceContext) -> Router {
-    guarded(Router::new())
+impl OpenApi for ApiDoc {
+    fn openapi() -> utoipa::openapi::OpenApi {
+        book::ApiDoc::openapi().merge_from(catalog::ApiDoc::openapi())
+    }
+}
+
+pub fn router(context: FinanceContext) -> Router {
+    guarded(
+        Router::new()
+            .merge(book::router(&context))
+            .merge(catalog::router(&context)),
+    )
 }
 
 fn guarded(areas: Router) -> Router {
@@ -32,7 +44,7 @@ async fn require_finance_access(
 }
 
 #[cfg(test)]
-mod tests {
+mod guard_tests {
     use axum::body::Body;
     use axum::http::StatusCode;
     use axum::routing::get;
