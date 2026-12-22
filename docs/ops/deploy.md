@@ -9,7 +9,9 @@ browser ── EasyPanel (TLS) ─┬─ app.example.com ───── caddy �
 api → postgres, rustfs: private network. api ⇄ evolution: another private network
 ```
 
-Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point a domain straight at `api`, `web` or `rustfs`: RustFS answers its administration API on the same port as the files.
+The diagram leaves out the prefix: every service is called `imobflix-<name>`.
+
+Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point a domain straight at `imobflix-api`, `imobflix-web` or `imobflix-rustfs`: RustFS answers its administration API on the same port as the files.
 
 ## 1. Before the first deploy
 
@@ -126,12 +128,14 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 1. Read the PRs since the last deploy for new variables and migrations.
 2. Back up (section 8).
-3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `migrate` or `rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
+3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
 4. Repeat checks 1 to 4.
+
+**When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. Before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
 ## 7. Go back
 
-Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
+Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
 
 ## 8. Backup
 
@@ -144,7 +148,7 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 | Role | Who uses it | What it can do |
 |---|---|---|
 | `imobflix` | you, for backup and support | superuser |
-| `imobflix_owner` | the `migrate` service only | owns the tables, changes the schema |
+| `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema |
 | `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
 
 Limit: the API itself delivers the audit, so whoever controls the API container can stop new records from being stored and insert false ones. What is already stored stays intact.
@@ -152,7 +156,7 @@ Limit: the API itself delivers the audit, so whoever controls the API container 
 `deploy/postgres/roles.sh` creates the last two. It may run again at any time.
 
 - **New database:** nothing to do. Postgres runs it when the volume is empty.
-- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
+- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `imobflix-migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
 
   ```
   docker exec <postgres container> /docker-entrypoint-initdb.d/roles.sh
@@ -164,8 +168,8 @@ Limit: the API itself delivers the audit, so whoever controls the API container 
 
 Our services and both databases run with a read-only disk, no Linux capability and `no-new-privileges`. They write only to their volumes and to memory. Exceptions:
 
-- `caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
-- `evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
+- `imobflix-caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
+- `imobflix-evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
 
 ## Decisions behind this setup
 
