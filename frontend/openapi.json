@@ -254,6 +254,16 @@
               }
             }
           },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid field",
             "content": {
@@ -604,6 +614,16 @@
               }
             }
           },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid field",
             "content": {
@@ -694,6 +714,16 @@
               }
             }
           },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Phone already confirmed",
             "content": {
@@ -775,6 +805,16 @@
               }
             }
           },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Unknown channel",
             "content": {
@@ -847,7 +887,7 @@
         },
         "responses": {
           "200": {
-            "description": "Channel confirmed; when completed is true the sign-up cookie is removed",
+            "description": "Channel confirmed; when completed is true the sign-up cookie is removed and the person is signed in (access and refresh cookies)",
             "content": {
               "application/json": {
                 "schema": {
@@ -858,6 +898,16 @@
           },
           "401": {
             "description": "No sign-up in progress in this browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
             "content": {
               "application/json": {
                 "schema": {

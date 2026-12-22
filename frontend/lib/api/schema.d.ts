@@ -623,6 +623,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Invalid field */
             422: {
                 headers: {
@@ -934,6 +943,15 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpResponse"];
                 };
             };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Invalid field */
             422: {
                 headers: {
@@ -1014,6 +1032,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Phone already confirmed */
             409: {
                 headers: {
@@ -1082,6 +1109,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Unknown channel */
             404: {
                 headers: {
@@ -1136,7 +1172,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Channel confirmed; when completed is true the sign-up cookie is removed */
+            /** @description Channel confirmed; when completed is true the sign-up cookie is removed and the person is signed in (access and refresh cookies) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1147,6 +1183,15 @@ export interface operations {
             };
             /** @description No sign-up in progress in this browser */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
