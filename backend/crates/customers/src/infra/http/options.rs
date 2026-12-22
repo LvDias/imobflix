@@ -1,7 +1,10 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
-use crate::enterprise::value_objects::{LeadIntent, LeadSource, PartyRole, PropertyUse, StageKind};
+use crate::enterprise::value_objects::{
+    ContactProfile, ContactType, LeadIntent, LeadSource, LegalBasis, MaritalStatus, PartyRole,
+    PropertyUse, StageKind,
+};
 
 macro_rules! option_dtos {
     ($($dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
@@ -32,6 +35,10 @@ macro_rules! option_dtos {
 }
 
 option_dtos! {
+    ContactTypeDto = ContactType { Person, Company }
+    ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
+    MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }
+    LegalBasisDto = LegalBasis { Consent, PreContract, LegitimateInterest }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
     LeadIntentDto = LeadIntent { Buy, Sell }
     LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }

@@ -22,6 +22,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
@@ -127,6 +128,7 @@ fn router_with(
         pool: pool.clone(),
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        limits: Arc::new(AuthLimiter(auth.rate_limiter())),
     };
     http::router(pool, auth, customers)
 }
@@ -301,6 +303,12 @@ fn openapi_documents_every_route() {
         "/api/profile",
         "/api/profile/photo",
         "/api/stages",
+        "/api/contacts",
+        "/api/contacts/searches",
+        "/api/contacts/matches",
+        "/api/contacts/birthdays",
+        "/api/contacts/{id}",
+        "/api/contacts/{id}/reveals",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1475,4 +1483,113 @@ async fn the_member_directory_keeps_who_left_and_lists_each_person_once(pool: Pg
         ..expected
     };
     assert_eq!(bia_in_ana().await, expected);
+}
+
+#[sqlx::test(migrations = false)]
+async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let person = json!({
+        "name": "Nome Reservado",
+        "whatsapp": "62987654321",
+        "email": "reservado@example.com",
+        "document": { "type": "cpf", "value": "111.444.777-35" },
+        "rg": "7654321",
+        "rg_issuer": "Órgão Reservado",
+        "birth_date": "1971-08-19",
+        "marital_status": "widowed",
+        "profession": "Profissão Reservada",
+        "zip_code": "74987-654",
+        "street": "Rua Reservada",
+        "number": "9871",
+        "complement": "Bloco Reservado",
+        "district": "Bairro Reservado",
+        "city": "Cidade Reservada",
+        "notes": "Anotação reservada",
+    });
+    let (status, _) = post(&router, "/api/contacts", &session, person).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM customers.contacts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/api/contacts/{id}");
+    let reveals = format!("{uri}/reveals");
+    for (method, uri, body) in [
+        (
+            "PATCH",
+            &uri,
+            json!({ "version": 1, "whatsapp": "62912345678", "email": "trocado@example.com",
+                    "document": { "type": "cnpj", "value": "12.ABC.345/01DE-35" },
+                    "rg": "998877665", "notes": "Outra reservada" }),
+        ),
+        ("POST", &reveals, json!({ "field": "document" })),
+        ("POST", &reveals, json!({ "field": "rg" })),
+        ("DELETE", &uri, json!({})),
+    ] {
+        send(&router, method, uri, &session, body).await;
+    }
+
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let records: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE entity = 'contact'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(records, 5);
+    let stored: String = sqlx::query_scalar(
+        "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
+         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let stored = stored.to_lowercase();
+    for original in [
+        "reservad",
+        "987654321",
+        "912345678",
+        "trocado",
+        "11144477735",
+        "111.444.777-35",
+        "12abc34501de35",
+        "7654321",
+        "998877665",
+        "1971",
+        "widowed",
+        "74987",
+        "9871",
+    ] {
+        assert!(!stored.contains(original), "{original}");
+    }
+    assert!(stored.contains("•35"), "{stored}");
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn reveals_of_customers_and_of_the_profile_are_counted_apart(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let person = json!({ "name": "Caio Inventado", "whatsapp": "62900000001", "rg": "1234567" });
+    post(&router, "/api/contacts", &session, person).await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM customers.contacts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/api/contacts/{id}/reveals");
+    let body = json!({ "field": "rg" });
+
+    for _ in 0..30 {
+        let (status, _) = post(&router, &uri, &session, body.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _) = post(&router, &uri, &session, body).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let profile = json!({ "field": "document" });
+    let (status, _) = post(&router, "/api/profile/reveals", &session, profile).await;
+    assert_eq!(status, StatusCode::OK);
 }

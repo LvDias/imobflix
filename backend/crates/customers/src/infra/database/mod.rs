@@ -2,9 +2,11 @@ pub mod activities;
 pub mod contacts;
 pub mod deals;
 pub mod leads;
+mod postgres_contact_repository;
 mod postgres_stage_repository;
 pub mod stages;
 
+pub use postgres_contact_repository::PostgresContactRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 
 use shared_kernel::UseCaseError;

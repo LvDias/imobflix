@@ -1,3 +1,5 @@
+mod in_memory_contact_repository;
 mod in_memory_stage_repository;
 
+pub use in_memory_contact_repository::InMemoryContactRepository;
 pub use in_memory_stage_repository::InMemoryStageRepository;

@@ -1,5 +1,7 @@
 use shared_kernel::{Document, DocumentType, Encryption, UseCaseError};
-use sqlx::PgConnection;
+use sqlx::postgres::PgArguments;
+use sqlx::query::Query;
+use sqlx::{PgConnection, Postgres};
 use time::Date;
 use uuid::Uuid;
 
@@ -118,6 +120,52 @@ pub async fn insert(
     encryption: &Encryption,
     contact: &Contact,
 ) -> Result<(), UseCaseError> {
+    let query = sqlx::query(
+        "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, email, \
+         document_type, document, rg, rg_issuer, birth_date, marital_status, profession, zip_code, street, \
+         street_number, complement, district, city, state, profiles, notes, first_contact_on, source, \
+         legal_basis, external_reference, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, \
+         $21, $22, $23, $24, $25, $26, $27, now(), now())",
+    );
+    bind_contact(query, encryption, contact)?
+        .execute(conn)
+        .await
+        .map_err(document_taken)?;
+    Ok(())
+}
+
+pub async fn update(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    before: &Contact,
+    after: &Contact,
+) -> Result<(), UseCaseError> {
+    let query = sqlx::query(
+        "UPDATE customers.contacts SET version = $3, contact_type = $4, name = $5, whatsapp = $6, \
+         email = $7, document_type = $8, document = $9, rg = $10, rg_issuer = $11, birth_date = $12, \
+         marital_status = $13, profession = $14, zip_code = $15, street = $16, street_number = $17, \
+         complement = $18, district = $19, city = $20, state = $21, profiles = $22, notes = $23, \
+         first_contact_on = $24, source = $25, legal_basis = $26, external_reference = $27, \
+         updated_at = now() \
+         WHERE id = $1 AND workspace_id = $2 AND version = $28 AND deleted_at IS NULL",
+    );
+    let updated = bind_contact(query, encryption, after)?
+        .bind(before.version())
+        .execute(conn)
+        .await
+        .map_err(document_taken)?;
+    if updated.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("contact".into()));
+    }
+    Ok(())
+}
+
+fn bind_contact<'q>(
+    query: Query<'q, Postgres, PgArguments>,
+    encryption: &Encryption,
+    contact: &'q Contact,
+) -> Result<Query<'q, Postgres, PgArguments>, UseCaseError> {
     let data = contact.data();
     let rg = data
         .rg
@@ -125,49 +173,38 @@ pub async fn insert(
         .map(|rg| encryption.encrypt(&rg_context(contact.id()), rg.number()))
         .transpose()?;
     let profiles: Vec<&str> = data.profiles.iter().map(|value| value.as_str()).collect();
-    sqlx::query(
-        "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, email, \
-         document_type, document, rg, rg_issuer, birth_date, marital_status, profession, zip_code, street, \
-         street_number, complement, district, city, state, profiles, notes, first_contact_on, source, \
-         legal_basis, external_reference, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, \
-         $21, $22, $23, $24, $25, $26, $27, now(), now())",
-    )
-    .bind(contact.id())
-    .bind(contact.workspace_id())
-    .bind(contact.version())
-    .bind(data.contact_type.as_str())
-    .bind(&data.name)
-    .bind(data.whatsapp.as_e164())
-    .bind(data.email.as_ref().map(Email::address))
-    .bind(
-        data.document
-            .as_ref()
-            .map(|document| document.document_type().as_str()),
-    )
-    .bind(data.document.as_ref().map(Document::number))
-    .bind(rg)
-    .bind(&data.rg_issuer)
-    .bind(data.birth_date)
-    .bind(data.marital_status.map(MaritalStatus::as_str))
-    .bind(&data.profession)
-    .bind(&data.address.zip_code)
-    .bind(&data.address.street)
-    .bind(&data.address.number)
-    .bind(&data.address.complement)
-    .bind(&data.address.district)
-    .bind(&data.address.city)
-    .bind(&data.address.state)
-    .bind(profiles)
-    .bind(&data.notes)
-    .bind(data.first_contact_on)
-    .bind(data.source.map(LeadSource::as_str))
-    .bind(data.legal_basis.as_str())
-    .bind(&data.external_reference)
-    .execute(conn)
-    .await
-    .map_err(document_taken)?;
-    Ok(())
+    let document_type = data
+        .document
+        .as_ref()
+        .map(|document| document.document_type().as_str());
+    Ok(query
+        .bind(contact.id())
+        .bind(contact.workspace_id())
+        .bind(contact.version())
+        .bind(data.contact_type.as_str())
+        .bind(&data.name)
+        .bind(data.whatsapp.as_e164())
+        .bind(data.email.as_ref().map(Email::address))
+        .bind(document_type)
+        .bind(data.document.as_ref().map(Document::number))
+        .bind(rg)
+        .bind(&data.rg_issuer)
+        .bind(data.birth_date)
+        .bind(data.marital_status.map(MaritalStatus::as_str))
+        .bind(&data.profession)
+        .bind(&data.address.zip_code)
+        .bind(&data.address.street)
+        .bind(&data.address.number)
+        .bind(&data.address.complement)
+        .bind(&data.address.district)
+        .bind(&data.address.city)
+        .bind(&data.address.state)
+        .bind(profiles)
+        .bind(&data.notes)
+        .bind(data.first_contact_on)
+        .bind(data.source.map(LeadSource::as_str))
+        .bind(data.legal_basis.as_str())
+        .bind(&data.external_reference))
 }
 
 pub fn document_taken(error: sqlx::Error) -> UseCaseError {
@@ -308,5 +345,32 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         let elsewhere = contact(bia, full_contact_data());
         insert(&mut conn, &encryption(), &elsewhere).await.unwrap();
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_update_writes_every_field_and_a_stale_version_or_another_workspace_writes_nothing(
+        pool: PgPool,
+    ) {
+        let [ana, bia] = [Uuid::now_v7(), Uuid::now_v7()];
+        let before = insert_contact(&pool, ana, "Caio Inventado").await;
+        let after = before.updated(full_contact_data(), clock::now()).unwrap();
+        let elsewhere = Contact::restore(before.id(), bia, 1, before.data().clone());
+        let moved = Contact::restore(before.id(), bia, 2, full_contact_data());
+        let mut conn = pool.acquire().await.unwrap();
+
+        let foreign = update(&mut conn, &encryption(), &elsewhere, &moved).await;
+        assert!(matches!(foreign, Err(UseCaseError::Conflict(_))));
+        update(&mut conn, &encryption(), &before, &after)
+            .await
+            .unwrap();
+        let stale = before.updated(before.data().clone(), clock::now()).unwrap();
+        let stale = update(&mut conn, &encryption(), &before, &stale).await;
+        assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
+
+        let stored = find(&mut conn, &encryption(), ana, before.id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(stored == after);
     }
 }

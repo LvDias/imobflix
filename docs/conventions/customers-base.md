@@ -28,7 +28,7 @@
 
 These functions take a connection, so that an area composes them in its own transaction, together with `outbox::publish`.
 
-- `contacts::insert` and `contacts::find` encrypt and decrypt the RG (`customers.rg:<contact id>`). Map the error of any other write to `contacts` with `contacts::document_taken`: 422 on `document`. C1 adds `contacts::update`, which C6 and C8 reuse.
+- `contacts::insert` and `contacts::find` encrypt and decrypt the RG (`customers.rg:<contact id>`). Map the error of any other write to `contacts` with `contacts::document_taken`: 422 on `document`. `contacts::update(conn, encryption, before, after)` writes every field, compares the version (`before.version()`), answers 409 and 422 on `document`; C6 and C8 reuse it, with `contact_event` in the same transaction.
 - **History is automatic.** `deals::insert` and `deals::update` compare before and after and write creation, stage, value, people in charge and parties to `activities` in the same transaction. Never insert a history entry by hand. C6 passes `DealUpdate::outcome` (`DealClosed`, `DealLost`, `DealReopened`), which replaces the stage change. No entry holds the fee, a name or an e-mail; what a person typed is only in `body`, the column C8 erases.
 - `deals::update` compares the version (`before.version()`) and answers 409. It touches parties and people in charge only when they change, and then locks the contacts that enter or leave before the deal.
 - **Before attaching something** to a contact or a deal (activity, follow-up, label, file), call `contacts::hold` or `deals::hold` in the transaction: 404 outside the workspace, and a removal or merge at the same moment waits. A removal or merge takes `FOR UPDATE` on the contact and only then looks for what is attached. Lock contacts before deals, always in order of `id`.
@@ -39,9 +39,17 @@ These functions take a connection, so that an area composes them in its own tran
 
 - `X::new` and `x.updated(data)` validate; `restore` is only for the database. `updated` also moves the version. Their `Debug` hides personal data; compare entities in tests with `assert!(a == b)`.
 - `ContactData::named` is the minimal contact: person, legal basis `pre_contract`, first contact today.
-- `LeadSource::parse` accepts `site`, because the database holds it. C1 and C2 answer 422 when a person sends it (criterion 17); only C7 sets it.
+- `LeadSource::parse` accepts `site`, because the database holds it. `LeadSource::chosen_by_person` answers 422 when a person picks it (criterion 17); call it only when the source changes, so that a record that came from the site can be saved again. Only C7 sets it.
 - Closed choices are in `value_objects/options.rs` (`as_str`, `parse`, `ALL`).
 - `application/audit.rs`: `contact_event(actor, action, before, after)` is the only way to audit a contact. It masks WhatsApp, e-mail and document, and only says that name, RG, address, birth date, notes and the like changed. Entities: `contact`, `deal`, `lead`, `stage`, `activity`, `follow_up`, `label`, `contact_document`, `lead_form`.
+
+## Contacts (C1)
+
+- **Documents:** `document`, `rg` and `rg_issuer` need `customer:document` to be written or cleared, checked before anything is read or stored. Otherwise the 422 of a repeated CPF would tell an assistant that it exists.
+- **Search:** `GET /contacts` takes text and never compares it with a document. `POST /contacts/searches` takes `{ document }`, which needs `customer:document`, or `{ document_or_whatsapp }`, for a number that is both a valid mobile and a valid CPF. The second is open to every reader; without `customer:document` the document does not even reach the query, so answer, time and errors are the same whether it exists or not.
+- **Matches:** `POST /contacts/matches` (`{ name, whatsapp, email }`) gives `reasons` among `whatsapp`, `email` and `name`. Never the document. The card (C2) asks the same route.
+- **Removal** is refused only by a live deal or file. Follow-ups, activities and labels stay on the removed contact: whoever lists them joins `contacts` with `deleted_at IS NULL`.
+- The deals of the record come from `GET /deals?contact_id=` (C2), and labels are written by C5. Days to close ("prazo") needs the close date and belongs to C6.
 
 ## People
 
@@ -51,7 +59,7 @@ These functions take a connection, so that an area composes them in its own tran
 
 1. Folders of the area in `application/usecases/<area>`, `application/repositories/{traits,fakes}`, `infra/database/postgres_<area>_repository.rs`, `infra/http/<area>/mod.rs` with `router(&CustomersContext)` and `ApiDoc`.
 2. One line in each `mod.rs`, and in `infra/http/mod.rs` one `.merge(<area>::router(context))` and one `.merge_from(<area>::ApiDoc::openapi())`. These lines are the only expected conflicts; keep both sides.
-3. What the area needs from outside goes in a public field of `CustomersContext`, filled in `app/src/main.rs` and in `router_with` of `app/src/tests.rs`: `storage` (C4), limits (a port created by C1 for reveals and reused by C7, over `AuthContext::rate_limiter()`, scope `customers.<name>`).
+3. What the area needs from outside goes in a public field of `CustomersContext`, filled in `app/src/main.rs` and in `router_with` of `app/src/tests.rs`: `storage` (C4). `limits` exists: `context.limits.reserve(&[(Limit { scope, max, window }, subject)])` admits all or none, over a rolling window of at most 2 days, and answers 429. The scope is `customers.<name>`; in tests use `InMemoryLimits`.
 4. The router already runs under `auth::resolve_client_ip`, so a handler may take `ClientIp`.
 5. `lib.rs` allows dead code outside tests while areas are missing. C8 removes that line.
 

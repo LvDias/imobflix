@@ -100,6 +100,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContacts"];
+        put?: never;
+        post: operations["registerContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/birthdays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBirthdays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listContactMatches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getContact"];
+        put?: never;
+        post?: never;
+        delete: operations["removeContact"];
+        options?: never;
+        head?: never;
+        patch: operations["updateContact"];
+        trace?: never;
+    };
+    "/api/contacts/{id}/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealContactField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -776,6 +872,22 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        BirthdayDto: {
+            /** Format: date */
+            birth_date: string;
+            /** Format: date */
+            birthday_on: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            turns: number;
+            whatsapp: string;
+        };
+        BirthdayListResponse: {
+            data: components["schemas"]["BirthdayDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         ChangePasswordBody: {
             current_password?: string;
             password?: string;
@@ -818,6 +930,87 @@ export interface components {
             website?: string | null;
             zip_code?: string | null;
         };
+        ContactDocumentBody: {
+            type: components["schemas"]["ContactDocumentTypeDto"];
+            value?: string;
+        };
+        /** @enum {string} */
+        ContactDocumentTypeDto: "cpf" | "cnpj";
+        ContactDto: {
+            /** Format: int32 */
+            age?: number | null;
+            /** Format: date */
+            birth_date?: string | null;
+            city?: string | null;
+            complement?: string | null;
+            contact_type: components["schemas"]["ContactTypeDto"];
+            district?: string | null;
+            document?: components["schemas"]["MaskedContactDocumentDto"] | null;
+            email?: string | null;
+            external_reference?: string | null;
+            /** Format: date */
+            first_contact_on: string;
+            /** Format: uuid */
+            id: string;
+            labels: components["schemas"]["LabelTagDto"][];
+            legal_basis: components["schemas"]["LegalBasisDto"];
+            marital_status?: components["schemas"]["MaritalStatusDto"] | null;
+            name: string;
+            notes?: string | null;
+            number?: string | null;
+            profession?: string | null;
+            profiles: components["schemas"]["ContactProfileDto"][];
+            rg?: components["schemas"]["MaskedRgDto"] | null;
+            rg_issuer?: string | null;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            state?: string | null;
+            street?: string | null;
+            /** Format: int64 */
+            version: number;
+            whatsapp: string;
+            zip_code?: string | null;
+        };
+        ContactListResponse: {
+            data: components["schemas"]["ContactSummaryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ContactMatchDto: {
+            email?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            reasons: components["schemas"]["ContactMatchReasonDto"][];
+            whatsapp: string;
+        };
+        ContactMatchListResponse: {
+            data: components["schemas"]["ContactMatchDto"][];
+        };
+        /** @enum {string} */
+        ContactMatchReasonDto: "whatsapp" | "email" | "name";
+        ContactMatchesBody: {
+            email?: string | null;
+            name: string;
+            whatsapp: string;
+        };
+        /** @enum {string} */
+        ContactProfileDto: "buyer" | "seller" | "investor";
+        ContactResponse: {
+            data: components["schemas"]["ContactDto"];
+        };
+        ContactSummaryDto: {
+            contact_type: components["schemas"]["ContactTypeDto"];
+            email?: string | null;
+            /** Format: date */
+            first_contact_on: string;
+            /** Format: uuid */
+            id: string;
+            labels: components["schemas"]["LabelTagDto"][];
+            name: string;
+            profiles: components["schemas"]["ContactProfileDto"][];
+            whatsapp: string;
+        };
+        /** @enum {string} */
+        ContactTypeDto: "person" | "company";
         ContactsDto: {
             email: string;
             phone: string;
@@ -926,6 +1119,19 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
+        LabelTagDto: {
+            /** @example blue */
+            color: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @enum {string} */
+        LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
+        /** @enum {string} */
+        LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
+        /** @enum {string} */
+        MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
         MarketingConsentBody: {
             granted: boolean;
             /** @example 0.1 */
@@ -940,11 +1146,21 @@ export interface components {
         MarketingConsentResponse: {
             data: components["schemas"]["MarketingConsentDto"];
         };
+        MaskedContactDocumentDto: {
+            /** @example 25 */
+            ending?: string | null;
+            type: components["schemas"]["ContactDocumentTypeDto"];
+        };
         MaskedDto: {
             /** @example 25 */
             ending?: string | null;
             /** @example cpf */
             type?: string | null;
+        };
+        /** @description The ending is null when the number is too short to show part of it */
+        MaskedRgDto: {
+            /** @example 67 */
+            ending?: string | null;
         };
         MemberDto: {
             email?: string | null;
@@ -1070,6 +1286,33 @@ export interface components {
         RecoveryCodesResponseBody: {
             data: components["schemas"]["RecoveryCodesDto"];
         };
+        /** @description Only name and whatsapp are required. document, rg and rg_issuer need customer:document */
+        RegisterContactBody: {
+            /** Format: date */
+            birth_date?: string | null;
+            city?: string | null;
+            complement?: string | null;
+            contact_type?: components["schemas"]["ContactTypeDto"] | null;
+            district?: string | null;
+            document?: components["schemas"]["ContactDocumentBody"] | null;
+            email?: string | null;
+            /** Format: date */
+            first_contact_on?: string | null;
+            legal_basis?: components["schemas"]["LegalBasisDto"] | null;
+            marital_status?: components["schemas"]["MaritalStatusDto"] | null;
+            name: string;
+            notes?: string | null;
+            number?: string | null;
+            profession?: string | null;
+            profiles?: components["schemas"]["ContactProfileDto"][] | null;
+            rg?: string | null;
+            rg_issuer?: string | null;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            state?: string | null;
+            street?: string | null;
+            whatsapp: string;
+            zip_code?: string | null;
+        };
         RequestPasswordRecoveryBody: {
             email?: string;
         };
@@ -1083,14 +1326,34 @@ export interface components {
             /** @example document */
             field?: string;
         };
+        RevealContactFieldBody: {
+            field: components["schemas"]["RevealableFieldDto"];
+        };
+        RevealContactFieldResponse: {
+            data: components["schemas"]["RevealedContactFieldDto"];
+        };
         RevealResponse: {
             data: components["schemas"]["RevealedDto"];
+        };
+        /** @enum {string} */
+        RevealableFieldDto: "document" | "rg";
+        RevealedContactFieldDto: {
+            value: string;
         };
         RevealedDto: {
             value: string;
         };
         /** @enum {string} */
         RoleDto: "owner" | "admin" | "broker" | "finance" | "assistant";
+        /** @description Exactly one of document and document_or_whatsapp */
+        SearchContactsBody: {
+            document?: string | null;
+            document_or_whatsapp?: string | null;
+            /** Format: int32 */
+            page?: number | null;
+            /** Format: int32 */
+            per_page?: number | null;
+        };
         SecondStepDto: {
             /** Format: int64 */
             recovery_codes_left?: number | null;
@@ -1206,6 +1469,35 @@ export interface components {
         TypedValueBody: {
             type?: string;
             value?: string;
+        };
+        /** @description Omit a field to keep the saved value, send null to clear it. document, rg and rg_issuer need customer:document */
+        UpdateContactBody: {
+            /** Format: date */
+            birth_date?: string | null;
+            city?: string | null;
+            complement?: string | null;
+            contact_type?: components["schemas"]["ContactTypeDto"] | null;
+            district?: string | null;
+            document?: components["schemas"]["ContactDocumentBody"] | null;
+            email?: string | null;
+            /** Format: date */
+            first_contact_on?: string | null;
+            legal_basis?: components["schemas"]["LegalBasisDto"] | null;
+            marital_status?: components["schemas"]["MaritalStatusDto"] | null;
+            name?: string | null;
+            notes?: string | null;
+            number?: string | null;
+            profession?: string | null;
+            profiles?: components["schemas"]["ContactProfileDto"][] | null;
+            rg?: string | null;
+            rg_issuer?: string | null;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            state?: string | null;
+            street?: string | null;
+            /** Format: int64 */
+            version: number;
+            whatsapp?: string | null;
+            zip_code?: string | null;
         };
         UpdateMemberBody: {
             finance_granted?: boolean | null;
@@ -1597,6 +1889,512 @@ export interface operations {
             };
             /** @description On code: code_invalid, code_expired or code_blocked. On phone: the number belongs to another login, start again with another one */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                text?: string;
+                profile?: components["schemas"]["ContactProfileDto"];
+                label_id?: string;
+                source?: components["schemas"]["LeadSourceDto"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads. A CPF or CNPJ goes to searchContacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterContactBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or a document without customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a document that is in another contact (field document) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listBirthdays: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthdayListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listContactMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactMatchesBody"];
+            };
+        };
+        responses: {
+            /** @description At most 5 contacts that may be the same person, the strongest first; ask before saving a new contact or card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactMatchListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid name, whatsapp or email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchContactsBody"];
+            };
+        };
+        responses: {
+            /** @description Contacts with this document, or, for document_or_whatsapp, with this document or WhatsApp. Without customer:document, document_or_whatsapp looks only at the WhatsApp */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or document without customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid term */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It is in a deal or has a file; the text is the same for both */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or a document without customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a document that is in another contact (field document) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealContactField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevealContactFieldBody"];
+            };
+        };
+        responses: {
+            /** @description Plain value; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealContactFieldResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the field is empty */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 reveals in an hour, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
