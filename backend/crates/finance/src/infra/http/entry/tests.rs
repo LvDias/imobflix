@@ -311,3 +311,16 @@ async fn a_repetition_finds_the_entry_even_after_its_category_was_removed(pool: 
         .await;
     assert_eq!(status, 422);
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_same_action_id_from_two_people_makes_two_entries(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let caio = owner(scene.ana.workspace_id());
+    let body = scene.body();
+    let first = scene
+        .send(&scene.ana, "POST", &scene.entries, body.clone())
+        .await;
+    let second = scene.send(&caio, "POST", &scene.entries, body).await;
+    assert_eq!((first.0, second.0), (201, 201));
+    assert_ne!(first.1["data"][0]["id"], second.1["data"][0]["id"]);
+}
