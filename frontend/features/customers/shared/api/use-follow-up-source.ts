@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
-import type { ContactQuery } from "../components/contact-search";
 import type { FollowUpSource } from "../components/follow-ups";
+import type { ContactQuery } from "../components/private-search";
 import { followUpsKey } from "./follow-ups-key";
 
 const maxResults = 5;

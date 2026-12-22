@@ -3,7 +3,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { UserRoundPlus } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
-import { isValidDocument } from "@/components/shared/document-number";
 import { FormField } from "@/components/shared/form-field";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { Input } from "@/components/ui/input";
@@ -11,20 +10,14 @@ import { profileLabels, type ContactProfile } from "./contact-profiles";
 import { useCanSeeDocuments } from "./identity-fields";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
+import { searchRefusal, toContactQuery, type ContactQuery } from "./private-search";
 
 export type FoundContact = { id: string; name: string; whatsapp: string; profiles: ContactProfile[] };
-export type ContactQuery = { text: string } | { document: string } | { documentOrWhatsapp: string };
 export type SearchContacts = (query: ContactQuery, signal: AbortSignal) => Promise<FoundContact[]>;
 
 const maxResults = 5;
 const rowClass =
   "flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground";
-
-export function toContactQuery(text: string): ContactQuery {
-  if (!isValidDocument("cpf", text) && !isValidDocument("cnpj", text)) return { text };
-  const couldBePhone = !text.includes(".") && /^\d{2}9\d{8}$/.test(text.replace(/\D/g, ""));
-  return couldBePhone ? { documentOrWhatsapp: text } : { document: text };
-}
 
 function resultText(count: number) {
   if (count === 0) return "Nenhum cliente encontrado.";
@@ -53,7 +46,7 @@ export function ContactSearch({
   const wanted = typed.trim();
   const enough = [...wanted].length >= 2;
   const canSeeDocuments = useCanSeeDocuments();
-  const refused = !canSeeDocuments && "document" in toContactQuery(wanted);
+  const refused = searchRefusal(wanted, canSeeDocuments);
   const searching = enough && !refused;
   const query = useQuery({
     queryKey: ["customers", "contact-search", id, text],
@@ -90,7 +83,7 @@ export function ContactSearch({
         )}
       </FormField>
       <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-        {refused && "Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."}
+        {refused}
         {searching && settled && query.isSuccess && resultText(query.data.length)}
       </p>
       {searching && query.isError && (

@@ -175,7 +175,7 @@ test("a document typed slowly never goes in a GET, whole, wrong or beside a name
   const { addresses, searches } = await serve(page);
   await open(page, "/clientes", 360);
   const search = page.getByRole("searchbox");
-  for (const text of ["529.982.247-26", "Bia 529.982.247-25"]) {
+  for (const text of ["529.982.247-26", "Bia 529.982.247-25", "12ABC34501DE3"]) {
     await search.fill("");
     await search.pressSequentially(text, { delay: 400 });
     await expect(page.getByText("Digite o CPF ou CNPJ completo, sem outras palavras.")).toBeVisible();
@@ -186,7 +186,7 @@ test("a document typed slowly never goes in a GET, whole, wrong or beside a name
   await expect(page.getByText("1 cliente encontrado.")).toBeAttached();
   expect(searches).toEqual([{ document: "529.982.247-25", page: 1, per_page: 20 }]);
   const texts = addresses.map((address) => new URL(address).searchParams.get("text") ?? "");
-  expect(texts.filter((text) => text.replace(/\D/g, "").length >= 9)).toEqual([]);
+  expect(texts.filter((text) => text.replace(/[^\da-z]/gi, "").length >= 9)).toEqual([]);
 });
 
 for (const width of [768, 1024, 1280]) {

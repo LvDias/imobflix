@@ -16,17 +16,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
-import { toContactQuery } from "@/features/customers/shared/components/contact-search";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
+import { searchRefusal, staysOutOfAddress, toContactQuery } from "@/features/customers/shared/components/private-search";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { contactsPerPage, useContacts, type IdentityQuery } from "../api/use-contacts";
 import { ContactList } from "./contact-list";
 import { NewContactForm } from "./new-contact-form";
-import { staysOutOfAddress } from "./private-search";
 
 const address = {
   busca: createParser({
@@ -59,8 +58,7 @@ export function ContactsPage() {
 
   const search = hiddenSearch || busca;
   const identity = toIdentity(search);
-  const unfinished = !identity && staysOutOfAddress(search);
-  const refused = unfinished || (identity !== undefined && "document" in identity && !canSeeDocuments);
+  const refused = searchRefusal(search, canSeeDocuments);
   const page = Math.max(1, pagina);
   const query = useContacts({
     filters: { text: search || undefined, profile: perfil ?? undefined, source: origem ?? undefined },
@@ -170,9 +168,7 @@ export function ContactsPage() {
           <div className="hidden lg:contents">{filters}</div>
         </div>
         <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-          {refused && !canSeeDocuments && "Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."}
-          {refused && canSeeDocuments && "Digite o CPF ou CNPJ completo, sem outras palavras."}
-          {unfinished && " Para telefone, comece com o DDD entre parênteses."}
+          {refused}
           {identity && !refused && chosen > 0 && "A busca por CPF ou CNPJ não usa os filtros."}
         </p>
       </div>
