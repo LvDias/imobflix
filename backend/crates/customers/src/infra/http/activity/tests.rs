@@ -1,0 +1,401 @@
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use axum::{Extension, Router};
+use serde_json::{Value, json};
+use shared_kernel::{Actor, clock};
+use sqlx::PgPool;
+use time::Duration;
+use time::format_description::well_known::Rfc3339;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::application::ports::Member;
+use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+use crate::context::CustomersContext;
+use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+
+const BROKER: &[&str] = &["customer:read", "customer:write"];
+const OWNER: &[&str] = &["customer:read", "customer:write", "customer:manage"];
+
+type HistoryRow = (
+    &'static str,
+    Option<Uuid>,
+    Option<&'static str>,
+    Option<i64>,
+    Value,
+    Value,
+);
+
+async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
+    shared_kernel::migrate(pool).await.unwrap();
+    let mut members = InMemoryMemberDirectory::default();
+    for (person, name) in people {
+        let member = Member {
+            id: Uuid::now_v7(),
+            user_id: person.user_id(),
+            name: name.to_string(),
+            is_owner: false,
+            is_active: true,
+        };
+        members = members.with(person.workspace_id(), member);
+    }
+    super::router(&CustomersContext {
+        pool: pool.clone(),
+        encryption: encryption(),
+        members: Arc::new(members),
+        limits: Arc::new(InMemoryLimits::default()),
+        deal_stopped_after_days: 30,
+    })
+}
+
+async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app
+        .clone()
+        .layer(Extension(who.clone()))
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+fn minutes_ago(minutes: i64) -> String {
+    (clock::now() - Duration::minutes(minutes))
+        .format(&Rfc3339)
+        .unwrap()
+}
+
+fn list<'a>(body: &'a Value, field: &str) -> Vec<&'a Value> {
+    let entries = body["data"].as_array().unwrap();
+    entries.iter().map(|entry| &entry[field]).collect()
+}
+
+async fn stored(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM customers.activities WHERE kind IN ('call', 'message', 'visit', 'proposal', 'note')) \
+         + (SELECT count(*) FROM kernel.outbox)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_timeline_of_a_contact_joins_its_own_entries_and_those_of_its_deals(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = broker.workspace_id();
+    let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let deal = insert_deal(&pool, &[&ana, &bia]).await;
+    let other_deal = insert_deal(&pool, &[&bia]).await;
+    let when = minutes_ago(5);
+    for body in [
+        json!({ "contact_id": ana.id(), "kind": "call", "occurred_at": minutes_ago(9) }),
+        json!({ "deal_id": deal.id(), "kind": "proposal", "occurred_at": when, "amount_cents": 100, "text": " Aceita?\nTalvez " }),
+        json!({ "contact_id": bia.id(), "kind": "visit", "occurred_at": minutes_ago(3) }),
+        json!({ "deal_id": other_deal.id(), "kind": "note", "text": "Oi", "occurred_at": minutes_ago(2) }),
+    ] {
+        let (status, answer) = send(&app, &broker, "POST", "/activities", body).await;
+        assert_eq!(status, 201, "{answer}");
+    }
+
+    let of_ana = format!("/contacts/{}/timeline", ana.id());
+    let (status, body) = send(&app, &broker, "GET", &of_ana, json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["meta"],
+        json!({ "page": 1, "per_page": 20, "total": 3 })
+    );
+    let entries = body["data"].as_array().unwrap();
+    assert_eq!(
+        entries[0],
+        json!({
+            "id": entries[0]["id"],
+            "type": "history",
+            "author": null,
+            "deal": { "id": deal.id(), "property_title": null },
+            "occurred_at": entries[0]["occurred_at"],
+            "change": { "kind": "deal_created" },
+        })
+    );
+    assert_eq!(
+        entries[1],
+        json!({
+            "id": entries[1]["id"],
+            "type": "record",
+            "author": "Rui Inventado",
+            "deal": { "id": deal.id(), "property_title": null },
+            "occurred_at": when,
+            "kind": "proposal",
+            "text": "Aceita?\nTalvez",
+            "amount_cents": 100,
+            "can_edit": true,
+        })
+    );
+    assert_eq!(entries[2]["kind"], "call");
+    assert_eq!(entries[2]["deal"], Value::Null);
+
+    let (_, second) = send(
+        &app,
+        &broker,
+        "GET",
+        &format!("{of_ana}?per_page=1&page=2"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(second["data"], json!([entries[1]]));
+    let of_deal = format!("/deals/{}/timeline", deal.id());
+    for (entry_type, kinds) in [("record", json!(["proposal"])), ("history", json!([null]))] {
+        let uri = format!("{of_deal}?type={entry_type}");
+        let (_, body) = send(&app, &broker, "GET", &uri, json!({})).await;
+        assert_eq!(json!(list(&body, "kind")), kinds);
+        assert_eq!(body["meta"]["total"], 1);
+    }
+
+    sqlx::query("UPDATE customers.deals SET deleted_at = now() WHERE id = $1")
+        .bind(deal.id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = send(&app, &broker, "GET", &of_ana, json!({})).await;
+    assert_eq!(list(&body, "kind"), ["call"]);
+    assert_eq!(send(&app, &broker, "GET", &of_deal, json!({})).await.0, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn every_change_of_a_deal_reads_with_names_and_without_ids(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let rows: Vec<HistoryRow> = vec![
+        (
+            "stage_changed",
+            None,
+            None,
+            None,
+            json!({ "change": { "from": "Novo", "to": "Visita" } }),
+            json!({ "from": "Novo", "to": "Visita" }),
+        ),
+        (
+            "value_changed",
+            None,
+            None,
+            None,
+            json!({ "values": { "from_cents": null, "to_cents": 5 } }),
+            json!({ "from": null, "to": 5 }),
+        ),
+        (
+            "assignee_added",
+            None,
+            None,
+            None,
+            json!({ "user": { "user_id": broker.user_id() } }),
+            json!({ "name": "Rui Inventado" }),
+        ),
+        (
+            "assignee_removed",
+            None,
+            None,
+            None,
+            json!({ "user": { "user_id": Uuid::now_v7() } }),
+            json!({ "name": "Pessoa removida" }),
+        ),
+        (
+            "party_added",
+            Some(ana.id()),
+            None,
+            None,
+            json!({ "role": { "role": "co_buyer" } }),
+            json!({ "name": "Ana Inventada", "role": "co_buyer" }),
+        ),
+        (
+            "party_removed",
+            Some(ana.id()),
+            None,
+            None,
+            json!({ "role": { "role": "seller" } }),
+            json!({ "name": "Ana Inventada", "role": "seller" }),
+        ),
+        (
+            "party_role_changed",
+            Some(ana.id()),
+            None,
+            None,
+            json!({ "change": { "from": "buyer", "to": "seller" } }),
+            json!({ "name": "Ana Inventada", "from": "buyer", "to": "seller" }),
+        ),
+        ("deal_closed", None, None, Some(9), Value::Null, json!({})),
+        (
+            "deal_lost",
+            None,
+            Some("Mudou"),
+            None,
+            json!({ "reason": { "reason": "other" } }),
+            json!({ "reason": "other", "text": "Mudou" }),
+        ),
+        (
+            "deal_reopened",
+            None,
+            Some("Voltou"),
+            None,
+            Value::Null,
+            json!({ "reason": "Voltou" }),
+        ),
+    ];
+    let mut expected = Vec::new();
+    for (minute, (kind, contact_id, body, amount, details, change)) in rows.into_iter().enumerate()
+    {
+        sqlx::query(
+            "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, kind, body, amount_cents, \
+             details, occurred_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, 'null'::jsonb), \
+             now() - make_interval(mins => $9 + 1), now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(broker.workspace_id())
+        .bind(contact_id)
+        .bind(deal.id())
+        .bind(kind)
+        .bind(body)
+        .bind(amount)
+        .bind(details)
+        .bind(i32::try_from(minute).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut change = change;
+        change["kind"] = json!(kind);
+        expected.push(change);
+    }
+    expected.insert(0, json!({ "kind": "deal_created" }));
+
+    let uri = format!("/deals/{}/timeline", deal.id());
+    let (status, body) = send(&app, &broker, "GET", &uri, json!({})).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(json!(list(&body, "change")), json!(expected));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_refused_record_answers_422_on_its_field_and_writes_nothing(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let elsewhere = insert_contact(&pool, Uuid::now_v7(), "Bia Inventada").await;
+    let deal_elsewhere = insert_deal(&pool, &[&elsewhere]).await;
+    let ahead = minutes_ago(-5);
+    for (field, value) in [
+        ("contact_id", json!(elsewhere.id())),
+        ("contact_id", Value::Null),
+        ("contact_id", json!("nope")),
+        ("deal_id", json!(deal_elsewhere.id())),
+        ("kind", json!("stage_changed")),
+        ("occurred_at", json!(ahead)),
+        ("occurred_at", json!("0000-01-01T00:00:00+23:00")),
+        ("occurred_at", json!("22/12/2026")),
+        ("text", json!(" ")),
+        ("text", json!("a".repeat(2001))),
+        ("amount_cents", json!(1)),
+    ] {
+        let mut body = json!({
+            "contact_id": ana.id(), "kind": "note", "text": "Oi", "occurred_at": minutes_ago(1),
+        });
+        body[field] = value.clone();
+        let (status, answer) = send(&app, &broker, "POST", "/activities", body).await;
+        assert_eq!(status, 422, "{field} {value}");
+        assert_eq!(answer["error"]["field"], field, "{value}");
+    }
+    let only_deal = json!({
+        "deal_id": deal_elsewhere.id(), "kind": "call", "occurred_at": minutes_ago(1),
+    });
+    let (status, answer) = send(&app, &broker, "POST", "/activities", only_deal).await;
+    assert_eq!(
+        (status, &answer["error"]["field"]),
+        (422, &json!("deal_id"))
+    );
+    assert_eq!(stored(&pool).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_record_changes_only_by_its_author_or_the_owner_and_history_never(pool: PgPool) {
+    let author = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = author.workspace_id();
+    let [colleague, owner] = [BROKER, OWNER].map(|granted| actor(workspace_id, granted));
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let body = json!({
+        "deal_id": deal.id(), "kind": "note", "text": "Texto reservado", "occurred_at": minutes_ago(2),
+    });
+    let (_, created) = send(&app, &author, "POST", "/activities", body.clone()).await;
+    let uri = format!("/activities/{}", created["data"]["id"].as_str().unwrap());
+    let changed = json!({ "kind": "call", "occurred_at": minutes_ago(1) });
+    let stranger = actor(Uuid::now_v7(), OWNER);
+
+    for (who, status) in [(&colleague, 403), (&stranger, 404)] {
+        for method in ["PUT", "DELETE"] {
+            let answer = send(&app, who, method, &uri, changed.clone()).await;
+            assert_eq!(answer.0, status, "{method}");
+        }
+    }
+    let timeline = format!("/deals/{}/timeline", deal.id());
+    let (_, entries) = send(&app, &colleague, "GET", &timeline, json!({})).await;
+    assert_eq!(list(&entries, "can_edit"), [&Value::Null, &json!(false)]);
+    assert_eq!(entries["data"][1]["text"], "Texto reservado");
+    let history = format!("/activities/{}", entries["data"][0]["id"].as_str().unwrap());
+    for method in ["PUT", "DELETE"] {
+        let answer = send(&app, &owner, method, &history, changed.clone()).await;
+        assert_eq!(answer.0, 404, "{method}");
+    }
+
+    let (status, saved) = send(&app, &author, "PUT", &uri, changed.clone()).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["data"]["kind"], "call");
+    assert_eq!(saved["data"]["text"], Value::Null);
+    assert_eq!(saved["data"]["deal_id"], json!(deal.id()));
+    let (_, entries) = send(&app, &owner, "GET", &timeline, json!({})).await;
+    assert_eq!(entries["data"][1]["kind"], "call");
+    assert_eq!(entries["data"][1]["can_edit"], true);
+    assert_eq!(send(&app, &owner, "DELETE", &uri, json!({})).await.0, 200);
+    assert_eq!(send(&app, &owner, "DELETE", &uri, json!({})).await.0, 404);
+    let (_, entries) = send(&app, &owner, "GET", &timeline, json!({})).await;
+    assert_eq!(entries["meta"]["total"], 1);
+
+    let audit: Vec<(String, String)> = sqlx::query_as(
+        "SELECT payload->>'action', payload::text FROM kernel.outbox \
+         WHERE payload->>'entity' = 'activity' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let actions: Vec<&str> = audit.iter().map(|(action, _)| action.as_str()).collect();
+    assert_eq!(actions, ["created", "updated", "deleted"]);
+    assert!(audit.iter().all(|(_, text)| !text.contains("reservado")));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_workspace_reaches_no_timeline(pool: PgPool) {
+    let stranger = actor(Uuid::now_v7(), OWNER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, Uuid::now_v7(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    for uri in [
+        format!("/contacts/{}/timeline", ana.id()),
+        format!("/deals/{}/timeline", deal.id()),
+        "/contacts/nope/timeline".into(),
+        "/deals/nope/timeline".into(),
+    ] {
+        assert_eq!(send(&app, &stranger, "GET", &uri, json!({})).await.0, 404);
+    }
+}

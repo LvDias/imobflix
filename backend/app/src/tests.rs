@@ -319,6 +319,13 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}",
         "/api/deals/{id}/place",
         "/api/leads/{id}",
+        "/api/contacts/{id}/timeline",
+        "/api/deals/{id}/timeline",
+        "/api/activities",
+        "/api/activities/{id}",
+        "/api/follow-ups",
+        "/api/follow-ups/{id}",
+        "/api/follow-ups/{id}/complete",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1972,4 +1979,83 @@ async fn each_role_reaches_only_its_part_of_the_board_and_never_another_workspac
         let (status, _) = call(&router, &bia_session, "POST", "/api/stages", name).await;
         assert_eq!(status, manages, "{role}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_members(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let bia_id = Uuid::now_v7();
+    sqlx::query(
+        "UPDATE auth.members SET id = $1, workspace_id = $2, role = 'assistant' WHERE user_id = $3",
+    )
+    .bind(bia_id)
+    .bind(ana.workspace_id)
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let contact_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, first_contact_on, \
+         legal_basis, version, created_at, updated_at) \
+         VALUES ($1, $2, 'person', 'Cliente Inventado', '+5562900000009', '{}', now(), 'pre_contract', 1, now(), now())",
+    )
+    .bind(contact_id)
+    .bind(ana.workspace_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let assistant = bia.sign_in(&router).await;
+    let owner = ana.sign_in(&router).await;
+    let follow_up = json!({
+        "action": "Ligar", "due_on": "2026-12-30", "assignee_id": bia_id, "contact_id": contact_id,
+    });
+    let (created, _) = post(&router, "/api/follow-ups", &assistant, follow_up.clone()).await;
+    assert_eq!(created, StatusCode::CREATED);
+    let call = json!({
+        "contact_id": contact_id, "kind": "call", "occurred_at": "2026-12-01T12:00:00-03:00",
+    });
+    let (created, _) = post(&router, "/api/activities", &assistant, call.clone()).await;
+    assert_eq!(created, StatusCode::CREATED);
+    let nobody = "/api/follow-ups?assignee=nobody";
+    let (denied, _) = get_as(&router, &assistant, nobody).await;
+    assert_eq!(denied, StatusCode::FORBIDDEN);
+    assert_eq!(get_as(&router, &owner, nobody).await.1["meta"]["total"], 0);
+
+    sqlx::query("UPDATE auth.members SET role = 'finance' WHERE id = $1")
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let timeline = format!("/api/contacts/{contact_id}/timeline");
+    for uri in ["/api/follow-ups", &timeline] {
+        let (denied, _) = get_as(&router, &assistant, uri).await;
+        assert_eq!(denied, StatusCode::FORBIDDEN, "{uri}");
+    }
+    for (uri, body) in [("/api/follow-ups", &follow_up), ("/api/activities", &call)] {
+        let (denied, _) = post(&router, uri, &assistant, body.clone()).await;
+        assert_eq!(denied, StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE id = $1")
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, left) = get_as(&router, &owner, nobody).await;
+    assert_eq!(left["meta"]["total"], 1);
+    assert_eq!(left["data"][0]["assignee"], Value::Null);
+    let (refused, _) = post(&router, "/api/follow-ups", &owner, follow_up).await;
+    assert_eq!(refused, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, entries) = get_as(&router, &owner, &timeline).await;
+    assert_eq!(entries["data"][0]["author"], "Pessoa Inventada");
+    assert_eq!(entries["data"][0]["can_edit"], true);
+    for answer in [left, entries] {
+        let answer = answer.to_string();
+        assert!(!answer.contains("@example.com") && !answer.contains("+5562"));
+    }
+    app.close().await;
 }

@@ -16,7 +16,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 | `crates/auth/` | users, workspaces, members, invitations, limits ; broker profile |
 | `crates/finance/` | books with access per person, entries, their catalog and audit (schema `finance`); read `docs/conventions/finance-base.md` before touching it |
 | `crates/billing/` | `billing.plans` (seeds the free plan), `billing.subscriptions`, `billing.usage_records`; `GET /api/subscription`; `WorkspaceCreatedConsumer`, `UsageConsumer` |
-| `crates/customers/` | contacts, leads, deals, funnel stages, board and automatic history; `/api/stages`, `/api/deals`, `/api/leads`, `/api/contacts` (register, search, matches, reveal, birthdays). Read `docs/conventions/customers-base.md` before touching it |
+| `crates/customers/` | contacts, leads, deals, funnel stages, board and automatic history; `/api/stages`, `/api/deals`, `/api/leads`, `/api/contacts` (register, search, matches, reveal, birthdays); activities, follow-ups and timeline (`docs/conventions/customers-activities.md`). Read `docs/conventions/customers-base.md` before touching it |
 
 A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app migrate` runs them in order, as the owner role, then applies `app/src/grants.sql`. The API connects as `imobflix_app` and never migrates. **A new table needs its line in `grants.sql`**: a test fails without it.
 

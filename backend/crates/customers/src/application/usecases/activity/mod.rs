@@ -1,0 +1,40 @@
+pub mod list_timeline;
+pub mod register;
+pub mod remove;
+pub mod update;
+
+use shared_kernel::{Actor, UseCaseError};
+
+use crate::enterprise::entities::Activity;
+
+fn require_change(actor: &Actor, activity: &Activity) -> Result<(), UseCaseError> {
+    actor.require("customer:write")?;
+    if activity.data().author_id == Some(actor.user_id()) {
+        return Ok(());
+    }
+    actor.require("customer:manage")
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::clock;
+    use uuid::Uuid;
+
+    use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
+    use crate::enterprise::value_objects::RecordKind;
+
+    pub fn call(workspace_id: Uuid, author_id: Uuid) -> Activity {
+        let now = clock::now();
+        let data = ActivityData {
+            author_id: Some(author_id),
+            occurred_at: now,
+            content: ActivityContent::Record {
+                target: ActivityTarget::Contact(Uuid::now_v7()),
+                kind: RecordKind::Call,
+                text: Some("Texto reservado".into()),
+                amount_cents: None,
+            },
+        };
+        Activity::new(workspace_id, data, now).unwrap()
+    }
+}

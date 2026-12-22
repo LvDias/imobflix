@@ -1,0 +1,457 @@
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use axum::{Extension, Router};
+use serde_json::{Value, json};
+use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
+use sqlx::PgPool;
+use time::macros::{date, datetime, time};
+use time::{Date, Time};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::application::ports::Member;
+use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+use crate::application::repositories::traits::{FollowUpFilter, FollowUpRepository, FollowUpWhen};
+use crate::context::CustomersContext;
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
+use crate::enterprise::value_objects::RecordKind;
+use crate::infra::database::PostgresFollowUpRepository;
+use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+
+const BROKER: &[&str] = &["customer:read", "customer:write"];
+const OWNER: &[&str] = &["customer:read", "customer:write", "customer:manage"];
+
+fn member(user_id: Uuid, name: &str, is_active: bool) -> Member {
+    Member {
+        id: Uuid::now_v7(),
+        user_id,
+        name: name.into(),
+        is_owner: false,
+        is_active,
+    }
+}
+
+async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
+    shared_kernel::migrate(pool).await.unwrap();
+    let directory = members.iter().fold(
+        InMemoryMemberDirectory::default(),
+        |directory, (workspace_id, member)| directory.with(*workspace_id, (*member).clone()),
+    );
+    let context = CustomersContext {
+        pool: pool.clone(),
+        encryption: encryption(),
+        members: Arc::new(directory),
+        limits: Arc::new(InMemoryLimits::default()),
+        deal_stopped_after_days: 30,
+    };
+    super::router(&context).merge(crate::infra::http::activity::router(&context))
+}
+
+async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app
+        .clone()
+        .layer(Extension(who.clone()))
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn insert(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    assignee_id: Uuid,
+    due: (Date, Option<Time>),
+) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, assignee_id, action, due_on, due_time, \
+         created_at, updated_at) VALUES ($1, $2, $3, $4, 'Ligar', $5, $6, now(), now())",
+    )
+    .bind(id)
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(assignee_id)
+    .bind(due.0)
+    .bind(due.1)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_follow_up_is_created_changed_and_completed_once(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(workspace_id, &me)]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let mut body = json!({
+        "action": " Texto reservado ",
+        "due_on": "2026-12-30",
+        "due_time": "14:05",
+        "assignee_id": me.id,
+        "contact_id": ana.id(),
+        "deal_id": deal.id(),
+    });
+
+    let (status, created) = send(&app, &broker, "POST", "/follow-ups", body.clone()).await;
+    assert_eq!(status, 201, "{created}");
+    let id = created["data"]["id"].as_str().unwrap();
+    let mut expected = json!({
+        "id": id,
+        "action": "Texto reservado",
+        "due_on": "2026-12-30",
+        "due_time": "14:05",
+        "contact": { "id": ana.id(), "name": "Ana Inventada" },
+        "deal": { "id": deal.id(), "property_title": null },
+        "assignee": { "id": me.id, "name": "Rui Inventado" },
+    });
+    assert_eq!(created["data"], expected);
+    let of_deal = format!("/follow-ups?assignee=me&deal_id={}", deal.id());
+    let (_, listed) = send(&app, &broker, "GET", &of_deal, json!({})).await;
+    assert_eq!(listed["data"], json!([expected]));
+
+    let uri = format!("/follow-ups/{id}");
+    body["due_time"] = Value::Null;
+    expected["due_time"] = Value::Null;
+    let (status, changed) = send(&app, &broker, "PUT", &uri, body.clone()).await;
+    assert_eq!((status, &changed["data"]), (200, &expected));
+
+    let complete = format!("{uri}/complete");
+    let result = json!({ "kind": "call", "text": "Atendeu" });
+    let (first, second) = tokio::join!(
+        send(&app, &broker, "POST", &complete, result.clone()),
+        send(&app, &broker, "POST", &complete, result.clone()),
+    );
+    let mut statuses = [first.0, second.0];
+    statuses.sort();
+    assert_eq!(statuses, [200, 409]);
+    assert_eq!(send(&app, &broker, "PUT", &uri, body).await.0, 409);
+    assert_eq!(send(&app, &broker, "DELETE", &uri, json!({})).await.0, 409);
+    let (_, listed) = send(&app, &broker, "GET", &of_deal, json!({})).await;
+    assert_eq!(listed["meta"]["total"], 0);
+    let timeline = format!("/deals/{}/timeline?type=record", deal.id());
+    let (_, records) = send(&app, &broker, "GET", &timeline, json!({})).await;
+    assert_eq!(records["meta"]["total"], 1);
+    assert_eq!(records["data"][0]["text"], "Atendeu");
+    assert_eq!(records["data"][0]["author"], "Rui Inventado");
+
+    let audit: Vec<(String, String)> = sqlx::query_as(
+        "SELECT concat(payload->>'entity', ' ', payload->>'action'), payload::text FROM kernel.outbox ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let written: Vec<&str> = audit.iter().map(|(what, _)| what.as_str()).collect();
+    assert_eq!(
+        written,
+        [
+            "follow_up created",
+            "follow_up updated",
+            "follow_up updated",
+            "activity created"
+        ]
+    );
+    for secret in ["reservado", "Atendeu", "Ana"] {
+        assert!(audit.iter().all(|(_, text)| !text.contains(secret)));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, workspace_id, ana.id(), Uuid::now_v7(), due).await;
+    let repository = PostgresFollowUpRepository::new(pool.clone());
+    let open = repository.find(workspace_id, id).await.unwrap().unwrap();
+    let now = clock::now();
+    let completed = open.follow_up.completed(now).unwrap();
+    let result = || {
+        let data = ActivityData {
+            author_id: None,
+            occurred_at: now,
+            content: ActivityContent::Record {
+                target: ActivityTarget::Contact(ana.id()),
+                kind: RecordKind::Call,
+                text: None,
+                amount_cents: None,
+            },
+        };
+        Activity::new(workspace_id, data, now).unwrap()
+    };
+
+    let first = repository.complete(&completed, Some(&result()), &[]).await;
+    let second = repository.complete(&completed, Some(&result()), &[]).await;
+
+    assert!(first.is_ok());
+    assert!(matches!(second, Err(UseCaseError::Conflict(_))));
+    let written: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.activities")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(written, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_refused_follow_up_answers_422_on_its_field_and_writes_nothing(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let [workspace_id, other_workspace] = [broker.workspace_id(), Uuid::now_v7()];
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let left = member(Uuid::now_v7(), "Bia Inventada", false);
+    let elsewhere = member(Uuid::now_v7(), "Caio Inventado", true);
+    let app = app(
+        &pool,
+        &[
+            (workspace_id, &me),
+            (workspace_id, &left),
+            (other_workspace, &elsewhere),
+        ],
+    )
+    .await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let davi = insert_contact(&pool, workspace_id, "Davi Inventado").await;
+    let deal_of_davi = insert_deal(&pool, &[&davi]).await;
+    let stranger = insert_contact(&pool, other_workspace, "Eva Inventada").await;
+    let deal_of_stranger = insert_deal(&pool, &[&stranger]).await;
+    let body = json!({
+        "action": "Ligar", "due_on": "2026-12-30", "assignee_id": me.id, "contact_id": ana.id(),
+    });
+
+    for (field, value) in [
+        ("action", json!(" ")),
+        ("action", json!("a".repeat(201))),
+        ("due_on", json!("30/12/2026")),
+        ("due_on", json!("1899-12-31")),
+        ("due_time", json!("24:00")),
+        ("due_time", json!("14:05:30")),
+        ("assignee_id", json!(left.id)),
+        ("assignee_id", json!(elsewhere.id)),
+        ("assignee_id", json!(me.user_id)),
+        ("assignee_id", json!("")),
+        ("contact_id", json!(stranger.id())),
+        ("contact_id", json!("")),
+        ("deal_id", json!(deal_of_stranger.id())),
+        ("deal_id", json!(deal_of_davi.id())),
+    ] {
+        let mut body = body.clone();
+        body[field] = value.clone();
+        let (status, answer) = send(&app, &broker, "POST", "/follow-ups", body).await;
+        assert_eq!(status, 422, "{field} {value}");
+        assert_eq!(answer["error"]["field"], field, "{value}");
+    }
+    let count = async || -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM customers.follow_ups), (SELECT count(*) FROM kernel.outbox)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(count().await, (0, 0));
+
+    let (_, created) = send(&app, &broker, "POST", "/follow-ups", body.clone()).await;
+    let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+    for (field, value) in [
+        ("assignee_id", json!(left.id)),
+        ("contact_id", json!(stranger.id())),
+        ("deal_id", json!(deal_of_stranger.id())),
+        ("deal_id", json!(deal_of_davi.id())),
+    ] {
+        let mut body = body.clone();
+        body[field] = value;
+        let (status, answer) = send(&app, &broker, "PUT", &uri, body).await;
+        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
+    }
+    let note = json!({ "kind": "note" });
+    let (status, answer) = send(&app, &broker, "POST", &format!("{uri}/complete"), note).await;
+    assert_eq!((status, &answer["error"]["field"]), (422, &json!("text")));
+    assert_eq!(count().await, (1, 1));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool) {
+    let [workspace_id, user_id] = [Uuid::now_v7(), Uuid::now_v7()];
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let today = date!(2026 - 12 - 22);
+    let mut ids = Vec::new();
+    for due in [
+        (date!(2026 - 12 - 20), Some(time!(23:00))),
+        (date!(2026 - 12 - 20), None),
+        (today, Some(time!(22:29))),
+        (today, Some(time!(22:30))),
+        (today, None),
+        (date!(2026 - 12 - 23), Some(time!(00:00))),
+        (date!(2027 - 01 - 02), None),
+    ] {
+        ids.push(insert(&pool, workspace_id, ana.id(), user_id, due).await);
+    }
+    let repository = PostgresFollowUpRepository::new(pool);
+    for (when, expected) in [
+        (None, &ids[..]),
+        (Some(FollowUpWhen::Late), &ids[..3]),
+        (Some(FollowUpWhen::Today), &ids[3..5]),
+        (Some(FollowUpWhen::UntilToday), &ids[..5]),
+        (Some(FollowUpWhen::Next), &ids[5..]),
+    ] {
+        let filter = FollowUpFilter {
+            now: datetime!(2026-12-23 01:30:40 UTC),
+            when,
+            assignee: None,
+            contact_id: None,
+            deal_id: None,
+        };
+        let list = async |page| {
+            let (records, total) = repository
+                .list_open(workspace_id, &filter, page)
+                .await
+                .unwrap();
+            let ids: Vec<Uuid> = records.iter().map(|record| record.follow_up.id()).collect();
+            (ids, total)
+        };
+        let total = expected.len() as u64;
+        assert_eq!(
+            list(PageRequest::default()).await,
+            (expected.to_vec(), total)
+        );
+        let second = PageRequest::new(Some(2), Some(1)).unwrap();
+        assert_eq!(list(second).await, (vec![expected[1]], total));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn what_someone_left_behind_is_handed_over_by_a_manager(pool: PgPool) {
+    let owner = actor(Uuid::now_v7(), OWNER);
+    let workspace_id = owner.workspace_id();
+    let me = member(owner.user_id(), "Rui Inventado", true);
+    let left = member(Uuid::now_v7(), "Bia Inventada", false);
+    let app = app(&pool, &[(workspace_id, &me), (workspace_id, &left)]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, workspace_id, ana.id(), left.user_id, due).await;
+    insert(&pool, workspace_id, ana.id(), me.user_id, due).await;
+
+    let nobody = "/follow-ups?assignee=nobody";
+    let (_, listed) = send(&app, &owner, "GET", nobody, json!({})).await;
+    assert_eq!(listed["meta"]["total"], 1);
+    assert_eq!(listed["data"][0]["id"], json!(id));
+    assert_eq!(listed["data"][0]["assignee"], Value::Null);
+    let broker = actor(workspace_id, BROKER);
+    assert_eq!(send(&app, &broker, "GET", nobody, json!({})).await.0, 403);
+    let of_left = format!("/follow-ups?assignee={}", left.id);
+    let (_, none) = send(&app, &owner, "GET", &of_left, json!({})).await;
+    assert_eq!(none["meta"]["total"], 0);
+
+    let body = json!({
+        "action": "Ligar", "due_on": "2026-12-30", "assignee_id": me.id, "contact_id": ana.id(),
+    });
+    let (status, saved) = send(&app, &owner, "PUT", &format!("/follow-ups/{id}"), body).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["data"]["assignee"]["id"], json!(me.id));
+    let (_, listed) = send(&app, &owner, "GET", nobody, json!({})).await;
+    assert_eq!(listed["meta"]["total"], 0);
+    let (_, mine) = send(&app, &owner, "GET", "/follow-ups?assignee=me", json!({})).await;
+    assert_eq!(mine["meta"]["total"], 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_workspace_never_reaches_a_follow_up(pool: PgPool) {
+    let stranger = actor(Uuid::now_v7(), OWNER);
+    let me = member(stranger.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(stranger.workspace_id(), &me)]).await;
+    let ana = insert_contact(&pool, Uuid::now_v7(), "Ana Inventada").await;
+    let own = insert_contact(&pool, stranger.workspace_id(), "Bia Inventada").await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, ana.workspace_id(), ana.id(), me.user_id, due).await;
+
+    let of_ana = format!("/follow-ups?contact_id={}", ana.id());
+    for uri in [
+        "/follow-ups",
+        "/follow-ups?assignee=me",
+        "/follow-ups?assignee=nobody",
+        &of_ana,
+    ] {
+        let (status, body) = send(&app, &stranger, "GET", uri, json!({})).await;
+        assert_eq!((status, &body["meta"]["total"]), (200, &json!(0)), "{uri}");
+    }
+    let body = json!({
+        "action": "Ligar", "due_on": "2026-12-30", "assignee_id": me.id, "contact_id": own.id(),
+    });
+    let uri = format!("/follow-ups/{id}");
+    for (method, uri) in [
+        ("PUT", uri.as_str()),
+        ("DELETE", &uri),
+        ("POST", &format!("{uri}/complete")),
+        ("DELETE", "/follow-ups/nope"),
+    ] {
+        let (status, _) = send(&app, &stranger, method, uri, body.clone()).await;
+        assert_eq!(status, 404, "{method} {uri}");
+    }
+    let untouched: bool = sqlx::query_scalar(
+        "SELECT completed_at IS NULL AND deleted_at IS NULL FROM customers.follow_ups WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(untouched);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn follow_ups_leave_with_the_deal_or_the_contact_they_are_about(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(workspace_id, &me)]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let due = (date!(2026 - 12 - 30), None);
+    let of_contact = insert(&pool, workspace_id, ana.id(), me.user_id, due).await;
+    let of_deal = insert(&pool, workspace_id, ana.id(), me.user_id, due).await;
+    sqlx::query("UPDATE customers.follow_ups SET deal_id = $1 WHERE id = $2")
+        .bind(deal.id())
+        .bind(of_deal)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let open = async || {
+        let (_, body) = send(&app, &broker, "GET", "/follow-ups", json!({})).await;
+        let ids: Vec<Value> = body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|follow_up| follow_up["id"].clone())
+            .collect();
+        ids
+    };
+    assert_eq!(open().await, [json!(of_contact), json!(of_deal)]);
+
+    sqlx::query("UPDATE customers.contacts SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(open().await, [json!(of_deal)]);
+    sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(open().await.is_empty());
+    for id in [of_contact, of_deal] {
+        let uri = format!("/follow-ups/{id}/complete");
+        assert_eq!(send(&app, &broker, "POST", &uri, json!({})).await.0, 404);
+    }
+}
