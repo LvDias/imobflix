@@ -3806,7 +3806,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Stale version, or it has entries and the category changed (refused) */
+            /** @description Stale version */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3815,7 +3815,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a repeated name (field name) or a category of another book (field category) */
+            /** @description Invalid field, a repeated name (field name) or another category (field category): it never changes */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -2473,7 +2473,7 @@
             }
           },
           "409": {
-            "description": "Stale version, or it has entries and the category changed (refused)",
+            "description": "Stale version",
             "content": {
               "application/json": {
                 "schema": {
@@ -2483,7 +2483,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, a repeated name (field name) or a category of another book (field category)",
+            "description": "Invalid field, a repeated name (field name) or another category (field category): it never changes",
             "content": {
               "application/json": {
                 "schema": {

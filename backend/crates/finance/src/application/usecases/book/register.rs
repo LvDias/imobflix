@@ -3,11 +3,13 @@ use std::sync::Arc;
 use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use super::list::ListedBook;
 use super::{audit_fields, require_owner};
 use crate::application::action::Action;
 use crate::application::audit::{self, FinanceEntity};
 use crate::application::book_access::BookAccess;
 use crate::application::catalog_data::{self, CatalogData};
+use crate::application::ports::FinanceMembers;
 use crate::application::repositories::traits::{BookRepository, NewBook};
 use crate::enterprise::entities::{
     Book, BookRecord, Category, CategoryData, Subcategory, SubcategoryData,
@@ -22,19 +24,25 @@ pub struct RegisterBookRequest {
 }
 
 pub struct RegisterBookResponse {
-    pub data: Book,
+    pub data: ListedBook,
 }
 
 pub struct RegisterBookUseCase {
     book_access: BookAccess,
     book_repository: Arc<dyn BookRepository>,
+    members: Arc<dyn FinanceMembers>,
 }
 
 impl RegisterBookUseCase {
-    pub fn new(book_access: BookAccess, book_repository: Arc<dyn BookRepository>) -> Self {
+    pub fn new(
+        book_access: BookAccess,
+        book_repository: Arc<dyn BookRepository>,
+        members: Arc<dyn FinanceMembers>,
+    ) -> Self {
         Self {
             book_access,
             book_repository,
+            members,
         }
     }
 
@@ -47,8 +55,11 @@ impl RegisterBookUseCase {
         let action = Action::new(actor, "book.register", request.action_id);
         let new = new_book(actor, &request)?;
         let id = self.book_repository.create(&new, &action).await?;
+        let book = self.book_access.open(actor, id).await?;
+        let access = self.book_repository.access(actor.workspace_id()).await?;
+        let members = self.members.list(actor.workspace_id()).await?;
         Ok(RegisterBookResponse {
-            data: self.book_access.open(actor, id).await?,
+            data: ListedBook::for_owner(book, &access, &members),
         })
     }
 }
@@ -129,8 +140,10 @@ mod tests {
 
     fn scene() -> (RegisterBookUseCase, Arc<InMemoryBookRepository>) {
         let books = Arc::new(InMemoryBookRepository::default());
-        let access = BookAccess::new(books.clone(), Arc::new(InMemoryFinanceMembers::default()));
-        (RegisterBookUseCase::new(access, books.clone()), books)
+        let members = Arc::new(InMemoryFinanceMembers::default());
+        let access = BookAccess::new(books.clone(), members.clone());
+        let use_case = RegisterBookUseCase::new(access, books.clone(), members);
+        (use_case, books)
     }
 
     fn request(kind: BookKind, left_out: &[&str]) -> RegisterBookRequest {
@@ -147,7 +160,7 @@ mod tests {
         let (use_case, books) = scene();
         let ana = owner(Uuid::now_v7());
         let request = request(BookKind::Business, &["Marketing", "Resgate de alto risco"]);
-        let book = use_case.handle(&ana, request).await.unwrap().data;
+        let book = use_case.handle(&ana, request).await.unwrap().data.book;
 
         assert_eq!(book.name(), "Empresa");
         let categories = books.categories();
@@ -196,7 +209,7 @@ mod tests {
                 action_id,
                 ..request(BookKind::Personal, &[])
             };
-            ids.push(use_case.handle(&ana, request).await.unwrap().data.id());
+            ids.push(use_case.handle(&ana, request).await.unwrap().data.book.id());
         }
         assert_eq!(ids[0], ids[1]);
         assert_eq!(books.categories().len(), 15);

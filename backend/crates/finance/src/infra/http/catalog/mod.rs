@@ -328,8 +328,8 @@ async fn register_subcategory(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "No such record in a book of this person", body = ErrorBody),
-        (status = 409, description = "Stale version, or it has entries and the category changed (refused)", body = ErrorBody),
-        (status = 422, description = "Invalid field, a repeated name (field name) or a category of another book (field category)", body = ErrorBody),
+        (status = 409, description = "Stale version", body = ErrorBody),
+        (status = 422, description = "Invalid field, a repeated name (field name) or another category (field category): it never changes", body = ErrorBody),
     )
 )]
 async fn update_subcategory(

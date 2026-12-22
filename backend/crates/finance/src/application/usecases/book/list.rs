@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use shared_kernel::{Actor, UseCaseError};
@@ -6,8 +5,8 @@ use uuid::Uuid;
 
 use super::require_owner;
 use crate::application::book_access::{BookAccess, MANAGE_PERMISSION};
-use crate::application::ports::FinanceMembers;
-use crate::application::repositories::traits::BookRepository;
+use crate::application::ports::{FinanceMember, FinanceMembers};
+use crate::application::repositories::traits::{BookAccessRow, BookRepository};
 use crate::enterprise::entities::Book;
 
 pub struct ListBooksRequest {
@@ -18,6 +17,26 @@ pub struct ListBooksRequest {
 pub struct ListedBook {
     pub book: Book,
     pub member_ids: Option<Vec<Uuid>>,
+}
+
+impl ListedBook {
+    pub fn for_owner(book: Book, access: &[BookAccessRow], members: &[FinanceMember]) -> Self {
+        let opens = |member: &FinanceMember| {
+            !member.is_owner
+                && access
+                    .iter()
+                    .any(|row| row.book_id == book.id() && row.member_id == member.id)
+        };
+        let member_ids = members
+            .iter()
+            .filter(|member| opens(member))
+            .map(|member| member.id)
+            .collect();
+        Self {
+            book,
+            member_ids: Some(member_ids),
+        }
+    }
 }
 
 pub struct ListBooksResponse {
@@ -64,28 +83,16 @@ impl ListBooksUseCase {
         }
 
         let access = self.book_repository.access(actor.workspace_id()).await?;
-        let with_access = |book: &Book| -> BTreeSet<Uuid> {
+        let members = self.members.list(actor.workspace_id()).await?;
+        let returns_to = |book: &Book, member_id: Uuid| {
             access
                 .iter()
-                .filter(|row| row.book_id == book.id())
-                .map(|row| row.member_id)
-                .collect()
+                .any(|row| row.book_id == book.id() && row.member_id == member_id)
         };
-        let members = self.members.list(actor.workspace_id()).await?;
         let data = books
             .into_iter()
-            .map(|book| (with_access(&book), book))
-            .filter(|(stored, _)| request.member_id.is_none_or(|id| stored.contains(&id)))
-            .map(|(stored, book)| ListedBook {
-                book,
-                member_ids: Some(
-                    members
-                        .iter()
-                        .filter(|member| !member.is_owner && stored.contains(&member.id))
-                        .map(|member| member.id)
-                        .collect(),
-                ),
-            })
+            .filter(|book| request.member_id.is_none_or(|id| returns_to(book, id)))
+            .map(|book| ListedBook::for_owner(book, &access, &members))
             .collect();
         Ok(ListBooksResponse { data })
     }

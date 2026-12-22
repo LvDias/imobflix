@@ -8,9 +8,6 @@ pub const BOOK_USES: &[&str] = &["SELECT EXISTS (SELECT 1 FROM finance.entries \
 pub const CATEGORY_USES: &[&str] =
     &["SELECT EXISTS (SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND category_id = $2)"];
 
-pub const SUBCATEGORY_USES: &[&str] = &["SELECT EXISTS (SELECT 1 FROM finance.entries \
-     WHERE workspace_id = $1 AND subcategory_id = $2)"];
-
 pub async fn is_used(
     conn: &mut PgConnection,
     uses: &[&'static str],

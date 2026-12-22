@@ -232,29 +232,37 @@ async fn a_change_of_group_waits_for_an_entry_being_saved_and_then_refuses(pool:
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_subcategory_changes_category_only_before_its_first_entry(pool: PgPool) {
+async fn a_subcategory_is_renamed_but_never_changes_category(pool: PgPool) {
     let scene = Scene::new(pool).await;
-    let before = scene.catalog.book.subcategories[0].clone();
-    let expense = scene.catalog.category(EntryGroup::Expense);
-    let moved = scene
-        .update(&before, TODAY, subcategory(Some(expense), "Detalhe"))
+    let general = scene.catalog.book.subcategories[0].clone();
+    let expense = Some(scene.catalog.category(EntryGroup::Expense));
+    let own = scene.create(subcategory(expense, "Detalhe")).await.unwrap();
+    for (before, category_id) in [(&general, expense), (&own, None)] {
+        let moved = subcategory(category_id, "Outro");
+        let refused = scene.update(before, TODAY, moved).await;
+        assert_eq!(field(refused.err().unwrap()).as_deref(), Some("category"));
+        let renamed = subcategory(before.data().category_id, "Outro");
+        scene.update(before, TODAY, renamed).await.unwrap();
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_subcategory_is_not_created_in_a_category_removed_meanwhile(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let category = scene.category(EntryGroup::Expense);
+    let mut removal = scene.pool.begin().await.unwrap();
+    sqlx::query("UPDATE finance.categories SET deleted_at = now() WHERE id = $1")
+        .bind(category.id())
+        .execute(&mut *removal)
         .await
         .unwrap();
-    let stored = scene.stored().await;
-    let data = EntryData {
-        subcategory_id: Some(moved.id()),
-        ..scene.catalog.entry(EntryGroup::Expense)
+    let commit = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        removal.commit().await.unwrap();
     };
-    let entry = Entry::new(&stored, data).unwrap();
-    scene
-        .entries(EntryBatch::new(&scene.actor).create([entry]))
-        .await;
-    let refused = scene
-        .update(&moved, TODAY, subcategory(None, "Detalhe"))
-        .await;
-    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
-    let renamed = subcategory(Some(expense), "Outro");
-    scene.update(&moved, TODAY, renamed).await.unwrap();
+    let data = subcategory(Some(category.id()), "Detalhe");
+    let (refused, ()) = tokio::join!(scene.create(data), commit);
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
 }
 
 #[sqlx::test(migrations = false)]
@@ -302,6 +310,18 @@ async fn a_card_leaves_only_without_pending_entries_and_old_entries_keep_its_nam
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_removed_entry_neither_keeps_a_card_nor_its_old_days(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let entry = scene.add_entry(scene.catalog.card_entry()).await;
+    let batch = EntryBatch::new(&scene.actor).remove(entry);
+    scene.entries(batch).await;
+    let days = card("Cartão", 1_000_000, 10, 5);
+    let saved = scene.update(scene.card(), TODAY, days).await.unwrap();
+    assert_eq!(scene.previous_days().await, []);
+    scene.remove(&saved).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_card_removal_waits_for_an_entry_being_saved_and_then_refuses(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let entry = Entry::new(&scene.catalog.book, scene.catalog.card_entry()).unwrap();
@@ -346,8 +366,17 @@ async fn a_stale_record_a_foreign_one_and_a_removed_book_are_conflicts_that_writ
         .execute(&scene.pool)
         .await
         .unwrap();
-    let refused = scene.create(account("Tardia")).await;
-    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    let current = scene.stored().await.accounts[0].clone();
+    for refused in [
+        scene.create(account("Tardia")).await.map(|_| ()),
+        scene
+            .update(&current, TODAY, account("Tardia"))
+            .await
+            .map(|_| ()),
+        scene.remove(&current).await,
+    ] {
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    }
     let stored = scene.stored().await;
     assert_eq!(stored.accounts.len(), 1);
     assert_eq!(stored.accounts[0].data().name, "Nova");

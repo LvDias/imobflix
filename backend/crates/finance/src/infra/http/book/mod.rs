@@ -58,7 +58,11 @@ pub fn router(context: &FinanceContext) -> Router {
             members.clone(),
         )),
         list_members: Arc::new(ListFinanceMembersUseCase::new(members.clone())),
-        register: Arc::new(RegisterBookUseCase::new(access.clone(), books.clone())),
+        register: Arc::new(RegisterBookUseCase::new(
+            access.clone(),
+            books.clone(),
+            members.clone(),
+        )),
         remove: Arc::new(RemoveBookUseCase::new(access.clone(), books.clone())),
         update: Arc::new(UpdateBookUseCase::new(access, books, members)),
     };
@@ -135,12 +139,8 @@ async fn register_book(
         kind: body.kind.into(),
         left_out_categories: body.left_out_categories,
     };
-    let book = state.register.handle(&actor, request).await?.data;
-    let listed = ListedBook {
-        book,
-        member_ids: Some(Vec::new()),
-    };
-    Ok((StatusCode::CREATED, Json(listed.into())))
+    let response = state.register.handle(&actor, request).await?;
+    Ok((StatusCode::CREATED, Json(response.data.into())))
 }
 
 #[utoipa::path(

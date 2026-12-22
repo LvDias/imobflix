@@ -121,7 +121,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - **Books and lists (3B1), all reversible.** backend-dev.
   - Giving `finance:access` back returns the books the person had, as F3 says. The owner can see which ones before giving it. Saving who sees a book clears whoever is not on the list, also who has no finance access at that moment, so "Só você" stays true later.
   - Name and access of a book are saved together, with one version, as in the screen's single button.
-  - A subcategory changes category only before its first entry; after that, 409. The rule is that of group and risk, and keeps every entry with a subcategory of its category.
+  - A subcategory never changes category (422): the person removes it and creates another. A change made while an entry is being saved would leave the entry with a subcategory of another category.
   - Removing a category takes its subcategories out of the choices too.
   - The old days of a card are kept only if it already has an entry: with none there is no closed invoice to protect, and a typing mistake in a new card would stay forever in past invoices.
   - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.

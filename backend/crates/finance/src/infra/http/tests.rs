@@ -98,7 +98,7 @@ async fn a_book_is_created_once_opened_to_a_member_and_removed(pool: PgPool) {
     let (bia, person) = api.colleague(ana.workspace_id());
     let suggested = api.get(&ana, "/starting-categories?kind=business").await;
     assert_eq!(suggested.as_array().unwrap().len(), 21);
-    let body = json!({
+    let creation = json!({
         "action_id": Uuid::now_v7(),
         "name": "Empresa",
         "kind": "business",
@@ -106,7 +106,7 @@ async fn a_book_is_created_once_opened_to_a_member_and_removed(pool: PgPool) {
     });
     let mut ids = Vec::new();
     for _ in 0..2 {
-        let (status, created) = api.send(&ana, "POST", "/books", body.clone()).await;
+        let (status, created) = api.send(&ana, "POST", "/books", creation.clone()).await;
         assert_eq!(status, 201);
         assert_eq!(created["data"]["member_ids"], json!([]));
         ids.push(created["data"]["id"].clone());
@@ -152,6 +152,8 @@ async fn a_book_is_created_once_opened_to_a_member_and_removed(pool: PgPool) {
     assert_eq!(seen[0]["name"], "Imobiliária");
     assert_eq!(seen[0]["member_ids"], Value::Null);
     assert_eq!(api.send(&ana, "PUT", &uri, body).await.0, 409);
+    let (_, repeated) = api.send(&ana, "POST", "/books", creation).await;
+    assert_eq!(repeated["data"], saved["data"]);
 
     let back = format!("/books?member_id={}", person.id);
     assert_eq!(api.get(&ana, &back).await[0]["id"], ids[0]);

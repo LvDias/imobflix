@@ -6,7 +6,6 @@ use time::Date;
 use super::StoredRecord;
 use crate::enterprise::entities::{Subcategory, SubcategoryData};
 use crate::infra::database::references::Reference;
-use crate::infra::database::uses::{SUBCATEGORY_USES, is_used};
 
 #[async_trait]
 impl StoredRecord for SubcategoryData {
@@ -54,15 +53,15 @@ impl StoredRecord for SubcategoryData {
     }
 
     async fn before_update(
-        conn: &mut PgConnection,
+        _conn: &mut PgConnection,
         before: &Subcategory,
         after: &Subcategory,
         _today: Date,
     ) -> Result<(), UseCaseError> {
-        let moved = before.data().category_id != after.data().category_id;
-        if moved && is_used(conn, SUBCATEGORY_USES, before.workspace_id(), before.id()).await? {
-            return Err(UseCaseError::Refused(
-                "Esta subcategoria tem lançamentos e não muda de categoria.".into(),
+        if before.data().category_id != after.data().category_id {
+            return Err(UseCaseError::validation(
+                "category",
+                "A subcategoria não muda de categoria. Exclua esta e crie outra.",
             ));
         }
         Ok(())
