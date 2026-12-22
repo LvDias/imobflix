@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use utoipa::{OpenApi, ToSchema};
 
 use super::client_ip::ClientIp;
+use super::finish_even_if_disconnected;
 use crate::application::usecases::contact_change::confirm::{
     ConfirmContactChangeRequest, ConfirmContactChangeUseCase,
 };
@@ -286,7 +287,7 @@ async fn confirm_contact_change(
 ) -> Result<Json<ContactsResponse>, UseCaseError> {
     let channel = ContactChannel::parse(&channel)?;
     let Json(body) = body?;
-    let contacts = tokio::spawn(async move {
+    let contacts = finish_even_if_disconnected(async move {
         let response = use_cases
             .confirm
             .handle(
@@ -299,10 +300,9 @@ async fn confirm_contact_change(
             )
             .await?;
         notify(use_cases, response.changed);
-        Ok::<_, UseCaseError>(response.data)
+        Ok(response.data)
     })
-    .await
-    .map_err(|_| UseCaseError::Internal("contact change confirmation stopped".into()))??;
+    .await?;
     Ok(Json(ContactsResponse {
         data: ContactsDto {
             email: contacts.email.address().to_string(),

@@ -134,6 +134,30 @@ impl Client {
         self.whatsapp.sent().pop().unwrap().1
     }
 
+    async fn recovery_token(&self, email: &str) -> String {
+        let body = json!({ "email": email });
+        let requested = self
+            .send("POST", "/password-recoveries", "", SAME_ORIGIN, body)
+            .await;
+        assert_eq!(requested.status, 204);
+        for _ in 0..500 {
+            let mut links = self.emails.sent();
+            links.retain(|message| message.to == email && message.text.contains("#token="));
+            if let Some(link) = links.pop() {
+                let (_, token) = link.text.split_once("#token=").unwrap();
+                return token.lines().next().unwrap().to_string();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the link was not sent");
+    }
+
+    async fn reset(&self, token: &str) -> Reply {
+        let body = json!({ "token": token, "password": "outrasenha2?" });
+        self.send("POST", "/password-resets", "", SAME_ORIGIN, body)
+            .await
+    }
+
     async fn notice(&self, subject: &str) -> EmailMessage {
         for _ in 0..500 {
             let mut notices = self.emails.sent();
@@ -477,4 +501,21 @@ async fn a_client_that_disconnects_cannot_suppress_the_notice(pool: PgPool) {
     let notice = client.notice("Seu e-mail foi alterado").await;
     assert_eq!(notice.to, "ana@example.com");
     assert_eq!(client.contacts(&cookies).await.0, "nova@example.com");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn changing_the_email_kills_a_pending_recovery_link(pool: PgPool) {
+    let client = Client::new(&pool);
+    insert_user(&pool, "ana@example.com", "62900000001").await;
+    let cookies = client.sign_in("ana@example.com").await.cookies;
+    let old_link = client.recovery_token("ana@example.com").await;
+
+    client.start(&cookies, "email", "nova@example.com").await;
+    let code = client.email_code();
+    assert_eq!(client.confirm(&cookies, "email", &code).await.status, 200);
+
+    assert_eq!(client.reset(&old_link).await.status, 404);
+    assert_eq!(client.sign_in("nova@example.com").await.status, 200);
+    let new_link = client.recovery_token("nova@example.com").await;
+    assert_eq!(client.reset(&new_link).await.status, 204);
 }
