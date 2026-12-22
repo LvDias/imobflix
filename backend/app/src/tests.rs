@@ -11,6 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use customers::{CustomersContext, Member, MemberDirectory};
+use finance::FinanceMembers;
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
@@ -22,6 +23,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
@@ -1329,6 +1331,9 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM audit.records",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
+        "DELETE FROM finance.entries",
+        "UPDATE finance.actions SET record_ids = '{}'",
+        "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
         "UPDATE billing.plans SET monthly_price_cents = 0",
         "SELECT * FROM auth._sqlx_migrations",
@@ -1592,4 +1597,71 @@ async fn reveals_of_customers_and_of_the_profile_are_counted_apart(pool: PgPool)
     let profile = json!({ "field": "document" });
     let (status, _) = post(&router, "/api/profile/reveals", &session, profile).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    for statement in [
+        "SELECT id FROM finance.books FOR SHARE",
+        "SELECT id FROM finance.categories FOR SHARE",
+        "SELECT id FROM finance.subcategories FOR SHARE",
+        "SELECT id FROM finance.accounts FOR SHARE",
+        "SELECT id FROM finance.cards FOR SHARE",
+        "DELETE FROM finance.book_access",
+    ] {
+        let allowed = sqlx::raw_sql(statement).execute(&app).await;
+        assert!(allowed.is_ok(), "{statement}: {allowed:?}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn finance_members_are_the_ones_with_finance_access_in_the_workspace(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let context = auth_context(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let members = AuthFinanceMembers(context);
+    sqlx::query("UPDATE auth.members SET workspace_id = $1, role = 'broker' WHERE user_id = $2")
+        .bind(ana.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for (role, finance_granted, expected) in [
+        ("admin", false, false),
+        ("admin", true, true),
+        ("broker", false, false),
+        ("broker", true, true),
+        ("finance", false, true),
+        ("assistant", false, false),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1, finance_granted = $2 WHERE user_id = $3")
+            .bind(role)
+            .bind(finance_granted)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let listed = members.list(ana.workspace_id).await.unwrap();
+        let owner = listed.iter().find(|member| member.is_owner).unwrap();
+        assert_eq!(owner.user_id, ana.user_id);
+        let found = listed.iter().find(|member| member.user_id == bia.user_id);
+        assert_eq!(found.is_some(), expected, "{role} {finance_granted}");
+        assert!(found.is_none_or(|member| !member.is_owner));
+    }
+    assert!(members.list(bia.workspace_id).await.unwrap().is_empty());
+
+    sqlx::query("UPDATE auth.members SET role = 'finance', finance_granted = false, deleted_at = now() WHERE user_id = $1")
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(members.list(ana.workspace_id).await.unwrap().len(), 1);
 }

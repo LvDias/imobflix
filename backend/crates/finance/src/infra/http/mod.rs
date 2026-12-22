@@ -1,0 +1,67 @@
+pub mod dto;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use shared_kernel::{Actor, UseCaseError};
+use utoipa::OpenApi;
+
+use crate::application::book_access::ACCESS_PERMISSION;
+use crate::context::FinanceContext;
+
+#[derive(OpenApi)]
+#[openapi()]
+pub struct ApiDoc;
+
+pub fn router(_context: FinanceContext) -> Router {
+    guarded(Router::new())
+}
+
+fn guarded(areas: Router) -> Router {
+    areas.layer(middleware::from_fn(require_finance_access))
+}
+
+async fn require_finance_access(
+    actor: Actor,
+    request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
+    actor.require(ACCESS_PERMISSION)?;
+    Ok(next.run(request).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::StatusCode;
+    use axum::routing::get;
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::test_support::actor;
+
+    async fn status(actor: Option<Actor>) -> StatusCode {
+        let router = guarded(Router::new().route("/finance/probe", get(async || "ok")));
+        let mut request = Request::get("/finance/probe").body(Body::empty()).unwrap();
+        if let Some(actor) = actor {
+            request.extensions_mut().insert(actor);
+        }
+        router.oneshot(request).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn no_finance_route_answers_without_finance_access() {
+        let workspace_id = Uuid::now_v7();
+        assert_eq!(status(None).await, StatusCode::UNAUTHORIZED);
+        for (permissions, expected) in [
+            (vec![], StatusCode::FORBIDDEN),
+            (vec!["audit:read", "finance:manage"], StatusCode::FORBIDDEN),
+            (vec!["finance:access"], StatusCode::OK),
+        ] {
+            let actor = actor(workspace_id, &permissions);
+            assert_eq!(status(Some(actor)).await, expected);
+        }
+    }
+}

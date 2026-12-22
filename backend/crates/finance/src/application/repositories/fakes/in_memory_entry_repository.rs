@@ -1,0 +1,167 @@
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::action::Action;
+use crate::application::entry_batch::EntryBatch;
+use crate::application::repositories::traits::EntryRepository;
+use crate::enterprise::entities::{BookCatalog, Entry, EntryRecord};
+
+#[derive(Default)]
+struct State {
+    catalogs: Vec<BookCatalog>,
+    entries: Vec<Entry>,
+    actions: Vec<(Action, Vec<Uuid>)>,
+    events: Vec<OutboxEvent>,
+}
+
+#[derive(Default)]
+pub struct InMemoryEntryRepository {
+    state: Mutex<State>,
+}
+
+impl InMemoryEntryRepository {
+    pub fn with(catalogs: impl IntoIterator<Item = BookCatalog>) -> Self {
+        Self {
+            state: Mutex::new(State {
+                catalogs: catalogs.into_iter().collect(),
+                ..State::default()
+            }),
+        }
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        self.state.lock().unwrap().entries.clone()
+    }
+
+    pub fn events(&self) -> Vec<OutboxEvent> {
+        self.state.lock().unwrap().events.clone()
+    }
+}
+
+fn write(state: &mut State, batch: &EntryBatch) -> Result<(), UseCaseError> {
+    let mut entries = state.entries.clone();
+    let stored = |entries: &[Entry], entry: &Entry| {
+        entries
+            .iter()
+            .position(|stored| {
+                stored.id() == entry.id()
+                    && stored.version() == entry.version()
+                    && stored.workspace_id() == batch.workspace_id()
+            })
+            .ok_or_else(|| UseCaseError::Conflict("entry".into()))
+    };
+    entries.extend(batch.created().iter().cloned());
+    for (before, after) in batch.updated() {
+        let index = stored(&entries, before)?;
+        entries[index] = Entry::restore(EntryRecord {
+            id: before.id(),
+            workspace_id: before.workspace_id(),
+            book_id: before.book_id(),
+            group: after.group(),
+            installment: before.installment(),
+            version: before.version() + 1,
+            data: after.data().clone(),
+        });
+    }
+    for entry in batch.removed() {
+        let index = stored(&entries, entry)?;
+        entries.remove(index);
+    }
+    state.events.extend(batch.events()?);
+    state.entries = entries;
+    Ok(())
+}
+
+#[async_trait]
+impl EntryRepository for InMemoryEntryRepository {
+    async fn catalog(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+    ) -> Result<BookCatalog, UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let known = state
+            .catalogs
+            .iter()
+            .find(|known| known.workspace_id == workspace_id && known.book_id == book_id);
+        Ok(known.cloned().unwrap_or(BookCatalog {
+            workspace_id,
+            book_id,
+            categories: Vec::new(),
+            subcategories: Vec::new(),
+            accounts: Vec::new(),
+            cards: Vec::new(),
+        }))
+    }
+
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        let mut found: Vec<Entry> = self
+            .entries()
+            .into_iter()
+            .filter(|entry| {
+                entry.workspace_id() == workspace_id
+                    && entry.book_id() == book_id
+                    && ids.contains(&entry.id())
+            })
+            .collect();
+        found.sort_by_key(|entry| (entry.data().date, entry.id()));
+        Ok(found)
+    }
+
+    async fn create(&self, batch: &EntryBatch, action: &Action) -> Result<Vec<Uuid>, UseCaseError> {
+        let mut state = self.state.lock().unwrap();
+        if let Some((_, ids)) = state.actions.iter().find(|(done, _)| done == action) {
+            return Ok(ids.clone());
+        }
+        write(&mut state, batch)?;
+        state.actions.push((action.clone(), batch.created_ids()));
+        Ok(batch.created_ids())
+    }
+
+    async fn save(&self, batch: &EntryBatch) -> Result<(), UseCaseError> {
+        write(&mut self.state.lock().unwrap(), batch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enterprise::entities::EntryData;
+    use crate::enterprise::value_objects::EntryGroup;
+    use crate::test_support::{Catalog, cents, owner};
+
+    #[tokio::test]
+    async fn repeats_nothing_and_refuses_a_stale_version_like_postgres() {
+        let catalog = Catalog::new();
+        let actor = owner(catalog.book.workspace_id);
+        let repository = InMemoryEntryRepository::with([catalog.book.clone()]);
+        let entry = Entry::new(&catalog.book, catalog.entry(EntryGroup::Income)).unwrap();
+        let action = Action::new(&actor, "entry.create", Uuid::now_v7());
+        for _ in 0..2 {
+            let batch = EntryBatch::new(&actor).create([entry.clone()]);
+            let ids = repository.create(&batch, &action).await.unwrap();
+            assert_eq!(ids, [entry.id()]);
+        }
+        assert_eq!(repository.entries(), std::slice::from_ref(&entry));
+
+        let data = EntryData {
+            amount: cents(77),
+            ..entry.data().clone()
+        };
+        let after = entry.changed(&catalog.book, data).unwrap();
+        let batch = EntryBatch::new(&actor).update(entry, after);
+        repository.save(&batch).await.unwrap();
+        let stale = repository.save(&batch).await;
+        assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
+        assert_eq!(repository.entries()[0].version(), 2);
+        assert_eq!(repository.events().len(), 2);
+    }
+}

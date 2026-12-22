@@ -1,0 +1,141 @@
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::enterprise::value_objects::{
+    BookKind, EntryGroup, EntryStatus, Frequency, OriginKind, PaymentMethod, Risk,
+};
+
+macro_rules! option_dto {
+    ($dto:ident, $option:ident { $($variant:ident),+ $(,)? }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $dto {
+            $($variant),+
+        }
+
+        impl From<$option> for $dto {
+            fn from(option: $option) -> Self {
+                match option {
+                    $($option::$variant => Self::$variant),+
+                }
+            }
+        }
+
+        impl From<$dto> for $option {
+            fn from(dto: $dto) -> Self {
+                match dto {
+                    $($dto::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+}
+
+option_dto!(BookKindDto, BookKind { Business, Personal });
+option_dto!(
+    EntryGroupDto,
+    EntryGroup {
+        Income,
+        Expense,
+        Investment,
+        Redemption,
+        Contribution,
+        Withdrawal
+    }
+);
+option_dto!(RiskDto, Risk { High, Medium, Low });
+option_dto!(
+    PaymentMethodDto,
+    PaymentMethod {
+        Pix,
+        Boleto,
+        Transfer,
+        CreditCard,
+        DebitCard,
+        Cash,
+        Other,
+    }
+);
+option_dto!(
+    EntryStatusDto,
+    EntryStatus {
+        Settled,
+        Pending,
+        Cancelled
+    }
+);
+option_dto!(
+    FrequencyDto,
+    Frequency {
+        Once,
+        Monthly,
+        Yearly
+    }
+);
+option_dto!(
+    EntryOriginDto,
+    OriginKind {
+        Manual,
+        Statement,
+        Transfer,
+        Charge,
+        Loan,
+        Commission
+    }
+);
+
+time::serde::format_description!(pub business_date, Date, "[year]-[month]-[day]");
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use time::Date;
+    use time::macros::date;
+
+    use super::*;
+
+    #[test]
+    fn the_api_uses_the_same_words_as_the_database() {
+        macro_rules! check {
+            ($($dto:ident, $option:ident);+ $(;)?) => {
+                $(for option in $option::ALL {
+                    let dto = $dto::from(*option);
+                    assert_eq!(serde_json::to_value(dto).unwrap(), option.as_str());
+                    let read: $dto = serde_json::from_value(json!(option.as_str())).unwrap();
+                    assert_eq!($option::from(read), *option);
+                })+
+            };
+        }
+        check!(
+            BookKindDto, BookKind;
+            EntryGroupDto, EntryGroup;
+            RiskDto, Risk;
+            PaymentMethodDto, PaymentMethod;
+            EntryStatusDto, EntryStatus;
+            FrequencyDto, Frequency;
+            EntryOriginDto, OriginKind;
+        );
+    }
+
+    #[test]
+    fn dates_travel_as_year_month_day() {
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Body {
+            #[serde(with = "business_date")]
+            date: Date,
+            #[serde(with = "business_date::option")]
+            paid_until: Option<Date>,
+        }
+        let body = Body {
+            date: date!(2026 - 01 - 05),
+            paid_until: None,
+        };
+        let sent = json!({ "date": "2026-01-05", "paid_until": null });
+        assert_eq!(serde_json::to_value(&body).unwrap(), sent);
+        assert_eq!(serde_json::from_value::<Body>(sent).unwrap(), body);
+        for invalid in ["2026-02-30", "05/01/2026", "2026-1-5"] {
+            let sent = json!({ "date": invalid, "paid_until": null });
+            assert!(serde_json::from_value::<Body>(sent).is_err(), "{invalid}");
+        }
+    }
+}

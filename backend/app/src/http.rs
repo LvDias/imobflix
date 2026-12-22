@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use auth::AuthContext;
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
@@ -6,10 +8,13 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
+use finance::FinanceContext;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
+
+use crate::finance_members::AuthFinanceMembers;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -19,7 +24,8 @@ use utoipa::{OpenApi, ToSchema};
         (path = "/api", api = audit::ApiDoc),
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
-        (path = "/api", api = customers::ApiDoc)
+        (path = "/api", api = customers::ApiDoc),
+        (path = "/api", api = finance::ApiDoc)
     )
 )]
 pub struct ApiDoc;
@@ -29,6 +35,7 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         auth.clone(),
         auth::resolve_client_ip,
     ));
+    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     let api = Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -36,7 +43,8 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         .merge(audit::router(pool.clone()))
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
-        .merge(customers);
+        .merge(customers)
+        .merge(finance::router(finance));
     Router::new()
         .nest("/api", auth::protect(api, &auth))
         .fallback(async || UseCaseError::NotFound("route"))

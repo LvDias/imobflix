@@ -1,0 +1,189 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, UseCaseError};
+use uuid::Uuid;
+
+use super::ports::{FinanceMember, FinanceMembers};
+use super::repositories::traits::{BookRepository, BookViewer};
+use crate::enterprise::entities::Book;
+
+pub const ACCESS_PERMISSION: &str = "finance:access";
+pub const MANAGE_PERMISSION: &str = "finance:manage";
+
+#[derive(Clone)]
+pub struct BookAccess {
+    book_repository: Arc<dyn BookRepository>,
+    members: Arc<dyn FinanceMembers>,
+}
+
+impl BookAccess {
+    pub fn new(book_repository: Arc<dyn BookRepository>, members: Arc<dyn FinanceMembers>) -> Self {
+        Self {
+            book_repository,
+            members,
+        }
+    }
+
+    pub async fn open(&self, actor: &Actor, book_id: Uuid) -> Result<Book, UseCaseError> {
+        let viewer = self.viewer(actor).await?;
+        self.book_repository
+            .find(actor.workspace_id(), viewer, book_id)
+            .await?
+            .ok_or(UseCaseError::NotFound("book"))
+    }
+
+    pub async fn list(&self, actor: &Actor) -> Result<Vec<Book>, UseCaseError> {
+        let viewer = self.viewer(actor).await?;
+        self.book_repository
+            .list(actor.workspace_id(), viewer)
+            .await
+    }
+
+    pub async fn list_for_member(
+        &self,
+        workspace_id: Uuid,
+        member: &FinanceMember,
+    ) -> Result<Vec<Book>, UseCaseError> {
+        self.book_repository
+            .list(workspace_id, viewer_of(member))
+            .await
+    }
+
+    async fn viewer(&self, actor: &Actor) -> Result<BookViewer, UseCaseError> {
+        actor.require(ACCESS_PERMISSION)?;
+        if actor.require(MANAGE_PERMISSION).is_ok() {
+            return Ok(BookViewer::Owner);
+        }
+        self.members
+            .list(actor.workspace_id())
+            .await?
+            .iter()
+            .find(|member| member.user_id == actor.user_id())
+            .map(viewer_of)
+            .ok_or(UseCaseError::Forbidden)
+    }
+}
+
+fn viewer_of(member: &FinanceMember) -> BookViewer {
+    if member.is_owner {
+        BookViewer::Owner
+    } else {
+        BookViewer::Member(member.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::ports::InMemoryFinanceMembers;
+    use crate::application::repositories::fakes::InMemoryBookRepository;
+    use crate::enterprise::value_objects::BookKind;
+    use crate::test_support::{actor, member, owner};
+
+    struct Scene {
+        access: BookAccess,
+        books: Arc<InMemoryBookRepository>,
+        members: Arc<InMemoryFinanceMembers>,
+        workspace_id: Uuid,
+        company: Book,
+        personal: Book,
+    }
+
+    fn scene() -> Scene {
+        let workspace_id = Uuid::now_v7();
+        let books = Arc::new(InMemoryBookRepository::default());
+        let members = Arc::new(InMemoryFinanceMembers::default());
+        let company = Book::new(workspace_id, "Empresa", BookKind::Business).unwrap();
+        let personal = Book::new(workspace_id, "Pessoal", BookKind::Personal).unwrap();
+        books.insert(company.clone());
+        books.insert(personal.clone());
+        Scene {
+            access: BookAccess::new(books.clone(), members.clone()),
+            books,
+            members,
+            workspace_id,
+            company,
+            personal,
+        }
+    }
+
+    #[tokio::test]
+    async fn without_finance_access_everything_is_forbidden() {
+        let scene = scene();
+        for permissions in [vec![], vec!["audit:read"], vec![MANAGE_PERMISSION]] {
+            let actor = actor(scene.workspace_id, &permissions);
+            let opened = scene.access.open(&actor, scene.company.id()).await;
+            assert!(matches!(opened, Err(UseCaseError::Forbidden)));
+            let listed = scene.access.list(&actor).await;
+            assert!(matches!(listed, Err(UseCaseError::Forbidden)));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_owner_opens_every_book_of_the_own_workspace_only() {
+        let scene = scene();
+        let ana = owner(scene.workspace_id);
+        assert_eq!(scene.access.list(&ana).await.unwrap().len(), 2);
+        assert!(scene.access.open(&ana, scene.personal.id()).await.is_ok());
+
+        let stranger = owner(Uuid::now_v7());
+        assert_eq!(scene.access.list(&stranger).await.unwrap(), vec![]);
+        let refused = scene.access.open(&stranger, scene.company.id()).await;
+        assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
+    }
+
+    #[tokio::test]
+    async fn a_member_opens_only_the_granted_book_and_starts_with_none_when_invited_again() {
+        let scene = scene();
+        let bia = actor(scene.workspace_id, &[ACCESS_PERMISSION]);
+        let first = member(bia.user_id());
+        scene.members.set(scene.workspace_id, vec![first.clone()]);
+        assert_eq!(scene.access.list(&bia).await.unwrap(), vec![]);
+
+        scene.books.grant(scene.company.id(), first.id);
+        assert_eq!(
+            scene.access.list(&bia).await.unwrap(),
+            vec![scene.company.clone()]
+        );
+        assert_eq!(
+            scene.access.open(&bia, scene.company.id()).await.unwrap(),
+            scene.company
+        );
+        let refused = scene.access.open(&bia, scene.personal.id()).await;
+        assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
+
+        let again = member(bia.user_id());
+        scene.members.set(scene.workspace_id, vec![again]);
+        assert_eq!(scene.access.list(&bia).await.unwrap(), vec![]);
+        let refused = scene.access.open(&bia, scene.company.id()).await;
+        assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
+    }
+
+    #[tokio::test]
+    async fn an_actor_who_is_no_longer_a_member_is_forbidden() {
+        let scene = scene();
+        let gone = actor(scene.workspace_id, &[ACCESS_PERMISSION]);
+        let refused = scene.access.list(&gone).await;
+        assert!(matches!(refused, Err(UseCaseError::Forbidden)));
+    }
+
+    #[tokio::test]
+    async fn a_job_without_an_actor_sees_what_the_member_sees() {
+        let scene = scene();
+        let mut person = member(Uuid::now_v7());
+        scene.books.grant(scene.personal.id(), person.id);
+        let books = scene
+            .access
+            .list_for_member(scene.workspace_id, &person)
+            .await
+            .unwrap();
+        assert_eq!(books, vec![scene.personal.clone()]);
+        person.is_owner = true;
+        let books = scene
+            .access
+            .list_for_member(scene.workspace_id, &person)
+            .await
+            .unwrap();
+        assert_eq!(books.len(), 2);
+    }
+}

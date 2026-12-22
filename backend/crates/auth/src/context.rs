@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use ipnet::IpNet;
-use shared_kernel::Storage;
+use shared_kernel::{Channel, PageRequest, Storage, UseCaseError};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::gateways::{EmailGateway, WhatsAppGateway};
@@ -10,16 +11,18 @@ use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
+use crate::application::repositories::traits::MemberRepository;
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
-use crate::enterprise::value_objects::Email;
+use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    PostgresMembershipRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
+    PostgresMemberRepository, PostgresMembershipRepository, PostgresNoticeRepository,
+    PostgresRateLimitRepository, PostgresSessionRepository, PostgresSignUpRepository,
+    PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -32,6 +35,13 @@ pub struct AuthConfig {
     pub phone_code_budget: PhoneCodeBudget,
     pub web_url: String,
     pub support_email: Option<Email>,
+}
+
+pub struct MemberSummary {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: String,
+    pub is_owner: bool,
 }
 
 #[derive(Clone)]
@@ -72,6 +82,33 @@ impl AuthContext {
 
     pub fn rate_limiter(&self) -> Arc<RateLimiter> {
         self.rate_limiter.clone()
+    }
+
+    pub async fn members_with(
+        &self,
+        workspace_id: Uuid,
+        permission: &str,
+    ) -> Result<Vec<MemberSummary>, UseCaseError> {
+        let everyone = PageRequest {
+            page: 1,
+            per_page: u32::MAX,
+        };
+        let (profiles, _) = PostgresMemberRepository::new(self.pool.clone())
+            .list(workspace_id, everyone)
+            .await?;
+        Ok(profiles
+            .into_iter()
+            .filter(|profile| {
+                let actor = profile.member.actor(Channel::Web);
+                actor.require(permission).is_ok()
+            })
+            .map(|profile| MemberSummary {
+                id: profile.member.id(),
+                user_id: profile.member.user_id(),
+                name: profile.name,
+                is_owner: profile.member.role() == Role::Owner,
+            })
+            .collect())
     }
 
     pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {
