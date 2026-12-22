@@ -62,12 +62,18 @@ No other service gets a domain, and nothing publishes a port.
 
 Press **Deploy**. The API runs the migrations when it starts, and refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
-Then create the Evolution instance once. On the server, `docker inspect <evolution container>` shows its address; open a tunnel with `ssh -L 8081:<address>:8080 <server>` and send `POST http://localhost:8081/instance/create` with the header `apikey: <EVOLUTION_GLOBAL_API_KEY>` and the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md`, where:
+Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
+
+```
+docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/instance/create' < instance.json
+```
+
+In the body:
 
 - `instanceName` is `EVOLUTION_INSTANCE` and `token` is `EVOLUTION_API_KEY`;
 - `webhook.url` is `http://api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
 
-For `baileys`, scan the QR code in the answer.
+For `baileys`, open the value of `qrcode.base64` in the answer as an address in the browser and scan it with the sending phone.
 
 ## 4. Check
 
@@ -101,12 +107,12 @@ Daily, copied off the server, and tested by restoring it once before real users:
 
 ```
 docker exec <postgres container> pg_dump -U imobflix -Fc imobflix > imobflix.dump
-docker run --rm -v <project>_rustfs-data:/data:ro -v "$PWD":/out postgres:18.7 tar czf /out/rustfs.tgz -C /data .
+docker run --rm -v <project>_rustfs-data:/data:ro postgres:18.7 tar cz -C /data . > rustfs.tgz
 ```
 
 `docker volume ls` shows the exact volume name. The files hold personal data: encrypt them before they leave the server.
 
-To restore the database into an empty one: `docker exec -i <postgres container> pg_restore -U imobflix -d imobflix --clean --if-exists < imobflix.dump`.
+To restore the files, extract the archive into an empty volume with RustFS stopped. To restore the database into an empty one: `docker exec -i <postgres container> pg_restore -U imobflix -d imobflix --clean --if-exists < imobflix.dump`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 

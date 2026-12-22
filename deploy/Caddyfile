@@ -12,7 +12,7 @@
 	}
 }
 
-:80 {
+(security_headers) {
 	header {
 		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
@@ -23,8 +23,12 @@
 		-X-Powered-By
 	}
 
-	@https header X-Forwarded-Proto https
 	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+:80 {
+	@https header X-Forwarded-Proto https
+	import security_headers
 
 	handle /api/webhooks* {
 		respond 404
@@ -45,5 +49,10 @@
 	handle {
 		encode
 		reverse_proxy web:3000
+	}
+
+	handle_errors {
+		import security_headers
+		respond {err.status_code}
 	}
 }
