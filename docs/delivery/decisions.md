@@ -91,6 +91,7 @@ Taken by the developer of the task; all reversible.
 Taken by the developer of the task; all reversible.
 
 - **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
 - **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
 - **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
 - **A search by document ignores the filters,** because the API takes none there, and the page says so.

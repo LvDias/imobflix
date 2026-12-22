@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -34,6 +35,10 @@ const edit = async (title: string) => {
   await press(`Editar ${title}`);
   return screen.findByRole("dialog", { name: `Editar ${title}` });
 };
+
+afterEach(() => {
+  toast.dismiss();
+});
 
 beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));

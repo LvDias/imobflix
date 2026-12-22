@@ -174,27 +174,29 @@ export function ContactsPage() {
         }
       />
       <div className="space-y-2">
-        <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
-          <SearchField
-            ref={searchRef}
-            label={
-              canSeeDocuments
-                ? "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ"
-                : "Buscar por nome, WhatsApp ou e-mail"
-            }
-            search={search}
-            onSearch={applySearch}
-          >
-            <Button
-              ref={filtersRef}
-              variant="outline"
-              className="h-11 md:h-9 lg:hidden"
-              onClick={() => setFiltering(true)}
+        <div className="grid items-end gap-3 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+          <div className="lg:col-span-3 xl:col-span-1">
+            <SearchField
+              ref={searchRef}
+              label={
+                canSeeDocuments
+                  ? "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ"
+                  : "Buscar por nome, WhatsApp ou e-mail"
+              }
+              search={search}
+              onSearch={applySearch}
             >
-              <SlidersHorizontal aria-hidden />
-              {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
-            </Button>
-          </SearchField>
+              <Button
+                ref={filtersRef}
+                variant="outline"
+                className="h-11 md:h-9 lg:hidden"
+                onClick={() => setFiltering(true)}
+              >
+                <SlidersHorizontal aria-hidden />
+                {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
+              </Button>
+            </SearchField>
+          </div>
           <div className="hidden lg:contents">{filters}</div>
         </div>
         <p role="status" className="text-sm text-muted-foreground empty:sr-only">

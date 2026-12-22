@@ -50,7 +50,7 @@ describe("LabelPicker", () => {
     renderSignedIn(<Labels failed refetch={refetch} />);
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(refetch).toHaveBeenCalledOnce();
-    expect(screen.getByRole("group", { name: "Etiquetas" })).toHaveFocus();
+    expect(screen.getByRole("group", { name: "Etiquetas (opcional)" })).toHaveFocus();
   });
 });
 

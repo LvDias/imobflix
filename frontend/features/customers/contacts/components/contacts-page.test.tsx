@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
@@ -29,6 +30,10 @@ function open(searchParams = "", permissions = broker, onUrlUpdate?: OnUrlUpdate
 
 const search = () => screen.getByRole("searchbox");
 const sheet = () => screen.findByRole("dialog", { name: "Novo cliente" });
+
+afterEach(() => {
+  toast.dismiss();
+});
 
 beforeEach(() => {
   push.mockReset();
