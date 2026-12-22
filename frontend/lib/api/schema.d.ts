@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateActivity"];
+        post?: never;
+        delete: operations["removeActivity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -196,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContactTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals": {
         parameters: {
             query?: never;
@@ -256,6 +304,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["placeDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deals/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDealTimeline"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -464,6 +528,55 @@ export interface paths {
         get: operations["listFinanceStartingCategories"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=until_today is late and today together, late first */
+        get: operations["listFollowUps"];
+        put?: never;
+        post: operations["registerFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/follow-ups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFollowUp"];
+        post?: never;
+        delete: operations["removeFollowUp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/follow-ups/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeFollowUp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1174,6 +1287,23 @@ export interface components {
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
+        ActivityDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** Format: uuid */
+            contact_id?: string | null;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["RecordKindDto"];
+            /** Format: date-time */
+            occurred_at: string;
+            text?: string | null;
+        };
+        ActivityResponse: {
+            data: components["schemas"]["ActivityDto"];
+        };
         AssigneeDto: {
             /** Format: uuid */
             id: string;
@@ -1331,6 +1461,11 @@ export interface components {
             done: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
+        CompleteFollowUpBody: {
+            kind?: components["schemas"]["RecordKindDto"] | null;
+            text?: string | null;
         };
         ConfirmChannelBody: {
             /** @example 123456 */
@@ -1562,6 +1697,11 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        DealLinkDto: {
+            /** Format: uuid */
+            id: string;
+            property_title?: string | null;
+        };
         DealListResponse: {
             data: components["schemas"]["DealCardDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -1605,6 +1745,45 @@ export interface components {
         };
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
+        };
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal */
+        FollowUpBody: {
+            action: string;
+            /** Format: uuid */
+            assignee_id: string;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
+        };
+        /** @description assignee is null when who was in charge is no longer in the workspace */
+        FollowUpDto: {
+            action: string;
+            assignee?: components["schemas"]["FollowUpPersonDto"] | null;
+            contact: components["schemas"]["FollowUpPersonDto"];
+            deal?: components["schemas"]["DealLinkDto"] | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
+            /** Format: uuid */
+            id: string;
+        };
+        FollowUpListResponse: {
+            data: components["schemas"]["FollowUpDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        FollowUpPersonDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        FollowUpResponse: {
+            data: components["schemas"]["FollowUpDto"];
         };
         HealthResponse: {
             status: string;
@@ -1686,6 +1865,8 @@ export interface components {
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
+        /** @enum {string} */
+        LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
         /** @enum {string} */
         MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
         MarketingConsentBody: {
@@ -1861,6 +2042,8 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        /** @enum {string} */
+        RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
         RecoveryCodesDto: {
             recovery_codes: string[];
         };
@@ -1871,6 +2054,19 @@ export interface components {
             bank?: string | null;
             last_digits?: string | null;
             name: string;
+        };
+        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal */
+        RegisterActivityBody: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** Format: uuid */
+            contact_id?: string | null;
+            /** Format: uuid */
+            deal_id?: string | null;
+            kind: components["schemas"]["RecordKindDto"];
+            /** Format: date-time */
+            occurred_at: string;
+            text?: string | null;
         };
         RegisterBookBody: {
             /** Format: uuid */
@@ -2106,6 +2302,84 @@ export interface components {
         };
         /** @enum {string} */
         SubscriptionStatusDto: "preparing" | "active";
+        TimelineChangeDto: {
+            /** @enum {string} */
+            kind: "deal_created";
+        } | {
+            from: string;
+            /** @enum {string} */
+            kind: "stage_changed";
+            to: string;
+        } | {
+            /** Format: int64 */
+            from: number | null;
+            /** @enum {string} */
+            kind: "value_changed";
+            /** Format: int64 */
+            to: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "assignee_added";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "assignee_removed";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "party_added";
+            name: string;
+            role: components["schemas"]["PartyRoleDto"];
+        } | {
+            /** @enum {string} */
+            kind: "party_removed";
+            name: string;
+            role: components["schemas"]["PartyRoleDto"];
+        } | {
+            from: components["schemas"]["PartyRoleDto"];
+            /** @enum {string} */
+            kind: "party_role_changed";
+            name: string;
+            to: components["schemas"]["PartyRoleDto"];
+        } | {
+            /** @enum {string} */
+            kind: "deal_closed";
+        } | {
+            /** @enum {string} */
+            kind: "deal_lost";
+            reason: components["schemas"]["LossReasonDto"];
+            text?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "deal_reopened";
+            reason?: string | null;
+        };
+        TimelineContentDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            can_edit: boolean;
+            kind: components["schemas"]["RecordKindDto"];
+            text?: string | null;
+            /** @enum {string} */
+            type: "record";
+        } | {
+            change: components["schemas"]["TimelineChangeDto"];
+            /** @enum {string} */
+            type: "history";
+        };
+        /** @description author is null when the system did it */
+        TimelineEntryDto: components["schemas"]["TimelineContentDto"] & {
+            author?: string | null;
+            deal?: components["schemas"]["DealLinkDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        TimelineResponse: {
+            data: components["schemas"]["TimelineEntryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         TwoFactorCodeBody: {
             code?: string;
         };
@@ -2134,6 +2408,15 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The whole record: an omitted text or amount_cents is erased */
+        UpdateActivityBody: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            kind: components["schemas"]["RecordKindDto"];
+            /** Format: date-time */
+            occurred_at: string;
+            text?: string | null;
         };
         UpdateBookBody: {
             member_ids: string[];
@@ -2263,6 +2546,168 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    registerActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterActivityBody"];
+            };
+        };
+        responses: {
+            /** @description Registered, with the caller as author */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateActivityBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; the author and the contact or deal stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or neither the author, the owner nor an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or an entry written by the system */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid kind, occurred_at, text or amount_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or neither the author, the owner nor an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or an entry written by the system */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listAuditRecords: {
         parameters: {
             query?: {
@@ -3139,6 +3584,68 @@ export interface operations {
             };
         };
     };
+    listContactTimeline: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                type?: "record" | "history";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What happened to the contact and to its deals, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Contact not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listDeals: {
         parameters: {
             query?: {
@@ -3541,6 +4048,68 @@ export interface operations {
                 };
             };
             /** @description A stage that does not exist, or place and after_deal_id that do not match */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDealTimeline: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                type?: "record" | "history";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comments, records and history of the deal, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Deal not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4723,6 +5292,311 @@ export interface operations {
                 };
             };
             /** @description Invalid kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFollowUps: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                when?: "late" | "today" | "until_today" | "next";
+                assignee?: string;
+                contact_id?: string;
+                deal_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet, or assignee=nobody without customer:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already completed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already completed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    completeFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteFollowUpBody"];
+            };
+        };
+        responses: {
+            /** @description Completed; the result, if any, is in the timeline of the deal or, without one, of the contact */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already completed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid kind or text */
             422: {
                 headers: {
                     [name: string]: unknown;
