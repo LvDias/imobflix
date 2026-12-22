@@ -33,17 +33,7 @@ export function revealFailure(error: Error | null) {
   return "Não foi possível mostrar. Tente de novo.";
 }
 
-export function SensitiveField({
-  label,
-  name,
-  reveal,
-  saved,
-  editing,
-  onEdit,
-  onCancel,
-  help,
-  children,
-}: {
+type SensitiveFieldProps = {
   label: string;
   name: string;
   reveal: () => Promise<string>;
@@ -53,7 +43,23 @@ export function SensitiveField({
   onCancel: () => void;
   help?: string;
   children: (autoFocus: boolean) => React.ReactNode;
-}) {
+};
+
+export function SensitiveField({ recordId, ...props }: SensitiveFieldProps & { recordId: string }) {
+  return <RecordField key={recordId} {...props} />;
+}
+
+function RecordField({
+  label,
+  name,
+  reveal,
+  saved,
+  editing,
+  onEdit,
+  onCancel,
+  help,
+  children,
+}: SensitiveFieldProps) {
   const id = useId();
   const [returning, setReturning] = useState(false);
   const { data: value, error, isPending, mutate, reset } = useMutation({

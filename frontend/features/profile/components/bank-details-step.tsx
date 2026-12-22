@@ -55,6 +55,7 @@ export function BankDetailsStep(props: StepProps) {
 
   type BankField = "bank_name" | "bank_branch" | "bank_account" | "bank_account_type";
   const sensitive = (field: BankField, label: string) => ({
+    recordId: "profile",
     label,
     name: field,
     reveal: () => reveal(field),
@@ -135,6 +136,7 @@ export function BankDetailsStep(props: StepProps) {
         </SensitiveField>
         <SensitiveField
           label={savedPixType ? `Chave Pix (${pixLabels[savedPixType]})` : "Chave Pix"}
+          recordId="profile"
           name="pix_key"
           reveal={() => reveal("pix_key")}
           saved={own.pix_key}

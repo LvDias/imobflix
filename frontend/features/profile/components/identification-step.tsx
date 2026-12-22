@@ -80,6 +80,7 @@ export function IdentificationStep(props: StepProps) {
         </FormField>
         <SensitiveField
           label={documentLabels[savedType]}
+          recordId="profile"
           name="document"
           reveal={() => reveal("document")}
           saved={own.document}
