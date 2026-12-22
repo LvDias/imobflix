@@ -2,6 +2,7 @@ mod book;
 mod catalog;
 pub mod dto;
 mod entry;
+mod report;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +23,7 @@ impl OpenApi for ApiDoc {
         let mut doc = book::ApiDoc::openapi();
         doc.merge(catalog::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
+        doc.merge(report::ApiDoc::openapi());
         doc
     }
 }
@@ -31,7 +33,8 @@ pub fn router(context: FinanceContext) -> Router {
         Router::new()
             .merge(book::router(&context))
             .merge(catalog::router(&context))
-            .merge(entry::router(&context)),
+            .merge(entry::router(&context))
+            .merge(report::router(&context)),
     )
 }
 

@@ -54,7 +54,8 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.subcategories,
     finance.accounts,
     finance.cards,
-    finance.entries
+    finance.entries,
+    finance.opening_balances
     TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON finance.book_access TO imobflix_app;
 GRANT SELECT, INSERT ON finance.card_previous_days, finance.actions TO imobflix_app;

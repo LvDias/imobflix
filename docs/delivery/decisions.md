@@ -159,6 +159,13 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Who opens only one side of a transfer does not see its description, note or external reference, because they may name the other book, and the search does not find it by them. Not even category or note can be changed (criterion 34).
 - The search ignores accents and case, in description and note.
 
+### Finance results (3B5), all reversible. backend-dev.
+
+- A carried opening balance has one value per column: the counted accumulated of December and the settled one. With a single value, pending entries of last year would enter "Efetivado" of this year. A typed one is the same in both.
+- Whoever opens a book may type its opening balance: access to a book is reading and writing (F3).
+- Totals are calculated from the entries on each reading, not stored: nothing to keep in step when an entry changes.
+- The opening balances screen lists the current year and those with an entry or a typed balance, not every year in between.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
