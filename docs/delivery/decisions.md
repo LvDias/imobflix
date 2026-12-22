@@ -141,7 +141,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.
 
 - **Web and ops integration (I1b), all reversible.** devops.
-  - Every page renders on request, with nothing prebuilt: a static page cannot carry a nonce. `style-src` keeps `'unsafe-inline'`, which components need for inline styles.
+  - Every page renders on request, with nothing prebuilt: a static page cannot carry a nonce. The cost: a click made before the page's prefetch ends can wait for one more round trip to the server. `style-src` keeps `'unsafe-inline'`, which components need for inline styles.
   - Production is one Compose file for EasyPanel, with Caddy behind it, as in development. Evolution runs in the same file, so its webhook stays private and the public site answers 404 for `/api/webhooks/*`.
   - Only pages are compressed. `/api/*` answers are small and now carry secrets (two-step setup, recovery codes), so they are not (BREACH).
   - Only sign-in, sign-out and the confirmation of a sign-up code take the exclusive session lock, for up to 15 s.

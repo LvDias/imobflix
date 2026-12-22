@@ -1,6 +1,18 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 
 const nonceOf = (policy = "") => /'nonce-([^']+)'/.exec(policy)?.[1] ?? "";
+
+async function watchRefused(page: Page) {
+  const refused: string[] = [];
+  await page.exposeFunction("reportRefused", (violation: string) => refused.push(violation));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) => {
+      (window as unknown as { reportRefused: (violation: string) => void }).reportRefused(`${effectiveDirective} ${blockedURI}`);
+    });
+  });
+  return refused;
+}
 
 for (const path of ["/", "/termos", "/componentes", "/nao-existe"]) {
   test(`${path} runs only scripts with the nonce of its own request`, async ({ page, request }) => {
@@ -13,10 +25,7 @@ for (const path of ["/", "/termos", "/componentes", "/nao-existe"]) {
     expect(scripts.length).toBeGreaterThan(0);
     expect(scripts.filter((script) => !script.includes(`nonce="${nonce}"`))).toEqual([]);
 
-    const refused: string[] = [];
-    page.on("console", (message) => {
-      if (message.text().includes("Content Security Policy")) refused.push(message.text());
-    });
+    const refused = await watchRefused(page);
     const visit = await page.goto(path);
     const visitNonce = nonceOf(visit?.headers()["content-security-policy"]);
     expect(visitNonce).not.toBe("");
@@ -32,5 +41,16 @@ for (const path of ["/", "/termos", "/componentes", "/nao-existe"]) {
     await expect.poll(() => refused.length).toBeGreaterThan(0);
     await expect(page).not.toHaveTitle("injected");
     await expect(page.locator("html")).toHaveClass(/light|dark/);
+  });
+}
+
+for (const path of ["/entrar", "/cadastro", "/cadastro/verificacao", "/criar-conta", "/configuracoes/perfil", "/configuracoes/membros"]) {
+  test(`${path} loads without a refused script`, async ({ page }) => {
+    const refused = await watchRefused(page);
+    if (path === "/entrar") await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(refused).toEqual([]);
   });
 }
