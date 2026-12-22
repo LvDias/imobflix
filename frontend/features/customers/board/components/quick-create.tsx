@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
-import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { createDeal } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
 

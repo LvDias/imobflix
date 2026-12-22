@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import type { Stage } from "../api/use-stages";
-import { SaveFailure } from "./save-failure";
+import { SaveFailure } from "@/components/shared/save-failure";
 
 export type MoveChoice = { stage: Stage; place: "first" | "last" };
 
