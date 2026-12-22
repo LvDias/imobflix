@@ -1,5 +1,5 @@
-import { actionForbidden, submitFailed, tooManyAttempts } from "@/components/shared/messages";
 import { ApiError } from "@/lib/api/client";
+import { actionForbidden, submitFailed, tooManyAttempts } from "./messages";
 
 export function failureText(error: Error) {
   if (!(error instanceof ApiError)) return submitFailed;

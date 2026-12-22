@@ -74,6 +74,12 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - The route guard runs in the browser and is only for navigation; the API is what protects the data.
   - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
   - The Configurações rows follow the permissions of `GET /api/me`, not the role name.
+- **Workspace, members and invitation screens (F5), all reversible.** frontend-dev.
+  - The token leaves the address of `/convite` before it is sent. It stays only in the page's memory, for a retry; a reload after a failed attempt needs the e-mail link again.
+  - An administrator who manages a member with the Financeiro role sees that role selected, because it is the current one. It is offered nowhere else to an administrator.
+  - Results that outlive a page change (workspace created, invitation accepted) travel as one text in `sessionStorage`, removed when the next page shows it.
+  - A page number beyond the end of a list goes to the last page.
+  - A resend refused by the e-mail provider says that the old link is already dead.
 - **Sign-up screens (F1), all reversible.** frontend-dev.
   - "Corrigir meus dados" gets the name from memory only, never from browser storage. After a reload the e-mail and phone come back from the API and the name is empty. The password never comes back and leaves memory when the page is left.
   - A sign-up refused by the daily limit says "tente de novo amanhã" instead of a wait in minutes. It is the same text for IP, e-mail and phone.

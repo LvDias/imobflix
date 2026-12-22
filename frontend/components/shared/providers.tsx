@@ -1,21 +1,15 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { ThemeProvider } from "next-themes";
+import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
-import { currentUserKey } from "@/lib/session";
+import { currentUserKey, takeArrivalNotice } from "@/lib/session";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { PersonWatch } from "./person-watch";
-
-const desktopQuery = "(min-width: 1024px)";
-
-function subscribeDesktop(onChange: () => void) {
-  const media = window.matchMedia(desktopQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
 
 export function createQueryClient() {
   const recheckUser = (error: Error) => {
@@ -36,11 +30,7 @@ export function createQueryClient() {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(createQueryClient);
-  const desktop = useSyncExternalStore(
-    subscribeDesktop,
-    () => window.matchMedia(desktopQuery).matches,
-    () => false,
-  );
+  const desktop = useMediaQuery("(min-width: 1024px)");
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
@@ -52,7 +42,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
           offset={desktop ? undefined : { bottom: 88 }}
           mobileOffset={{ bottom: 88 }}
         />
+        <ArrivalNotice />
       </QueryClientProvider>
     </ThemeProvider>
   );
+}
+
+function ArrivalNotice() {
+  useEffect(() => {
+    const notice = takeArrivalNotice();
+    if (notice) toast.success(notice);
+  }, []);
+  return null;
 }

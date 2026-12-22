@@ -1,0 +1,350 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { server } from "@/test/server";
+import type { Invitation, Member } from "../api/use-people";
+import { MembersPage } from "./members-page";
+import { fail, renderPage, signedIn } from "./test-support";
+
+vi.mock("@/lib/api/send", async (original) => ({
+  ...(await original<typeof import("@/lib/api/send")>()),
+  confirmPerson: vi.fn(),
+}));
+
+const ana: Member = {
+  id: "m-ana",
+  name: "Ana Exemplo",
+  email: "ana@exemplo.com",
+  role: "owner",
+  finance_granted: false,
+  is_current_user: true,
+};
+const bia: Member = { ...ana, id: "m-bia", name: "Bia Exemplo", email: "bia@exemplo.com", role: "broker", is_current_user: false };
+const caio: Member = { ...bia, id: "m-caio", name: "Caio Exemplo", email: "caio@exemplo.com", role: "finance" };
+const pending: Invitation = {
+  id: "i-davi",
+  email: "davi@exemplo.com",
+  role: "assistant",
+  expires_at: "2026-12-29T01:00:00Z",
+  is_expired: false,
+};
+const financeInvitation: Invitation = { ...pending, id: "i-eva", email: "eva@exemplo.com", role: "finance", is_expired: true };
+
+const manager = ["member:read", "member:write"];
+const as = (role: string, permissions = manager) => signedIn({ id: "conta", role, permissions });
+
+let members: Member[];
+let invitations: Invitation[];
+
+const page = (rows: unknown[], request: Request) =>
+  HttpResponse.json({
+    data: rows,
+    meta: { page: Number(new URL(request.url).searchParams.get("page")), per_page: 20, total: rows.length },
+  });
+
+beforeEach(() => {
+  members = [ana, bia, caio];
+  invitations = [];
+  server.use(
+    as("owner"),
+    http.get("*/api/members", ({ request }) => page(members, request)),
+    http.get("*/api/invitations", ({ request }) => page(invitations, request)),
+  );
+});
+afterEach(() => {
+  toast.dismiss();
+});
+
+const people = () => screen.findByRole("table", { name: /^Pessoas na conta/ });
+const invited = () => screen.findByRole("table", { name: /^Convites pendentes/ });
+const manage = async (name: string) => {
+  await userEvent.click(within(await people()).getByRole("button", { name: `Gerenciar ${name}` }));
+  return screen.findByRole("dialog", { name });
+};
+const invite = async () => {
+  await people();
+  await userEvent.click(screen.getAllByRole("button", { name: "Convidar pessoa" })[0]);
+  return screen.findByRole("dialog", { name: "Convidar pessoa" });
+};
+const radios = (sheet: HTMLElement) => within(sheet).getAllByRole("radio").map((radio) => radio.getAttribute("value"));
+
+describe("lists", () => {
+  it("shows a busy skeleton while loading", async () => {
+    server.use(http.get("*/api/members", () => delay("infinite")));
+    renderPage(<MembersPage />);
+    expect((await screen.findByText("Carregando pessoas…")).closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("shows people and pending invitations to the owner, and Gerenciar only where it applies", async () => {
+    invitations = [pending, financeInvitation];
+    renderPage(<MembersPage />);
+    const table = await people();
+    expect(within(table).getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
+      "Ana Exemplo · Vocêana@exemplo.comTitular",
+      "Bia Exemplobia@exemplo.comCorretorGerenciar",
+      "Caio Exemplocaio@exemplo.comFinanceiroGerenciar",
+    ]);
+    const list = await invited();
+    expect(within(list).getByText("Expira em 28/12/2026")).toBeInTheDocument();
+    expect(within(list).getByText("Expirado")).toBeInTheDocument();
+    expect(within(list).getAllByRole("button", { name: /^Reenviar/ })).toHaveLength(2);
+  });
+
+  it.each(["broker", "finance", "assistant"])("gives the %s only names and roles", async (role) => {
+    let asked = false;
+    members = [
+      { ...ana, email: null, is_current_user: false },
+      { ...bia, email: null, is_current_user: true },
+    ];
+    server.use(
+      as(role, ["member:read"]),
+      http.get("*/api/invitations", () => {
+        asked = true;
+        return fail(403);
+      }),
+    );
+    renderPage(<MembersPage />);
+    const table = await people();
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Nome", "Papel"]);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument();
+    expect(asked).toBe(false);
+  });
+
+  it("invites the owner who is alone to bring help, with no invitations section", async () => {
+    members = [ana];
+    renderPage(<MembersPage />);
+    expect(await screen.findByText("Só você por aqui")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Convidar pessoa" })).toHaveLength(2);
+    expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument();
+  });
+
+  it("shows an error per list and recovers", async () => {
+    let broken = true;
+    server.use(http.get("*/api/invitations", ({ request }) => (broken ? fail(422) : page([pending], request))));
+    renderPage(<MembersPage />);
+    await people();
+    const alert = await screen.findByRole("alert");
+    broken = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Convites pendentes" })).toHaveFocus();
+    expect(await invited()).toBeInTheDocument();
+  });
+
+  it("shows access denied without retry on 403", async () => {
+    server.use(http.get("*/api/members", () => fail(403)));
+    renderPage(<MembersPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Acesso não permitido");
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("pages each list on its own and comes back from a page that no longer exists", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/members", ({ request }) => {
+        const wanted = Number(new URL(request.url).searchParams.get("page"));
+        asked.push(String(wanted));
+        return HttpResponse.json({ data: wanted <= 2 ? [bia] : [], meta: { page: wanted, per_page: 20, total: 21 } });
+      }),
+    );
+    renderPage(<MembersPage />, "?pagina=9");
+    expect(await screen.findByText("Página 2 de 2 · 21 registros")).toBeInTheDocument();
+    expect(asked).toEqual(["9", "2"]);
+    await userEvent.click(screen.getByRole("button", { name: /Anterior/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus();
+    expect(await screen.findByText("Página 1 de 2 · 21 registros")).toBeInTheDocument();
+  });
+});
+
+describe("invite", () => {
+  it("asks for e-mail and role, sends and reloads the invitations", async () => {
+    let sent: unknown;
+    server.use(
+      http.post("*/api/invitations", async ({ request }) => {
+        sent = await request.json();
+        invitations = [pending];
+        return HttpResponse.json({ data: pending }, { status: 201 });
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    expect(radios(sheet)).toEqual(["assistant", "finance", "broker", "admin"]);
+    for (const radio of within(sheet).getAllByRole("radio")) expect(radio).not.toBeChecked();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    expect(await within(sheet).findByText("Escolha um papel.")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("E-mail")).toHaveFocus();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    expect(await screen.findByText("Convite enviado para davi@exemplo.com.")).toBeInTheDocument();
+    expect(sent).toEqual({ email: "davi@exemplo.com", role: "assistant" });
+    expect(await invited()).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("never offers Financeiro to an administrator, nor resending a finance invitation", async () => {
+    server.use(as("admin"));
+    invitations = [pending, financeInvitation];
+    renderPage(<MembersPage />);
+    const list = await invited();
+    expect(within(list).getAllByRole("button", { name: /^Reenviar/ })).toHaveLength(1);
+    expect(within(list).getAllByRole("button", { name: /^Cancelar/ })).toHaveLength(2);
+    expect(radios(await invite())).toEqual(["assistant", "broker", "admin"]);
+  });
+
+  it.each([
+    ["Esta pessoa já é membro da conta.", ""],
+    ["Já existe um convite pendente para este e-mail.", " Use “Reenviar” na lista de convites."],
+  ])(
+    "shows on the e-mail field: %s",
+    async (message, hint) => {
+      server.use(http.post("*/api/invitations", () => fail(422, "email", message)));
+      renderPage(<MembersPage />);
+      const sheet = await invite();
+      await userEvent.type(within(sheet).getByLabelText("E-mail"), "bia@exemplo.com");
+      await userEvent.click(within(sheet).getByRole("radio", { name: /^Corretor/ }));
+      await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+      expect(await within(sheet).findByText(message + hint)).toBeInTheDocument();
+      expect(within(sheet).getByLabelText("E-mail")).toHaveFocus();
+    },
+  );
+
+  it("keeps the form after a 429", async () => {
+    server.use(http.post("*/api/invitations", () => fail(429, null, "Limite de hoje.", "daily_limit_reached", 60)));
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "bia@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Corretor/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Limite de hoje.");
+    expect(within(sheet).getByLabelText("E-mail")).toHaveValue("bia@exemplo.com");
+  });
+});
+
+describe("pending invitations", () => {
+  it("resends, and says when the old link died without a new e-mail", async () => {
+    invitations = [pending];
+    let status = 200;
+    server.use(
+      http.post("*/api/invitations/i-davi/resend", () =>
+        status === 200 ? HttpResponse.json({ data: pending }) : fail(status),
+      ),
+    );
+    renderPage(<MembersPage />);
+    const resend = within(await invited()).getByRole("button", { name: "Reenviar convite para davi@exemplo.com" });
+    await userEvent.click(resend);
+    expect(await screen.findByText("Convite reenviado. O link anterior não vale mais.")).toBeInTheDocument();
+    status = 502;
+    await userEvent.click(resend);
+    expect(await screen.findByText(/^O e-mail não foi enviado e o link anterior não vale mais\./)).toBeInTheDocument();
+  });
+
+  it("cancels after confirming and moves focus to the members heading when the list is gone", async () => {
+    invitations = [pending];
+    server.use(
+      http.delete("*/api/invitations/i-davi", () => {
+        invitations = [];
+        return HttpResponse.json({ data: pending });
+      }),
+    );
+    renderPage(<MembersPage />);
+    await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Cancelar o convite?" });
+    expect(dialog).toHaveTextContent("O link enviado para davi@exemplo.com deixará de funcionar.");
+    expect(within(dialog).getByRole("button", { name: "Voltar" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar convite" }));
+    await waitFor(() => expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
+  });
+});
+
+describe("manage", () => {
+  const update = (respond: (body: unknown) => Response) =>
+    http.patch("*/api/members/:id", async ({ request }) => respond(await request.json()));
+
+  it("lets the owner grant finance access only to an administrator or a broker", async () => {
+    let sent: unknown;
+    server.use(update((body) => {
+      sent = body;
+      return HttpResponse.json({ data: bia });
+    }));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(within(sheet).getByRole("radio", { name: /^Corretor/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" })).not.toBeChecked();
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Papel alterado.")).toBeInTheDocument();
+    expect(sent).toEqual({ role: "admin", finance_granted: true });
+    await waitFor(() =>
+      expect(within(screen.getByRole("table")).getByRole("button", { name: "Gerenciar Bia Exemplo" })).toHaveFocus(),
+    );
+  });
+
+  it("gives an administrator no finance option, except the role a member already has", async () => {
+    let sent: unknown;
+    server.use(as("admin"), update((body) => {
+      sent = body;
+      return HttpResponse.json({ data: bia });
+    }));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(radios(sheet)).toEqual(["assistant", "broker", "admin"]);
+    expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sent).toEqual({ role: "admin" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(await manage("Caio Exemplo")).getByRole("radio", { name: /^Financeiro/ })).toBeChecked();
+  });
+
+  it("removes after confirming and moves focus to the list heading", async () => {
+    server.use(
+      http.delete("*/api/members/m-bia", () => {
+        members = [ana, caio];
+        return HttpResponse.json({ data: bia });
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Remover da conta" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Remover Bia Exemplo?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remover membro" }));
+    expect(await screen.findByText("Bia Exemplo não faz mais parte da conta.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Gerenciar Bia Exemplo" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
+  });
+
+  it.each([
+    [404, "Esta pessoa já não faz parte da conta."],
+    [403, "Você não tem permissão para fazer isso."],
+  ])("closes and reloads the list on a %i", async (status, message) => {
+    server.use(update(() => {
+      members = [ana, caio];
+      return fail(status);
+    }));
+    renderPage(<MembersPage />);
+    await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Bia Exemplo")).not.toBeInTheDocument());
+  });
+
+  it("offers to reload on a 409", async () => {
+    server.use(update(() => fail(409)));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Estes dados foram alterados em outro lugar.");
+    members = [ana, { ...bia, role: "admin" }];
+    await userEvent.click(within(sheet).getByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await within(await people()).findByText("Administrador")).toBeInTheDocument();
+  });
+});

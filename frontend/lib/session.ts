@@ -41,8 +41,23 @@ export async function signOut() {
   if (!response.ok) throw new ApiError(response, error);
 }
 
-export function replaceDocument(path: string) {
+const arrivalNoticeKey = "arrival-notice";
+
+export function replaceDocument(path: string, arrivalNotice?: string) {
+  try {
+    if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, arrivalNotice);
+  } catch {}
   window.location.replace(path);
+}
+
+export function takeArrivalNotice() {
+  try {
+    const notice = sessionStorage.getItem(arrivalNoticeKey);
+    sessionStorage.removeItem(arrivalNoticeKey);
+    return notice;
+  } catch {
+    return null;
+  }
 }
 
 export function signInPath({ notice, returnTo = "/" }: { notice?: keyof typeof signInNotices; returnTo?: string }) {

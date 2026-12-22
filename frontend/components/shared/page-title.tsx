@@ -19,7 +19,7 @@ export function PageTitle({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <h1 ref={ref} tabIndex={-1} className="text-xl font-semibold md:text-2xl">
+    <h1 ref={ref} tabIndex={-1} className="text-xl font-semibold wrap-anywhere md:text-2xl">
       {children}
     </h1>
   );
