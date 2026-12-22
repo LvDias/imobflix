@@ -9,7 +9,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { brandName } from "@/lib/brand";
+import { marketingConsentText } from "@/lib/legal";
 import { useMarketingConsent, useSaveMarketingConsent, type MarketingConsent } from "../api/use-marketing-consent";
 import { formatDay } from "./last-use";
 
@@ -66,7 +66,7 @@ function ConsentField({ consent }: { consent: MarketingConsent }) {
           aria-describedby={`${id}-help`}
           onCheckedChange={(checked) => save(checked === true)}
         />
-        Receber novidades e ofertas do {brandName}
+        {marketingConsentText}
       </label>
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         {consent.granted && consent.granted_at && `Autorizado em ${formatDay(consent.granted_at)}. `}

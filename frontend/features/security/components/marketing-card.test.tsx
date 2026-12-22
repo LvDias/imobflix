@@ -23,7 +23,7 @@ afterEach(() => {
   toast.dismiss();
 });
 
-const consent = () => screen.findByRole("checkbox", { name: "Receber novidades e ofertas do Imobflix" });
+const consent = () => screen.findByRole("checkbox", { name: "Quero receber novidades e ofertas do Imobflix" });
 
 describe("marketing consent", () => {
   it("starts unticked, gives consent with the version of the text and takes it back", async () => {

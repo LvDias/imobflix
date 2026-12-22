@@ -100,7 +100,7 @@ for (const width of [360, 1280]) {
       await expect(page).toHaveTitle(`Segurança · ${brandName}`);
       await expect(page.getByText("Página 1 de 3 · 45 registros")).toBeVisible();
       await expect(page.getByText(/^Restam poucos códigos/)).toBeVisible();
-      const consent = page.getByRole("checkbox", { name: "Receber novidades e ofertas do Imobflix" });
+      const consent = page.getByRole("checkbox", { name: "Quero receber novidades e ofertas do Imobflix" });
       await consent.focus();
       await page.keyboard.press("Space");
       await expect(page.getByText(/^Autorizado em 22\/12\/2026\./)).toBeVisible();

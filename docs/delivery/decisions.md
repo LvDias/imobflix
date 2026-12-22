@@ -147,7 +147,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - If the answer that turns two-step verification on is lost, the page checks the status and says that the codes did not arrive, and how to get new ones.
   - After an e-mail or phone change, the card offers "Encerrar todas as sessões", since the other sessions stay open.
   - An error on the last step of a phone change (number in use) or a change no longer open goes back to the first step, with the password empty.
-  - The marketing consent (criterion 78) is a checkbox saved on click, in its own card before the sessions. It sends the version of `lib/legal.ts` and shows the date it was given.
+  - The marketing consent (criterion 78) is a checkbox saved on click, in its own card before the sessions. Sign-up and Segurança show the same consent text, kept next to its version in `lib/legal.ts`; "(opcional)" is a hint of the sign-up field, outside the text. It sends that version and shows the date it was given.
   - A notice for the next page can be a warning (`replaceDocument(path, { warning })`): it stays until the person closes it. Used for the last recovery code.
 
 - **Web and ops integration (I1b), all reversible.** devops.
