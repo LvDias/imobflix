@@ -61,7 +61,8 @@ export function SignUpPage() {
 
 function SignUpContent() {
   const signedIn = useIsSignedIn();
-  const inProgress = useCurrentSignUp().isSuccess;
+  const creation = useCreateSignUp();
+  const inProgress = useCurrentSignUp().isSuccess && (creation.isIdle || creation.isError);
 
   useEffect(() => {
     if (signedIn) replaceDocument("/");
@@ -84,7 +85,7 @@ function SignUpContent() {
           </AlertDescription>
         </Alert>
       )}
-      <SignUpForm />
+      <SignUpForm creation={creation} />
       <p className="text-sm">
         Já tem cadastro?{" "}
         <Link href="/entrar" className={`font-semibold ${linkClass}`}>
@@ -95,10 +96,10 @@ function SignUpContent() {
   );
 }
 
-function SignUpForm() {
+function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp> }) {
   const router = useRouter();
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const { mutateAsync, isPending, isSuccess, error } = useCreateSignUp();
+  const { mutateAsync, isPending, isSuccess, error } = creation;
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { ...readSignUpDraft(), password: "", terms: false, marketing_consent: false },

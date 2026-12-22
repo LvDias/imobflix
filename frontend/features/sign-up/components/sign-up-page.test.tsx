@@ -106,6 +106,8 @@ describe("SignUpPage", () => {
     await fill({ phone: "\u00a0+55\u00a011\u00a091234\u20115678\u00a0" });
     await submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/cadastro/verificacao"));
+    expect(screen.getByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+    expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();
     expect(bodies).toEqual([
       {
         name: "Ana Exemplo",
