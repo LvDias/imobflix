@@ -1,25 +1,27 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode, header};
-use axum::middleware::{self, Next};
-use axum::response::Response;
 use serde_json::{Value, json};
-use shared_kernel::{Channel, SignedInUser, WORKSPACE_CREATED};
+use shared_kernel::{SignedInUser, WORKSPACE_CREATED, clock};
 use sqlx::PgPool;
 use tokio::task::JoinSet;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::router;
-use crate::application::gateways::InMemoryEmailGateway;
-use crate::application::repositories::traits::MembershipRepository;
+use super::{protect, router};
+use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
+use crate::application::repositories::traits::{SessionRepository, UserRepository};
 use crate::context::AuthContext;
-use crate::enterprise::value_objects::Role;
-use crate::infra::database::PostgresMembershipRepository;
-use crate::test_support::{context, insert_member, insert_user, insert_workspace, token_in};
+use crate::enterprise::entities::Session;
+use crate::enterprise::value_objects::{Device, Role};
+use crate::infra::database::{PostgresSessionRepository, PostgresUserRepository};
+use crate::test_support::{
+    code_in, context, insert_member, insert_user, insert_workspace, token_in,
+};
 
 const CPF_A: &str = "52998224725";
 const CPF_B: &str = "11144477735";
@@ -27,6 +29,7 @@ const CPF_B: &str = "11144477735";
 struct Reply {
     status: StatusCode,
     cookie: Option<String>,
+    cookies: String,
     body: Value,
 }
 
@@ -44,45 +47,54 @@ impl Reply {
 #[derive(Clone)]
 struct Api {
     pool: PgPool,
+    context: AuthContext,
     router: Router,
     email_gateway: Arc<InMemoryEmailGateway>,
-}
-
-async fn sign_in(State(pool): State<PgPool>, mut request: Request, next: Next) -> Response {
-    let user_id = request
-        .headers()
-        .get("x-user")
-        .map(|value| Uuid::parse_str(value.to_str().unwrap()).unwrap());
-    if let Some(user_id) = user_id {
-        let member = PostgresMembershipRepository::new(pool)
-            .find_by_user_id(user_id)
-            .await
-            .unwrap();
-        request.extensions_mut().insert(SignedInUser {
-            user_id,
-            session_id: Uuid::now_v7(),
-        });
-        if let Some(member) = member {
-            request.extensions_mut().insert(member.actor(Channel::Web));
-        }
-    }
-    next.run(request).await
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 }
 
 impl Api {
     async fn new(pool: PgPool) -> Self {
         shared_kernel::migrate(&pool).await.unwrap();
         let email_gateway = Arc::new(InMemoryEmailGateway::default());
+        let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
         let context = AuthContext {
             email_gateway: email_gateway.clone(),
+            whatsapp_gateway: whatsapp_gateway.clone(),
             ..context(pool.clone())
         };
-        let router = router(context).layer(middleware::from_fn_with_state(pool.clone(), sign_in));
         Self {
             pool,
-            router,
+            router: protect(router(context.clone()), &context),
+            context,
             email_gateway,
+            whatsapp_gateway,
         }
+    }
+
+    async fn session_cookie(&self, user_id: Uuid) -> String {
+        let user = PostgresUserRepository::new(self.pool.clone())
+            .find_by_id(user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let now = clock::now();
+        let session = Session::new(user_id, Device::default(), now);
+        let started = PostgresSessionRepository::new(self.pool.clone())
+            .start(
+                &session,
+                &Uuid::now_v7().to_string(),
+                user.password_hash(),
+                None,
+            )
+            .await;
+        assert!(started.unwrap());
+        let signed_in = SignedInUser {
+            user_id,
+            session_id: session.id(),
+        };
+        let keys = &self.context.config.access_token_keys;
+        format!("__Host-access={}", keys.issue(signed_in, now).unwrap())
     }
 
     async fn call(
@@ -93,31 +105,50 @@ impl Api {
         cookie: Option<&str>,
         body: Value,
     ) -> Reply {
+        let mut cookies: Vec<String> = cookie.map(str::to_string).into_iter().collect();
+        if let Some(user) = user {
+            cookies.push(self.session_cookie(user).await);
+        }
+        self.send(method, path, &cookies.join("; "), "same-origin", body)
+            .await
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        cookies: &str,
+        site: &str,
+        body: Value,
+    ) -> Reply {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header(header::CONTENT_TYPE, "application/json");
-        if let Some(user) = user {
-            request = request.header("x-user", user.to_string());
-        }
-        if let Some(cookie) = cookie {
-            request = request.header(header::COOKIE, cookie);
-        }
-        let response = self
-            .router
-            .clone()
-            .oneshot(request.body(Body::from(body.to_string())).unwrap())
-            .await
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, cookies)
+            .header("sec-fetch-site", site)
+            .body(Body::from(body.to_string()))
             .unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 4000))));
+        let response = self.router.clone().oneshot(request).await.unwrap();
         let status = response.status();
-        let cookie = response
+        let set_cookies: Vec<String> = response
             .headers()
-            .get(header::SET_COOKIE)
-            .map(|value| value.to_str().unwrap().to_string());
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|value| value.to_str().unwrap().to_string())
+            .collect();
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         Reply {
             status,
-            cookie,
+            cookie: set_cookies.first().cloned(),
+            cookies: set_cookies
+                .iter()
+                .filter_map(|cookie| cookie.split(';').next())
+                .collect::<Vec<_>>()
+                .join("; "),
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         }
     }
@@ -206,7 +237,7 @@ async fn creating_a_workspace_publishes_it_once_and_masks_the_document(pool: PgP
     let api = Api::new(pool.clone()).await;
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
 
-    let replies = all((0..8).map(|_| {
+    let replies = all((0..5).map(|_| {
         let api = api.clone();
         async move { api.create_workspace(ana, "529.982.247-25").await }
     }))
@@ -734,4 +765,185 @@ async fn an_admin_cannot_hand_out_finance_or_touch_the_owner_over_http(pool: PgP
         events
     );
     assert_eq!(api.count("SELECT count(*) FROM auth.invitations").await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_person_opens_the_link_signs_up_and_returns_to_the_invitation(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool).await;
+    api.invite(owner_b, "nova@example.com", "assistant").await;
+    let (_, opened) = api.open_last_invitation(None).await;
+    let invitation = opened.cookies;
+    let send = |method, path, cookies: String, body| {
+        let api = api.clone();
+        async move { api.send(method, path, &cookies, "same-origin", body).await }
+    };
+
+    let body = json!({
+        "name": "Pessoa Nova",
+        "email": "nova@example.com",
+        "phone": "62900000009",
+        "password": "senhalonga1!",
+        "terms": true
+    });
+    let signed_up = send(Method::POST, "/sign-ups", invitation.clone(), body).await;
+    assert!(signed_up.status.is_success(), "{}", signed_up.body);
+    let pending = format!("{invitation}; {}", signed_up.cookies);
+    let path = "/opened-invitation";
+    let seen = send(Method::GET, path, pending.clone(), Value::Null).await;
+    assert_eq!(seen.body["data"]["viewer"], "signed_out");
+    let accept = "/opened-invitation/accept";
+    let early = send(Method::POST, accept, pending.clone(), Value::Null).await;
+    assert_eq!(early.status, StatusCode::UNAUTHORIZED);
+
+    let code = code_in(&api.email_gateway.sent().pop().unwrap().text);
+    let confirm = "/sign-ups/current/email/confirm";
+    let email = send(
+        Method::POST,
+        confirm,
+        pending.clone(),
+        json!({ "code": code }),
+    )
+    .await;
+    assert_eq!(email.status, StatusCode::OK);
+    let code = api.whatsapp_gateway.sent().pop().unwrap().1;
+    let confirm = "/sign-ups/current/phone/confirm";
+    let phone = send(Method::POST, confirm, pending, json!({ "code": code })).await;
+    assert_eq!(phone.status, StatusCode::OK);
+
+    let signed_in = format!("{invitation}; {}", phone.cookies);
+    let seen = send(Method::GET, path, signed_in.clone(), Value::Null).await;
+    assert_eq!(seen.body["data"]["viewer"], "recipient");
+    let accepted = send(Method::POST, accept, signed_in.clone(), Value::Null).await;
+    assert_eq!(accepted.status, StatusCode::OK);
+    let members = send(Method::GET, "/members", signed_in, Value::Null).await;
+    assert_eq!(members.body["meta"]["total"], 4);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn signing_in_returns_to_the_invitation_and_signing_out_stops_the_acceptance(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    insert_user(&pool, "nova@example.com", "62900000009").await;
+    api.invite(owner_b, "nova@example.com", "broker").await;
+    let (_, opened) = api.open_last_invitation(None).await;
+    let invitation = opened.cookies;
+    let sign_in = || {
+        let body = json!({ "email": "nova@example.com", "password": "senhalonga1!" });
+        api.send(Method::POST, "/sign-in", &invitation, "same-origin", body)
+    };
+    let send = |method, path, cookies: String| {
+        let api = api.clone();
+        async move {
+            api.send(method, path, &cookies, "same-origin", Value::Null)
+                .await
+        }
+    };
+    let accept = "/opened-invitation/accept";
+
+    let first = sign_in().await;
+    assert_eq!(first.status, StatusCode::OK);
+    let ended = format!("{invitation}; {}", first.cookies);
+    let seen = send(Method::GET, "/opened-invitation", ended.clone()).await;
+    assert_eq!(seen.body["data"]["viewer"], "recipient");
+    assert!(
+        send(Method::POST, "/sign-out", ended.clone())
+            .await
+            .status
+            .is_success()
+    );
+    let seen = send(Method::GET, "/opened-invitation", ended.clone()).await;
+    assert_eq!(seen.body["data"]["viewer"], "signed_out");
+    let refused = send(Method::POST, accept, ended).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+
+    let second = sign_in().await;
+    let signed_in = format!("{invitation}; {}", second.cookies);
+    let accepted = send(Method::POST, accept, signed_in.clone()).await;
+    assert_eq!(accepted.status, StatusCode::OK);
+    let members = send(Method::GET, "/members", signed_in).await;
+    assert_eq!(members.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn writes_from_another_site_are_refused_and_change_nothing(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool.clone()).await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let invited = api.invite(owner_b, "nova@example.com", "broker").await;
+    let id = invited.body["data"]["id"].as_str().unwrap().to_string();
+    let (token, opened) = api.open_last_invitation(None).await;
+    let owner = api.session_cookie(owner_b).await;
+    let recipient = format!("{}; {}", opened.cookies, api.session_cookie(nova).await);
+    let events = api.outbox().await;
+
+    let workspace = json!({ "name": "Conta", "document_type": "cpf", "document": "39053344705" });
+    for (method, path, cookies, body) in [
+        (
+            Method::POST,
+            "/workspaces".to_string(),
+            &recipient,
+            workspace,
+        ),
+        (
+            Method::PATCH,
+            format!("/members/{broker_b_member}"),
+            &owner,
+            json!({ "role": "admin" }),
+        ),
+        (
+            Method::DELETE,
+            format!("/members/{broker_b_member}"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/invitations".into(),
+            &owner,
+            json!({ "email": "outra@example.com", "role": "broker" }),
+        ),
+        (
+            Method::POST,
+            format!("/invitations/{id}/resend"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::DELETE,
+            format!("/invitations/{id}"),
+            &owner,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/opened-invitation".into(),
+            &owner,
+            json!({ "token": token }),
+        ),
+        (
+            Method::DELETE,
+            "/opened-invitation".into(),
+            &recipient,
+            Value::Null,
+        ),
+        (
+            Method::POST,
+            "/opened-invitation/accept".into(),
+            &recipient,
+            Value::Null,
+        ),
+    ] {
+        for site in ["cross-site", "same-site"] {
+            let reply = api
+                .send(method.clone(), &path, cookies, site, body.clone())
+                .await;
+            assert_eq!(reply.error(), (403, "forbidden", None), "{method} {path}");
+            assert!(reply.cookie.is_none());
+        }
+    }
+    assert_eq!(api.outbox().await, events);
+    assert_eq!(api.email_gateway.sent().len(), 1);
 }

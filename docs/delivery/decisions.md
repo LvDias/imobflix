@@ -58,7 +58,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Workspace, members and invitations (A3), all reversible.** backend-dev.
   - Only the owner hands out finance access: an admin can neither change the grant nor give, invite to or resend the `finance` role. Otherwise an admin could reach the finances through a second person.
   - Nobody changes or removes their own membership; the owner's cannot be changed at all. A role that does not accept the finance grant drops it.
-  - The daily limit of refused documents counts documents already in use. A document with wrong check digits reveals nothing and does not count.
+  - The daily limit of refused documents counts documents already in use. A document with wrong check digits reveals nothing and does not count. A request in progress holds one of the 5 places until it ends, so a sixth simultaneous one from the same person may get 429.
   - A refused invitation e-mail keeps no invitation and does not count in the limit. On a resend the invitation stays, but the old link is already dead.
   - An expired invitation stays in the list until resent or cancelled.
   - A workspace name goes into invitation e-mails, so it accepts no links, e-mail addresses or line separators (security-qa A3 #1).

@@ -30,6 +30,9 @@ impl OpenApi for ApiDoc {
 
 pub fn router(context: AuthContext) -> Router {
     Router::new()
+        .merge(evolution_webhook::router(&context))
+        .merge(session::router(&context))
+        .merge(sign_up::router(&context))
         .merge(workspace::router(&context))
         .merge(member::router(&context))
         .merge(invitation::router(&context))

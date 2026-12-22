@@ -1,14 +1,16 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget,
 };
+use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode};
-use axum::{Extension, Router};
+use axum::extract::ConnectInfo;
+use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, SignedInUser, outbox};
+use shared_kernel::{Actor, AuditChanges, AuditEntry, Channel, outbox};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -27,6 +29,20 @@ fn dev_actor(workspace_id: Uuid) -> Actor {
 }
 
 fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
+    router_with(
+        pool,
+        dev_actor,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+}
+
+fn router_with(
+    pool: PgPool,
+    dev_actor: Option<Actor>,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+) -> Router {
     let key = "01".repeat(32);
     let auth = AuthContext::new(
         pool.clone(),
@@ -39,8 +55,8 @@ fn router(pool: PgPool, dev_actor: Option<Actor>) -> Router {
             phone_code_budget: PhoneCodeBudget::default(),
             web_url: "http://localhost:3000".into(),
         },
-        Arc::new(InMemoryEmailGateway::default()),
-        Arc::new(InMemoryWhatsAppGateway::default()),
+        email_gateway,
+        whatsapp_gateway,
     );
     http::router(pool, auth, dev_actor)
 }
@@ -616,54 +632,85 @@ async fn subscription_returns_401_outside_development_and_403_without_billing_re
     assert_eq!(body["error"]["code"], "forbidden");
 }
 
-#[sqlx::test(migrations = false)]
-async fn a_new_workspace_gets_its_subscription_and_a_masked_audit_record(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let user_id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
-         VALUES ($1, 'Pessoa Inventada', 'ana@example.com', 'ana@example.com', '+5562900000001', '', now(), now(), now(), now())",
-    )
-    .bind(user_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let signed_in = SignedInUser {
-        user_id,
-        session_id: Uuid::now_v7(),
-    };
-    let body = json!({ "name": "Conta", "document_type": "cpf", "document": "529.982.247-25" });
+async fn post(router: &Router, uri: &str, cookies: &str, body: Value) -> (StatusCode, String) {
+    let mut request = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, cookies)
+        .header("sec-fetch-site", "same-origin")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 4000))));
+    let response = router.clone().oneshot(request).await.unwrap();
+    let set_cookies: Vec<&str> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().unwrap().split(';').next())
+        .collect();
+    (response.status(), set_cookies.join("; "))
+}
 
-    let response = router(pool.clone(), None)
-        .layer(Extension(signed_in))
+#[sqlx::test(migrations = false)]
+async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let email_gateway = Arc::new(InMemoryEmailGateway::default());
+    let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
+    let router = router_with(
+        pool.clone(),
+        None,
+        email_gateway.clone(),
+        whatsapp_gateway.clone(),
+    );
+    let body = json!({
+        "name": "Pessoa Inventada",
+        "email": "ana@example.com",
+        "phone": "62900000001",
+        "password": "senhalonga1!",
+        "terms": true
+    });
+    let (status, sign_up) = post(&router, "/api/sign-ups", "", body).await;
+    assert!(status.is_success());
+    let text = email_gateway.sent().pop().unwrap().text;
+    let email_code = text
+        .split(|character: char| !character.is_ascii_digit())
+        .find(|digits| digits.len() == 6)
+        .unwrap()
+        .to_string();
+    let phone_code = whatsapp_gateway.sent().pop().unwrap().1;
+    let mut session = String::new();
+    for (channel, code) in [("email", email_code), ("phone", phone_code)] {
+        let uri = format!("/api/sign-ups/current/{channel}/confirm");
+        let (status, cookies) = post(&router, &uri, &sign_up, json!({ "code": code })).await;
+        assert_eq!(status, StatusCode::OK);
+        session = cookies;
+    }
+
+    let body = json!({ "name": "Conta", "document_type": "cpf", "document": "529.982.247-25" });
+    let (status, _) = post(&router, "/api/workspaces", "", body.clone()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = post(&router, "/api/workspaces", &session, body).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let consumers = dispatcher::Consumers::new(&pool);
+    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+
+    let response = router
         .oneshot(
-            Request::post("/api/workspaces")
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
+            Request::get("/api/subscription")
+                .header(header::COOKIE, session)
+                .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::CREATED);
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
-
-    let workspace_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.workspaces")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let (status, body) = get(
-        router(pool.clone(), Some(dev_actor(workspace_id))),
-        "/api/subscription",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["status"], "active");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let subscription: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(subscription["data"]["status"], "active");
     let changes: Value = sqlx::query_scalar(
-        "SELECT changes FROM audit.records WHERE workspace_id = $1 AND actor_id = $2",
+        "SELECT changes FROM audit.records WHERE entity = 'workspace' AND action = 'created'",
     )
-    .bind(workspace_id)
-    .bind(user_id)
     .fetch_one(&pool)
     .await
     .unwrap();
