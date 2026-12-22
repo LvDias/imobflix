@@ -3,8 +3,8 @@ use time::Date;
 use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, DocumentKind, LeadIntent, LeadSource, LegalBasis, LossReason,
-    MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
+    ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
+    LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
 };
 
 macro_rules! option_dtos {
@@ -40,6 +40,7 @@ option_dtos! {
     ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
     MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }
     LegalBasisDto = LegalBasis { Consent, PreContract, LegitimateInterest }
+    LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
     LeadIntentDto = LeadIntent { Buy, Sell }
     LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
@@ -64,4 +65,10 @@ pub fn sent<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(deserializer).map(Some)
+}
+
+pub fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }

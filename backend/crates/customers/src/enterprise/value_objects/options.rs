@@ -82,6 +82,16 @@ options! {
         Proposal = "proposal",
         Note = "note",
     }
+    LabelColor {
+        Gray = "gray",
+        Red = "red",
+        Orange = "orange",
+        Mustard = "mustard",
+        Green = "green",
+        Blue = "blue",
+        Purple = "purple",
+        Pink = "pink",
+    }
     LossReason {
         Price = "price",
         CreditDenied = "credit_denied",

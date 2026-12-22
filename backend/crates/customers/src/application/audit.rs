@@ -3,9 +3,10 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, U
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
+use crate::application::repositories::traits::LabelTarget;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityTarget, Contact, ContactData, ContactDocument, Deal,
-    DealParty, FollowUp, Lead, Stage,
+    Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
+    ContactDocument, Deal, DealParty, FollowUp, Label, Lead, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse};
 
@@ -281,6 +282,64 @@ pub fn contact_document_event(
         }
     }
     AuditEntry::new(actor, action, "contact_document", document.id(), changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn label_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&Label>,
+    after: &Label,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new();
+    if before.map(Label::name) != Some(after.name()) {
+        changes = changes.changed("name");
+    }
+    if before.map(Label::color) != Some(after.color()) {
+        changes = changes.value("color", after.color().as_str());
+    }
+    AuditEntry::new(actor, action, "label", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn labels_assigned(
+    actor: &Actor,
+    target: LabelTarget,
+    added: &[Uuid],
+    removed: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let (entity, id) = match target {
+        LabelTarget::Contact(id) => ("contact", id),
+        LabelTarget::Deal(id) => ("deal", id),
+    };
+    let mut changes = AuditChanges::new();
+    for (field, labels) in [("labels_added", added), ("labels_removed", removed)] {
+        if !labels.is_empty() {
+            let labels: Vec<String> = labels.iter().map(Uuid::to_string).collect();
+            changes = changes.value(field, labels);
+        }
+    }
+    AuditEntry::new(actor, AuditAction::Updated, entity, id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn checklist_item_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&ChecklistItem>,
+    after: &ChecklistItem,
+    moved: bool,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new().value("deal_id", after.deal_id().to_string());
+    if before.map(ChecklistItem::text) != Some(after.text()) {
+        changes = changes.changed("text");
+    }
+    if before.map(ChecklistItem::done) != Some(after.done()) {
+        changes = changes.value("done", after.done());
+    }
+    if moved {
+        changes = changes.changed("position");
+    }
+    AuditEntry::new(actor, action, "deal_checklist_item", after.id(), changes)
         .into_event(actor.workspace_id())
 }
 

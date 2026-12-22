@@ -1,12 +1,15 @@
 mod activity_repository;
+mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
 mod deal_repository;
 mod follow_up_repository;
+mod label_repository;
 mod lead_repository;
 mod stage_repository;
 
 pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
@@ -16,5 +19,6 @@ pub use deal_repository::{DealRepository, NewCard};
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
+pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_repository::LeadRepository;
 pub use stage_repository::StageRepository;
