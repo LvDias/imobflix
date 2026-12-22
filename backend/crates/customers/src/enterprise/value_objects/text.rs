@@ -39,6 +39,25 @@ pub fn cents(field: &str, value: Option<i64>) -> Result<Option<i64>, UseCaseErro
     }
 }
 
+pub fn https_url(field: &str, value: Option<String>) -> Text {
+    let Some(value) = line(field, value, LONG)? else {
+        return Ok(None);
+    };
+    let host = value
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#']).next())
+        .filter(|host| {
+            host.starts_with(|c: char| c.is_alphanumeric()) && !host.contains(['@', '\\'])
+        });
+    if host.is_none() || value.contains(char::is_whitespace) {
+        return Err(UseCaseError::validation(
+            field,
+            "Use um link que comece com https://.",
+        ));
+    }
+    Ok(Some(value))
+}
+
 pub fn state(value: Option<String>) -> Text {
     let value = line("state", value, SHORT)?.map(|value| value.to_uppercase());
     match value {
@@ -106,6 +125,27 @@ mod tests {
         assert_eq!(field_of(line("name", some("a\nb"), 3)), some("name"));
         assert_eq!(field_of(paragraph("notes", some("a\0b"), 3)), some("notes"));
         assert_eq!(field_of(required("name", " ".into(), 3, "x")), some("name"));
+    }
+
+    #[test]
+    fn only_https_addresses_are_links() {
+        let url = "https://exemplo.com.br/contrato?id=7#p1";
+        assert_eq!(https_url("url", some(url)).unwrap(), some(url));
+        assert_eq!(https_url("url", some(" ")).unwrap(), None);
+        for value in [
+            "http://exemplo.com",
+            "javascript:alert(1)",
+            "exemplo.com",
+            "https://",
+            "https:///contrato",
+            "https://exemplo.com/a b",
+            "https://banco.com@exemplo.com",
+            "https://exemplo.com\\@banco.com",
+        ] {
+            assert_eq!(field_of(https_url("url", some(value))), some("url"));
+        }
+        let long = format!("https://exemplo.com/{}", "a".repeat(LONG));
+        assert_eq!(field_of(https_url("url", some(&long))), some("url"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::enterprise::entities::HistoryChange;
 use crate::enterprise::value_objects::text::{self, SHORT, TITLE};
-use crate::enterprise::value_objects::{PartyRole, PropertyUse};
+use crate::enterprise::value_objects::{Fee, LossReason, PartyRole, PropertyUse};
 
 const MAX_DESCRIPTION: usize = 10_000;
 const MAX_PARTIES_PER_ROLE: usize = 20;
@@ -27,12 +27,27 @@ pub struct DealParty {
     pub role: PartyRole,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Closing {
+    pub id: Uuid,
+    pub closed_on: Date,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DealEnding {
+    Closed(Closing),
+    Lost(LossReason),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct DealData {
     pub stage_id: Uuid,
     pub position: i64,
     pub property: Property,
     pub value_cents: Option<i64>,
+    pub fee: Option<Fee>,
+    pub contract_url: Option<String>,
+    pub ending: Option<DealEnding>,
     pub description: Option<String>,
     pub due_on: Option<Date>,
     pub assignees: Vec<Uuid>,
@@ -55,6 +70,11 @@ impl DealData {
                 property_use: self.property.property_use,
             },
             value_cents: text::cents("value_cents", self.value_cents)?,
+            fee: match self.fee {
+                Some(Fee::Amount(cents)) => text::cents("fee", Some(cents))?.map(Fee::Amount),
+                fee => fee,
+            },
+            contract_url: text::https_url("contract_url", self.contract_url)?,
             description: text::paragraph("description", self.description, MAX_DESCRIPTION)?,
             external_reference: text::line("external_reference", self.external_reference, SHORT)?,
             assignees,
@@ -141,6 +161,29 @@ impl Deal {
         &self.data
     }
 
+    pub fn closing(&self) -> Option<Closing> {
+        match self.data.ending {
+            Some(DealEnding::Closed(closing)) => Some(closing),
+            _ => None,
+        }
+    }
+
+    pub fn is_lost(&self) -> bool {
+        matches!(self.data.ending, Some(DealEnding::Lost(_)))
+    }
+
+    pub fn has_locked_changes(&self, after: &DealData) -> bool {
+        let agreed = |data: &DealData| {
+            (
+                data.property.clone(),
+                data.value_cents,
+                data.fee,
+                data.parties.clone(),
+            )
+        };
+        self.closing().is_some() && agreed(&self.data) != agreed(after)
+    }
+
     pub fn main_contact_id(&self) -> Option<Uuid> {
         let first = |role| self.data.parties.iter().find(|party| party.role == role);
         first(PartyRole::Buyer)
@@ -223,6 +266,9 @@ mod tests {
             position: 0,
             property: Property::default(),
             value_cents: None,
+            fee: None,
+            contract_url: None,
+            ending: None,
             description: None,
             due_on: None,
             assignees: Vec::new(),

@@ -3,8 +3,10 @@ use shared_kernel::{PageRequest, UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Deal, DealParty, Lead};
-use crate::enterprise::value_objects::{LeadSource, StageKind, WhatsApp};
+use crate::enterprise::entities::{Deal, DealData, DealEnding, DealParty, Lead, PartyIdentity};
+use crate::enterprise::value_objects::{
+    LeadSource, MissingDealField, MissingPartyField, PartyRole, StageKind, WhatsApp,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssigneeFilter {
@@ -75,6 +77,7 @@ pub struct DealCard {
     pub customer_name: String,
     pub property_title: Option<String>,
     pub value_cents: Option<i64>,
+    pub ending: Option<DealEnding>,
     pub due_on: Option<Date>,
     pub labels: Vec<CardLabel>,
     pub next_action: Option<NextAction>,
@@ -114,6 +117,9 @@ pub struct PartyDetail {
     pub party: DealParty,
     pub name: String,
     pub whatsapp: WhatsApp,
+    pub version: i64,
+    pub first_contact_on: Date,
+    pub identity: PartyIdentity,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -123,6 +129,76 @@ pub struct DealDetail {
     pub parties: Vec<PartyDetail>,
     pub leads: Vec<Lead>,
     pub created_at: OffsetDateTime,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MissingToClose {
+    pub deal: Vec<MissingDealField>,
+    pub contacts: Vec<MissingParty>,
+}
+
+impl MissingToClose {
+    pub fn is_empty(&self) -> bool {
+        self.deal.is_empty() && self.contacts.is_empty()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct MissingParty {
+    pub contact_id: Uuid,
+    pub name: String,
+    pub fields: Vec<MissingPartyField>,
+}
+
+impl DealDetail {
+    pub fn buying(&self) -> impl Iterator<Item = &PartyDetail> {
+        self.parties
+            .iter()
+            .filter(|detail| matches!(detail.party.role, PartyRole::Buyer | PartyRole::CoBuyer))
+    }
+
+    pub fn missing_to_close(&self, data: &DealData) -> MissingToClose {
+        let has_buyer = data
+            .parties
+            .iter()
+            .any(|party| party.role == PartyRole::Buyer);
+        let deal = [
+            (
+                MissingDealField::PropertyTitle,
+                data.property.title.is_none(),
+            ),
+            (
+                MissingDealField::ValueCents,
+                data.value_cents.unwrap_or_default() == 0,
+            ),
+            (MissingDealField::Fee, data.fee.is_none()),
+            (MissingDealField::Buyer, !has_buyer),
+        ];
+        MissingToClose {
+            deal: deal
+                .into_iter()
+                .filter_map(|(field, is_missing)| is_missing.then_some(field))
+                .collect(),
+            contacts: self
+                .buying()
+                .map(|detail| MissingParty {
+                    contact_id: detail.party.contact_id,
+                    name: detail.name.clone(),
+                    fields: detail.identity.missing_to_buy(),
+                })
+                .filter(|missing| !missing.fields.is_empty())
+                .collect(),
+        }
+    }
+
+    pub fn days_to_close(&self) -> Option<i64> {
+        let closing = self.deal.closing()?;
+        let main = self.deal.main_contact_id()?;
+        self.parties
+            .iter()
+            .find(|detail| detail.party.contact_id == main)
+            .map(|detail| (closing.closed_on - detail.first_contact_on).whole_days())
+    }
 }
 
 #[async_trait]

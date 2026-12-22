@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, UseCaseError, clock, outbox};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{DealRepository, NewCard};
-use crate::enterprise::entities::Deal;
+use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
 use crate::infra::database::{contacts, leads, places};
@@ -27,6 +27,27 @@ fn contact_gone(field: &'static str) -> impl Fn(UseCaseError) -> UseCaseError {
         }
         error => error,
     }
+}
+
+async fn place(
+    conn: &mut PgConnection,
+    before: &Deal,
+    after: &Deal,
+    placement: Placement,
+    outcome: Option<HistoryChange>,
+    author_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let (workspace_id, stage_id) = (after.workspace_id(), after.data().stage_id);
+    let position = places::choose(conn, workspace_id, stage_id, after.id(), placement).await?;
+    let current = deals::find(conn, workspace_id, before.id())
+        .await?
+        .ok_or_else(|| UseCaseError::Conflict("deal".into()))?;
+    let change = DealUpdate {
+        before: &before.at(current.data().position),
+        after: &after.at(position),
+        outcome,
+    };
+    deals::update(conn, change, Some(author_id), clock::now()).await
 }
 
 #[async_trait]
@@ -96,20 +117,39 @@ impl DealRepository for PostgresDealRepository {
         author_id: Uuid,
         event: Option<&OutboxEvent>,
     ) -> Result<(), UseCaseError> {
-        let (workspace_id, stage_id) = (after.workspace_id(), after.data().stage_id);
         let mut tx = self.pool.begin().await?;
-        let position =
-            places::choose(&mut tx, workspace_id, stage_id, after.id(), placement).await?;
-        let current = deals::find(&mut tx, workspace_id, before.id())
-            .await?
-            .ok_or_else(|| UseCaseError::Conflict("deal".into()))?;
-        let change = DealUpdate {
-            before: &before.at(current.data().position),
-            after: &after.at(position),
-            outcome: None,
-        };
-        deals::update(&mut tx, change, Some(author_id), clock::now()).await?;
+        place(&mut tx, before, after, placement, None, author_id).await?;
         if let Some(event) = event {
+            outbox::publish(&mut tx, event).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn conclude(
+        &self,
+        outcome: DealOutcome<'_>,
+        author_id: Uuid,
+    ) -> Result<(), UseCaseError> {
+        let DealOutcome {
+            before,
+            after,
+            change,
+            checked_contacts,
+            events,
+        } = outcome;
+        let mut tx = self.pool.begin().await?;
+        contacts::hold_unchanged(&mut tx, before.workspace_id(), &checked_contacts).await?;
+        place(
+            &mut tx,
+            before,
+            after,
+            Placement::First,
+            Some(change),
+            author_id,
+        )
+        .await?;
+        for event in events {
             outbox::publish(&mut tx, event).await?;
         }
         tx.commit().await?;

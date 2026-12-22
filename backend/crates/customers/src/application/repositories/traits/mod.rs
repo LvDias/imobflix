@@ -15,7 +15,7 @@ pub use contact_repository::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
     ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
 };
-pub use deal_repository::{DealRepository, NewCard};
+pub use deal_repository::{DealOutcome, DealRepository, NewCard};
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };

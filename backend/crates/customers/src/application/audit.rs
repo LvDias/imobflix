@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::LabelTarget;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealParty, FollowUp, Label, Lead, Stage,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse};
 
@@ -78,6 +78,16 @@ pub fn deal_event(
             json!(new.due_on.map(|date| date.to_string())),
         ),
         (
+            "closed_on",
+            before.map(|deal| json!(closed_on(deal))),
+            json!(closed_on(after)),
+        ),
+        (
+            "loss_reason",
+            old.map(|data| json!(loss_reason(data))),
+            json!(loss_reason(new)),
+        ),
+        (
             "property_use",
             old.map(|data| json!(data.property.property_use.map(PropertyUse::as_str))),
             json!(new.property.property_use.map(PropertyUse::as_str)),
@@ -123,12 +133,31 @@ pub fn deal_event(
             old.map(|data| &data.description),
             &new.description,
         ),
+        (
+            "contract_url",
+            old.map(|data| &data.contract_url),
+            &new.contract_url,
+        ),
     ] {
         if old.unwrap_or(&None) != new {
             changes = changes.changed(field);
         }
     }
+    if old.and_then(|data| data.fee) != new.fee {
+        changes = changes.changed("fee");
+    }
     AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+}
+
+fn closed_on(deal: &Deal) -> Option<String> {
+    deal.closing().map(|closing| closing.closed_on.to_string())
+}
+
+fn loss_reason(data: &DealData) -> Option<&'static str> {
+    match data.ending {
+        Some(DealEnding::Lost(reason)) => Some(reason.as_str()),
+        _ => None,
+    }
 }
 
 pub fn lead_event(

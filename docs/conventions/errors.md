@@ -11,6 +11,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Error | HTTP |
 |---|---|
 | Invalid field or broken business rule | 422 |
+| Closing a deal with missing data (`closing_incomplete`): the list comes in `error.missing` | 422 |
 | Verification code that cannot be used, `field: "code"` (`code_invalid`, `code_expired`, `code_blocked`) | 422 |
 | Not logged in | 401 |
 | No permission | 403 |

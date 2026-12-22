@@ -1,5 +1,6 @@
 mod activity;
 mod checklist;
+mod closing;
 mod contact;
 mod contact_document;
 mod deal;
@@ -27,6 +28,7 @@ impl OpenApi for ApiDoc {
             .merge_from(contact_document::ApiDoc::openapi())
             .merge_from(label::ApiDoc::openapi())
             .merge_from(checklist::ApiDoc::openapi())
+            .merge_from(closing::ApiDoc::openapi())
     }
 }
 
@@ -41,4 +43,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(contact_document::router(context))
         .merge(label::router(context))
         .merge(checklist::router(context))
+        .merge(closing::router(context))
 }
