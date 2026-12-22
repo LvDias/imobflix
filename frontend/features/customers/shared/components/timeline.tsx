@@ -26,6 +26,7 @@ import { focusNext } from "./focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
+import { useLoadMore } from "./use-load-more";
 
 type RecordEntry = ActivityRecord & { type: "record"; can_edit: boolean };
 type HistoryEntry = { type: "history"; occurred_at: string; change: HistoryChange };
@@ -97,6 +98,7 @@ export function Timeline({
   const [editing, setEditing] = useState<RecordEntry & { id: string }>();
   const [open, setOpen] = useState(false);
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
+  const loadMore = useLoadMore(query.fetchNextPage, rows);
   const rowOf = (id: string) => document.getElementById(`${listId}-${id}`);
 
   if (!entries) {
@@ -111,12 +113,6 @@ export function Timeline({
         }}
       />
     );
-  }
-
-  async function loadMore() {
-    const before = new Set(rows().map(({ id }) => id));
-    await query.fetchNextPage();
-    requestAnimationFrame(() => rows().find(({ id }) => !before.has(id))?.focus());
   }
 
   async function remove(id: string) {
