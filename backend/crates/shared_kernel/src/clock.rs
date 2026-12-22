@@ -10,8 +10,12 @@ pub fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc().truncate_to_microsecond()
 }
 
+pub fn business_time(instant: OffsetDateTime) -> OffsetDateTime {
+    instant.to_offset(SAO_PAULO)
+}
+
 pub fn business_date(instant: OffsetDateTime) -> Date {
-    instant.to_offset(SAO_PAULO).date()
+    business_time(instant).date()
 }
 
 pub fn next_business_day_start(instant: OffsetDateTime) -> OffsetDateTime {

@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
 
-use super::{RECOVERY_TOKEN, password_event};
+use super::{ChangedPassword, RECOVERY_TOKEN, password_event};
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::repositories::traits::{
-    MembershipRepository, NewPassword, PasswordRepository,
+    MembershipRepository, NewPassword, PasswordRepository, UserRepository,
 };
 use crate::enterprise::value_objects::Password;
 
@@ -16,7 +16,12 @@ pub struct ResetPasswordRequest {
     pub password: String,
 }
 
+pub struct ResetPasswordResponse {
+    pub data: ChangedPassword,
+}
+
 pub struct ResetPasswordUseCase {
+    pub user_repository: Arc<dyn UserRepository>,
     pub membership_repository: Arc<dyn MembershipRepository>,
     pub password_repository: Arc<dyn PasswordRepository>,
     pub password_hasher: Arc<dyn PasswordHasher>,
@@ -24,7 +29,10 @@ pub struct ResetPasswordUseCase {
 }
 
 impl ResetPasswordUseCase {
-    pub async fn handle(&self, request: ResetPasswordRequest) -> Result<(), UseCaseError> {
+    pub async fn handle(
+        &self,
+        request: ResetPasswordRequest,
+    ) -> Result<ResetPasswordResponse, UseCaseError> {
         let token_hash = self.secrets.hash(RECOVERY_TOKEN, &request.token);
         let user_id = self
             .password_repository
@@ -35,10 +43,16 @@ impl ResetPasswordUseCase {
                 owner == Some(user_id.simple().to_string().as_str())
             })
             .ok_or(INVALID_LINK)?;
+        let user = self
+            .user_repository
+            .find_by_id(user_id)
+            .await?
+            .ok_or(INVALID_LINK)?;
         let password = Password::new(request.password)?;
         let password_hash = self.password_hasher.hash(&password).await?;
         let event =
             password_event(self.membership_repository.as_ref(), user_id, "recovery").await?;
+        let now = clock::now();
         let was_reset = self
             .password_repository
             .reset(
@@ -46,7 +60,7 @@ impl ResetPasswordUseCase {
                     user_id,
                     password_hash: &password_hash,
                     event: event.as_ref(),
-                    now: clock::now(),
+                    now,
                 },
                 &token_hash,
             )
@@ -54,7 +68,12 @@ impl ResetPasswordUseCase {
         if !was_reset {
             return Err(INVALID_LINK);
         }
-        Ok(())
+        Ok(ResetPasswordResponse {
+            data: ChangedPassword {
+                email: user.email().clone(),
+                at: now,
+            },
+        })
     }
 }
 
@@ -65,7 +84,8 @@ mod tests {
     use super::*;
     use crate::application::ports::fakes::FakePasswordHasher;
     use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemoryPasswordRepository, ReplacedPassword,
+        InMemoryMembershipRepository, InMemoryPasswordRepository, InMemoryUserRepository,
+        ReplacedPassword,
     };
     use crate::enterprise::entities::PasswordRecovery;
     use crate::test_support::{secrets, verified_user};
@@ -73,7 +93,11 @@ mod tests {
     #[tokio::test]
     async fn a_link_works_once_survives_a_weak_password_and_expires() {
         let passwords = Arc::new(InMemoryPasswordRepository::default());
+        let user = verified_user("ana@example.com");
         let use_case = ResetPasswordUseCase {
+            user_repository: Arc::new(InMemoryUserRepository {
+                users: vec![user.clone()],
+            }),
             membership_repository: Arc::new(InMemoryMembershipRepository {
                 members: Vec::new(),
             }),
@@ -81,7 +105,6 @@ mod tests {
             password_hasher: Arc::new(FakePasswordHasher),
             secrets: secrets(),
         };
-        let user = verified_user("ana@example.com");
         let link = |secret: &str| format!("{}.{secret}", user.id().simple());
         let save = async |token: &str, age: Duration| {
             let hash = secrets().hash(RECOVERY_TOKEN, token);
@@ -94,7 +117,7 @@ mod tests {
                 password: password.into(),
             };
             let result = use_case.handle(request).await;
-            result.map_err(|error| error.status().as_u16())
+            result.map(|_| ()).map_err(|error| error.status().as_u16())
         };
 
         let of_another_user = format!("{}.good", uuid::Uuid::now_v7().simple());

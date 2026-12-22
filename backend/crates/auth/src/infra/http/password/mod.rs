@@ -9,6 +9,7 @@ use serde::Deserialize;
 use shared_kernel::{ErrorBody, SignedInUser, UseCaseError};
 use utoipa::{OpenApi, ToSchema};
 
+use crate::application::usecases::password::ChangedPassword;
 use crate::application::usecases::password::change::{
     ChangePasswordRequest, ChangePasswordUseCase,
 };
@@ -16,6 +17,9 @@ use crate::application::usecases::password::request_recovery::{
     RequestPasswordRecoveryRequest, RequestPasswordRecoveryUseCase,
 };
 use crate::application::usecases::password::reset::{ResetPasswordRequest, ResetPasswordUseCase};
+use crate::application::usecases::password::send_change_notice::{
+    SendChangeNoticeRequest, SendChangeNoticeUseCase,
+};
 use crate::application::usecases::password::send_recovery_link::{
     SendRecoveryLinkRequest, SendRecoveryLinkUseCase,
 };
@@ -38,6 +42,21 @@ struct PasswordState {
     request_recovery: Arc<RequestPasswordRecoveryUseCase>,
     send_recovery_link: Arc<SendRecoveryLinkUseCase>,
     reset: Arc<ResetPasswordUseCase>,
+    send_change_notice: Arc<SendChangeNoticeUseCase>,
+}
+
+impl PasswordState {
+    fn notify(self, changed: ChangedPassword) {
+        tokio::spawn(async move {
+            let sent = self
+                .send_change_notice
+                .handle(SendChangeNoticeRequest { changed })
+                .await;
+            if let Err(error) = sent {
+                tracing::error!(%error, "password change notice was not sent");
+            }
+        });
+    }
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -58,13 +77,18 @@ pub fn router(context: &AuthContext) -> Router {
             requests_per_ip: context.config.limits.recovery_requests_per_ip,
         }),
         send_recovery_link: Arc::new(SendRecoveryLinkUseCase {
-            user_repository: users,
+            user_repository: users.clone(),
             password_repository: passwords.clone(),
             email_gateway: context.email_gateway.clone(),
             secrets: context.secrets.clone(),
             web_url: context.config.web_url.clone(),
         }),
+        send_change_notice: Arc::new(SendChangeNoticeUseCase {
+            email_gateway: context.email_gateway.clone(),
+            web_url: context.config.web_url.clone(),
+        }),
         reset: Arc::new(ResetPasswordUseCase {
+            user_repository: users,
             membership_repository: memberships,
             password_repository: passwords,
             password_hasher: context.password_hasher.clone(),
@@ -121,7 +145,7 @@ async fn change_password(
     body: Result<Json<ChangePasswordBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
-    state
+    let response = state
         .change
         .handle(
             &user,
@@ -132,6 +156,7 @@ async fn change_password(
             },
         )
         .await?;
+    state.notify(response.data);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -192,12 +217,13 @@ async fn reset_password(
     body: Result<Json<ResetPasswordBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let Json(body) = body?;
-    state
+    let response = state
         .reset
         .handle(ResetPasswordRequest {
             token: body.token,
             password: body.password,
         })
         .await?;
+    state.notify(response.data);
     Ok(StatusCode::NO_CONTENT)
 }

@@ -11,7 +11,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::*;
-use crate::application::gateways::InMemoryEmailGateway;
+use crate::application::gateways::{EmailMessage, InMemoryEmailGateway};
 use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{
@@ -95,16 +95,34 @@ impl Client {
     }
 
     async fn recovery_token(&self) -> String {
-        let already_sent = self.emails.sent().len();
+        let links = || {
+            let mut messages = self.emails.sent();
+            messages.retain(|message| message.text.contains("#token="));
+            messages
+        };
+        let already_sent = links().len();
         assert_eq!(self.request_recovery("ana@example.com").await.status, 204);
         for _ in 0..500 {
-            if let Some(message) = self.emails.sent().get(already_sent) {
+            if let Some(message) = links().get(already_sent) {
                 let (_, rest) = message.text.split_once("#token=").unwrap();
                 return rest.lines().next().unwrap().to_string();
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("the link was not sent");
+    }
+
+    async fn notices(&self, expected: usize) -> Vec<EmailMessage> {
+        let mut notices = Vec::new();
+        for _ in 0..500 {
+            notices = self.emails.sent();
+            notices.retain(|message| message.subject == "Sua senha foi alterada");
+            if notices.len() >= expected {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        notices
     }
 
     async fn reset(&self, token: &str, password: &str) -> Reply {
@@ -394,4 +412,48 @@ async fn change_and_reset_apply_the_shared_password_rule_cases(pool: PgPool) {
 
     assert_eq!(client.reset(&token, NEW).await.status, 204);
     assert_eq!(client.sign_in(NEW).await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn only_an_applied_change_or_reset_sends_a_notice_without_the_password(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    let last = "terceirasenha3#";
+
+    client.change(&session, "errada1!errada", NEW).await;
+    client.change(&session, OLD, "fraca").await;
+    client.reset("desconhecido", NEW).await;
+    assert_eq!(client.change(&session, OLD, NEW).await.status, 204);
+    assert_eq!(client.notices(1).await.len(), 1);
+    let token = client.recovery_token().await;
+    assert_eq!(client.reset(&token, last).await.status, 204);
+
+    let notices = client.notices(2).await;
+    assert_eq!(notices.len(), 2);
+    assert_ne!(notices[0].id, notices[1].id);
+    for notice in notices {
+        assert_eq!(notice.to, "ana@example.com");
+        assert!(
+            [OLD, NEW, last, &token]
+                .iter()
+                .all(|secret| !notice.text.contains(secret))
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_refused_notice_does_not_undo_the_change(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
+    let session = client.sign_in(OLD).await.cookies;
+    client.emails.refuse(true);
+    assert_eq!(client.change(&session, OLD, NEW).await.status, 204);
+    assert_eq!(client.sign_in(NEW).await.status, 200);
+
+    client.emails.refuse(false);
+    let token = client.recovery_token().await;
+    client.emails.refuse(true);
+    assert_eq!(client.reset(&token, "terceirasenha3#").await.status, 204);
+    assert_eq!(client.sign_in("terceirasenha3#").await.status, 200);
 }

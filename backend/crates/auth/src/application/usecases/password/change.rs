@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use shared_kernel::{SignedInUser, UseCaseError, clock};
 
-use super::password_event;
+use super::{ChangedPassword, password_event};
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::ports::PasswordHasher;
 use crate::application::repositories::traits::{
@@ -14,6 +14,10 @@ pub struct ChangePasswordRequest {
     pub current_password: String,
     pub password: String,
     pub ip_subject: String,
+}
+
+pub struct ChangePasswordResponse {
+    pub data: ChangedPassword,
 }
 
 pub struct ChangePasswordUseCase {
@@ -29,7 +33,7 @@ impl ChangePasswordUseCase {
         &self,
         signed_in: &SignedInUser,
         request: ChangePasswordRequest,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<ChangePasswordResponse, UseCaseError> {
         let password = Password::new(request.password)?;
         let user = self
             .user_repository
@@ -42,6 +46,7 @@ impl ChangePasswordUseCase {
         let password_hash = self.password_hasher.hash(&password).await?;
         let event =
             password_event(self.membership_repository.as_ref(), user.id(), "change").await?;
+        let now = clock::now();
         let changed = self
             .password_repository
             .change(
@@ -49,7 +54,7 @@ impl ChangePasswordUseCase {
                     user_id: user.id(),
                     password_hash: &password_hash,
                     event: event.as_ref(),
-                    now: clock::now(),
+                    now,
                 },
                 user.password_hash(),
                 signed_in.session_id,
@@ -58,7 +63,12 @@ impl ChangePasswordUseCase {
         if !changed {
             return Err(CurrentPasswordCheck::wrong());
         }
-        Ok(())
+        Ok(ChangePasswordResponse {
+            data: ChangedPassword {
+                email: user.email().clone(),
+                at: now,
+            },
+        })
     }
 }
 
@@ -143,7 +153,7 @@ mod tests {
             ("senhalonga1!", "outrasenha2", "password"),
         ] {
             let refused = use_case.handle(&signed_in, request(current, new)).await;
-            let error = refused.unwrap_err();
+            let error = refused.err().unwrap();
             assert_eq!(error.status().as_u16(), 422);
             assert_eq!(error.body().error.field.as_deref(), Some(expected));
         }
