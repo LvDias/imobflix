@@ -128,7 +128,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
   - Notices of changes wait in `auth.notices`, not in `kernel.outbox`: they exist for people without a workspace, hold the address the change replaced, and a slow e-mail provider must not hold a transaction or delay the audit. A row is deleted when sent, or after 12 attempts (about 6 hours) with an error in the log.
   - The notice of too many wrong second-step codes goes out at most once per hour and account. Wrong codes while setting it up do not count.
   - No notice for "recovery codes regenerated": no route does that. Turning the verification off and on sends both notices.
-  - Outside development the API refuses to start without `TRUSTED_PROXIES` (or with one that trusts every address), `NEXT_PUBLIC_SUPPORT_EMAIL`, or an https `S3_PUBLIC_ENDPOINT` on another host than `WEB_URL`.
+  - Outside development the API refuses to start without `TRUSTED_PROXIES` (or with a network wider than /24 in IPv4 or /64 in IPv6), `NEXT_PUBLIC_SUPPORT_EMAIL`, or an https `S3_PUBLIC_ENDPOINT` on another host than `WEB_URL`.
   - Cleanups run at startup and every 6 hours inside the API process. Several processes may run them together.
   - At most 30 revealed profile values per person and hour.
   - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.

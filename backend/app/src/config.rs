@@ -179,9 +179,11 @@ fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, S
                 .map_err(|_| "TRUSTED_PROXIES must be networks like 172.18.0.0/16".to_string())
         })
         .collect::<Result<Vec<auth::IpNet>, String>>()?;
-    let trusts_everyone = networks.iter().any(|network| network.prefix_len() == 0);
-    if !development && (networks.is_empty() || trusts_everyone) {
-        return Err("TRUSTED_PROXIES must list only the production proxy".to_string());
+    let is_wide = |network: &auth::IpNet| {
+        network.prefix_len() < if network.addr().is_ipv4() { 24 } else { 64 }
+    };
+    if !development && (networks.is_empty() || networks.iter().any(is_wide)) {
+        return Err("TRUSTED_PROXIES must list only the production proxy, in networks of /24 (IPv4) or /64 (IPv6) at most".to_string());
     }
     Ok(networks)
 }
@@ -263,11 +265,17 @@ mod tests {
     fn trusted_proxies_is_a_list_of_networks_required_outside_development() {
         assert_eq!(trusted_proxies("", true).unwrap(), vec![]);
         for development in [true, false] {
-            let networks = trusted_proxies("172.18.0.2/32, fd00::/8", development);
+            let networks = trusted_proxies("172.18.0.0/24, fd00::/64", development);
             assert_eq!(networks.unwrap().len(), 2);
             assert!(trusted_proxies("172.16.0.0/12, caddy", development).is_err());
         }
-        for value in ["", " , ", "0.0.0.0/0", "172.18.0.2/32, ::/0"] {
+        for value in [
+            "",
+            " , ",
+            "0.0.0.0/1",
+            "10.0.0.0/23",
+            "172.18.0.2/32, fd00::/63",
+        ] {
             assert!(trusted_proxies(value, false).is_err(), "{value}");
         }
     }
