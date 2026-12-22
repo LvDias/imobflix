@@ -31,6 +31,7 @@ Taken by the developer of the task; all reversible.
 - **"Same intent" is the role in the deal:** buyer or co-buyer, or seller. Among several open deals, the last changed.
 - **Who already is a contact is never changed by the site,** not even an empty e-mail: anyone can type someone else's WhatsApp.
 - **The same answer for new, known, repeated, trapped and over the WhatsApp limit,** so that nobody uses the form to find out who is a customer.
+- **Accepted risk: response time.** A known person with an open deal takes fewer writes than a new one, so a patient script could guess who is a customer. The limits make it slow; storing after the answer would close it, at the cost of losing a lead on a failure nobody sees. Raised by security-qa, not blocking.
 - **Campaign and UTM are cut at 120 characters** instead of refused: the visitor cannot fix them.
 - **The page keeps only its address,** without what comes after `?` or `#`, which may carry personal data.
 - **Sites need https,** and `www` and no `www` are registered separately.

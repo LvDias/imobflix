@@ -94,7 +94,8 @@ These functions take a connection, so that an area composes them in its own tran
 - **Where it lands** (`SiteLead::arrive`, decided under a lock per workspace): nobody with the WhatsApp gives a new contact and card; one person keeps their record untouched and joins their open deal of the same intent, or gets a new card; several give a new contact and a card with `possible_duplicate`. "Same intent" is the role in the deal: buyer or co-buyer, seller. With several open deals, the last changed.
 - A new contact has source `site` and legal basis `consent`; the card is at the top of Novo, with the owner in charge. The actor of the audit is the owner on the channel `system`; the history has no author.
 - **An entry from the site is not movement** (`LAST_MOVEMENT` has no `site_form`): nobody is notified of a lead (A12), so a stopped card must stay in "parados" until someone acts.
-- Texts typed by a visitor are plain text. Never turn them into HTML or links.
+- Texts typed by a visitor, and `page_url`, are plain text. Never turn them into HTML or links.
+- **Abuse:** the key is in the page, so a script outside the browser can forge `Origin` and spend the 200 submissions of the day. The way out is a new key, or turning the form off.
 - **For C8:** anonymizing erases `lead_submissions.page_url` and the `body` of `site_form` activities besides the fields of `leads`. The acceptance (date, form, text version) stays as proof. It hangs on the lead, so it follows the lead when contacts are merged.
 
 ## People
