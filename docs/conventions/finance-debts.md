@@ -35,4 +35,4 @@ Card debts, loans, assets and net worth of a book. Read `finance-base.md` first.
 
 `CardDebtData`, `LoanData` and `AssetData` implement `PositionData` (`application/position_data.rs`). Register, change and remove are written once for the three, in `usecases/position` and `PostgresPositionRepository`, with `StoredPosition` for the SQL of each table. `Loan::paid` and `Loan::payment_undone` are the only ones that move a loan; `PostgresLoanPaymentRepository::save` writes the loan, the entry, the payment and the audit in one transaction, and the version of the loan decides between two people.
 
-`PayoffPlan` and `NetWorth` are plain calculations over what was read. With 500 records of 600 months they take over 40 ms of CPU, so lists, net worth and the simulation run them through `away_from_requests` (`spawn_blocking`). Net worth reads its parts in one snapshot.
+`PayoffPlan` and `NetWorth` are plain calculations over what was read. With 500 records of 600 months they take over 40 ms of CPU, so lists, net worth and the simulation run them through `away_from_requests` (`spawn_blocking`, at most half of the cores at once). Net worth reads its parts in one snapshot.

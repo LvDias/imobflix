@@ -114,7 +114,10 @@ pub async fn claim_action(
     if claimed == 1 {
         return Ok(None);
     }
-    claimed_records(conn, action).await
+    claimed_records(conn, action)
+        .await?
+        .map(Some)
+        .ok_or_else(|| UseCaseError::Conflict("action".into()))
 }
 
 pub async fn claimed_records(
