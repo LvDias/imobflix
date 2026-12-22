@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { FormField } from "@/components/shared/form-field";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
@@ -33,22 +35,28 @@ export function RecordSection({
 }
 
 export function SectionJump({ sections }: { sections: { id: string; title: string }[] }) {
+  const [chosen, setChosen] = useState("");
   return (
     <div className="lg:hidden">
       <FormField label="Ir para">
         {(control) => (
-          <NativeSelect
-            {...control}
-            value=""
-            onChange={(event) => document.getElementById(event.target.value)?.focus()}
-          >
-            <NativeSelectOption value="">Escolha uma seção</NativeSelectOption>
-            {sections.map(({ id, title }) => (
-              <NativeSelectOption key={id} value={id}>
-                {title}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <div className="flex gap-3">
+            <NativeSelect {...control} value={chosen} onChange={(event) => setChosen(event.target.value)}>
+              <NativeSelectOption value="">Escolha uma seção</NativeSelectOption>
+              {sections.map(({ id, title }) => (
+                <NativeSelectOption key={id} value={id}>
+                  {title}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              onClick={() => document.getElementById(chosen)?.focus()}
+            >
+              Ir<span className="sr-only"> para a seção</span>
+            </Button>
+          </div>
         )}
       </FormField>
     </div>

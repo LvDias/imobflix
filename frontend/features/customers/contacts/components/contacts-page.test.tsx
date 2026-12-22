@@ -87,6 +87,15 @@ describe("list", () => {
     expect(search()).toHaveValue("529.982.247-25");
   });
 
+  it.each(["529.982.247", "529.982.247-26", "Bia 529.982.247-25"])("asks nothing about %s", async (text) => {
+    open();
+    await screen.findByRole("table");
+    await userEvent.type(search(), text);
+    expect(await screen.findByText(/Digite o CPF ou CNPJ completo, sem outras palavras/)).toBeInTheDocument();
+    expect(searches).toEqual([]);
+    expect(asked.map((query) => query.get("text")).filter((asking) => /\d{3}\.\d/.test(asking ?? ""))).toEqual([]);
+  });
+
   it("does not ask about a CPF without the permission", async () => {
     open("", assistant);
     await screen.findByRole("table");

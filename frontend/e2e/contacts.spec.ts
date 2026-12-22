@@ -170,6 +170,35 @@ test("a CPF never reaches an address, and leaves with the page", async ({ page }
   expect(addresses.filter((address) => /529\D*982|982\D*247/.test(decodeURIComponent(address)))).toEqual([]);
 });
 
+test("a document typed slowly never goes in a GET, whole, wrong or beside a name", async ({ page }) => {
+  test.slow();
+  const { addresses, searches } = await serve(page);
+  await open(page, "/clientes", 360);
+  const search = page.getByRole("searchbox");
+  for (const text of ["529.982.247-26", "Bia 529.982.247-25"]) {
+    await search.fill("");
+    await search.pressSequentially(text, { delay: 400 });
+    await expect(page.getByText("Digite o CPF ou CNPJ completo, sem outras palavras.")).toBeVisible();
+  }
+  expect(searches).toEqual([]);
+  await search.fill("");
+  await search.pressSequentially("529.982.247-25", { delay: 400 });
+  await expect(page.getByText("1 cliente encontrado.")).toBeAttached();
+  expect(searches).toEqual([{ document: "529.982.247-25", page: 1, per_page: 20 }]);
+  const texts = addresses.map((address) => new URL(address).searchParams.get("text") ?? "");
+  expect(texts.filter((text) => text.replace(/\D/g, "").length >= 9)).toEqual([]);
+});
+
+for (const width of [768, 1024, 1280]) {
+  test(`the table fits at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/clientes", width);
+    const table = page.getByRole("table");
+    await expect(table).toBeVisible();
+    expect(await table.evaluate(({ scrollWidth, parentElement }) => scrollWidth - (parentElement?.clientWidth ?? 0))).toBeLessThanOrEqual(0);
+  });
+}
+
 test("filters are in a sheet on the phone, and Back returns to the page before", async ({ page }) => {
   await serve(page);
   await open(page, "/clientes", 360);
@@ -205,6 +234,7 @@ test("a section is edited, a number revealed and a file removed by keyboard", as
   await serve(page);
   await open(page, record, 360);
   await page.getByRole("combobox", { name: "Ir para" }).selectOption("Arquivos");
+  await page.getByRole("button", { name: "Ir para a seção" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Arquivos" })).toBeFocused();
   await page.getByRole("button", { name: /^Remover primeiro/ }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");

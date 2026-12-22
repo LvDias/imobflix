@@ -3,11 +3,13 @@ import { PageTitle } from "./page-title";
 export function PageHeader({
   title,
   description,
+  details,
   before,
   actions,
 }: {
   title: string;
   description?: string;
+  details?: React.ReactNode;
   before?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
@@ -18,6 +20,7 @@ export function PageHeader({
         <div className="space-y-1">
           <PageTitle>{title}</PageTitle>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {details}
         </div>
         {actions}
       </div>

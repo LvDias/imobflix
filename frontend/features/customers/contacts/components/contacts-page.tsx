@@ -59,7 +59,8 @@ export function ContactsPage() {
 
   const search = hiddenSearch || busca;
   const identity = toIdentity(search);
-  const refused = identity !== undefined && "document" in identity && !canSeeDocuments;
+  const unfinished = !identity && staysOutOfAddress(search);
+  const refused = unfinished || (identity !== undefined && "document" in identity && !canSeeDocuments);
   const page = Math.max(1, pagina);
   const query = useContacts({
     filters: { text: search || undefined, profile: perfil ?? undefined, source: origem ?? undefined },
@@ -145,7 +146,7 @@ export function ContactsPage() {
         }
       />
       <div className="space-y-2">
-        <div className="grid grid-cols-[1fr_auto] items-end gap-3 lg:grid-cols-[2fr_1fr_1fr]">
+        <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr]">
           <SearchField
             ref={searchRef}
             label={
@@ -155,27 +156,30 @@ export function ContactsPage() {
             }
             search={search}
             onSearch={applySearch}
-          />
-          <Button
-            ref={filtersRef}
-            variant="outline"
-            className="h-11 md:h-9 lg:hidden"
-            onClick={() => setFiltering(true)}
           >
-            <SlidersHorizontal aria-hidden />
-            {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
-          </Button>
+            <Button
+              ref={filtersRef}
+              variant="outline"
+              className="h-11 md:h-9 lg:hidden"
+              onClick={() => setFiltering(true)}
+            >
+              <SlidersHorizontal aria-hidden />
+              {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
+            </Button>
+          </SearchField>
           <div className="hidden lg:contents">{filters}</div>
         </div>
         <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-          {refused && "Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."}
+          {refused && !canSeeDocuments && "Você não pode buscar por CPF ou CNPJ. Use nome, WhatsApp ou e-mail."}
+          {refused && canSeeDocuments && "Digite o CPF ou CNPJ completo, sem outras palavras."}
+          {unfinished && " Para telefone, comece com o DDD entre parênteses."}
           {identity && !refused && chosen > 0 && "A busca por CPF ou CNPJ não usa os filtros."}
         </p>
       </div>
       <ResultMessage
         scope={`${search} ${perfil} ${origem}`}
         text={
-          total === undefined || query.isPlaceholderData || refused
+          total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
             : total === 0
               ? "Nenhum cliente encontrado."
@@ -325,11 +329,13 @@ function SearchField({
   search,
   onSearch,
   ref,
+  children,
 }: {
   label: string;
   search: string;
   onSearch: (text: string) => void;
   ref: React.Ref<HTMLInputElement>;
+  children: React.ReactNode;
 }) {
   const [typed, setTyped] = useState(search);
   const [applied, setApplied] = useState(search);
@@ -352,15 +358,18 @@ function SearchField({
   return (
     <FormField label={label}>
       {(control) => (
-        <Input
-          {...control}
-          ref={ref}
-          type="search"
-          autoComplete="off"
-          maxLength={200}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-        />
+        <div className="flex gap-3">
+          <Input
+            {...control}
+            ref={ref}
+            type="search"
+            autoComplete="off"
+            maxLength={200}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          {children}
+        </div>
       )}
     </FormField>
   );

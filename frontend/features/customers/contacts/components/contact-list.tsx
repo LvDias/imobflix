@@ -19,7 +19,7 @@ export function ContactList({ contacts, caption }: { contacts: ContactSummary[];
             <TableRow>
               <TableHead>Nome</TableHead>
               <TableHead>WhatsApp</TableHead>
-              <TableHead>E-mail</TableHead>
+              <TableHead className="hidden xl:table-cell">E-mail</TableHead>
               <TableHead>Perfis</TableHead>
               <TableHead>Etiquetas</TableHead>
               <TableHead>Primeiro contato</TableHead>
@@ -34,8 +34,8 @@ export function ContactList({ contacts, caption }: { contacts: ContactSummary[];
                   </Link>
                 </TableCell>
                 <TableCell className="tabular-nums">{formatInternationalPhone(whatsapp)}</TableCell>
-                <TableCell className="min-w-40 whitespace-normal wrap-anywhere">{email ?? missing}</TableCell>
-                <TableCell>
+                <TableCell className="hidden min-w-40 whitespace-normal wrap-anywhere xl:table-cell">{email ?? missing}</TableCell>
+                <TableCell className="xl:min-w-46">
                   <div className="flex flex-wrap gap-1">
                     <ProfileBadges profiles={profiles} />
                   </div>

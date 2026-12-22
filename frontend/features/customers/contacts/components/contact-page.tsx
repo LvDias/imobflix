@@ -43,6 +43,7 @@ export function ContactPage({ id }: { id: string }) {
             Clientes
           </Link>
         }
+        details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
         actions={contact && <Actions contact={contact} />}
       />
       {gone && (
@@ -111,7 +112,6 @@ function Record({ contact }: { contact: Contact }) {
 
   return (
     <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
-      <ContactTags profiles={contact.profiles} labels={contact.labels} />
       <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
         <div className="min-w-0 space-y-6">
