@@ -1,0 +1,130 @@
+import { cn } from "cn";
+import { CalendarClock, CircleAlert, Hourglass, ListChecks } from "lucide-react";
+import { formatMoney } from "@/components/shared/money";
+import { dueText } from "@/features/customers/shared/components/dates";
+import { LabelBadges } from "@/features/customers/shared/components/label-badge";
+import type { DealCard } from "../api/use-deals";
+
+const maxLabels = 3;
+const maxPeople = 3;
+
+export const shortMoney = (cents: number) => `R$ ${formatMoney(cents).replace(/,00$/, "")}`;
+
+export function highlightBorder({ is_late, stopped_days }: DealCard) {
+  if (is_late) return "border-l-[3px] border-l-destructive";
+  return typeof stopped_days === "number" && "border-l-[3px] border-l-warning";
+}
+
+export function Highlights({ deal: { is_late, stopped_days } }: { deal: DealCard }) {
+  const stopped = typeof stopped_days === "number";
+  if (!is_late && !stopped) return null;
+  return (
+    <p className="flex flex-wrap gap-x-3 text-sm font-semibold">
+      {is_late && (
+        <span className="inline-flex items-center gap-1 text-destructive">
+          <CircleAlert className="size-4" aria-hidden />
+          Atrasado
+        </span>
+      )}
+      {stopped && (
+        <span className="inline-flex items-center gap-1 text-warning">
+          <Hourglass className="size-4" aria-hidden />
+          Parado há {stopped_days} {stopped_days === 1 ? "dia" : "dias"}
+        </span>
+      )}
+    </p>
+  );
+}
+
+export function NextAction({ action }: { action: DealCard["next_action"] }) {
+  if (!action) return <span className="text-muted-foreground">Sem próxima ação</span>;
+  return (
+    <span className="flex items-start gap-1">
+      <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 wrap-anywhere">
+        <span className="line-clamp-2">{action.action}</span>
+        <time dateTime={action.due_on} className="text-muted-foreground tabular-nums">
+          {dueText(action)}
+        </time>
+      </span>
+    </span>
+  );
+}
+
+function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  const [first = ""] = words;
+  const last = words.length > 1 ? words.at(-1) : undefined;
+  return [first, last].map((word) => (word ? [...word][0] : "")).join("").toUpperCase();
+}
+
+export function People({ people }: { people: DealCard["assignees"] }) {
+  if (people.length === 0) return <span className="text-muted-foreground">Sem responsável</span>;
+  const names = people.map(({ name }) => name).join(", ");
+  return (
+    <span className="inline-flex" title={names}>
+      <span className="sr-only">
+        {people.length === 1 ? "Responsável" : "Responsáveis"}: {names}
+      </span>
+      <span aria-hidden className="inline-flex gap-1 text-xs font-semibold">
+        {people.slice(0, maxPeople).map(({ id, name }) => (
+          <span
+            key={id}
+            className="flex size-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground"
+          >
+            {initials(name)}
+          </span>
+        ))}
+        {people.length > maxPeople && (
+          <span className="flex h-7 items-center text-muted-foreground">+{people.length - maxPeople}</span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+export function DealDetails({ deal, ended, actions }: { deal: DealCard; ended: boolean; actions?: React.ReactNode }) {
+  const { property_title, value_cents, labels, checklist } = deal;
+  const hidden = labels.length - maxLabels;
+  return (
+    <>
+      <p className={cn("line-clamp-2 text-sm wrap-anywhere", !property_title && "text-muted-foreground")}>
+        {property_title || "Imóvel não informado"}
+      </p>
+      {typeof value_cents === "number" && <p className="text-sm tabular-nums">{shortMoney(value_cents)}</p>}
+      {labels.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <LabelBadges labels={labels.slice(0, maxLabels)} />
+          {hidden > 0 && (
+            <span className="text-xs">
+              <span aria-hidden>+{hidden}</span>
+              <span className="sr-only">
+                e mais {hidden} {hidden === 1 ? "etiqueta" : "etiquetas"}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+      {!ended && (
+        <div className="text-sm">
+          <NextAction action={deal.next_action} />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        {checklist.total > 0 && (
+          <span className="inline-flex items-center gap-1 tabular-nums">
+            <ListChecks className="size-4" aria-hidden />
+            <span aria-hidden>
+              {checklist.done}/{checklist.total}
+            </span>
+            <span className="sr-only">
+              {checklist.done} de {checklist.total} itens feitos
+            </span>
+          </span>
+        )}
+        <People people={deal.assignees} />
+        {actions}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,204 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import type { z } from "zod";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { InternationalPhoneField } from "@/components/shared/international-phone-field";
+import { parseMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { RadioField } from "@/components/shared/radio-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
+import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { createDeal } from "../api/use-deals";
+import { newDealSchema } from "../schemas/deal";
+
+type Customer = { id: string; name: string };
+
+const intents = [
+  { value: "buy", label: "Comprar" },
+  { value: "sell", label: "Vender" },
+];
+const apiFields = { contact_id: "contact", value_cents: "value" };
+
+export function NewDealForm({
+  customer,
+  onCreated,
+}: {
+  customer: Customer | null;
+  onCreated: (deal: { id: string }) => Promise<void>;
+}) {
+  const [failure, setFailure] = useState<Error>();
+  const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const form = useForm<z.input<typeof newDealSchema>>({
+    resolver: zodResolver(newDealSchema),
+    defaultValues: {
+      contact: customer,
+      registering: false,
+      name: "",
+      whatsapp: "",
+      intent: "buy",
+      source: "",
+      property_title: "",
+      value: "",
+    },
+  });
+  const { control, formState, register, setValue, setFocus } = form;
+  const { errors, isDirty, isSubmitting } = formState;
+  const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
+
+  function choose(next: { contact: Customer | null; registering: boolean }) {
+    clear();
+    setValue("contact", next.contact, { shouldDirty: true });
+    setValue("registering", next.registering, { shouldDirty: true });
+    form.clearErrors(["contact", "name", "whatsapp"]);
+  }
+
+  const save = (choice?: Customer | "new") =>
+    form.handleSubmit(async ({ contact, name, whatsapp, intent, source, property_title, value }) => {
+      setFailure(undefined);
+      const chosen = typeof choice === "object" ? choice : contact;
+      try {
+        if (!chosen && !choice && !(await isNew({ name, whatsapp }))) return;
+        const deal = await createDeal({
+          ...(chosen ? { contact_id: chosen.id } : { name, whatsapp }),
+          intent,
+          source: source || null,
+          property_title: property_title || null,
+          value_cents: parseMoney(value) ?? null,
+        });
+        await onCreated(deal);
+      } catch (error) {
+        if (!showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
+      }
+    });
+
+  return (
+    <form
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void save()();
+      }}
+    >
+      {failure && <SaveFailure error={failure} />}
+      {contact && (
+        <div className="space-y-2">
+          <p className="text-sm">
+            Cliente
+            <span className="block text-base font-semibold wrap-anywhere">{contact.name}</span>
+          </p>
+          {errors.contact && <FieldProblem>{errors.contact.message}</FieldProblem>}
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            onClick={() => {
+              choose({ contact: null, registering: false });
+              requestAnimationFrame(() => setFocus("contact"));
+            }}
+          >
+            Trocar cliente
+          </Button>
+        </div>
+      )}
+      {!contact && !registering && (
+        <Controller
+          control={control}
+          name="contact"
+          render={({ field: { ref } }) => (
+            <ContactSearch
+              ref={ref}
+              search={searchContacts}
+              error={errors.contact?.message}
+              onPick={({ id, name }) => {
+                choose({ contact: { id, name }, registering: false });
+                requestAnimationFrame(() => setFocus("property_title"));
+              }}
+              onCreate={() => {
+                choose({ contact: null, registering: true });
+                requestAnimationFrame(() => setFocus("name"));
+              }}
+            />
+          )}
+        />
+      )}
+      {!contact && registering && (
+        <>
+          <FormField label="Nome" error={errors.name?.message}>
+            {(field) => <Input {...field} {...register("name", { onChange: clear })} autoComplete="off" />}
+          </FormField>
+          <Controller
+            control={control}
+            name="whatsapp"
+            render={({ field: { onChange, ...field } }) => (
+              <InternationalPhoneField
+                {...field}
+                error={errors.whatsapp?.message}
+                onChange={(phone) => {
+                  clear();
+                  onChange(phone);
+                }}
+              />
+            )}
+          />
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            onClick={() => {
+              choose({ contact: null, registering: false });
+              requestAnimationFrame(() => setFocus("contact"));
+            }}
+          >
+            Buscar cliente cadastrado
+          </Button>
+        </>
+      )}
+      <Controller
+        control={control}
+        name="intent"
+        render={({ field: { onChange, ...field } }) => (
+          <RadioField {...field} legend="O cliente quer" options={intents} onValueChange={onChange} className="gap-0" />
+        )}
+      />
+      <FormField label="Origem (opcional)" error={errors.source?.message}>
+        {(field) => (
+          <NativeSelect {...field} {...register("source")}>
+            <NativeSelectOption value="">Não informada</NativeSelectOption>
+            {Object.entries(sourceLabels)
+              .filter(([source]) => source !== "site")
+              .map(([source, name]) => (
+                <NativeSelectOption key={source} value={source}>
+                  {name}
+                </NativeSelectOption>
+              ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
+        {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
+      </FormField>
+      <FormField label="Valor em reais (opcional)" error={errors.value?.message}>
+        {(field) => <MoneyField {...field} {...register("value")} />}
+      </FormField>
+      <PossibleMatches
+        matches={matches}
+        pending={isSubmitting}
+        onUse={(match) => void save(match)()}
+        onCreateAnyway={() => void save("new")()}
+      />
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+    </form>
+  );
+}

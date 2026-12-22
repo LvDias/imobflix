@@ -1,0 +1,158 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { FormField } from "@/components/shared/form-field";
+import { InternationalPhoneField } from "@/components/shared/international-phone-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { findMatches } from "@/features/customers/shared/api/contacts";
+import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { SaveFailure, showFieldFailure } from "@/features/customers/shared/components/save-failure";
+import { createDeal } from "../api/use-deals";
+import { personSchema } from "../schemas/deal";
+
+export type OnCreated = (deal: { id: string }) => Promise<{ hidden: boolean }>;
+
+export function QuickCreate({ stage, onCreated }: { stage: Stage; onCreated: OnCreated }) {
+  const [adding, setAdding] = useState(false);
+  const [created, setCreated] = useState("");
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+
+  return (
+    <>
+      {adding ? (
+        <QuickForm
+          stage={stage}
+          onCreated={async (deal, name) => {
+            const { hidden } = await onCreated(deal);
+            setCreated(hidden ? "" : `Negócio de ${name} criado em ${stage.name}.`);
+          }}
+          onClose={() => {
+            returning.current = true;
+            setCreated("");
+            setAdding(false);
+          }}
+        />
+      ) : (
+        <Button
+          ref={(node) => {
+            buttonRef.current = node;
+            if (node && returning.current) node.focus();
+            returning.current = false;
+          }}
+          variant="outline"
+          className="h-11 w-full md:h-9"
+          aria-label={`Adicionar negócio em ${stage.name}`}
+          onClick={() => setAdding(true)}
+        >
+          <Plus aria-hidden />
+          Adicionar negócio
+        </Button>
+      )}
+      <p role="status" className="sr-only">
+        {created}
+      </p>
+    </>
+  );
+}
+
+function QuickForm({
+  stage,
+  onCreated,
+  onClose,
+}: {
+  stage: Stage;
+  onCreated: (deal: { id: string }, name: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [round, setRound] = useState(0);
+  const [failure, setFailure] = useState<Error>();
+  const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const form = useForm({ resolver: zodResolver(personSchema), defaultValues: { name: "", whatsapp: "" } });
+  const { control, formState, register, reset, setFocus } = form;
+  const { errors, isSubmitting } = formState;
+
+  useEffect(() => {
+    if (round > 0) setFocus("name");
+  }, [round, setFocus]);
+
+  const save = (choice?: { id: string; name: string } | "new") =>
+    form.handleSubmit(async (person) => {
+      setFailure(undefined);
+      try {
+        if (!choice && !(await isNew(person))) return;
+        const chosen = typeof choice === "object" ? choice : undefined;
+        const customer = chosen ? { contact_id: chosen.id } : person;
+        const deal = await createDeal({ ...customer, stage_id: stage.id, intent: "buy" });
+        clear();
+        reset();
+        setRound((current) => current + 1);
+        await onCreated(deal, chosen?.name ?? person.name);
+      } catch (error) {
+        if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      }
+    });
+
+  return (
+    <form
+      noValidate
+      aria-label={`Adicionar negócio em ${stage.name}`}
+      className="space-y-3 rounded-lg border bg-background p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void save()();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {failure && <SaveFailure error={failure} />}
+      <FormField label="Nome" error={errors.name?.message}>
+        {(field) => (
+          <Input
+            {...field}
+            {...register("name", { onChange: clear })}
+            autoComplete="off"
+            autoFocus
+          />
+        )}
+      </FormField>
+      <Controller
+        control={control}
+        name="whatsapp"
+        render={({ field: { onChange, ...field } }) => (
+          <InternationalPhoneField
+            key={round}
+            {...field}
+            error={errors.whatsapp?.message}
+            onChange={(phone) => {
+              clear();
+              onChange(phone);
+            }}
+          />
+        )}
+      />
+      <PossibleMatches
+        matches={matches}
+        pending={isSubmitting}
+        onUse={(match) => void save(match)()}
+        onCreateAnyway={() => void save("new")()}
+      />
+      <div className="flex flex-wrap gap-2 *:flex-1">
+        <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
+          {isSubmitting ? "Adicionando…" : "Adicionar"}
+        </Button>
+        <Button variant="outline" type="button" className="h-11 md:h-9" onClick={onClose}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}

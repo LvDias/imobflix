@@ -113,6 +113,18 @@ Taken by the developer of the task; all reversible.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
 
+## 2026-12-22 — Phase 2, board (W2)
+
+Taken by the developer of the task; all reversible.
+
+- **Fechado and Perdido do not take a card yet.** The API has no way to close, lose or reopen on this branch, so until W4 they refuse the drop and are absent from "Mover para".
+- **By keyboard the card stays where it is until dropped,** with an outline, and a gap with the customer's name shows where it goes. The focus never leaves the handle.
+- **Entering another column by keyboard starts at its first position,** and coming back returns to the original one.
+- **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.
+- **"Buscar por cliente" refuses a CPF or CNPJ, also half typed:** the search is only by name, and the number would go to the address.
+- **A name of a person, label or stage that no longer exists in the address is ignored,** as if there were no filter.
+- **"Mover para" waits for the answer before closing,** and says "Negócio de {cliente} movido para {etapa}." in a toast, because at 360 px the card leaves the screen.
+
 ## 2026-12-22 — Phase 2 spec
 
 ### Assumed by Maestro (Luan may revisit)
