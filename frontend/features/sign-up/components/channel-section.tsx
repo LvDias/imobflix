@@ -15,7 +15,7 @@ import { formatPhone, PhoneField } from "@/components/shared/phone-field";
 import { ResendButton } from "@/components/shared/resend-button";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
-import { SignUpError } from "../api/session";
+import { ApiError } from "@/lib/api/client";
 import {
   useChannelAction,
   useRefreshSignUp,
@@ -90,7 +90,7 @@ export function ChannelSection({
   const action = useChannelAction(channel);
   const { error: failure, status: progress, variables } = action;
 
-  const detail = failure instanceof SignUpError ? failure.detail : undefined;
+  const detail = failure instanceof ApiError ? failure.detail : undefined;
   const confirmed = status.state === "confirmed";
   const inUse = status.state === "in_use" || (variables?.type === "confirm" && detail?.field === "phone");
   const block = status.resend_block ?? detail?.code ?? "";
@@ -111,7 +111,7 @@ export function ChannelSection({
     if (blockTexts[block]) return blockTexts[block];
     if (status.state === "send_failed" || detail?.code === "external_service_error") return text.sendFailed;
     if (!failure || detail?.field === "code" || detail?.field === "phone") return undefined;
-    if (failure instanceof SignUpError && (failure.status === 401 || failure.status === 409)) return undefined;
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 409)) return undefined;
     return failureText(failure);
   }
   const alert = alertText();
@@ -252,7 +252,7 @@ function CodeForm({
       {
         onSuccess: onConfirmed,
         onError: (failure) => {
-          if (failure instanceof SignUpError && failure.detail?.field === "code") {
+          if (failure instanceof ApiError && failure.detail?.field === "code") {
             setFocus("code", { shouldSelect: true });
           }
         },
@@ -307,7 +307,7 @@ function ChangePhoneForm({
       {
         onSuccess: onSent,
         onError: (failure) => {
-          if (!(failure instanceof SignUpError)) return;
+          if (!(failure instanceof ApiError)) return;
           const { status, detail } = failure;
           if (status === 422) setError("phone", { message: detail?.message }, { shouldFocus: true });
           if (status === 502 || detail?.code === "sending_unavailable") onReplacedWithoutCode();

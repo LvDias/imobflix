@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { SignUpError } from "./session";
 
 export type SignUp = components["schemas"]["SignUpDto"];
 export type ChannelStatus = components["schemas"]["ChannelStatusDto"];
@@ -15,7 +14,7 @@ export function useCurrentSignUp() {
     queryKey: signUpKey,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/sign-ups/current");
-      if (!data) throw new SignUpError(response, error);
+      if (!data) throw new ApiError(response, error);
       return data.data;
     },
   });
@@ -33,7 +32,7 @@ export function useCreateSignUp() {
     gcTime: 0,
     mutationFn: async (body: components["schemas"]["CreateSignUpBody"]) => {
       const { data, error, response } = await api.POST("/api/sign-ups", { body });
-      if (!data) throw new SignUpError(response, error);
+      if (!data) throw new ApiError(response, error);
       return data.data;
     },
     onSuccess: async (signUp) => {
@@ -62,7 +61,7 @@ export function useChannelAction(channel: Channel) {
     gcTime: 0,
     mutationFn: async (action: ChannelAction) => {
       const { data, error, response } = await send(channel, action);
-      if (!data) throw new SignUpError(response, error);
+      if (!data) throw new ApiError(response, error);
       return data.data;
     },
     onSuccess: async (signUp) => {

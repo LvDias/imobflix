@@ -1,16 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { delay, http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { replaceDocument } from "../api/session";
 import type { SignUp } from "../api/use-sign-up";
 import { readSignUpDraft, saveSignUpDraft } from "./sign-up-draft";
 import { fail, ok, renderPage, signedIn, signedOut, signUp, urls } from "./test-support";
 import { VerificationPage } from "./verification-page";
 
-vi.mock("../api/session", async (original) => ({
-  ...(await original<typeof import("../api/session")>()),
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
   replaceDocument: vi.fn(),
 }));
 
@@ -20,11 +20,16 @@ beforeEach(() => {
   vi.mocked(replaceDocument).mockReset();
   current = signUp();
   server.use(
-    signedOut(),
+    ...signedOut(),
     http.get(urls.current, () => (current ? ok(current) : fail(401))),
   );
 });
 
+const hold = (response: () => Response) => {
+  let finish = () => {};
+  const wait = new Promise<void>((resolve) => (finish = resolve));
+  return { finish: () => finish(), respond: () => wait.then(response) };
+};
 const now = { resend_available_at: null };
 const section = (name: string) => within(screen.getByRole("region", { name }));
 const emailCode = () => screen.findByLabelText("Código do e-mail");
@@ -45,9 +50,12 @@ const answer = (data: SignUp) => {
 
 describe("page states", () => {
   it("shows a busy skeleton while loading", async () => {
-    server.use(http.get(urls.current, () => delay("infinite")));
+    const { finish, respond } = hold(() => ok(signUp()));
+    server.use(http.get(urls.current, respond));
     renderPage(<VerificationPage />);
     expect((await screen.findByText("Carregando…")).parentElement).toHaveAttribute("aria-busy", "true");
+    finish();
+    expect(await emailCode()).toBeInTheDocument();
   });
 
   it("recovers from a load error", async () => {
@@ -122,11 +130,14 @@ describe("confirming", () => {
   });
 
   it("keeps the other section usable while one is confirming", async () => {
-    server.use(http.post(urls.confirm, () => delay("infinite")));
+    const { finish, respond } = hold(() => answer(signUp({ email: { state: "confirmed" } })));
+    server.use(http.post(urls.confirm, respond));
     renderPage(<VerificationPage />);
     await confirmEmail();
     expect(await screen.findByRole("button", { name: "Confirmando…" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmar celular" })).toHaveAttribute("aria-disabled", "false");
+    finish();
+    expect(await screen.findByText("E-mail confirmado")).toBeInTheDocument();
   });
 
   it.each([
@@ -179,42 +190,23 @@ describe("after both channels", () => {
     );
   const start = () => (current = signUp({ email: { state: "confirmed" } }));
 
-  it.each([
-    ["/convite", 200],
-    ["/criar-conta", 404],
-  ])("goes to %s when the opened invitation answers %i", async (path, status) => {
+  it("announces it and opens the app, whose guard picks the next page", async () => {
     start();
-    server.use(complete(), signedIn(), http.get(urls.invitation, () => HttpResponse.json({}, { status })));
+    server.use(complete());
     renderPage(<VerificationPage />);
     await confirmPhone();
     expect(await screen.findByText("Tudo certo. Abrindo sua conta…")).toBeInTheDocument();
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
     expect(replaceDocument).toHaveBeenCalledOnce();
   });
 
-  it("offers a retry when the next step cannot be read", async () => {
-    start();
-    server.use(
-      complete(),
-      signedIn(),
-      http.get(urls.invitation, () => fail(500), { once: true }),
-      http.get(urls.invitation, () => fail(404)),
-    );
-    renderPage(<VerificationPage />);
-    await confirmPhone();
-    expect(await screen.findByText("Não foi possível abrir sua conta")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/criar-conta"));
-  });
-
   it.each([
-    ["signed in", signedIn, "/criar-conta"],
+    ["signed in", () => [signedIn()], "/"],
     ["signed out", signedOut, "/entrar"],
   ])("follows GET /me when the last confirm answers 500 but finished the sign-up, %s", async (_, me, path) => {
     start();
     server.use(
-      me(),
-      http.get(urls.invitation, () => fail(404)),
+      ...me(),
       http.post(urls.confirm, () => {
         current = null;
         return fail(500);
@@ -225,15 +217,24 @@ describe("after both channels", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
   });
 
+  it("offers a retry when GET /me fails", async () => {
+    current = null;
+    server.use(http.get(urls.me, () => fail(500), { once: true }), signedIn());
+    renderPage(<VerificationPage />);
+    expect(await screen.findByText("Não foi possível abrir sua conta")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+  });
+
   it("goes to sign-in when both are confirmed but this tab did not complete it", async () => {
     current = signUp({ email: { state: "confirmed" }, phone: { state: "confirmed" } });
     renderPage(<VerificationPage />);
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar"));
   });
 
-  it("goes to the app when the sign-up is over and the person already has a workspace", async () => {
+  it("goes to the app when the sign-up is over and the person is signed in", async () => {
     current = null;
-    server.use(signedIn({ id: "2", role: "owner", permissions: [] }));
+    server.use(signedIn());
     renderPage(<VerificationPage />);
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
   });

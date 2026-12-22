@@ -1,8 +1,8 @@
 import { actionForbidden, submitFailed, tooManyAttempts } from "@/components/shared/messages";
-import { SignUpError } from "../api/session";
+import { ApiError } from "@/lib/api/client";
 
 export function failureText(error: Error) {
-  if (!(error instanceof SignUpError)) return submitFailed;
+  if (!(error instanceof ApiError)) return submitFailed;
   if (error.status === 403) return actionForbidden;
   if (error.status === 422) return error.detail?.message ?? submitFailed;
   if (error.status !== 429) return submitFailed;

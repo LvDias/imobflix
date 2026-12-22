@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { expect, owner, test } from "./test";
 
 type SignUp = components["schemas"]["SignUpDto"];
 type ChannelStatus = components["schemas"]["ChannelStatusDto"];
@@ -29,9 +30,10 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
   const answer = (route: Route, status = 200) => route.fulfill({ status, json: { data: api.current } });
   await page.route("**/api/me", (route) =>
     api.signedIn
-      ? route.fulfill({ json: { data: { id: "1", name: "Ana", email: "a@exemplo.com", phone: "+5511912345678", workspace: null } } })
+      ? route.fulfill({ json: { data: { ...owner, workspace: null } } })
       : refuse(route, 401),
   );
+  await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
   await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: invitation, json: {} }));
   await page.route("**/api/sign-ups", (route) => {
     const body = route.request().postDataJSON();

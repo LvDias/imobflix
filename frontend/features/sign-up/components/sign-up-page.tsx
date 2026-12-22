@@ -19,9 +19,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api/client";
 import { brandName } from "@/lib/brand";
 import { legalVersion } from "@/lib/legal";
-import { replaceDocument, SignUpError, useIsSignedIn } from "../api/session";
+import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
 import { failureText, focusOnMount } from "./failure-text";
 import { FreshOnReturn } from "./fresh-on-return";
@@ -60,9 +61,11 @@ export function SignUpPage() {
 }
 
 function SignUpContent() {
-  const signedIn = useIsSignedIn();
+  const { isSuccess, isFetching } = useCurrentUser();
   const creation = useCreateSignUp();
   const inProgress = useCurrentSignUp().isSuccess && (creation.isIdle || creation.isError);
+
+  const signedIn = isSuccess && !isFetching && creation.isIdle;
 
   useEffect(() => {
     if (signedIn) replaceDocument("/");
@@ -106,13 +109,13 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
   });
   const { errors } = formState;
   const password = useWatch({ control, name: "password" });
-  const field = error instanceof SignUpError ? formFields.safeParse(error.detail?.field).data : undefined;
+  const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
   const submit = handleSubmit(async (values) => {
     try {
       await mutateAsync(values);
     } catch (failure) {
-      const detail = failure instanceof SignUpError ? failure.detail : undefined;
+      const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
       if (refused.success) setError(refused.data, { message: detail?.message }, { shouldFocus: true });
       return;

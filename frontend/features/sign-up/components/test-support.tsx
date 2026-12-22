@@ -10,7 +10,7 @@ export const urls = {
   codes: "*/api/sign-ups/current/:channel/codes",
   confirm: "*/api/sign-ups/current/:channel/confirm",
   me: "*/api/me",
-  invitation: "*/api/opened-invitation",
+  refresh: "*/api/sessions/refresh",
 };
 
 const sent = (address: string): ChannelStatus => ({
@@ -37,12 +37,12 @@ export const fail = (status: number, code = "error", field: string | null = null
     { status, headers: retryAfter ? { "Retry-After": String(retryAfter) } : {} },
   );
 
-export const signedOut = () => http.get(urls.me, () => fail(401));
+export const signedOut = () => [http.get(urls.me, () => fail(401)), http.post(urls.refresh, () => fail(401))];
 
-export const signedIn = (workspace: object | null = null) =>
+export const signedIn = () =>
   http.get(urls.me, () =>
     HttpResponse.json({
-      data: { id: "1", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", workspace },
+      data: { id: "1", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", workspace: null },
     }),
   );
 

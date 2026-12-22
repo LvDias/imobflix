@@ -8,8 +8,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { formatPhone } from "@/components/shared/phone-field";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { replaceDocument, SignUpError } from "../api/session";
-import { useAccountEntry } from "../api/use-account-entry";
+import { ApiError } from "@/lib/api/client";
+import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCurrentSignUp, type SignUp } from "../api/use-sign-up";
 import { ChannelSection } from "./channel-section";
 import { FreshOnReturn } from "./fresh-on-return";
@@ -26,39 +26,27 @@ export function VerificationPage() {
 
 function VerificationContent() {
   const { data: signUp, error, isFetching, refetch } = useCurrentSignUp();
-  const ended = error instanceof SignUpError && error.status === 401;
+  const completed = signUp?.completed === true;
+  const ended = error instanceof ApiError && error.status === 401;
   const confirmed = signUp?.email.state === "confirmed" && signUp.phone.state === "confirmed";
-  const entry = useAccountEntry(ended || confirmed);
-  const finished = signUp !== undefined && (ended || confirmed);
-  const path = entry.isFetching ? undefined : (entry.data ?? (entry.isSuccess && finished ? "/entrar" : undefined));
 
   useEffect(() => {
-    if (path) replaceDocument(path);
-  }, [path]);
+    if (completed) replaceDocument("/");
+  }, [completed]);
 
-  if (ended && entry.isSuccess && !entry.isFetching && !path) return <NoSignUp />;
+  if (!completed && (ended || confirmed)) return <SessionCheck hadSignUp={signUp !== undefined} />;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Confirme seu e-mail e seu celular"
-        description="Enviamos um código diferente para cada um. Cada código vale por 10 minutos."
-      />
-      {entry.error ? (
-        <ErrorState
-          title="Não foi possível abrir sua conta"
-          description="Verifique sua conexão e tente de novo."
-          onRetry={() => void entry.refetch()}
-          retrying={entry.isFetching}
-        />
-      ) : signUp ? (
+      <VerificationHeader />
+      {signUp ? (
         <>
-          <p role="status" className={confirmed ? "text-sm" : "sr-only"}>
-            {confirmed && "Tudo certo. Abrindo sua conta…"}
+          <p role="status" className={completed ? "text-sm" : "sr-only"}>
+            {completed && "Tudo certo. Abrindo sua conta…"}
           </p>
           <Channels signUp={signUp} />
         </>
-      ) : error && !ended ? (
+      ) : error ? (
         <ErrorState
           description="Verifique sua conexão e tente de novo."
           onRetry={() => void refetch()}
@@ -68,6 +56,43 @@ function VerificationContent() {
         <VerificationSkeleton />
       )}
     </div>
+  );
+}
+
+function SessionCheck({ hadSignUp }: { hadSignUp: boolean }) {
+  const { isSuccess, isFetching, error, refetch } = useCurrentUser();
+  const signedOut = error instanceof ApiError && error.status === 401;
+  const known = isSuccess ? "/" : signedOut && hadSignUp ? "/entrar" : undefined;
+  const path = isFetching ? undefined : known;
+
+  useEffect(() => {
+    if (path) replaceDocument(path);
+  }, [path]);
+
+  if (signedOut && !hadSignUp) return <NoSignUp />;
+  return (
+    <div className="space-y-6">
+      <VerificationHeader />
+      {error && !signedOut ? (
+        <ErrorState
+          title="Não foi possível abrir sua conta"
+          description="Verifique sua conexão e tente de novo."
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : (
+        <VerificationSkeleton />
+      )}
+    </div>
+  );
+}
+
+function VerificationHeader() {
+  return (
+    <PageHeader
+      title="Confirme seu e-mail e seu celular"
+      description="Enviamos um código diferente para cada um. Cada código vale por 10 minutos."
+    />
   );
 }
 

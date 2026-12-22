@@ -3,16 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { legalVersion } from "@/lib/legal";
+import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { replaceDocument } from "../api/session";
 import { saveSignUpDraft } from "./sign-up-draft";
 import { SignUpPage } from "./sign-up-page";
 import { fail, ok, renderPage, signedIn, signedOut, signUp, urls } from "./test-support";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("../api/session", async (original) => ({
-  ...(await original<typeof import("../api/session")>()),
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
   replaceDocument: vi.fn(),
 }));
 
@@ -29,7 +29,7 @@ beforeEach(() => {
   push.mockReset();
   vi.mocked(replaceDocument).mockReset();
   saveSignUpDraft({ name: "", email: "", phone: "" });
-  server.use(signedOut(), http.get(urls.current, () => fail(401)));
+  server.use(...signedOut(), http.get(urls.current, () => fail(401)));
 });
 
 const submit = () => userEvent.click(screen.getByRole("button", { name: "Continuar" }));
