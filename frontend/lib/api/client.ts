@@ -1,13 +1,23 @@
 import createClient from "openapi-fetch";
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
+import { send } from "./send";
+
+type ErrorBody = components["schemas"]["ErrorBody"];
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`API responded ${status}`);
+  readonly status: number;
+  readonly retryAfter: number | undefined;
+  readonly detail: ErrorBody["error"] | undefined;
+
+  constructor(response: Response, body?: ErrorBody) {
+    super(`API responded ${response.status}`);
+    this.status = response.status;
+    this.retryAfter = Number(response.headers.get("Retry-After")) || undefined;
+    this.detail = body?.error;
   }
 }
 
 export const api = createClient<paths>({
   baseUrl: typeof window === "undefined" ? undefined : window.location.origin,
-  fetch: (request) => globalThis.fetch(request),
+  fetch: send,
 });

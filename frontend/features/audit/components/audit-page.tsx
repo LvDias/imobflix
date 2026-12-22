@@ -29,11 +29,17 @@ export function AuditPage() {
   const query = useAuditRecords(page);
   const [lastData, setLastData] = useState<AuditData>();
   if (query.data && query.data !== lastData) setLastData(query.data);
-  const data = query.data ?? (query.isError ? lastData : undefined);
+  const refused = isRefused(query.error);
+  const data = refused ? undefined : (query.data ?? (query.isError ? lastData : undefined));
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const goTo = (next: number) => {
     void setRawPage(String(next));
+    headingRef.current?.focus();
+  };
+
+  const retry = () => {
+    void query.refetch();
     headingRef.current?.focus();
   };
 
@@ -50,7 +56,7 @@ export function AuditPage() {
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
           Registros
         </h2>
-        {query.isError && <QueryError error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
+        {query.isError && <QueryError error={query.error} retrying={query.isFetching} onRetry={retry} />}
         {!data && query.isPending && <AuditSkeleton />}
         {data && data.data.length === 0 && data.meta.total === 0 && (
           <EmptyState
@@ -84,8 +90,12 @@ export function AuditPage() {
   );
 }
 
+function isRefused(error: Error | null) {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 function QueryError({ error, retrying, onRetry }: { error: Error; retrying: boolean; onRetry: () => void }) {
-  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+  if (isRefused(error)) {
     return (
       <ErrorState
         title="Acesso não permitido"

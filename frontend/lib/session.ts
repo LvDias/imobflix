@@ -1,0 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api/client";
+import { confirmPerson } from "@/lib/api/send";
+
+export const currentUserKey = ["current-user"];
+
+export const signInNotices = {
+  "sessao-encerrada": "Sua sessão terminou. Entre de novo.",
+  "sessoes-encerradas": "Todas as sessões foram encerradas.",
+  "senha-alterada": "Senha alterada. Entre com a nova senha.",
+  "entre-de-novo": "Entre de novo para continuar.",
+};
+
+export function useCurrentUser() {
+  return useQuery({
+    queryKey: currentUserKey,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/me");
+      if (!data) throw new ApiError(response, error);
+      confirmPerson(data.data);
+      return data.data;
+    },
+  });
+}
+
+export async function signOut() {
+  const { error, response } = await api.POST("/api/sign-out");
+  if (!response.ok) throw new ApiError(response, error);
+}
+
+export function replaceDocument(path: string) {
+  window.location.replace(path);
+}
+
+export function signInPath({ notice, returnTo = "/" }: { notice?: keyof typeof signInNotices; returnTo?: string }) {
+  const params = new URLSearchParams();
+  if (notice) params.set("aviso", notice);
+  if (returnTo !== "/") params.set("voltar", returnTo);
+  return params.size > 0 ? `/entrar?${params}` : "/entrar";
+}
+
+export function returnPath(search: string) {
+  const path = new URLSearchParams(search).get("voltar") ?? "";
+  return /^\/(?![/\\])[^\t\n\r]*$/.test(path) ? path : "/";
+}

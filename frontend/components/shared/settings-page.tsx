@@ -1,18 +1,21 @@
 "use client";
 
+import { signOut, useCurrentUser } from "@/lib/session";
 import { PageHeader } from "./page-header";
-import { SettingsList, type Role } from "./settings-list";
+import { SettingsList } from "./settings-list";
 import { SignOut } from "./sign-out";
 
-const mockUser: { name: string; role: Role } = { name: "Corretor Exemplo", role: "owner" };
-const mockSignOut = async () => {};
-
 export function SettingsPage() {
+  const { data: user } = useCurrentUser();
   return (
     <div className="space-y-6">
       <PageHeader title="Configurações" />
-      <SettingsList role={mockUser.role} />
-      <SignOut name={mockUser.name} onSignOut={mockSignOut} />
+      {user?.workspace && (
+        <>
+          <SettingsList permissions={user.workspace.permissions} />
+          <SignOut name={user.name} onSignOut={signOut} />
+        </>
+      )}
     </div>
   );
 }

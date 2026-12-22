@@ -5,8 +5,8 @@ export function useSubscription() {
   return useQuery({
     queryKey: ["subscription"],
     queryFn: async () => {
-      const { data, response } = await api.GET("/api/subscription");
-      if (!data) throw new ApiError(response.status);
+      const { data, error, response } = await api.GET("/api/subscription");
+      if (!data) throw new ApiError(response, error);
       return data.data;
     },
   });

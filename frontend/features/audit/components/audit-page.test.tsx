@@ -69,6 +69,7 @@ describe("AuditPage", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Não foi possível carregar")).toBeInTheDocument();
     await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Registros" })).toHaveFocus();
     expect((await screen.findAllByText("contact")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -150,6 +151,20 @@ describe("AuditPage", () => {
     renderPage("?pagina=abc", onUrlUpdate);
     await screen.findByText("Nenhum registro ainda");
     expect(onUrlUpdate).toHaveBeenCalledWith(expect.objectContaining({ queryString: "", options: expect.objectContaining({ history: "replace" }) }));
+  });
+
+  it("removes the rows already on screen when access is refused", async () => {
+    server.use(
+      http.get(url, ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "1"
+          ? list([record], 45)
+          : HttpResponse.json({ error: { code: "forbidden", message: "Sem permissão" } }, { status: 403 }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("keeps the previous rows when the next page fails", async () => {
