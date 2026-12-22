@@ -1682,7 +1682,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 62, "{visited}");
+    assert!(visited >= 68, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]

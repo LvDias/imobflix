@@ -4,6 +4,7 @@ mod book;
 mod book_catalog;
 mod book_record;
 mod book_results;
+mod budget;
 mod card;
 mod card_debt;
 mod category;
@@ -14,6 +15,7 @@ mod net_worth;
 mod opening_balance;
 mod payoff_plan;
 mod recurring_charge;
+mod reserve;
 mod subcategory;
 
 pub use account::{Account, AccountData};
@@ -22,6 +24,7 @@ pub use book::Book;
 pub use book_catalog::BookCatalog;
 pub use book_record::{BookRecord, BookRecordData};
 pub use book_results::{BookResults, CategoryTotal, MonthTotal, OpeningInUse, Statement, Totals};
+pub use budget::{Budget, BudgetData, BudgetMonth, BudgetUse, CategorySpending};
 pub use card::{Card, CardData};
 pub use card_debt::{CardDebt, CardDebtData};
 pub use category::{Category, CategoryData};
@@ -35,4 +38,7 @@ pub use net_worth::{NetWorth, RiskTotal};
 pub use opening_balance::{OpeningBalance, OpeningBalanceData};
 pub use payoff_plan::{Payoff, PayoffPlan, Saving, sort_by_payoff_order};
 pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
+pub use reserve::{
+    Reserve, ReserveGoal, ReserveGoalData, ReserveMovements, ReserveTarget, ReserveWindow,
+};
 pub use subcategory::{Subcategory, SubcategoryData};

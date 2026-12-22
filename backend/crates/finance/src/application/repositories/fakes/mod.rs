@@ -1,4 +1,5 @@
 mod in_memory_book_repository;
+mod in_memory_budget_repository;
 mod in_memory_catalog_repository;
 mod in_memory_charge_repository;
 mod in_memory_entry_list_repository;
@@ -8,8 +9,10 @@ mod in_memory_loan_payment_repository;
 mod in_memory_net_worth_repository;
 mod in_memory_position_repository;
 mod in_memory_report_repository;
+mod in_memory_reserve_repository;
 
 pub use in_memory_book_repository::InMemoryBookRepository;
+pub use in_memory_budget_repository::InMemoryBudgetRepository;
 pub use in_memory_catalog_repository::InMemoryCatalogRepository;
 pub use in_memory_charge_repository::InMemoryChargeRepository;
 pub use in_memory_entry_repository::InMemoryEntryRepository;
@@ -18,3 +21,4 @@ pub use in_memory_loan_payment_repository::InMemoryLoanPaymentRepository;
 pub use in_memory_net_worth_repository::InMemoryNetWorthRepository;
 pub use in_memory_position_repository::InMemoryPositionRepository;
 pub use in_memory_report_repository::InMemoryReportRepository;
+pub use in_memory_reserve_repository::InMemoryReserveRepository;
