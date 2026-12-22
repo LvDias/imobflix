@@ -6,6 +6,7 @@ For a person who lost both the phone and the recovery codes. There is no self-se
 
 - The request comes from the account's own e-mail address. That alone is not enough: the mailbox may be the thing that was stolen, and it also resets the password.
 - Call the phone number stored in the account, never one given in the request, and confirm data that only the owner knows, such as the holder's document.
+- Before step 2, have the person reset the password at `/recuperar-senha`. After the reset the password alone signs in, so a stolen one would let the thief in first. With two-step verification still on, the new password opens no session.
 - In doubt, refuse. Never ask for the password or for a code.
 
 ## 2. Reset
@@ -36,5 +37,5 @@ One row means it is done. No row means nothing changed: the e-mail is not the on
 
 ## 3. Afterwards
 
-- Tell the person by the account's e-mail that two-step verification was turned off, and ask them to change the password and turn it on again.
+- Tell the person by the account's e-mail that two-step verification was turned off, and ask them to turn it on again.
 - Keep a note outside the database: date, who asked, how identity was confirmed, who ran it. No codes or documents in it.
