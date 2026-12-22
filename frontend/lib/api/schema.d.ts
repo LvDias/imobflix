@@ -470,6 +470,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinanceCashFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/catalog": {
         parameters: {
             query?: never;
@@ -566,6 +582,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceOpeningBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/opening-balances/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setFinanceOpeningBalance"];
+        post?: never;
+        delete: operations["removeFinanceOpeningBalance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/subcategories": {
         parameters: {
             query?: never;
@@ -593,6 +641,22 @@ export interface paths {
         put: operations["updateFinanceSubcategory"];
         post?: never;
         delete: operations["removeFinanceSubcategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinanceSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1509,6 +1573,19 @@ export interface components {
         CardResponse: {
             data: components["schemas"]["CardDto"];
         };
+        CashFlowDto: {
+            months: components["schemas"]["CashFlowMonthDto"][];
+            opening_balance: components["schemas"]["OpeningBalanceDto"];
+            year: components["schemas"]["StatementDto"];
+        };
+        CashFlowMonthDto: {
+            /** Format: int32 */
+            month: number;
+            statement: components["schemas"]["StatementDto"];
+        };
+        CashFlowResponse: {
+            data: components["schemas"]["CashFlowDto"];
+        };
         CatalogDto: {
             accounts: components["schemas"]["AccountDto"][];
             cards: components["schemas"]["CardDto"][];
@@ -1531,6 +1608,13 @@ export interface components {
         };
         CategoryResponse: {
             data: components["schemas"]["CategoryDto"];
+        };
+        CategoryTotalDto: {
+            /** Format: uuid */
+            category_id: string;
+            group: components["schemas"]["EntryGroupDto"];
+            name: string;
+            totals: components["schemas"]["TotalsDto"];
         };
         ChangePasswordBody: {
             current_password?: string;
@@ -2138,6 +2222,22 @@ export interface components {
         OpenedInvitationResponse: {
             data: components["schemas"]["OpenedInvitationDto"];
         };
+        OpeningBalanceDto: {
+            amount: components["schemas"]["TotalsDto"];
+            source: components["schemas"]["OpeningSourceDto"];
+            /** Format: int32 */
+            version?: number | null;
+            /** Format: int32 */
+            year: number;
+        };
+        OpeningBalanceListResponse: {
+            data: components["schemas"]["OpeningBalanceDto"][];
+        };
+        OpeningBalanceResponse: {
+            data: components["schemas"]["OpeningBalanceDto"];
+        };
+        /** @enum {string} */
+        OpeningSourceDto: "typed" | "carried" | "zero";
         PageMeta: {
             /** Format: int32 */
             page: number;
@@ -2159,6 +2259,10 @@ export interface components {
         };
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
+        };
+        PeriodDto: {
+            categories: components["schemas"]["CategoryTotalDto"][];
+            statement: components["schemas"]["StatementDto"];
         };
         /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
         PlaceDealBody: {
@@ -2441,6 +2545,12 @@ export interface components {
         SessionResponseBody: {
             data: components["schemas"]["SessionDto"];
         };
+        SetOpeningBalanceBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: int32 */
+            version?: number | null;
+        };
         SettleEntryBody: {
             /** Format: date */
             date: string;
@@ -2511,6 +2621,17 @@ export interface components {
         StartingCategoryListResponse: {
             data: components["schemas"]["StartingCategoryDto"][];
         };
+        StatementDto: {
+            accumulated: components["schemas"]["TotalsDto"];
+            balance: components["schemas"]["TotalsDto"];
+            contribution: components["schemas"]["TotalsDto"];
+            expense: components["schemas"]["TotalsDto"];
+            income: components["schemas"]["TotalsDto"];
+            investment: components["schemas"]["TotalsDto"];
+            redemption: components["schemas"]["TotalsDto"];
+            result: components["schemas"]["TotalsDto"];
+            withdrawal: components["schemas"]["TotalsDto"];
+        };
         StepDto: {
             /** @example not_started */
             status: string;
@@ -2541,6 +2662,15 @@ export interface components {
         };
         /** @enum {string} */
         SubscriptionStatusDto: "preparing" | "active";
+        SummaryDto: {
+            has_entries: boolean;
+            month: components["schemas"]["PeriodDto"];
+            opening_balance: components["schemas"]["OpeningBalanceDto"];
+            year: components["schemas"]["PeriodDto"];
+        };
+        SummaryResponse: {
+            data: components["schemas"]["SummaryDto"];
+        };
         TimelineChangeDto: {
             /** @enum {string} */
             kind: "deal_created";
@@ -2618,6 +2748,12 @@ export interface components {
         TimelineResponse: {
             data: components["schemas"]["TimelineEntryDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        TotalsDto: {
+            /** Format: int64 */
+            counted: number;
+            /** Format: int64 */
+            settled: number;
         };
         TwoFactorCodeBody: {
             code?: string;
@@ -5266,6 +5402,66 @@ export interface operations {
             };
         };
     };
+    getFinanceCashFlow: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals per month and group, always January to December, in cents, made only of entries: unpaid charges and commissions to review are not here */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid year */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getFinanceCatalog: {
         parameters: {
             query?: never;
@@ -5926,6 +6122,197 @@ export interface operations {
             };
         };
     };
+    listFinanceOpeningBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The balance in use on January 1st: of the current year and of every year with an entry or a typed balance, newest first; never paginated, one row per year. source says if it was typed, carried from the previous December or zero, with nothing before. version comes only when typed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalanceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setFinanceOpeningBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOpeningBalanceBody"];
+            };
+        };
+        responses: {
+            /** @description Typed. amount is in cents and may be negative; version is the one on the screen, null when the year has no typed balance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid year or amount */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceOpeningBalance: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the calculated balance, which is the answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book, or the year has no typed balance */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     registerFinanceSubcategory: {
         parameters: {
             query?: never;
@@ -6119,6 +6506,67 @@ export interface operations {
             };
             /** @description It changed meanwhile */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getFinanceSummary: {
+        parameters: {
+            query: {
+                year: number;
+                month: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month and its year. Amounts in cents, twice: counted is every entry that is not cancelled, settled is only what was settled. Groups come without a sign. categories has every group, the largest counted total first. has_entries is false while the book never had an entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid year or month */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

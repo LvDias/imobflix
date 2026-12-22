@@ -3330,6 +3330,86 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/cash-flow": {
+      "get": {
+        "tags": [
+          "finance-report"
+        ],
+        "operationId": "getFinanceCashFlow",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Totals per month and group, always January to December, in cents, made only of entries: unpaid charges and commissions to review are not here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid year",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/catalog": {
       "get": {
         "tags": [
@@ -4324,6 +4404,264 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/opening-balances": {
+      "get": {
+        "tags": [
+          "finance-report"
+        ],
+        "operationId": "listFinanceOpeningBalances",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The balance in use on January 1st: of the current year and of every year with an entry or a typed balance, newest first; never paginated, one row per year. source says if it was typed, carried from the previous December or zero, with nothing before. version comes only when typed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningBalanceListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/opening-balances/{year}": {
+      "put": {
+        "tags": [
+          "finance-report"
+        ],
+        "operationId": "setFinanceOpeningBalance",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOpeningBalanceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Typed. amount is in cents and may be negative; version is the one on the screen, null when the year has no typed balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningBalanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid year or amount",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance-report"
+        ],
+        "operationId": "removeFinanceOpeningBalance",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Back to the calculated balance, which is the answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningBalanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book, or the year has no typed balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/subcategories": {
       "post": {
         "tags": [
@@ -4582,6 +4920,97 @@
           },
           "409": {
             "description": "It changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/summary": {
+      "get": {
+        "tags": [
+          "finance-report"
+        ],
+        "operationId": "getFinanceSummary",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 12,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month and its year. Amounts in cents, twice: counted is every entry that is not cancelled, settled is only what was settled. Groups come without a sign. categories has every group, the largest counted total first. has_entries is false while the book never had an entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid year or month",
             "content": {
               "application/json": {
                 "schema": {
@@ -8923,6 +9352,56 @@
           }
         }
       },
+      "CashFlowDto": {
+        "type": "object",
+        "required": [
+          "opening_balance",
+          "months",
+          "year"
+        ],
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashFlowMonthDto"
+            }
+          },
+          "opening_balance": {
+            "$ref": "#/components/schemas/OpeningBalanceDto"
+          },
+          "year": {
+            "$ref": "#/components/schemas/StatementDto"
+          }
+        }
+      },
+      "CashFlowMonthDto": {
+        "type": "object",
+        "required": [
+          "month",
+          "statement"
+        ],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementDto"
+          }
+        }
+      },
+      "CashFlowResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CashFlowDto"
+          }
+        }
+      },
       "CatalogDto": {
         "type": "object",
         "required": [
@@ -9026,6 +9505,30 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CategoryDto"
+          }
+        }
+      },
+      "CategoryTotalDto": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "group",
+          "totals"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group": {
+            "$ref": "#/components/schemas/EntryGroupDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsDto"
           }
         }
       },
@@ -11368,6 +11871,66 @@
           }
         }
       },
+      "OpeningBalanceDto": {
+        "type": "object",
+        "required": [
+          "year",
+          "source",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OpeningSourceDto"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OpeningBalanceListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningBalanceDto"
+            }
+          }
+        }
+      },
+      "OpeningBalanceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OpeningBalanceDto"
+          }
+        }
+      },
+      "OpeningSourceDto": {
+        "type": "string",
+        "enum": [
+          "typed",
+          "carried",
+          "zero"
+        ]
+      },
       "PageMeta": {
         "type": "object",
         "required": [
@@ -11446,6 +12009,24 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/PendingContactChangeDto"
+          }
+        }
+      },
+      "PeriodDto": {
+        "type": "object",
+        "required": [
+          "statement",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotalDto"
+            }
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementDto"
           }
         }
       },
@@ -12616,6 +13197,25 @@
           }
         }
       },
+      "SetOpeningBalanceBody": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SettleEntryBody": {
         "type": "object",
         "required": [
@@ -12869,6 +13469,49 @@
           }
         }
       },
+      "StatementDto": {
+        "type": "object",
+        "required": [
+          "income",
+          "expense",
+          "result",
+          "investment",
+          "redemption",
+          "contribution",
+          "withdrawal",
+          "balance",
+          "accumulated"
+        ],
+        "properties": {
+          "accumulated": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "contribution": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "expense": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "income": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "redemption": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "result": {
+            "$ref": "#/components/schemas/TotalsDto"
+          },
+          "withdrawal": {
+            "$ref": "#/components/schemas/TotalsDto"
+          }
+        }
+      },
       "StepDto": {
         "type": "object",
         "required": [
@@ -12972,6 +13615,40 @@
           "preparing",
           "active"
         ]
+      },
+      "SummaryDto": {
+        "type": "object",
+        "required": [
+          "has_entries",
+          "opening_balance",
+          "month",
+          "year"
+        ],
+        "properties": {
+          "has_entries": {
+            "type": "boolean"
+          },
+          "month": {
+            "$ref": "#/components/schemas/PeriodDto"
+          },
+          "opening_balance": {
+            "$ref": "#/components/schemas/OpeningBalanceDto"
+          },
+          "year": {
+            "$ref": "#/components/schemas/PeriodDto"
+          }
+        }
+      },
+      "SummaryResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SummaryDto"
+          }
+        }
       },
       "TimelineChangeDto": {
         "oneOf": [
@@ -13320,6 +13997,23 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "TotalsDto": {
+        "type": "object",
+        "required": [
+          "counted",
+          "settled"
+        ],
+        "properties": {
+          "counted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settled": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
