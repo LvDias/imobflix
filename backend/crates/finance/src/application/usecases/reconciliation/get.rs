@@ -26,7 +26,7 @@ pub struct Counterpart {
     pub book: Book,
     pub entry: EntryDetails,
     pub transfer_id: Uuid,
-    pub transfer_version: i32,
+    pub transfer_version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

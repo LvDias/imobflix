@@ -75,7 +75,13 @@ mod tests {
     use time::macros::date;
 
     use super::*;
+    use crate::application::usecases::transfer::remove::{
+        RemoveTransferRequest, RemoveTransferUseCase,
+    };
     use crate::application::usecases::transfer::scene::{Scene, chosen, code, field, status};
+    use crate::application::usecases::transfer::unpair::{
+        UnpairTransferRequest, UnpairTransferUseCase,
+    };
     use crate::enterprise::entities::{Entry, EntryData};
     use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
     use crate::test_support::cents;
@@ -193,6 +199,42 @@ mod tests {
                 assert!(transfer.expense.is_some() && transfer.sender.is_some());
             }
             assert_eq!(code(result), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_screen_from_before_the_pair_was_swapped_removes_nothing() {
+        let scene = Scene::new();
+        let paid = scene.personal_money(None).await;
+        let contribution = paid.receiver.entry.entry;
+        let mut versions = Vec::new();
+        for _ in 0..2 {
+            let data = EntryData {
+                amount: cents(18_745),
+                ..scene.personal.entry(EntryGroup::Expense)
+            };
+            let sent = scene.store(&scene.personal, data).await;
+            let paired = pair(&scene, &sent, &contribution).await.unwrap();
+            versions.push(paired.version.clone());
+            if versions.len() == 1 {
+                let request = UnpairTransferRequest {
+                    id: paired.id,
+                    version: paired.version,
+                };
+                let use_case = UnpairTransferUseCase::new(scene.desk.clone());
+                use_case.handle(&scene.owner, request).await.unwrap();
+            }
+        }
+        let use_case = RemoveTransferUseCase::new(scene.desk.clone());
+        for (version, expected) in versions.into_iter().zip([409, 200]) {
+            let request = RemoveTransferRequest {
+                id: paid.id,
+                version,
+            };
+            assert_eq!(
+                status(use_case.handle(&scene.owner, request).await),
+                expected
+            );
         }
     }
 

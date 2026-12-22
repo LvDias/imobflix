@@ -6,7 +6,7 @@ use crate::application::entry_batch::EntryBatch;
 
 pub struct UnpairTransferRequest {
     pub id: Uuid,
-    pub version: i32,
+    pub version: String,
 }
 
 pub struct UnpairTransferResponse {
@@ -29,7 +29,7 @@ impl UnpairTransferUseCase {
     ) -> Result<UnpairTransferResponse, UseCaseError> {
         let (transfer, books) = self
             .desk
-            .find_to_change(actor, request.id, request.version)
+            .find_to_change(actor, request.id, &request.version)
             .await?;
         let sender = transfer.sender().ok_or_else(|| {
             UseCaseError::Refused("Este aporte não tem par no livro pessoal.".into())
@@ -64,14 +64,14 @@ mod tests {
             (scene.transfer().await, 0),
             (scene.personal_money(Some(sender)).await, 2),
         ] {
-            let request = |version| UnpairTransferRequest {
+            let request = |version: &str| UnpairTransferRequest {
                 id: transfer.id,
-                version,
+                version: version.into(),
             };
             for (person, version, expected) in [
-                (&scene.company_member, transfer.version, 403),
-                (&scene.owner, 1, 409),
-                (&scene.owner, transfer.version, 200),
+                (&scene.company_member, transfer.version.as_str(), 403),
+                (&scene.owner, "1", 409),
+                (&scene.owner, transfer.version.as_str(), 200),
             ] {
                 let result = use_case.handle(person, request(version)).await;
                 assert_eq!(status(result), expected);

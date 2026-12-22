@@ -14,7 +14,7 @@ Areas `transfer` and `reconciliation` of `crates/finance` (3B3). Read `finance-b
 
 A transfer has `sender` and `receiver`. Personal money has `expense` and `receiver`, and `sender` too when the person says which personal book paid, or pairs it later. A contribution without `sender` counts as **without a pair**.
 
-`version` is the sum of the versions of its entries: any change to one of them, category included, makes it stale. Send back the one on the screen.
+`version` is a text made of the id and version of each entry: any change to one of them, category included, or another entry in its place makes it stale. Send back the one on the screen, as it came.
 
 ## Routes
 
@@ -23,7 +23,7 @@ A transfer has `sender` and `receiver`. Personal money has `expense` and `receiv
 | `POST /finance/transfers` | both sides, by `action_id` |
 | `POST /finance/personal-money-expenses` | expense and contribution, and `sender` or null |
 | `GET /finance/transfers/{id}` | the parts, each with its book and entry |
-| `PUT /finance/transfers/{id}` | the whole form; `date`, `amount` and `status` go to every entry |
+| `PUT /finance/transfers/{id}` | the whole form; `date`, `amount` and `status` go to every entry; one of a card stays pending until its invoice is paid |
 | `DELETE /finance/transfers/{id}?version=` | removes every entry |
 | `POST /finance/pairs` | links two entries that exist |
 | `POST /finance/missing-sides` | creates the other side of an entry and links it, by `action_id` |

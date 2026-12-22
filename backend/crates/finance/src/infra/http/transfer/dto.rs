@@ -36,11 +36,11 @@ impl From<TransferSide> for TransferSideDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed. version is of the whole transfer, not of its entries"
+    description = "sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed. version is a text of the whole transfer, to be sent back as it came"
 )]
 pub struct TransferDto {
     id: Uuid,
-    version: i32,
+    version: String,
     sender: Option<TransferSideDto>,
     receiver: TransferSideDto,
     expense: Option<TransferSideDto>,
@@ -209,10 +209,10 @@ impl From<ChangedTransferSideBody> for ChangedSide {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole form: a field that is empty goes as null, and leaving it out is refused. date, amount and status go to every entry; sender and expense are null exactly when they are null in the transfer. The books never change"
+    description = "The whole form: a field that is empty goes as null, and leaving it out is refused. date, amount and status go to every entry, but one of a card stays pending until its invoice is paid; sender and expense are null exactly when they are null in the transfer. The books never change"
 )]
 pub struct UpdateTransferBody {
-    version: i32,
+    version: String,
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     date: Date,
@@ -246,7 +246,7 @@ impl UpdateTransferBody {
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct TransferVersionQuery {
-    pub version: i32,
+    pub version: String,
 }
 
 #[derive(Deserialize, ToSchema)]

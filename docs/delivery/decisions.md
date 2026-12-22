@@ -245,6 +245,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - "Desfazer par" on it separates only the personal side: the expense and the contribution of the company stay together.
   - Pairing keeps the date and also the status of each side until someone edits the transfer. It accepts an entry of a card, a charge or a loan, as criterion 67 lists only the groups; then changing or removing the transfer waits for the pair to be undone.
   - A new transfer never uses a card: its method is Transferência, and Outro in an expense paid with personal money, because the form does not ask. A purchase on the personal card is entered in the PF and paired.
+  - When a transfer with an entry of a card becomes Efetivado, that entry stays Aguardando: only its invoice settles it.
   - A withdrawal paired with any other book counts as paired, not only with the one chosen on the screen. If the person cannot open that book, nothing of it appears.
   - Up to 20 suggestions per entry, nearest date first.
 

@@ -60,8 +60,11 @@ impl Transfer {
             .flatten()
     }
 
-    pub fn version(&self) -> i32 {
-        self.entries().map(Entry::version).sum()
+    pub fn version(&self) -> String {
+        self.entries()
+            .map(|entry| format!("{}.{}", entry.id().simple(), entry.version()))
+            .collect::<Vec<_>>()
+            .join("-")
     }
 
     pub fn is_controlled_elsewhere(&self) -> bool {
@@ -98,13 +101,19 @@ mod tests {
         let transfer = Transfer::restore(id, both).unwrap();
         assert_eq!(transfer.sender(), Some(&sender));
         assert_eq!(transfer.receiver(), &receiver);
-        assert_eq!((transfer.expense(), transfer.version()), (None, 2));
+        assert_eq!(transfer.expense(), None);
+        let version = transfer.version();
 
         let all = vec![sender.clone(), receiver.clone(), expense.clone()];
         let transfer = Transfer::restore(id, all).unwrap();
         assert_eq!(transfer.expense(), Some(&expense));
         assert_eq!(transfer.sender(), Some(&sender));
-        assert_eq!(transfer.version(), 3);
+        assert_ne!(transfer.version(), version);
+        let other = entry(&personal, EntryGroup::Expense);
+        assert_eq!(other.version(), sender.version());
+        let swapped = vec![other, receiver.clone(), expense.clone()];
+        let swapped = Transfer::restore(id, swapped).unwrap();
+        assert_ne!(swapped.version(), transfer.version());
 
         for broken in [
             vec![],

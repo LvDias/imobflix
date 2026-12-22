@@ -6,7 +6,7 @@ use crate::application::entry_batch::EntryBatch;
 
 pub struct RemoveTransferRequest {
     pub id: Uuid,
-    pub version: i32,
+    pub version: String,
 }
 
 pub struct RemoveTransferResponse {
@@ -29,7 +29,7 @@ impl RemoveTransferUseCase {
     ) -> Result<RemoveTransferResponse, UseCaseError> {
         let (transfer, books) = self
             .desk
-            .find_to_change(actor, request.id, request.version)
+            .find_to_change(actor, request.id, &request.version)
             .await?;
         ensure_controlled_here(&transfer)?;
         let data = self.desk.details(actor, &transfer, &books).await?;
@@ -60,21 +60,21 @@ mod tests {
             scene.personal_money(None).await,
             scene.personal_money(Some(sender)).await,
         ] {
-            let request = |version| RemoveTransferRequest {
+            let request = |version: &str| RemoveTransferRequest {
                 id: transfer.id,
-                version,
+                version: version.into(),
             };
-            let stale = use_case.handle(&scene.owner, request(1)).await;
+            let stale = use_case.handle(&scene.owner, request("1")).await;
             assert_eq!(code(stale), Some("conflict"));
-            let outsider = use_case.handle(&scene.outsider, request(transfer.version));
+            let outsider = use_case.handle(&scene.outsider, request(&transfer.version));
             assert_eq!(status(outsider.await), 404);
             if transfer.sender.is_some() {
-                let one_book = use_case.handle(&scene.company_member, request(transfer.version));
+                let one_book = use_case.handle(&scene.company_member, request(&transfer.version));
                 assert_eq!(status(one_book.await), 403);
             }
-            let removed = use_case.handle(&scene.owner, request(transfer.version));
+            let removed = use_case.handle(&scene.owner, request(&transfer.version));
             assert_eq!(removed.await.unwrap().data, transfer);
-            let again = use_case.handle(&scene.owner, request(transfer.version));
+            let again = use_case.handle(&scene.owner, request(&transfer.version));
             assert_eq!(status(again.await), 404);
         }
         assert!(scene.entries.entries().is_empty());

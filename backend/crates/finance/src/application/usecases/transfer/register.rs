@@ -84,7 +84,7 @@ mod tests {
         let sender = transfer.sender.unwrap();
         assert_eq!(sender.book.name(), "Empresa");
         assert_eq!(transfer.receiver.book.name(), "Pessoal");
-        assert_eq!((transfer.expense, transfer.version), (None, 2));
+        assert_eq!(transfer.expense, None);
         let [sent, received] = [sender.entry.entry, transfer.receiver.entry.entry];
         assert_eq!(sent.group(), EntryGroup::Withdrawal);
         assert_eq!(received.group(), EntryGroup::Income);

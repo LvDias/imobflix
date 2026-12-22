@@ -121,7 +121,7 @@ async fn a_transfer_is_registered_read_changed_and_removed_as_one(pool: PgPool) 
     let body = scene.transfer();
     let transfer = scene.created("/transfers", body.clone()).await;
     assert_eq!(scene.created("/transfers", body).await, transfer);
-    assert_eq!(transfer["version"], 2);
+    let version = transfer["version"].as_str().unwrap();
     assert_eq!(transfer["expense"], Value::Null);
     assert_eq!(transfer["sender"]["book"]["name"], "Empresa");
     assert_eq!(transfer["receiver"]["book"]["name"], "Pessoal");
@@ -136,7 +136,7 @@ async fn a_transfer_is_registered_read_changed_and_removed_as_one(pool: PgPool) 
     assert_eq!(read, (200, json!({ "data": transfer })));
 
     let mut change = json!({
-        "version": 2,
+        "version": version,
         "date": "2026-02-01",
         "amount": 400_000,
         "status": "pending",
@@ -161,12 +161,14 @@ async fn a_transfer_is_registered_read_changed_and_removed_as_one(pool: PgPool) 
     let (status, _) = scene.send(&scene.ana, "PUT", &uri, change).await;
     assert_eq!(status, 422);
 
+    let stale = format!("?version={version}");
+    let current = format!("?version={}", saved["data"]["version"].as_str().unwrap());
     for (who, query, expected) in [
         (&scene.ana, "", 422),
-        (&scene.ana, "?version=2", 409),
-        (&scene.bia, "?version=4", 403),
-        (&scene.ana, "?version=4", 200),
-        (&scene.ana, "?version=4", 404),
+        (&scene.ana, stale.as_str(), 409),
+        (&scene.bia, current.as_str(), 403),
+        (&scene.ana, current.as_str(), 200),
+        (&scene.ana, current.as_str(), 404),
     ] {
         let uri = format!("{uri}{query}");
         let (status, _) = scene.send(who, "DELETE", &uri, Value::Null).await;
@@ -300,7 +302,8 @@ async fn personal_money_waits_in_the_reconciliation_until_it_is_paired_and_undon
     assert_eq!(other["transfer_id"], paired["id"]);
     assert_eq!(other["transfer_version"], paired["version"]);
     assert_eq!(other["book"]["name"], "Pessoal");
-    let undo = format!("{}/pair?version={}", uri(&paired), paired["version"]);
+    let version = paired["version"].as_str().unwrap();
+    let undo = format!("{}/pair?version={version}", uri(&paired));
     let (status, _) = scene.send(&scene.ana, "DELETE", &undo, Value::Null).await;
     assert_eq!(status, 200);
 

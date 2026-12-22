@@ -43,7 +43,7 @@ impl TryFrom<ReconciliationQuery> for GetReconciliationRequest {
 )]
 struct ReconciliationCounterpartDto {
     transfer_id: Uuid,
-    transfer_version: i32,
+    transfer_version: String,
     book: EntryReferenceDto,
     entry: EntryDto,
 }

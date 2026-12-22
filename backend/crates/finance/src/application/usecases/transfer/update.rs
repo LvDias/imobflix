@@ -15,7 +15,7 @@ pub struct ChangedSide {
 
 pub struct UpdateTransferRequest {
     pub id: Uuid,
-    pub version: i32,
+    pub version: String,
     pub date: Date,
     pub amount: Amount,
     pub status: EntryStatus,
@@ -44,7 +44,7 @@ impl UpdateTransferUseCase {
     ) -> Result<UpdateTransferResponse, UseCaseError> {
         let (transfer, _) = self
             .desk
-            .find_to_change(actor, request.id, request.version)
+            .find_to_change(actor, request.id, &request.version)
             .await?;
         ensure_controlled_here(&transfer)?;
         let receiver_groups: &[EntryGroup] = if transfer.expense().is_some() {
@@ -83,10 +83,17 @@ impl UpdateTransferUseCase {
                     ));
                 }
             };
+            let waits_for_its_invoice =
+                entry.data().card_id.is_some() && request.status == EntryStatus::Settled;
+            let status = if waits_for_its_invoice {
+                EntryStatus::Pending
+            } else {
+                request.status
+            };
             let data = EntryData {
                 date: request.date,
                 amount: request.amount,
-                status: request.status,
+                status,
                 description: side.description,
                 category_id: side.fields.category_id,
                 subcategory_id: side.fields.subcategory_id,
@@ -148,7 +155,7 @@ mod tests {
     fn request(transfer: &TransferDetails) -> UpdateTransferRequest {
         UpdateTransferRequest {
             id: transfer.id,
-            version: transfer.version,
+            version: transfer.version.clone(),
             date: date!(2026 - 02 - 01),
             amount: cents(777),
             status: EntryStatus::Pending,
@@ -176,7 +183,7 @@ mod tests {
                 ..request(&transfer)
             };
             let saved = use_case.handle(&scene.owner, request).await.unwrap().data;
-            assert_eq!(saved.version, transfer.version + count);
+            assert_ne!(saved.version, transfer.version);
             let mut entries = scene.entries.entries();
             entries.retain(|entry| entry.data().transfer_id == Some(transfer.id));
             assert_eq!(entries.len(), usize::try_from(count).unwrap());
@@ -212,7 +219,7 @@ mod tests {
         let use_case = UpdateTransferUseCase::new(scene.desk.clone());
         let transfer = scene.transfer().await;
         let stale = UpdateTransferRequest {
-            version: 1,
+            version: "1".into(),
             ..request(&transfer)
         };
         let refused = use_case.handle(&scene.owner, stale).await;
@@ -251,13 +258,22 @@ mod tests {
             (charge, Some("refused")),
         ] {
             let sent = scene.store(&scene.personal, data).await;
-            let data = scene.company.entry(EntryGroup::Contribution);
+            let data = EntryData {
+                status: EntryStatus::Settled,
+                ..scene.company.entry(EntryGroup::Contribution)
+            };
             let received = scene.store(&scene.company, data).await;
             let entries = [chosen(&sent), chosen(&received)];
             let paired = pair.handle(&scene.owner, PairEntriesRequest { entries });
             let transfer = paired.await.unwrap().data;
-            let result = use_case.handle(&scene.owner, request(&transfer)).await;
+            let settled = UpdateTransferRequest {
+                status: EntryStatus::Settled,
+                ..request(&transfer)
+            };
+            let result = use_case.handle(&scene.owner, settled).await;
             assert_eq!(code(result), expected);
+            let received = scene.stored(received.id()).unwrap();
+            assert_eq!(received.data().status, EntryStatus::Settled);
         }
         let entries = scene.entries.entries();
         let card = entries
@@ -266,5 +282,6 @@ mod tests {
             .unwrap();
         assert_eq!(card.data().payment_method, PaymentMethod::CreditCard);
         assert_eq!(card.data().amount.cents(), 777);
+        assert_eq!(card.data().status, EntryStatus::Pending);
     }
 }

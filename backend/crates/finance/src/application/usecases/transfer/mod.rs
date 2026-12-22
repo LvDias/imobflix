@@ -54,7 +54,7 @@ pub struct TransferSide {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferDetails {
     pub id: Uuid,
-    pub version: i32,
+    pub version: String,
     pub sender: Option<TransferSide>,
     pub receiver: TransferSide,
     pub expense: Option<TransferSide>,
@@ -188,7 +188,7 @@ impl TransferDesk {
         &self,
         actor: &Actor,
         id: Uuid,
-        version: i32,
+        version: &str,
     ) -> Result<(Transfer, Vec<Book>), UseCaseError> {
         let (transfer, books) = self.find(actor, id).await?;
         if transfer.version() != version {
