@@ -4,6 +4,7 @@ mod closing;
 mod contact;
 mod contact_document;
 mod deal;
+mod erasure;
 mod follow_up;
 mod label;
 mod lead;
@@ -35,6 +36,7 @@ impl OpenApi for ApiDoc {
             .merge_from(closing::ApiDoc::openapi())
             .merge_from(lead_form::ApiDoc::openapi())
             .merge_from(privacy::ApiDoc::openapi())
+            .merge_from(erasure::ApiDoc::openapi())
             .merge_from(owner_notice::ApiDoc::openapi())
             .merge_from(ownership::ApiDoc::openapi())
     }
@@ -54,6 +56,7 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(closing::router(context))
         .merge(lead_form::router(context))
         .merge(privacy::router(context))
+        .merge(erasure::router(context))
         .merge(owner_notice::router(context))
         .merge(ownership::router(context))
 }

@@ -25,6 +25,8 @@ use crate::enterprise::value_objects::retention;
 
 const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
+const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
+
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
     encryption: Encryption,
@@ -532,6 +534,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
 
+        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+            return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
+        }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
         let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids).await?;
         if let Some(closed_on) = closed_on

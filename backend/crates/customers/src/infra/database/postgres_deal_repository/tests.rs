@@ -412,6 +412,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
         members: Arc::new(members),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };

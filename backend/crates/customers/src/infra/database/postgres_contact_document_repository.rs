@@ -288,7 +288,9 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
     ) -> Result<Vec<String>, UseCaseError> {
         Ok(sqlx::query_scalar(
             "SELECT storage_key FROM customers.contact_documents \
-             WHERE workspace_id = $1 AND storage_key = ANY ($2) AND deleted_at IS NULL",
+             WHERE workspace_id = $1 AND storage_key = ANY ($2) AND deleted_at IS NULL \
+             UNION ALL SELECT attachment_key FROM customers.erasure_requests \
+             WHERE workspace_id = $1 AND attachment_key = ANY ($2)",
         )
         .bind(workspace_id)
         .bind(keys)

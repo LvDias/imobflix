@@ -25,6 +25,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage,

@@ -1,3 +1,4 @@
+mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
 
@@ -221,6 +222,30 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/contacts/{id}/ownership-requests",
             at("/api/contacts/{id}/ownership-requests", contact),
             json!({ "reason": "x" }),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/erasure-requests",
+            at("/api/contacts/{id}/erasure-requests", contact),
+            json!({}),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/contest",
+            at("/api/erasure-requests/{id}/contest", request),
+            json!({ "reason": "x" }),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/attachment",
+            at("/api/erasure-requests/{id}/attachment", request),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/cancel",
+            at("/api/erasure-requests/{id}/cancel", request),
+            none.clone(),
         ),
         (
             "POST",
@@ -641,9 +666,14 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
         let error = &answer.1["error"];
         let is_refused = match (answer.0, method) {
             (200, "GET") => answer.1["data"] == json!([]),
-            (403, _) => ["/anonymize", "/exports", "/assignee", "/ownership-review"]
-                .iter()
-                .any(|end| route.ends_with(end)),
+            (403, _) => {
+                let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
+                let manager_only = ["/erasure-requests", "/attachment"];
+                ends.iter()
+                    .chain(&manager_only)
+                    .any(|end| route.ends_with(end))
+                    || *route == *"/api/erasure-requests/{id}/cancel"
+            }
             (422, _) => ["contact_id", "deal_id"].contains(&error["field"].as_str().unwrap()),
             (status, _) => status == 404,
         };

@@ -345,9 +345,11 @@ async fn a_merge_by_the_agency_keeps_what_was_lost_and_anonymizing_erases_it(poo
             .len(),
         2
     );
-    let name = json!({ "name": "Fica" });
-    let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/anonymize"), name).await;
-    assert!(status < 300, "{status} {answer}");
+    let fields: [(&str, &[u8]); 2] = [("reason", b"x"), ("current_password", PASSWORD.as_bytes())];
+    let (status, answer) =
+        super::erasure_requests::ask_to_erase(&router, &of_ana, kept, &fields).await;
+    assert_eq!(status, 201, "{answer}");
+    super::erasure_requests::days_later(&pool, 6).await;
     assert_eq!(readable_previous(&pool).await, 0);
     let told = notices(&router, &of_bia).await;
     assert!(
