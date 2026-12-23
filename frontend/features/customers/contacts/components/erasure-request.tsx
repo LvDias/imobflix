@@ -48,12 +48,12 @@ export function ErasureDetails({ request }: Props) {
       <p>
         <MemberName id={request.requested_by_id} /> pediu em {day(request.created_at)}.
       </p>
-      {request.reason && <p className="whitespace-pre-wrap">Motivo: {request.reason}</p>}
       {request.status === "open" ? (
         <ErasureStatus request={request} isBroker={reader.id === request.broker_id} />
       ) : (
         <Ending request={request} />
       )}
+      {request.reason && <p className="whitespace-pre-wrap">Motivo: {request.reason}</p>}
       {request.contest_reason && (
         <p className="whitespace-pre-wrap">Motivo da contestação: {request.contest_reason}</p>
       )}

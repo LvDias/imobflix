@@ -143,9 +143,10 @@ function AskForm({
     defaultValues: { reason: "", file: null, current_password: "" },
   });
   const { errors, isDirty, isSubmitting } = form.formState;
-  const password = useWatch({ control: form.control, name: "current_password" });
+  const [password, file] = useWatch({ control: form.control, name: ["current_password", "file"] });
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
+  const afterTerm = contest_until ? "dessa data" : "do prazo";
 
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
     setFailure(undefined);
@@ -211,7 +212,9 @@ function AskForm({
                 : "tem um prazo para contestar. A data aparece assim que você enviar."}
             </p>
             <p>
-              Se não houver contestação, os dados são apagados depois {contest_until ? "dessa data" : "do prazo"}.{" "}
+              {file
+                ? `Com o pedido escrito, os dados são apagados depois ${afterTerm}, mesmo se houver contestação.`
+                : `Se não houver contestação, os dados são apagados depois ${afterTerm}.`}{" "}
               <strong className="font-semibold">Não dá para desfazer.</strong>
             </p>
             <p>Até lá, o cadastro não pode ser unido nem removido.</p>

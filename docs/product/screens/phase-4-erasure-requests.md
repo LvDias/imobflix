@@ -48,7 +48,7 @@ With an open request for the same item, the button is not there: the notice of s
 2. What will be erased. Whole customer: the lists "Apaga de vez" and "Continua" and the deals with other people, the same as in "Anonimizar". One item: "Apaga de vez: {o que} de {cliente}. O resto do cadastro continua."
 3. `Alert`, neutral:
    - "**Nada é apagado agora.** {nome}, que trouxe o cliente, recebe um aviso e pode contestar até o fim do dia {data}."
-   - "Se não houver contestação, os dados são apagados depois dessa data. **Não dá para desfazer.**"
+   - "Se não houver contestação, os dados são apagados depois dessa data. **Não dá para desfazer.**" With a file chosen, since contesting no longer stops it: "Com o pedido escrito, os dados são apagados depois dessa data, mesmo se houver contestação. **Não dá para desfazer.**"
    - "Até lá, o cadastro não pode ser unido nem removido."
    - Without the date (a customer that is no longer of a broker): "…e tem um prazo para contestar. A data aparece assim que você enviar." and "…são apagados depois do prazo."
 4. `Textarea` "Motivo", required, up to 500. Help: "{nome} lê o motivo. Não escreva CPF, telefone ou renda do cliente." Error: "Diga por que os dados serão apagados."
@@ -73,7 +73,7 @@ With an open request for the same item, the button is not there: the notice of s
 
 One per open request, at the top of the record, below the name and above the first section, so that a term is not missed. For owner, admin and the broker. `Alert` (`role="note"`), icon `CalendarClock`, `h2` "Pedido para apagar {o que}". Warning tone only when the reader can contest or attach and there is a term; neutral otherwise.
 
-First line, always: "{quem pediu} pediu em 23/12/2026." and "Motivo: {texto}", plain text, whole, line breaks kept.
+First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below, so that a long reason never pushes the date and the button away. Last, "Motivo: {texto}", plain text, whole, line breaks kept.
 
 | Situation | Broker | Owner, admin |
 |---|---|---|
@@ -85,7 +85,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." and "Motivo: {texto}", p
 | **F.** Open, with the term over and nothing left to do | "O prazo terminou. Os dados serão apagados em breve." | the same |
 
 - E comes before the others. F: open, no `can_contest`, and `contest_until` before today, with either no contest or the document attached. If `attach_until` is over without the document: "O prazo para anexar terminou. O pedido vai ser encerrado, e nada será apagado."
-- "Motivo da contestação: {texto}" after the sentence of C and D.
+- "Motivo da contestação: {texto}" after "Motivo".
 - To the broker, in A: "Se você concorda, não precisa fazer nada. Você continua atendendo o cliente normalmente."
 
 | Button | When | |

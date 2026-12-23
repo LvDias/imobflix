@@ -56,7 +56,7 @@ it("says at the top of the record what will be erased and until when, one notice
   open();
   const whole = await notice("Pedido para apagar todos os dados do cliente");
   await waitFor(() => expect(whole).toHaveTextContent("Ana Exemplo pediu em 29/12/2026."));
-  expect(whole).toHaveTextContent("Motivo: Pediu por e-mail");
+  expect(whole).toHaveTextContent(/pediu em .* contestar até o fim do dia .*Motivo: Pediu por e-mail/);
   await waitFor(() => expect(whole).toHaveTextContent("Você pode contestar até o fim do dia 03/01/2027."));
   const one = await notice("Pedido para apagar RG");
   expect(one).toHaveTextContent("a partir de 22/12/2031");

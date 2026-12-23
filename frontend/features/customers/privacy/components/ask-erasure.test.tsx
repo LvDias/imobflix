@@ -130,7 +130,11 @@ it.each(["fallen", "cancelled"] as const)("requires the document after a contest
   await press("Enviar pedido");
   expect(await screen.findByText("Escolha o arquivo.")).toBeInTheDocument();
   expect(sent).toEqual([]);
+  const send = screen.getByRole("button", { name: "Enviar pedido" });
+  expect(send).toHaveAccessibleDescription(/Se não houver contestação, os dados são apagados depois dessa data/);
   await userEvent.upload(screen.getByLabelText("Arquivo"), new File(["%PDF"], "pedido.pdf", { type: "application/pdf" }));
+  expect(send).toHaveAccessibleDescription(/apagados depois dessa data, mesmo se houver contestação. Não dá para desfazer/);
+  expect(send).not.toHaveAccessibleDescription(/Se não houver contestação/);
   await press("Enviar pedido");
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toContain('name="file"');
