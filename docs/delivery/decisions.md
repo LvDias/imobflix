@@ -327,6 +327,19 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 - Approved by the Maestro on 2026-12-23. `shared_kernel::outbox::publish_all` and `write_entries` insert many rows in one statement, instead of one per row: 5.000 lines of a statement kept the bank account locked during 10.000 statements. Same transaction, events, order and errors. Only when two rows break different rules at once may the other error be the one shown.
 
+### Statement import (3B9), all reversible. backend-dev.
+
+- No new dependency: OFX and CSV are read by two small readers in `finance`. The OFX one knows only a few tags and refuses every `<!` declaration, so there is no DTD or entity to expand.
+- The 5.000 lines are transactions (OFX) or rows (CSV, without the header), not lines of text of the file.
+- A CSV file is sent twice: without columns, only to read its first lines, and then with them. Keeping it in between would store the file (criterion 77).
+- A card invoice, more than one bank account in the same file and a file cut in the middle are refused whole.
+- "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
+- "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
+- The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
+- Confirming deletes the preview at once. The lines left out need the file again.
+- Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.
+- The preview comes whole, without pages: the screen adds up and changes lines of every page.
+
 ### Finance results screens (3W3), all reversible. frontend-dev.
 
 - In the statement of the year, "Saldo do mês" reads "Saldo do ano" and "Saldo acumulado" is the last line, "Saldo no fim do ano": in a whole year the two are the same number.

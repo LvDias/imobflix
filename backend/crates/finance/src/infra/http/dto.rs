@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
-    BookKind, BudgetStatus, EntryGroup, EntryStatus, Frequency, MissingTarget, OpeningSource,
-    OriginKind, PaymentMethod, Risk,
+    BookKind, BudgetStatus, EntryGroup, EntryStatus, Frequency, LineSituation, MissingTarget,
+    OpeningSource, OriginKind, PaymentMethod, Risk, StatementFormat,
 };
 
 macro_rules! option_dto {
@@ -109,6 +109,17 @@ option_dto!(
     }
 );
 
+option_dto!(StatementFormatDto, StatementFormat { Ofx, Csv });
+option_dto!(
+    LineSituationDto,
+    LineSituation {
+        New,
+        AlreadyImported,
+        Similar,
+        Error
+    }
+);
+
 time::serde::format_description!(pub business_date, Date, "[year]-[month]-[day]");
 
 #[cfg(test)]
@@ -142,6 +153,8 @@ mod tests {
             FrequencyDto, Frequency;
             EntryOriginDto, OriginKind;
             OpeningSourceDto, OpeningSource;
+            StatementFormatDto, StatementFormat;
+            LineSituationDto, LineSituation;
         );
     }
 

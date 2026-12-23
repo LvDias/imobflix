@@ -8,7 +8,9 @@ use crate::application::ports::ChargeMailer;
 use crate::application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
+use crate::application::usecases::statement_import::clean_up::CleanUpStatementImportsUseCase;
 use crate::context::FinanceContext;
+use crate::infra::database::PostgresStatementImportRepository;
 
 const INTERVAL: Duration = Duration::from_secs(300);
 
@@ -43,4 +45,16 @@ async fn run_once(notices: &SendChargeNoticesUseCase) -> Result<(), UseCaseError
         }
     }
     Ok(())
+}
+
+pub async fn clean_up(context: FinanceContext) {
+    let cleanup = CleanUpStatementImportsUseCase::new(Arc::new(
+        PostgresStatementImportRepository::new(context.pool),
+    ));
+    loop {
+        if let Err(error) = cleanup.handle(clock::now()).await {
+            tracing::error!(%error, "expired statement previews were not deleted, will retry");
+        }
+        sleep(INTERVAL).await;
+    }
 }

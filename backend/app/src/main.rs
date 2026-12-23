@@ -95,6 +95,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(auth::clean_up(auth.clone()));
     tokio::spawn(customers::clean_up(customers.clone()));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
+    tokio::spawn(finance::clean_up(finance.clone()));
     tokio::spawn(finance::send_charge_notices(
         finance,
         Arc::new(charge_mailer),

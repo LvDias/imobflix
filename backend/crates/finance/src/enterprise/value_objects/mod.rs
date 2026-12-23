@@ -11,6 +11,7 @@ mod monthly_rate;
 mod opening_source;
 mod percentage;
 mod starting_categories;
+mod statement_options;
 pub mod text;
 
 pub use amount::Amount;
@@ -29,3 +30,4 @@ pub use monthly_rate::{MonthlyRate, interest_on};
 pub use opening_source::OpeningSource;
 pub use percentage::cut_percentage;
 pub use starting_categories::{StartingCategory, starting_categories};
+pub use statement_options::{LineSituation, StatementFormat};

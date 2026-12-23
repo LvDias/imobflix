@@ -1649,6 +1649,8 @@ async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
         "SELECT id FROM finance.accounts FOR SHARE",
         "SELECT id FROM finance.cards FOR SHARE",
         "SELECT id FROM finance.transfers FOR UPDATE",
+        "SELECT id FROM finance.accounts FOR UPDATE",
+        "DELETE FROM finance.statement_imports",
         "DELETE FROM finance.book_access",
     ] {
         let allowed = sqlx::raw_sql(statement).execute(&app).await;
@@ -1691,7 +1693,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 77, "{visited}");
+    assert!(visited >= 80, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]

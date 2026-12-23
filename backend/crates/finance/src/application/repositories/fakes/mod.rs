@@ -10,6 +10,7 @@ mod in_memory_net_worth_repository;
 mod in_memory_position_repository;
 mod in_memory_report_repository;
 mod in_memory_reserve_repository;
+mod in_memory_statement_import_repository;
 mod in_memory_transfer_repository;
 
 pub use in_memory_book_repository::InMemoryBookRepository;
@@ -23,4 +24,5 @@ pub use in_memory_net_worth_repository::InMemoryNetWorthRepository;
 pub use in_memory_position_repository::InMemoryPositionRepository;
 pub use in_memory_report_repository::InMemoryReportRepository;
 pub use in_memory_reserve_repository::InMemoryReserveRepository;
+pub use in_memory_statement_import_repository::InMemoryStatementImportRepository;
 pub use in_memory_transfer_repository::InMemoryTransferRepository;
