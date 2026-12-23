@@ -8,7 +8,7 @@ Answer "how did this month go, and the year?" as a statement the broker can chec
 
 ## Content, in order
 
-1. `FinanceHeader` with month and year; `h1` "Resumo". Actions: "Novo lançamento" (primary) and "Mais ações", the same as in `phase-3-entries.md`. Both are links that open Lançamentos with the sheet already open.
+1. `FinanceHeader` with month and year; `h1` "Resumo". Actions: "Novo lançamento" (primary), "Importar extrato" and "Mais ações", the same as in `phase-3-entries.md`. The first and the last are links that open Lançamentos with the sheet already open.
 2. **Statement "Dezembro de 2026"** (`Statement`): the lines add up from top to bottom.
 
 | Line | Note |
@@ -39,7 +39,7 @@ Answer "how did this month go, and the year?" as a statement the broker can chec
 
 - **Loading:** 9 skeleton lines per statement, chart block, 5 category lines.
 - **Empty month:** the statement shows zeros (the accumulated balance still matters). In place of the categories: "Nenhum gasto neste mês."
-- **Empty book (no entry ever):** above the statement, "Este livro ainda está vazio", "Registre o primeiro lançamento ou importe o extrato do banco.", buttons "Novo lançamento" and "Importar extrato". The chart is not rendered.
+- **Empty book (no entry ever):** above the statement, "Este livro ainda está vazio", "Registre o primeiro lançamento ou importe o extrato do banco, em OFX ou CSV.", buttons "Novo lançamento" and "Importar extrato". The chart is not rendered.
 - **Error:** per block: "Não foi possível carregar o resumo."
 
 ## Screen readers

@@ -9,6 +9,7 @@ import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Account } from "../../shared/api/use-catalog";
 import { bookLabel } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
+import { ImportLink } from "../../shared/components/import-link";
 import { RecordForm } from "../../shared/components/record-form";
 import { RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { removeAccount, saveAccount } from "../api/records";
@@ -32,14 +33,17 @@ export function AccountsSection({ book, headingRef }: Props) {
     >
       {({ accounts, ids_with_entries }) => (
         <div className="space-y-4">
-          <RecordSheet {...sheet} trigger={<NewButton>Nova conta bancária</NewButton>} title="Nova conta bancária">
-            {(close) => <AccountForm book={book} headingRef={headingRef} onClose={close} />}
-          </RecordSheet>
+          <div className="flex flex-wrap gap-2">
+            <RecordSheet {...sheet} trigger={<NewButton>Nova conta bancária</NewButton>} title="Nova conta bancária">
+              {(close) => <AccountForm book={book} headingRef={headingRef} onClose={close} />}
+            </RecordSheet>
+            {accounts.length > 0 && <ImportLink className="h-11 max-md:w-full md:h-9" />}
+          </div>
           {accounts.length === 0 && (
             <EmptyState
               icon={WalletCards}
               title="Nenhuma conta bancária"
-              description="Cadastre as contas que você usa para lançar e importar extratos."
+              description="Cadastre a conta do seu banco. Depois, você pode importar o extrato dela, em OFX ou CSV."
             />
           )}
           {accounts.length > 0 && (

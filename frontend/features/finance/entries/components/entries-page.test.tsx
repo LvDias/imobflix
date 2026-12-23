@@ -143,10 +143,17 @@ describe("list", () => {
   it("tells an empty month from a filter with nothing", async () => {
     scene.entries = [];
     scene.totals = {};
-    openEntries();
+    openEntries("?livro=empresa&ano=2026&mes=12");
     expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
+    for (const name of ["Importar extrato, OFX ou CSV", "Importar extrato"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        "/financeiro/importar?livro=empresa&ano=2026&mes=12",
+      );
+    }
     await userEvent.type(screen.getByRole("searchbox", { name: "Buscar" }), "x{Enter}");
     expect(await screen.findByText("Nenhum lançamento com esses filtros")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Importar extrato" })).not.toBeInTheDocument();
     await press("Limpar filtros");
     expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveFocus();

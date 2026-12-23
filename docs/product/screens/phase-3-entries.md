@@ -10,7 +10,8 @@ Record money in seconds on the phone, and find any entry later.
 
 - `FinanceHeader` with month; `h1` "Lançamentos".
 - **"Novo lançamento"**: at 360 px, a fixed button with icon `Plus` and text at the bottom right, above the bottom bar (48 px high, 16 px from the edges); from md, in the header. The page keeps enough bottom padding and `scroll-padding` so that it never covers a row or the focus. Resumo has it too.
-- **"Mais ações"** (`variant="outline"`) opens a small sheet with rows: "Transferência entre livros", "Gasto pago com dinheiro pessoal" (PJ books only), "Importar extrato".
+- **"Importar extrato"** (`variant="outline"`, link to `/financeiro/importar` that keeps the book), before "Mais ações" and also in Resumo. From md, "Importar extrato (OFX ou CSV)" on one line; below md, "OFX ou CSV" is a second line inside the button, which shares the line with "Mais ações", half each at 360 px. Accessible name: "Importar extrato, OFX ou CSV". It does not depend on the data: it is there while loading and on error.
+- **"Mais ações"** (`variant="outline"`) opens a small sheet with rows: "Transferência entre livros", "Gasto pago com dinheiro pessoal" (PJ books only), "Importar extrato", with "Arquivo OFX ou CSV do banco" below it.
 
 ### Filters
 
@@ -112,7 +113,7 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 ## States
 
 - **Loading:** 8 skeleton rows.
-- **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu.", button "Novo lançamento".
+- **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu ou importe o extrato do banco, em OFX ou CSV.", buttons "Novo lançamento" and "Importar extrato", both `outline`. With a filter, no import.
 - **Nothing with these filters:** "Nenhum lançamento com esses filtros", button "Limpar filtros".
 - **No category in the book:** in the sheet, "Este livro ainda não tem categorias de {grupo}." with a link to Ajustes.
 - **Error:** "Não foi possível carregar os lançamentos."

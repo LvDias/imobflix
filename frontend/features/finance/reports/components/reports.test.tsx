@@ -173,6 +173,10 @@ describe("OverviewPage", () => {
     const address = "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&novo=";
     expect(await screen.findByRole("link", { name: "Novo lançamento" })).toHaveAttribute("href", `${address}1`);
     expect(screen.getByRole("link", { name: "Mais ações" })).toHaveAttribute("href", `${address}acoes`);
+    expect(screen.getByRole("link", { name: "Importar extrato, OFX ou CSV" })).toHaveAttribute(
+      "href",
+      "/financeiro/importar?livro=empresa&ano=2026&mes=9",
+    );
   });
 
   it("keeps the statement of a book without entries and offers how to start", async () => {

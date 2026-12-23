@@ -11,6 +11,7 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { floatingAction, underFloatingAction } from "../../shared/components/floating-action";
+import { HeaderImportLink, ImportLink } from "../../shared/components/import-link";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { periodLabel, type Period } from "../../shared/periods";
 import { entriesPerPage, useEntries } from "../api/entries";
@@ -28,10 +29,11 @@ export function EntriesPage() {
       title="Lançamentos"
       period={filters.comissao ? undefined : "month-or-year"}
       actions={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <HeaderImportLink />
           <Button
             variant="outline"
-            className="h-11 max-md:w-full md:h-9"
+            className="h-11 max-md:flex-1 md:h-9"
             onClick={(event) => sheets.showFrom(event.currentTarget, { kind: "more" })}
           >
             Mais ações
@@ -131,15 +133,18 @@ function Entries({
                 <EmptyState
                   icon={ReceiptText}
                   title={`Nenhum lançamento em ${periodLabel(period)}`}
-                  description="Registre o que entrou e o que saiu."
+                  description="Registre o que entrou e o que saiu ou importe o extrato do banco, em OFX ou CSV."
                   action={
-                    <Button
-                      variant="outline"
-                      className="h-11 md:h-9"
-                      onClick={(event) => showFrom(event.currentTarget, { kind: "new" })}
-                    >
-                      Novo lançamento
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-11 md:h-9"
+                        onClick={(event) => showFrom(event.currentTarget, { kind: "new" })}
+                      >
+                        Novo lançamento
+                      </Button>
+                      <ImportLink />
+                    </div>
                   }
                 />
               );

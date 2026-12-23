@@ -397,10 +397,15 @@ describe("accounts and cards", () => {
         return refuse(404, "not_found");
       }),
     );
+    expect(await screen.findByRole("link", { name: "Importar extrato" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/financeiro\/importar\?livro=empresa/),
+    );
     await press("Conta Exemplo");
     await save();
     expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhuma conta bancária")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Importar extrato" })).not.toBeInTheDocument();
   });
 });
 
