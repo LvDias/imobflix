@@ -388,9 +388,11 @@ describe("accepting", () => {
     ["Aceitar", "on opening", true],
     ["Aceitar", "while open", false],
     ["Recusar", "while open", false],
+    ["Cancelar pedido", "while open", false],
   ])("%s says that the request is over when it goes away %s", async (button, _, before) => {
     team("caio");
-    origin = { ...ofCaio, open_request: toAnswer };
+    const can = { can_answer: button !== "Cancelar pedido", can_cancel: button === "Cancelar pedido" };
+    origin = { ...ofCaio, open_request: { ...toAnswer, ...can } };
     openRecord(broker);
     await screen.findByRole("button", { name: button });
     const end = () => void (origin = { ...origin, open_request: null });
