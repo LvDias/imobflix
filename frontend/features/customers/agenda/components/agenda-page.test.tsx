@@ -55,15 +55,18 @@ describe("AgendaPage", () => {
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
   });
 
-  it("brings late and today whole, and next in pages of 20 with the focus on the first new one", async () => {
-    rows = [
-      ...Array.from({ length: 101 }, (_, index) => followUp(`velho-${index}`, -2)),
-      ...Array.from({ length: 25 }, (_, index) => followUp(`novo-${index}`, 3)),
-    ];
+  it("brings late and today whole", async () => {
+    rows = Array.from({ length: 101 }, (_, index) => followUp(`velho-${index}`, -2));
     serveFollowUps(() => rows);
     open();
     expect(within(await group("Atrasados (101)")).getAllByRole("listitem")).toHaveLength(101);
     expect(screen.getByText("Nada para hoje.")).toBeInTheDocument();
+  });
+
+  it("brings next in pages of 20 with the focus on the first new one", async () => {
+    rows = [followUp("velho", -2), ...Array.from({ length: 25 }, (_, index) => followUp(`novo-${index}`, 3))];
+    serveFollowUps(() => rows);
+    open();
     const next = await group("Próximos (25)");
     expect(within(next).getAllByRole("listitem")).toHaveLength(20);
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
@@ -71,7 +74,7 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(within(next).getAllByRole("listitem")[20]).toHaveFocus());
     expect(within(next).getAllByRole("listitem")).toHaveLength(25);
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
-  }, 20_000);
+  });
 
   it("filters by person in the address, keeps the focus and says the result", async () => {
     rows = [followUp("minha", 0), followUp("do-caio", 0, { assignee: { id: caio, name: "Caio Teste" } })];

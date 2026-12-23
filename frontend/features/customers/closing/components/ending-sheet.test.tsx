@@ -266,6 +266,60 @@ describe("closing", () => {
     await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "close", body: { version: 5 } }));
   });
 
+  it("leaves the focus where the person went while the swap was finishing", async () => {
+    contacts.push(contact("duda", "Duda Exemplo"));
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };
+    answers.contact = () => refuse(422, "validation", "document", "Este documento já está em outro cadastro.");
+    open("close");
+    await screen.findByLabelText("CPF");
+    await fill("CPF", cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    await screen.findByText("Este CPF já está em outro cadastro: Duda Exemplo.");
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => frames.push(callback));
+    await press("Usar Duda Exemplo neste negócio");
+    expect(await screen.findByText("Duda Exemplo agora participa do negócio.")).toBeInTheDocument();
+    const fee = screen.getByLabelText("Honorários em reais");
+    await userEvent.click(fee);
+    act(() => {
+      while (frames.length > 0) frames.shift()?.();
+    });
+    vi.unstubAllGlobals();
+    expect(fee).toHaveFocus();
+    await userEvent.paste("0");
+    await confirm();
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "close", body: { version: 5 } }));
+  });
+
+  it("leaves the focus on the field of another buyer while the first one is saved", async () => {
+    contacts.push(contact("caio", caio.name));
+    deal = {
+      ...ready,
+      parties: ready.parties.map((party) => ({ ...party, role: "buyer" })),
+      missing: { deal: [], contacts: [lacks("document"), { ...caio, fields: ["rg"] }] },
+    };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.patch("*/api/contacts/:id", async () => {
+        await held;
+        deal = { ...deal, missing: { deal: [], contacts: [{ ...caio, fields: ["rg"] }] } };
+        return HttpResponse.json({ data: contacts[0] });
+      }),
+    );
+    open("close");
+    await screen.findByLabelText("CPF");
+    const rg = await screen.findByLabelText("RG");
+    await fill("CPF", cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    await userEvent.type(rg, "123");
+    release();
+    expect(await screen.findByText(`${bia.name}: dados completos`)).toBeInTheDocument();
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    await userEvent.keyboard("4567");
+    expect(rg).toHaveValue("1234567");
+  });
+
   it("adds a buyer to a deal without one", async () => {
     contacts = [contact("duda", "Duda Exemplo")];
     deal = { ...ready, parties: ready.parties.slice(1), missing: { deal: ["buyer"], contacts: [] } };

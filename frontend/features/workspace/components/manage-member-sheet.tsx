@@ -5,9 +5,8 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
-import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -63,7 +62,7 @@ function ManageForm({
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
-  const { control, handleSubmit } = useForm({
+  const { control, formState, handleSubmit } = useForm({
     defaultValues: { role: member.role, finance_granted: member.finance_granted },
   });
   const role = useWatch({ control, name: "role" });
@@ -151,24 +150,22 @@ function ManageForm({
             )}
           />
         )}
-        <SubmitButton pending={busy} pendingLabel={remove.isIdle ? "Salvando…" : "Salvar"}>
-          Salvar
-        </SubmitButton>
+        <div className="border-t pt-6">
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={busy}>
+                {remove.isPending ? "Removendo…" : "Remover da conta"}
+              </Button>
+            }
+            title={`Remover ${member.name}?`}
+            description="A pessoa perde o acesso imediatamente. O que ela registrou continua na conta."
+            confirmLabel="Remover membro"
+            onConfirm={() => void removeMember()}
+            headingRef={listHeadingRef}
+          />
+        </div>
+        <FormSheetFooter dirty={formState.isDirty} pending={busy} pendingLabel={remove.isIdle ? "Salvando…" : "Salvar"} />
       </form>
-      <div className="border-t pt-6">
-        <ConfirmDialog
-          trigger={
-            <Button variant="destructive" className="h-11 w-full" aria-disabled={busy}>
-              {remove.isPending ? "Removendo…" : "Remover da conta"}
-            </Button>
-          }
-          title={`Remover ${member.name}?`}
-          description="A pessoa perde o acesso imediatamente. O que ela registrou continua na conta."
-          confirmLabel="Remover membro"
-          onConfirm={() => void removeMember()}
-          headingRef={listHeadingRef}
-        />
-      </div>
     </>
   );
 }

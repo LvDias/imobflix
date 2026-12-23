@@ -40,6 +40,8 @@ export function FormSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  // A save that finishes behind the question closes the sheet: the next opening must not ask.
+  if (!open && asking) setAsking(false);
   return (
     <Sheet
       open={open}

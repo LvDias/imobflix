@@ -37,6 +37,7 @@ export function MissingToClose({
   ref: React.Ref<MissingHandle>;
 }) {
   const id = useId();
+  const sectionRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const buyerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -77,8 +78,18 @@ export function MissingToClose({
     [],
   );
 
-  function goOn(from?: string) {
+  // Whoever already went on to another field keeps the focus: what they type must not land on a button.
+  function moveFocus(move: () => void) {
     requestAnimationFrame(() => {
+      const { activeElement } = document;
+      const lost = !activeElement || activeElement.matches("body, [role=dialog]");
+      const typing = activeElement?.matches("input, select, textarea");
+      if (lost || (!typing && sectionRef.current?.contains(activeElement))) move();
+    });
+  }
+
+  function goOn(from?: string) {
+    moveFocus(() => {
       const left = readMissing()?.contacts.map(({ contact_id }) => contact_id) ?? [];
       const order = [...blocks.current.keys()].filter((contactId) => left.includes(contactId) && contactId !== from);
       const next = order.map((contactId) => blocks.current.get(contactId)).find(Boolean);
@@ -103,7 +114,7 @@ export function MissingToClose({
     if (!changed) return;
     setAdding(false);
     setMessage(`${name} agora participa do negócio.`);
-    requestAnimationFrame(() => {
+    moveFocus(() => {
       const block = blocks.current.get(contactId);
       if (block) block.focus();
       else goOn();
@@ -119,7 +130,7 @@ export function MissingToClose({
         {message}
       </p>
       {(!deal || failed || noBuyer || people.length > 0) && (
-        <section aria-labelledby={id} className="space-y-4 border-t pt-6">
+        <section ref={sectionRef} aria-labelledby={id} className="space-y-4 border-t pt-6">
           <h3 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
             Falta para fechar
           </h3>
