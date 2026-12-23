@@ -55,7 +55,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 
 - With another person in a live deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who was anonymized. If that other person leaves the deal later, they stay too. **For W7:** before confirming, show the deals of `GET /contacts/{id}/anonymize`, so they are reviewed by hand; for the removed ones, say that they will be erased.
 - In a deal where everybody was anonymized, a new description, contract link or reference typed afterwards is accepted, and nothing erases it anymore. An old form gets 409.
-- The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files.
+- The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.
 - In a removed deal, the erasure may delete text that speaks of the other person.
 - A contact removed with "Remover" cannot be anonymized through the screen (pending, `delivery/decisions.md`).
 - Backups keep the data until they expire.

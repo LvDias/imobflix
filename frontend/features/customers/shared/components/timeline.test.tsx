@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -48,7 +48,8 @@ function Example({
   onSave = vi.fn(),
   onRemove = async () => {},
   current = first,
-}: { first: TimelineEntry[]; more?: TimelineEntry[]; place?: TimelinePlace; current?: TimelineEntry[] } & Partial<Actions>) {
+  reloaded,
+}: { first: TimelineEntry[]; more?: TimelineEntry[]; place?: TimelinePlace; current?: TimelineEntry[]; reloaded?: Promise<void> } & Partial<Actions>) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [entries, setEntries] = useState(first);
   const [loaded, setLoaded] = useState(false);
@@ -75,6 +76,7 @@ function Example({
           isFetchNextPageError: false,
           hasNextPage: more !== undefined && !loaded,
           refetch: async () => {
+            await reloaded;
             setEntries(current);
             return { data: { rows: current } } as never;
           },
@@ -173,6 +175,22 @@ describe("Timeline", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     expect(onSave).toHaveBeenLastCalledWith("nota", expect.objectContaining({ version: 4, text: "Outra pessoa escreveu!" }));
+  });
+
+  it("keeps the sheet opened after a reload that was left behind", async () => {
+    let arrive = () => {};
+    const reloaded = new Promise<void>((resolve) => (arrive = resolve));
+    const onSave = vi.fn().mockRejectedValue(refusal(409));
+    renderSignedIn(<Example first={[note, call]} onSave={onSave} reloaded={reloaded} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar: Anotação/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recarregar" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: /^Editar: Ligação/ }));
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Digitando");
+    await act(async () => arrive());
+    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Digitando");
   });
 
   it("closes the sheet when the entry is gone after a conflict", async () => {

@@ -97,6 +97,7 @@ export function Timeline({
   const [editing, setEditing] = useState<RecordEntry & { id: string }>();
   const [reloads, setReloads] = useState(0);
   const [open, setOpen] = useState(false);
+  const sheet = useRef(0);
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
   const loadMore = useLoadMore(query, rows);
   const rowOf = (id: string) => document.getElementById(`${listId}-${id}`);
@@ -130,7 +131,9 @@ export function Timeline({
   }
 
   async function reload(id: string) {
+    const asked = sheet.current;
     const { data } = await query.refetch({ throwOnError: true });
+    if (sheet.current !== asked) return;
     const current = data?.rows.find((entry) => entry.id === id);
     if (current?.type !== "record" || !current.can_edit) {
       setOpen(false);
@@ -163,6 +166,7 @@ export function Timeline({
                   <EntryActions
                     label={`${describe(entry, place).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
                     onEdit={() => {
+                      sheet.current += 1;
                       setEditing(entry);
                       setOpen(true);
                     }}
@@ -192,7 +196,10 @@ export function Timeline({
           key={reloads}
           saved={editing}
           open={open}
-          onOpenChange={setOpen}
+          onOpenChange={(next) => {
+            sheet.current += 1;
+            setOpen(next);
+          }}
           onSave={(activity) => onSave(editing.id, { ...activity, version: editing.version })}
           onReload={() => reload(editing.id)}
           onCloseAutoFocus={(event) => {
