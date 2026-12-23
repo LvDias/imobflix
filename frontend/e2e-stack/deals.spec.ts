@@ -293,7 +293,7 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     });
     await button(page, "Fechar negócio").click();
     await dialog.getByLabel("Honorários em reais").fill("9.000,00");
-    // Leaving the field shows "Calculado" and moves the button, which would lose a click made straight on it.
+    // Works around a defect of value-and-fee.tsx: "Calculado" moves the button, and a click straight on it is lost.
     await page.keyboard.press("Tab");
     await expect(dialog.getByLabel("Honorários em %")).toHaveValue("3");
     await dialog.getByRole("button", { name: "Fechar negócio" }).click();
@@ -320,6 +320,7 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
   await test.step("losing asks for a reason, and a lost deal goes back only to an open stage", async () => {
     await moveTo("Perdido");
     await dialog.getByRole("button", { name: "Marcar como perdido" }).click();
+    await expect(dialog.getByText("Escolha um motivo.")).toBeVisible();
     expect((await read()).stage_id).toBe(stages["Documentação"]);
     await dialog.getByRole("radio", { name: "Crédito não aprovado" }).click();
     await dialog.getByRole("button", { name: "Marcar como perdido" }).click();

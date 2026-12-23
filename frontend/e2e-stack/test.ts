@@ -173,9 +173,10 @@ export async function holdOver(page: Page, name: string, stage: string) {
   await page.mouse.move(column.x + column.width / 2, column.y + 80, { steps: 8 });
 }
 
-/** Opens the board with the stages loaded: before them, a click on Mover is ignored. */
+/** Works around a defect of deals-page.tsx: a click on Mover before the stages arrive is ignored. */
 export async function openBoard(page: Page) {
-  const stages = page.waitForResponse("**/api/stages");
-  await page.goto("/negocios");
-  await stages;
+  // Listening only after the commit leaves out the stages the previous page was still waiting for.
+  await page.goto("/negocios", { waitUntil: "commit" });
+  await page.waitForResponse("**/api/stages");
+  await page.waitForLoadState("networkidle");
 }

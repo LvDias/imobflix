@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { newCpf } from "./stack";
+import { newCpf, webUrl } from "./stack";
 import {
   address,
   button,
@@ -49,6 +49,15 @@ const closing = {
   closed_on: "2026-01-02",
 };
 
+/** Changing the record of someone else is of customer:manage. */
+async function expectRecordOfOthersKept(owner: BrowserContext, context: BrowserContext, dealId: string) {
+  const record = { kind: "note", occurred_at: "2026-01-02T12:00:00Z" };
+  const { id } = await send<{ id: string }>(owner, "POST", "/activities", { ...record, deal_id: dealId, text: "Da Ana" });
+  expect((await call(context, "PUT", `/activities/${id}`, { ...record, text: "Trocado" })).status).toBe(403);
+  expect((await call(context, "DELETE", `/activities/${id}`)).status).toBe(403);
+  expect(JSON.stringify(await get(owner, `/deals/${dealId}/timeline`))).toContain("Da Ana");
+}
+
 async function expectSettingsClosed(page: Page, context: BrowserContext) {
   await page.goto("/configuracoes/formularios");
   await expect(heading(page, "Formulários do site")).toBeVisible();
@@ -87,16 +96,23 @@ test("a broker sees every deal with its fee and documents, closes and reopens, a
   await dialog.getByRole("button", { name: "Reabrir negócio" }).click();
   await expect(page.getByText("Negócio reaberto.")).toBeVisible();
   expect((await get<Deal>(broker, `/deals/${id}`)).closed_on).toBeNull();
+  await send(broker, "POST", "/contacts", { name: "Davi Inventado", whatsapp: newPhone() });
+  await expectRecordOfOthersKept(context, broker, id);
 
   await expectSettingsClosed(page, broker);
 });
 
-test("an assistant works every deal without the fee, the documents or the closing", async ({ context, newContext }) => {
+test("an assistant gets no fee from the API and is refused what the role does not do", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const { id, contactId, cpf, stage } = await readyDeal(context);
   const assistant = await newContext();
   await joinAccount(context, assistant, "Clara", "assistant");
   const page = await assistant.newPage();
+  const answers: Promise<string>[] = [];
+  page.on("response", (response) => {
+    // A page left behind takes the unread bodies of its answers with it.
+    if (response.url().includes("/api/")) answers.push(response.text().catch(() => ""));
+  });
   const read = () => get<Deal>(assistant, `/deals/${id}`);
 
   await test.step("the API leaves the fee out and refuses what the role does not do", async () => {
@@ -114,14 +130,44 @@ test("an assistant works every deal without the fee, the documents or the closin
       ["POST", `/deals/${id}/place`, { version, stage_id: stage("closed"), place: "first" }],
       ["POST", `/contacts/${contactId}/reveals`, { field: "document" }],
       ["PATCH", `/contacts/${contactId}`, { version: contactVersion, rg: "7654321" }],
+      ["POST", "/contacts", { name: "Com CPF", whatsapp: newPhone(), document: { type: "cpf", value: newCpf() } }],
       ["POST", "/contacts/searches", { document: cpf }],
       ["GET", `/contact-documents?contact_id=${contactId}`],
     ];
     for (const [method, path, body] of refused) {
       expect((await call(assistant, method, path, body)).status, `${method} ${path}`).toBe(403);
     }
+    const upload = await assistant.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${contactId}`, {
+      headers: { Origin: webUrl, "X-File-Name": "contrato.pdf", "Content-Type": "application/octet-stream" },
+      data: Buffer.from("%PDF-1.7"),
+    });
+    expect(upload.status()).toBe(403);
+    await expectRecordOfOthersKept(context, assistant, id);
     expect(await read()).toEqual(deal);
   });
+
+  await test.step("no answer the screens received carries the fee, not even after a closing", async () => {
+    const { version } = await get<Deal>(context, `/deals/${id}`);
+    await send(context, "POST", `/deals/${id}/close`, { version, ...closing });
+    for (const path of ["/negocios", "/negocios?ver=lista", `/negocios/${id}`, `/clientes/${contactId}`, "/agenda", "/"]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+    }
+    const bodies = await Promise.all(answers);
+    expect(bodies.filter((body) => body.includes(id)).length).toBeGreaterThan(5);
+    expect(bodies.filter((body) => /"fee"|:900000\b/.test(body))).toEqual([]);
+  });
+});
+
+test("an assistant works every deal on the screens without the fee, the documents or the closing", async ({
+  context,
+  newContext,
+}) => {
+  await signUpOwner(context, "Ana");
+  const { id, contactId, stage } = await readyDeal(context);
+  const assistant = await newContext();
+  await joinAccount(context, assistant, "Clara", "assistant");
+  const page = await assistant.newPage();
+  const read = () => get<Deal>(assistant, `/deals/${id}`);
 
   await test.step("the screens show no fee, no files and no documents", async () => {
     await page.goto(`/negocios/${id}`);

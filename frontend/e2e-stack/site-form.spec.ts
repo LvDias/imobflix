@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
@@ -132,6 +133,9 @@ site("who fills in the form on another site becomes a customer and a card in Nov
 
   const [contact, ...others] = await get<Schemas["ContactSummaryDto"][]>(context, "/contacts");
   expect(others).toEqual([]);
+  const [{ id }, ...otherDeals] = await get<{ id: string }[]>(context, "/deals");
+  expect(otherDeals).toEqual([]);
+  expect((await get<Schemas["DealDto"]>(context, `/deals/${id}`)).leads).toHaveLength(2);
   const consents = await get<Schemas["ContactConsentDto"][]>(context, `/contacts/${contact.id}/consents`);
   expect(consents[0]).toMatchObject({ form_name: "Contato do site", text: consent, page_url: `${address}/contato` });
 });
@@ -151,6 +155,19 @@ site("only the listed site and the current key of a form that is on are accepted
     });
     return { status: response.status(), allowed: response.headers()["access-control-allow-origin"] };
   };
+  const post = async (key: string, headers: Record<string, string>, change = {}) => {
+    const data = {
+      submission_id: randomUUID(),
+      name: "Envio Direto",
+      whatsapp: newPhone(),
+      consent: true,
+      consent_version: 1,
+      page_url: `${address}/contato`,
+      ...change,
+    };
+    const response = await visitor.request.post(`${webUrl}/api/public/lead-forms/${key}/leads`, { headers, data });
+    return response.status();
+  };
   const refuse = async (from: string, name: string) => {
     await visitor.goto(`${from}/contato`);
     await submit(visitor, { name, whatsapp: newPhone() });
@@ -167,6 +184,11 @@ site("only the listed site and the current key of a form that is on are accepted
     await refuse(site.address("outro-site"), "Site Fora da Lista");
     expect(await answerTo(oldKey, site.address("outro-site"))).toEqual({ status: 403, allowed: undefined });
     expect(await answerTo(oldKey, address)).toEqual({ status: 204, allowed: address });
+    expect(await post(oldKey, { Origin: site.address("outro-site") })).toBe(403);
+    expect(await post(oldKey, {})).toBe(403);
+    expect(await post(randomUUID(), { Origin: address })).toBe(404);
+    expect(await post(oldKey, { Origin: address }, { consent: false })).toBe(422);
+    expect(await contactsOf(page)).toEqual([]);
   });
 
   await test.step("a new consent text keeps the old code working", async () => {
@@ -176,6 +198,9 @@ site("only the listed site and the current key of a form that is on are accepted
     await expect(page.getByText(/^O código do site mudou\. Copie e cole de novo\./)).toBeVisible();
     expect(await copyCode(page)).toContain("Texto novo.");
     await accept("Texto Antigo");
+    const [{ id }] = await get<{ id: string }[]>(context, "/contacts");
+    const consents = await get<Schemas["ContactConsentDto"][]>(context, `/contacts/${id}/consents`);
+    expect(consents.map(({ text }) => text)).toEqual([consent]);
   });
 
   await test.step("a replaced key stops the old code at once", async () => {
@@ -185,6 +210,7 @@ site("only the listed site and the current key of a form that is on are accepted
     const html = await copyCode(page);
     await refuse(address, "Chave Antiga");
     expect(await answerTo(oldKey, address)).toEqual({ status: 404, allowed: undefined });
+    expect(await post(oldKey, { Origin: address })).toBe(404);
     site.pages["/contato"] = { html };
     await accept("Chave Nova");
   });
@@ -194,7 +220,9 @@ site("only the listed site and the current key of a form that is on are accepted
     await page.getByRole("alertdialog").getByRole("button", { name: "Desligar" }).click();
     await expect(page.getByText("Formulário desligado.")).toBeVisible();
     await refuse(address, "Formulário Desligado");
-    expect(await answerTo((await readForm()).key, address)).toEqual({ status: 404, allowed: undefined });
+    const { key } = await readForm();
+    expect(await answerTo(key, address)).toEqual({ status: 404, allowed: undefined });
+    expect(await post(key, { Origin: address })).toBe(404);
     await button(page, /^Ligar/).click();
     await expect(page.getByText("Formulário ligado.")).toBeVisible();
     await accept("Ligado de Novo");
