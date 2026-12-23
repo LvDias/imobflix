@@ -403,8 +403,26 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     await press("Registrar parcela 13");
     expect(await screen.findByText("Esta parcela já foi registrada.")).toBeInTheDocument();
-    expect(await screen.findByText("Parcela 14 de 48")).toBeInTheDocument();
+    expect(
+      await screen.findByText("A parcela 13 já foi registrada. A próxima é a 14 de 48."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Registrar parcela 14" })).toBeInTheDocument();
+  });
+
+  it("says why the sheet closed when someone has just recorded the last installment", async () => {
+    loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
+    server.use(
+      http.post(`${inBook}/loans/:id/payments`, () => {
+        loans = [loan("Carro", { version: 3, paid_installments: 48, remaining_installments: 0, outstanding: 0 })];
+        return refuse(409, "refused", "Esta parcela já foi registrada.");
+      }),
+    );
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    await press("Registrar parcela 48");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText("Esta parcela já foi registrada.")).toBeInTheDocument();
+    expect(await screen.findByText("Quitados (1)")).toBeInTheDocument();
   });
 
   it("does not move to another installment on its own while the sheet is open", async () => {

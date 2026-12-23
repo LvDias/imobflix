@@ -58,6 +58,7 @@ export function LoanPaymentForm(props: Props) {
 function Fields({ bookId, loan, headingRef, onClose, categories }: Props & { categories: Category[] }) {
   const client = useQueryClient();
   const [seen, setSeen] = useState(loan);
+  const [recorded, setRecorded] = useState<number>();
   const number = seen.paid_installments + 1;
   const form = useForm({
     resolver: zodResolver(loanPaymentSchema),
@@ -74,7 +75,11 @@ function Fields({ bookId, loan, headingRef, onClose, categories }: Props & { cat
     } catch (failure) {
       if (failure instanceof Error && isConflict(failure) && !isStale(failure)) {
         const fresh = await client.fetchQuery(loansQuery(bookId)).catch(() => undefined);
-        setSeen(fresh?.data.find(({ id }) => id === seen.id) ?? seen);
+        const current = fresh?.data.find(({ id }) => id === seen.id);
+        if (current && current.paid_installments >= number) {
+          setSeen(current);
+          setRecorded(number);
+        }
       }
       throw failure;
     }
@@ -90,7 +95,9 @@ function Fields({ bookId, loan, headingRef, onClose, categories }: Props & { cat
       onClose={onClose}
     >
       <p className="text-sm font-semibold">
-        Parcela {number} de {seen.total_installments}
+        {recorded
+          ? `A parcela ${recorded} já foi registrada. A próxima é a ${number} de ${seen.total_installments}.`
+          : `Parcela ${number} de ${seen.total_installments}`}
       </p>
       <FormField label="Valor pago em reais" error={form.formState.errors.amount?.message}>
         {(control) => <MoneyField {...control} {...form.register("amount")} />}

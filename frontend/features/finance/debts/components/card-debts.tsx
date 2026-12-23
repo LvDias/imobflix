@@ -104,26 +104,32 @@ function DebtRows(props: RowsProps) {
             <span className="text-base font-semibold md:text-sm">{index + 1}.</span>
             {name}
           </div>
-          {index === 0 && <PayFirst />}
-          <p>
-            Saldo <Money cents={debt.balance} className="font-semibold" />
-          </p>
-          <p>Taxa {shownRate(debt.monthly_rate)} ao mês</p>
-          <p>
-            Pagamento <Money cents={debt.monthly_payment} /> por mês
-          </p>
-          {payoff ? (
-            <>
-              <p>
-                Quita em {monthsText(payoff.months)} ({endText(payoff)})
-              </p>
-              <p>
-                Juros até o fim: <Money cents={payoff.interest} />
-              </p>
-            </>
-          ) : (
-            <NeverPaidOff />
+          {index === 0 && (
+            <div className="pb-1">
+              <PayFirst />
+            </div>
           )}
+          <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+            <p>
+              Saldo <Money cents={debt.balance} className="font-semibold" />
+            </p>
+            <p>Taxa {shownRate(debt.monthly_rate)} ao mês</p>
+            <p>
+              Pagamento <Money cents={debt.monthly_payment} /> por mês
+            </p>
+            {payoff ? (
+              <>
+                <p>
+                  Quita em {monthsText(payoff.months)} ({endText(payoff)})
+                </p>
+                <p>
+                  Juros até o fim: <Money cents={payoff.interest} />
+                </p>
+              </>
+            ) : (
+              <NeverPaidOff />
+            )}
+          </div>
         </li>
       ))}
     </ol>

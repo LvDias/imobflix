@@ -75,6 +75,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
     if (!closed && (!(failure instanceof ApiError) || isStale(failure))) return;
     await reload();
     if (gone && !isClosed()) onClose();
+    if (!gone && !closed && isClosed() && failure instanceof Error) toast.error(failureMessage(failure));
   };
 
   const send = async (values: Output) => {
