@@ -622,6 +622,18 @@ describe("the review", () => {
     expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
   });
 
+  it("keeps what is typed when the list is emptied by the anonymization of a customer", async () => {
+    const client = open();
+    await review();
+    fill("Valor da comissão em reais", "7.000,00");
+    fill("Receber em", "2");
+    lists.to_review = [];
+    await act(() => client.resetQueries({ queryKey: ["finance", "commissions"] }));
+    expect(await screen.findByText("Nenhuma comissão para revisar")).toBeInTheDocument();
+    expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.000,00");
+    expect(amounts()).toEqual(["3.500,00", "3.500,00"]);
+  });
+
   it("leaves the next review alone when the answer of the last one arrives", async () => {
     open();
     await review("a");
