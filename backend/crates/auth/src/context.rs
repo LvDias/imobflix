@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ipnet::IpNet;
-use shared_kernel::{Channel, PageRequest, Storage, UseCaseError};
+use shared_kernel::{Actor, Channel, PageRequest, SignedInUser, Storage, UseCaseError, clock};
 use sqlx::PgPool;
 use time::Duration;
 use uuid::Uuid;
@@ -12,10 +12,11 @@ use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::MemberRepository;
+use crate::application::repositories::traits::{MemberRepository, SessionRepository};
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
+use crate::enterprise::entities::ActiveAccount;
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
@@ -111,6 +112,25 @@ impl AuthContext {
                 is_owner: profile.member.role() == Role::Owner,
             })
             .collect())
+    }
+
+    pub async fn assistant_actor(
+        &self,
+        user: &SignedInUser,
+        workspace_id: Uuid,
+    ) -> Result<Actor, UseCaseError> {
+        let account = PostgresSessionRepository::new(self.pool.clone())
+            .active_account(user, clock::now())
+            .await?
+            .ok_or(UseCaseError::Unauthorized)?;
+        match account {
+            ActiveAccount::Chosen(member) if member.workspace_id() == workspace_id => {
+                Ok(member.actor(Channel::Assistant))
+            }
+            ActiveAccount::Chosen(_) => Err(UseCaseError::WorkspaceChanged),
+            ActiveAccount::ChoiceRequired => Err(UseCaseError::WorkspaceChoiceRequired),
+            ActiveAccount::Missing => Err(UseCaseError::WorkspaceRequired),
+        }
     }
 
     pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {

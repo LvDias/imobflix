@@ -2917,7 +2917,7 @@ export interface components {
             subcategory: string | null;
         };
         /** @enum {string} */
-        Channel: "web" | "mcp" | "extension" | "import" | "system";
+        Channel: "web" | "mcp" | "extension" | "import" | "system" | "assistant";
         /** @enum {string} */
         ChannelStateDto: "code_sent" | "code_expired" | "code_blocked" | "send_failed" | "in_use" | "confirmed";
         ChannelStatusDto: {

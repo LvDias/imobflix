@@ -1,3 +1,4 @@
+mod channel_routes;
 mod charge_mailer;
 mod config;
 mod deals;

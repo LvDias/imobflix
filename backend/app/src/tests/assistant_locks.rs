@@ -1,0 +1,827 @@
+use std::collections::BTreeSet;
+
+use axum::Extension;
+use shared_kernel::SignedInUser;
+use time::Duration as Days;
+
+use super::*;
+use crate::channel_routes;
+
+const READS_SENT_AS_WRITES: [&str; 2] =
+    ["POST /api/contacts/matches", "POST /api/contacts/searches"];
+const WITHOUT_ANY_PERSON: [&str; 11] = [
+    "POST /api/opened-invitation",
+    "DELETE /api/opened-invitation",
+    "POST /api/password-recoveries",
+    "POST /api/password-resets",
+    "POST /api/public/lead-forms/{key}/leads",
+    "POST /api/sessions/refresh",
+    "POST /api/sign-in",
+    "POST /api/sign-in/second-step",
+    "POST /api/sign-out",
+    "POST /api/sign-ups",
+    "PUT /api/sign-ups/current/phone",
+];
+
+fn operations() -> Vec<(String, String)> {
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut found = Vec::new();
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        for method in operations.as_object().unwrap().keys() {
+            if ["get", "post", "put", "patch", "delete"].contains(&method.as_str()) {
+                found.push((method.to_uppercase(), path.clone()));
+            }
+        }
+    }
+    assert!(found.len() > 180, "{}", found.len());
+    found
+}
+
+fn with_ids(path: &str) -> String {
+    let id = Uuid::now_v7().to_string();
+    let part = |part: &str| match part {
+        "{channel}" => "email".into(),
+        "{year}" => "2026".into(),
+        "{closing_on}" => "2026-01-10".into(),
+        part if part.starts_with('{') => id.clone(),
+        part => part.to_string(),
+    };
+    path.split('/').map(part).collect::<Vec<_>>().join("/")
+}
+
+fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
+    let auth = auth_context(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let customers = CustomersContext {
+        pool: pool.clone(),
+        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+        deal_stopped_after_days: 7,
+        storage: Arc::new(InMemoryStorage::default()),
+        site_form_limits: SiteFormLimits::default(),
+    };
+    (auth, customers)
+}
+
+fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
+    let (auth, customers) = contexts(pool);
+    let api = http::routes(pool.clone(), &auth, customers);
+    Router::new().nest("/api", api).layer(Extension(actor))
+}
+
+async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
+    let session_id = sqlx::query_scalar(
+        "SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    SignedInUser {
+        user_id,
+        session_id,
+    }
+}
+
+async fn stored(pool: &PgPool) -> String {
+    sqlx::query_scalar(
+        "SELECT string_agg(table_name || md5(query_to_xml(format( \
+         'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
+         ORDER BY table_schema, table_name) FROM information_schema.tables \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance') \
+         AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+struct Scene {
+    pool: PgPool,
+    web: Router,
+    session: String,
+    chat: Router,
+    tried: BTreeSet<String>,
+}
+
+impl Scene {
+    async fn new(pool: &PgPool) -> Self {
+        migrate(pool).await.unwrap();
+        let web = router(pool.clone());
+        let ana = Person::ana(pool).await;
+        let session = ana.sign_in(&web).await;
+        let (auth, _) = contexts(pool);
+        let signed_in = session_of(pool, ana.user_id).await;
+        let actor = auth.assistant_actor(&signed_in, ana.workspace_id).await;
+        Self {
+            pool: pool.clone(),
+            chat: without_the_route_lock(pool, actor.unwrap()),
+            web,
+            session,
+            tried: BTreeSet::new(),
+        }
+    }
+
+    async fn refused(&self, method: &str, uri: &str, body: &Value) {
+        let before = stored(&self.pool).await;
+        let (status, answer) = call(&self.chat, "", method, uri, body.clone()).await;
+        assert_eq!(status, 403, "the chat: {method} {uri} {answer}");
+        assert_eq!(before, stored(&self.pool).await, "{method} {uri}");
+    }
+
+    async fn only_the_owner(&mut self, route: &str, uri: &str, body: Value) -> Value {
+        let method = route.split(' ').next().unwrap();
+        let uri = format!("/api/finance{uri}");
+        self.refused(method, &uri, &body).await;
+        let (status, answer) = call(&self.web, &self.session, method, &uri, body).await;
+        assert!((200..300).contains(&status), "the owner: {route} {answer}");
+        self.tried.insert(route.replace(' ', " /api/finance"));
+        answer["data"].clone()
+    }
+
+    async fn get(&self, uri: &str) -> Value {
+        let uri = format!("/api/finance{uri}");
+        let (status, answer) = get_as(&self.web, &self.session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {answer}");
+        answer["data"].clone()
+    }
+}
+
+fn id(record: &Value) -> &str {
+    record["id"].as_str().unwrap()
+}
+
+fn with(body: &Value, changes: Value) -> Value {
+    let mut body = body.clone();
+    let fields = body.as_object_mut().unwrap();
+    fields.extend(changes.as_object().unwrap().clone());
+    body
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_route_is_closed_to_a_channel_that_is_not_the_web(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = bare_router(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let ana = Person::ana(&pool).await;
+    let all = ["customer:read", "customer:read_all", "finance:access"];
+    let before = stored(&pool).await;
+    for channel in [Channel::Assistant, Channel::Mcp, Channel::Extension] {
+        let permissions = all.map(str::to_string).to_vec();
+        let actor = Actor::new(ana.user_id, ana.workspace_id, permissions, channel);
+        let closed = router.clone().layer(Extension(actor));
+        let hidden = [("GET".to_string(), "/api/openapi.json".to_string())];
+        for (method, path) in operations().into_iter().chain(hidden) {
+            let answer = call(&closed, "", &method, &with_ids(&path), json!({})).await;
+            assert_eq!(answer.0, 403, "{channel:?} {method} {path} {}", answer.1);
+            assert_eq!(answer.1["error"]["code"], "forbidden");
+        }
+    }
+    assert_eq!(before, stored(&pool).await);
+}
+
+#[test]
+fn the_open_routes_only_read() {
+    for (method, path) in channel_routes::OPEN {
+        assert!(
+            *method == "GET" || (*method, *path) == ("POST", "/api/contacts/searches"),
+            "{method} {path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_open_route_is_open_only_for_its_method() {
+    let open = &[("GET", "/api/probe/{id}")];
+    let probe = axum::routing::get(async || "ok").post(async || "ok");
+    let api = Router::new()
+        .route("/probe/{id}", probe.clone())
+        .route("/probe/other", probe);
+    let api = Router::new().nest("/api", channel_routes::close(api, open));
+    for (channel, expected) in [
+        (Channel::Web, [200, 200, 200]),
+        (Channel::Assistant, [200, 403, 403]),
+        (Channel::Mcp, [200, 403, 403]),
+    ] {
+        let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), vec![], channel);
+        let router = api.clone().layer(Extension(actor));
+        for ((method, uri), expected) in [
+            ("GET", "/api/probe/1"),
+            ("POST", "/api/probe/1"),
+            ("GET", "/api/probe/other"),
+        ]
+        .into_iter()
+        .zip(expected)
+        {
+            let request = Request::builder().method(method).uri(uri);
+            let request = request.body(Body::empty()).unwrap();
+            let status = router.clone().oneshot(request).await.unwrap().status();
+            assert_eq!(status.as_u16(), expected, "{channel:?} {method} {uri}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = Uuid::now_v7();
+    let bodies = [
+        (
+            "activities",
+            json!({ "kind": "note", "text": "Nota", "occurred_at": "2026-01-10T12:00:00Z", "version": 1, "contact_id": id }),
+        ),
+        (
+            "follow-ups",
+            json!({ "action": "Ligar", "contact_id": id, "due_on": "2026-01-10" }),
+        ),
+        ("anonymize", json!({ "name": "Cliente Inventado" })),
+        ("assignee", json!({ "assignee_id": id, "version": 1 })),
+        (
+            "merge",
+            json!({ "other_id": id, "other_version": 1, "version": 1 }),
+        ),
+        ("ownership-review", json!({ "is_repeated": false })),
+        ("restore-data", json!({ "block": "rg", "version": 1 })),
+        ("reveals", json!({ "field": "rg" })),
+        ("checklist", json!({ "text": "Item", "version": 1 })),
+        ("lose", json!({ "reason": "gave_up", "version": 1 })),
+        (
+            "place",
+            json!({ "place": "first", "stage_id": id, "version": 1 }),
+        ),
+        (
+            "reopen",
+            json!({ "reason": "Engano", "stage_id": id, "version": 1 }),
+        ),
+        (
+            "lead-forms",
+            json!({ "consent_text": "Texto", "intent": "buy", "name": "Site", "sites": ["https://example.com"], "version": 1 }),
+        ),
+        ("order", json!({ "stage_ids": [id] })),
+        ("labels", json!({ "color": "red", "name": "Vip" })),
+        (
+            "contacts",
+            json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),
+        ),
+    ];
+    let mut refused = 0;
+    for (method, path) in operations() {
+        let route = format!("{method} {path}");
+        if method == "GET"
+            || path.starts_with("/api/finance")
+            || READS_SENT_AS_WRITES.contains(&route.as_str())
+            || WITHOUT_ANY_PERSON.contains(&route.as_str())
+            || path.starts_with("/api/sign-ups/current/{channel}")
+        {
+            continue;
+        }
+        let of_path = |(name, _): &&(&str, Value)| path.split('/').any(|part| part == *name);
+        let body = bodies.iter().find(of_path);
+        let body = body.map_or(json!({ "version": 1 }), |(_, body)| body.clone());
+        let before = stored(&pool).await;
+        let (status, answer) = call(&scene.chat, "", &method, &with_ids(&path), body).await;
+        assert!([401, 403].contains(&status), "{route} {status} {answer}");
+        assert_eq!(before, stored(&pool).await, "{route}");
+        refused += 1;
+    }
+    assert!(refused >= 75, "{refused}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPool) {
+    let mut scene = Scene::new(&pool).await;
+    let workspace_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.workspaces")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let member: Uuid = sqlx::query_scalar("SELECT id FROM auth.members")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let today = clock::business_date(clock::now());
+    let yesterday = (today - Days::DAY).to_string();
+    let new_id = || Uuid::now_v7();
+
+    let book = json!({ "action_id": new_id(), "name": "Empresa", "kind": "business" });
+    let company = scene.only_the_owner("POST /books", "/books", book).await;
+    let book = json!({ "action_id": new_id(), "name": "Pessoal", "kind": "personal" });
+    let personal = scene.only_the_owner("POST /books", "/books", book).await;
+    let book = json!({ "action_id": new_id(), "name": "Outro", "kind": "business" });
+    let other = scene.only_the_owner("POST /books", "/books", book).await;
+    let change = json!({ "name": "Outro livro", "member_ids": [], "version": other["version"] });
+    let other = format!("/books/{}", id(&other));
+    scene
+        .only_the_owner("PUT /books/{book_id}", &other, change)
+        .await;
+    scene
+        .only_the_owner("DELETE /books/{book_id}", &other, json!({}))
+        .await;
+
+    let (company, personal) = (id(&company).to_string(), id(&personal).to_string());
+    let of_company = format!("/books/{company}");
+    let of_personal = format!("/books/{personal}");
+    let catalogs = [
+        scene.get(&format!("{of_company}/catalog")).await,
+        scene.get(&format!("{of_personal}/catalog")).await,
+    ];
+    let category = |book: usize, group: &str| {
+        let categories = catalogs[book]["categories"].as_array().unwrap().iter();
+        let mut found = categories.filter(|category| category["group"] == group);
+        found.next().unwrap()["id"].clone()
+    };
+
+    for (list, body, change) in [
+        (
+            "accounts",
+            json!({ "name": "Banco" }),
+            json!({ "name": "Banco novo" }),
+        ),
+        (
+            "cards",
+            json!({ "name": "Cartão", "limit": 1_000_000, "closing_day": 10, "due_day": 20 }),
+            json!({ "name": "Cartão novo", "limit": 1_000_000, "closing_day": 10, "due_day": 20 }),
+        ),
+        (
+            "categories",
+            json!({ "name": "Categoria inventada", "group": "expense" }),
+            json!({ "name": "Categoria nova", "group": "expense" }),
+        ),
+        (
+            "subcategories",
+            json!({ "name": "Sub", "category": category(0, "expense") }),
+            json!({ "name": "Sub nova", "category": category(0, "expense") }),
+        ),
+    ] {
+        let uri = format!("{of_company}/{list}");
+        let route = format!("/books/{{book_id}}/{list}");
+        let made = scene
+            .only_the_owner(&format!("POST {route}"), &uri, body)
+            .await;
+        let uri = format!("{uri}/{}", id(&made));
+        let change = with(&change, json!({ "version": made["version"] }));
+        scene
+            .only_the_owner(&format!("PUT {route}/{{id}}"), &uri, change)
+            .await;
+        scene
+            .only_the_owner(&format!("DELETE {route}/{{id}}"), &uri, json!({}))
+            .await;
+    }
+    let account = json!({ "name": "Conta" });
+    let uri = format!("{of_company}/accounts");
+    let account = scene
+        .only_the_owner("POST /books/{book_id}/accounts", &uri, account)
+        .await;
+    let account = account["id"].clone();
+    let card = json!({ "name": "Cartão", "limit": 1_000_000, "closing_day": 10, "due_day": 20 });
+    let uri = format!("{of_company}/cards");
+    let card = scene
+        .only_the_owner("POST /books/{book_id}/cards", &uri, card)
+        .await;
+
+    let entry = json!({
+        "action_id": new_id(), "date": yesterday, "description": "Compra inventada",
+        "category": category(0, "expense"), "payment_method": "pix", "account": account,
+        "amount": 10_000, "status": "pending", "frequency": "once",
+    });
+    let entries = format!("{of_company}/entries");
+    let register = "POST /books/{book_id}/entries";
+    let made = scene
+        .only_the_owner(register, &entries, entry.clone())
+        .await[0]
+        .clone();
+    let uri = format!("{entries}/{}", id(&made));
+    let same = json!({
+        "version": made["version"], "date": yesterday, "description": "Compra inventada",
+        "category": category(0, "expense"), "subcategory": null, "payment_method": "pix",
+        "account": account, "card": null, "amount": 10_000, "status": "pending",
+        "frequency": "once", "note": null,
+    });
+    let update = "PUT /books/{book_id}/entries/{id}";
+    let made = scene.only_the_owner(update, &uri, same.clone()).await;
+    let change = json!({ "version": made["version"], "description": "Outra compra" });
+    let made = scene
+        .only_the_owner(update, &uri, with(&same, change))
+        .await;
+    let settle = json!({ "version": made["version"], "date": yesterday });
+    let route = "POST /books/{book_id}/entries/{id}/settlement";
+    let made = scene
+        .only_the_owner(route, &format!("{uri}/settlement"), settle)
+        .await;
+    let uri = format!("{uri}?version={}", made["version"]);
+    scene
+        .only_the_owner("DELETE /books/{book_id}/entries/{id}", &uri, json!({}))
+        .await;
+
+    let bought = json!({
+        "action_id": new_id(), "date": (today - Days::days(100)).to_string(),
+        "payment_method": "credit_card", "card": card["id"], "account": null,
+    });
+    let bought = scene
+        .only_the_owner(register, &entries, with(&entry, bought))
+        .await[0]
+        .clone();
+    let place = format!("{entries}/{}/invoice", id(&bought));
+    let found = scene.get(&place).await;
+    let closing = found["current"]["closing_on"].clone();
+    let route = "PUT /books/{book_id}/entries/{id}/invoice";
+    let next = json!({ "closing_on": found["next"]["closing_on"] });
+    scene.only_the_owner(route, &place, next).await;
+    scene
+        .only_the_owner(route, &place, json!({ "closing_on": closing }))
+        .await;
+    let uri = format!("{of_company}/cards/{}", id(&card));
+    let pay = format!("{uri}/invoices/{}/payments", closing.as_str().unwrap());
+    let payment = json!({ "action_id": new_id(), "total": 10_000, "account": account, "date": today.to_string() });
+    let route = "POST /books/{book_id}/cards/{id}/invoices/{closing_on}/payments";
+    let paid = scene.only_the_owner(route, &pay, payment).await;
+    let undo = format!("{uri}/invoice-payments/{}", id(&paid));
+    let route = "DELETE /books/{book_id}/cards/{id}/invoice-payments/{payment_id}";
+    scene.only_the_owner(route, &undo, json!({})).await;
+
+    let day = (today - Days::DAY).day();
+    let charge = json!({
+        "action_id": new_id(), "name": "Aluguel", "payment_method": "boleto", "card": null,
+        "amount": 15_000, "frequency": "monthly", "month": null, "due_day": day,
+        "notice_day": day, "category": category(0, "expense"), "subcategory": null,
+        "responsible": member, "notify": true, "paid_until": (today - Days::days(2)).to_string(),
+    });
+    let charges = format!("{of_company}/charges");
+    let made = scene
+        .only_the_owner("POST /books/{book_id}/charges", &charges, charge.clone())
+        .await;
+    let uri = format!("{charges}/{}", id(&made));
+    let payment = json!({ "due_date": yesterday, "date": yesterday, "amount": 15_000 });
+    let route = "POST /books/{book_id}/charges/{id}/payments";
+    scene
+        .only_the_owner(route, &format!("{uri}/payments"), payment)
+        .await;
+    let payment: Uuid = sqlx::query_scalar("SELECT id FROM finance.charge_payments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let route = "DELETE /books/{book_id}/charges/{id}/payments/{payment_id}";
+    scene
+        .only_the_owner(route, &format!("{uri}/payments/{payment}"), json!({}))
+        .await;
+    let version = scene.get(&uri).await["version"].clone();
+    let change = with(&charge, json!({ "version": version, "amount": 100 }));
+    let made = scene
+        .only_the_owner("PUT /books/{book_id}/charges/{id}", &uri, change)
+        .await;
+    let body = json!({ "version": made["version"], "is_active": false });
+    let route = "PUT /books/{book_id}/charges/{id}/activation";
+    let made = scene
+        .only_the_owner(route, &format!("{uri}/activation"), body)
+        .await;
+    let body = json!({ "version": made["version"] });
+    let route = "POST /books/{book_id}/charges/{id}/end";
+    scene
+        .only_the_owner(route, &format!("{uri}/end"), body)
+        .await;
+
+    for (list, body, change) in [
+        (
+            "card-debts",
+            json!({ "name": "Cartão antigo", "balance": 320_000, "monthly_rate": "12.50", "monthly_payment": 60_000, "card": null }),
+            json!({ "name": "Outro cartão" }),
+        ),
+        (
+            "loans",
+            json!({ "name": "Carro", "installment": 125_000, "total_installments": 48, "paid_installments": 30, "next_due_on": "2026-01-31", "monthly_rate": "1.5" }),
+            json!({ "name": "Outro carro" }),
+        ),
+        (
+            "assets",
+            json!({ "name": "Sala", "kind": "property", "value": 42_000_000, "valued_on": "2026-01-10", "note": null }),
+            json!({ "name": "Outra sala" }),
+        ),
+    ] {
+        let uri = format!("{of_company}/{list}");
+        let route = format!("/books/{{book_id}}/{list}");
+        let new = with(&body, json!({ "action_id": new_id() }));
+        let made = scene
+            .only_the_owner(&format!("POST {route}"), &uri, new)
+            .await;
+        let uri = format!("{uri}/{}", id(&made));
+        let change = with(&with(&body, change), json!({ "version": made["version"] }));
+        let made = scene
+            .only_the_owner(&format!("PUT {route}/{{id}}"), &uri, change)
+            .await;
+        let uri = format!("{uri}?version={}", made["version"]);
+        scene
+            .only_the_owner(&format!("DELETE {route}/{{id}}"), &uri, json!({}))
+            .await;
+    }
+    let loan = json!({
+        "action_id": new_id(), "name": "Casa", "installment": 125_000, "total_installments": 48,
+        "paid_installments": 30, "next_due_on": "2026-01-31", "monthly_rate": "1.5",
+    });
+    let uri = format!("{of_company}/loans");
+    let loan = scene
+        .only_the_owner("POST /books/{book_id}/loans", &uri, loan)
+        .await;
+    let uri = format!("{uri}/{}/payments", id(&loan));
+    let payment = json!({ "number": 31, "amount": 125_000, "date": "2026-01-15", "category": category(0, "expense") });
+    scene
+        .only_the_owner("POST /books/{book_id}/loans/{id}/payments", &uri, payment)
+        .await;
+    let payment: Uuid = sqlx::query_scalar("SELECT id FROM finance.loan_payments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let route = "DELETE /books/{book_id}/loans/{id}/payments/{payment_id}";
+    scene
+        .only_the_owner(route, &format!("{uri}/{payment}"), json!({}))
+        .await;
+
+    let uri = format!("{of_company}/budgets");
+    let budget =
+        json!({ "category": category(0, "expense"), "year": 2026, "month": 1, "amount": 50_000 });
+    let made = scene
+        .only_the_owner("POST /books/{book_id}/budgets", &uri, budget)
+        .await;
+    let uri = format!("{uri}/{}", id(&made));
+    let change = json!({ "version": made["version"], "year": 2026, "month": 1, "amount": 60_000 });
+    let made = scene
+        .only_the_owner("PUT /books/{book_id}/budgets/{id}", &uri, change)
+        .await;
+    let uri = format!("{uri}?version={}&year=2026&month=1", made["version"]);
+    scene
+        .only_the_owner("DELETE /books/{book_id}/budgets/{id}", &uri, json!({}))
+        .await;
+
+    let uri = format!("{of_company}/opening-balances/2026");
+    let route = "/books/{book_id}/opening-balances/{year}";
+    let made = scene
+        .only_the_owner(&format!("PUT {route}"), &uri, json!({ "amount": 1_000 }))
+        .await;
+    let uri = format!("{uri}?version={}", made["version"]);
+    scene
+        .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
+        .await;
+    let uri = format!("{of_personal}/reserve");
+    scene
+        .only_the_owner("PUT /books/{book_id}/reserve", &uri, json!({ "months": 6 }))
+        .await;
+
+    let ofx = "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20260110<TRNAMT>1500.00<FITID>A1<MEMO>Pix</STMTTRN></OFX>";
+    let uri = format!(
+        "/api/finance{of_company}/statement-imports?account={}",
+        account.as_str().unwrap()
+    );
+    let upload = async |router: &Router, cookies: &str| {
+        let request = Request::post(&uri)
+            .header("content-type", "application/octet-stream")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", cookies)
+            .body(Body::from(ofx))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+    };
+    let before = stored(&pool).await;
+    assert_eq!(upload(&scene.chat, "").await.0, 403);
+    assert_eq!(before, stored(&pool).await);
+    let (status, sent) = upload(&scene.web, &scene.session).await;
+    assert_eq!(status, 201, "{sent}");
+    let route = "POST /api/finance/books/{book_id}/statement-imports";
+    scene.tried.insert(route.into());
+    let uri = format!(
+        "{of_company}/statement-imports/{}/confirmation",
+        id(&sent["data"]["import"])
+    );
+    let line = json!({ "number": 1, "situation": "new", "category": category(0, "income") });
+    let route = "POST /books/{book_id}/statement-imports/{id}/confirmation";
+    scene
+        .only_the_owner(route, &uri, json!({ "lines": [line] }))
+        .await;
+
+    let deals = [(); 2].map(|()| (new_id(), new_id()));
+    let deliver = async |event_type: &str, (deal_id, closing_id): (Uuid, Uuid)| {
+        let payload = json!({
+            "deal_id": deal_id, "closing_id": closing_id, "closed_on": "2026-01-10",
+            "sale_value_cents": 35_000_000, "fee_cents": 910_000, "fee_percentage": "2.6000",
+            "parties": [{ "contact_id": new_id(), "role": "buyer" }],
+        });
+        let mut tx = pool.begin().await.unwrap();
+        let event = OutboxEvent::new(workspace_id, event_type, payload);
+        outbox::publish(&mut tx, &event).await.unwrap();
+        tx.commit().await.unwrap();
+        dispatch_all(&pool).await;
+        let commission: Uuid =
+            sqlx::query_scalar("SELECT id FROM finance.commissions WHERE closing_id = $1")
+                .bind(closing_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        format!("/commissions/{commission}")
+    };
+    let reviewed = deliver(DEAL_CLOSED, deals[0]).await;
+    for step in ["discard", "restore"] {
+        let route = format!("POST /commissions/{{id}}/{step}");
+        scene
+            .only_the_owner(&route, &format!("{reviewed}/{step}"), json!({}))
+            .await;
+    }
+    let commission = deliver(DEAL_CLOSED, deals[1]).await;
+    let confirm = json!({
+        "book": company, "category": category(0, "income"), "amount": 910_000,
+        "date": "2026-01-10", "installments": 2,
+    });
+    let route = "POST /commissions/{id}/confirmation";
+    scene
+        .only_the_owner(route, &format!("{commission}/confirmation"), confirm)
+        .await;
+    let received: Uuid = sqlx::query_scalar(
+        "SELECT id FROM finance.entries WHERE origin = 'commission' ORDER BY entry_date LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let route = "POST /books/{book_id}/entries/{id}/settlement";
+    let settle = json!({ "version": 1, "date": "2026-01-10" });
+    scene
+        .only_the_owner(route, &format!("{entries}/{received}/settlement"), settle)
+        .await;
+    deliver(DEAL_REOPENED, deals[1]).await;
+    let route = "POST /commissions/{id}/resolution";
+    scene
+        .only_the_owner(route, &format!("{commission}/resolution"), json!({}))
+        .await;
+
+    let side = |book: &str, category: Value| json!({ "book": book, "category": category });
+    let transfer = json!({
+        "action_id": new_id(), "date": "2026-01-10", "amount": 5_000, "status": "settled",
+        "description": "Retirada", "sender": side(&company, category(0, "withdrawal")),
+        "receiver": side(&personal, category(1, "income")),
+    });
+    let made = scene
+        .only_the_owner("POST /transfers", "/transfers", transfer)
+        .await;
+    let uri = format!("/transfers/{}", id(&made));
+    let kept = |side: &Value| {
+        let entry = &side["entry"];
+        json!({
+            "description": entry["description"], "category": entry["category"]["id"],
+            "subcategory": null, "account": null, "note": null,
+        })
+    };
+    let same = json!({
+        "version": made["version"], "date": "2026-01-10", "amount": 5_000, "status": "settled",
+        "sender": kept(&made["sender"]), "receiver": kept(&made["receiver"]), "expense": null,
+    });
+    let made = scene
+        .only_the_owner("PUT /transfers/{id}", &uri, same.clone())
+        .await;
+    let change = with(
+        &same,
+        json!({ "version": made["version"], "amount": 6_000 }),
+    );
+    let made = scene
+        .only_the_owner("PUT /transfers/{id}", &uri, change)
+        .await;
+    let uri = format!("{uri}?version={}", made["version"].as_str().unwrap());
+    scene
+        .only_the_owner("DELETE /transfers/{id}", &uri, json!({}))
+        .await;
+
+    let mut alone = Vec::new();
+    for (book, uri, group) in [
+        (0, &of_company, "withdrawal"),
+        (1, &of_personal, "income"),
+        (0, &of_company, "withdrawal"),
+    ] {
+        let body =
+            json!({ "action_id": new_id(), "category": category(book, group), "account": null });
+        let uri = format!("{uri}/entries");
+        let made = scene
+            .only_the_owner(register, &uri, with(&entry, body))
+            .await;
+        let book = [&company, &personal][book];
+        alone.push(json!({ "book": book, "id": made[0]["id"], "version": made[0]["version"] }));
+    }
+    let pair = json!({ "entry": alone[0], "counterpart": alone[1] });
+    let made = scene.only_the_owner("POST /pairs", "/pairs", pair).await;
+    let uri = format!(
+        "/transfers/{}/pair?version={}",
+        id(&made),
+        made["version"].as_str().unwrap()
+    );
+    scene
+        .only_the_owner("DELETE /transfers/{id}/pair", &uri, json!({}))
+        .await;
+    let missing = json!({
+        "action_id": new_id(), "description": "Outro lado", "entry": alone[2],
+        "side": side(&personal, category(1, "income")),
+    });
+    scene
+        .only_the_owner("POST /missing-sides", "/missing-sides", missing)
+        .await;
+    let expense = json!({
+        "action_id": new_id(), "book": company, "date": "2026-01-10", "amount": 700,
+        "status": "settled", "description": "Papelaria",
+        "expense": { "category": category(0, "expense") },
+        "receiver": { "category": category(0, "contribution") },
+    });
+    let uri = "/personal-money-expenses";
+    scene
+        .only_the_owner(&format!("POST {uri}"), uri, expense)
+        .await;
+
+    let writes: BTreeSet<String> = operations()
+        .into_iter()
+        .filter(|(method, path)| method != "GET" && path.starts_with("/api/finance"))
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect();
+    assert_eq!(scene.tried, writes);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_chat_follows_the_session_the_account_and_the_role(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let session = ana.sign_in(&web).await;
+    let (auth, _) = contexts(&pool);
+    let user = session_of(&pool, ana.user_id).await;
+    let actor = async |workspace_id| auth.assistant_actor(&user, workspace_id).await;
+
+    let owner = actor(ana.workspace_id).await.unwrap();
+    assert_eq!(owner.channel(), Channel::Assistant);
+    assert_eq!(owner.workspace_id(), ana.workspace_id);
+    assert!(owner.require("finance:access").is_ok());
+    assert!(owner.require("customer:write").is_err());
+    for other in [bia.workspace_id, Uuid::now_v7()] {
+        let refused = actor(other).await.unwrap_err();
+        assert!(matches!(refused, UseCaseError::WorkspaceChanged));
+    }
+
+    join_too(&pool, &ana, bia.workspace_id).await;
+    let switch = json!({ "workspace_id": bia.workspace_id });
+    let switched = call(&web, &session, "PUT", "/api/active-workspace", switch).await;
+    assert!((200..300).contains(&switched.0), "{switched:?}");
+    let refused = actor(ana.workspace_id).await.unwrap_err();
+    assert!(matches!(refused, UseCaseError::WorkspaceChanged));
+    assert!(actor(bia.workspace_id).await.is_ok());
+
+    sqlx::query(
+        "UPDATE auth.members SET role = 'finance' WHERE user_id = $1 AND workspace_id = $2",
+    )
+    .bind(ana.user_id)
+    .bind(bia.workspace_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let changed = actor(bia.workspace_id).await.unwrap();
+    assert!(changed.require("customer:read").is_err());
+
+    let ended = call(&web, &session, "POST", "/api/sign-out", json!({})).await;
+    assert!((200..300).contains(&ended.0), "{ended:?}");
+    let refused = actor(bia.workspace_id).await.unwrap_err();
+    assert!(matches!(refused, UseCaseError::Unauthorized));
+}
+
+#[sqlx::test(migrations = false)]
+async fn in_an_agency_the_chat_of_a_broker_sees_only_their_customers(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (workspace_id, [ana, bia, caio]) = customer_ownership::agency(&pool).await;
+    let (auth, _) = contexts(&pool);
+    let mut brought = Vec::new();
+    for person in [&bia, &caio] {
+        let session = person.sign_in(&web).await;
+        let name = "Cliente Inventado";
+        brought.push(customer_ownership::register(&web, &session, name, Some("me")).await);
+    }
+    ana.sign_in(&web).await;
+    for (person, mut expected) in [
+        (&bia, vec![brought[0]]),
+        (&caio, vec![brought[1]]),
+        (&ana, brought.clone()),
+    ] {
+        let user = session_of(&pool, person.user_id).await;
+        let actor = auth.assistant_actor(&user, workspace_id).await.unwrap();
+        let chat = without_the_route_lock(&pool, actor);
+        let (status, listed) = get_as(&chat, "", "/api/contacts").await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        let listed = listed["data"].as_array().unwrap().iter();
+        let mut found: Vec<Uuid> = listed.map(|row| id(row).parse().unwrap()).collect();
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected);
+        for contact in &brought {
+            let (status, _) = get_as(&chat, "", &format!("/api/contacts/{contact}")).await;
+            assert_eq!(status == StatusCode::OK, expected.contains(contact));
+        }
+    }
+}

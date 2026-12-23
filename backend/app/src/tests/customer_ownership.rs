@@ -8,7 +8,7 @@ const PEOPLE: [(&str, &str, &str); 3] = [
     ("caio@example.com", "+5562900000003", "broker"),
 ];
 
-async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
+pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
     let workspace_id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
@@ -95,7 +95,12 @@ fn id_of(answer: &Value) -> Uuid {
         .unwrap()
 }
 
-async fn register(router: &Router, session: &str, name: &str, ownership: Option<&str>) -> Uuid {
+pub(super) async fn register(
+    router: &Router,
+    session: &str,
+    name: &str,
+    ownership: Option<&str>,
+) -> Uuid {
     let body = json!({ "name": name, "whatsapp": "62987654321", "ownership": ownership });
     let (status, answer) = call(router, session, "POST", "/api/contacts", body).await;
     assert_eq!(status, 201, "{answer}");

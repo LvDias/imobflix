@@ -72,6 +72,7 @@ impl EntryBatch {
         let Some(actor) = &self.actor else {
             return Ok(Vec::new());
         };
+        actor.require_change()?;
         let entity = FinanceEntity::Entry;
         let created = self
             .created

@@ -11,6 +11,7 @@ pub enum Channel {
     Extension,
     Import,
     System,
+    Assistant,
 }
 
 impl Channel {
@@ -21,6 +22,7 @@ impl Channel {
             Channel::Extension => "extension",
             Channel::Import => "import",
             Channel::System => "system",
+            Channel::Assistant => "assistant",
         }
     }
 
@@ -31,6 +33,7 @@ impl Channel {
             "extension" => Ok(Channel::Extension),
             "import" => Ok(Channel::Import),
             "system" => Ok(Channel::System),
+            "assistant" => Ok(Channel::Assistant),
             other => Err(UseCaseError::Internal(format!("unknown channel {other}"))),
         }
     }
@@ -48,6 +51,7 @@ mod tests {
             Channel::Extension,
             Channel::Import,
             Channel::System,
+            Channel::Assistant,
         ] {
             assert_eq!(Channel::parse(channel.as_str()).unwrap(), channel);
         }

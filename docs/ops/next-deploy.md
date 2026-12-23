@@ -22,6 +22,8 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
 
+**Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. So the version that adds the channel is published first, by itself, and the first one that writes with it only in a later deploy.
+
 ## 1. Update the test environment
 
 1. If you want to keep anything from the test, back up (`backup.md`).

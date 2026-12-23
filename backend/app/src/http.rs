@@ -14,6 +14,7 @@ use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 
@@ -32,13 +33,22 @@ use crate::finance_members::AuthFinanceMembers;
 pub struct ApiDoc;
 
 pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> Router {
+    let api = channel_routes::close(routes(pool, &auth, customers), channel_routes::OPEN);
+    Router::new()
+        .nest("/api", auth::protect(api, &auth))
+        .fallback(async || UseCaseError::NotFound("route"))
+        .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
+        .layer(middleware::map_response(no_store))
+}
+
+pub fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
         .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())));
-    let api = Router::new()
+    Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
@@ -46,12 +56,7 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
         .merge(customers)
-        .merge(finance::router(finance));
-    Router::new()
-        .nest("/api", auth::protect(api, &auth))
-        .fallback(async || UseCaseError::NotFound("route"))
-        .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
-        .layer(middleware::map_response(no_store))
+        .merge(finance::router(finance))
 }
 
 async fn no_store(mut response: Response) -> Response {
