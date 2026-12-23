@@ -1,0 +1,98 @@
+import { waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ErasureRequest } from "../api/use-erasures";
+import { erasedItem, ErasureStatus } from "./erasure-status";
+import { member, renderSignedIn, serveMembers } from "./test-support";
+
+const request: ErasureRequest = {
+  id: "pedido",
+  status: "open",
+  contact_id: "bia",
+  broker_id: "caio",
+  requested_by_id: "ana",
+  created_at: "2026-12-29T15:00:00Z",
+  contest_until: "2027-01-03",
+  can_contest: false,
+  can_attach: false,
+  can_cancel: false,
+  can_open_document: false,
+};
+const contested = { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" };
+const attached = { attached_at: "2027-01-02T01:00:00Z", attached_by_id: "ana" };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-03T23:00:00-03:00") });
+  serveMembers([member("ana", "Ana Exemplo"), member("caio", "Caio Teste")]);
+});
+afterEach(() => vi.useRealTimers());
+
+async function shows(over: Partial<ErasureRequest>, isBroker: boolean, text: string) {
+  const { container } = renderSignedIn(
+    <ErasureStatus request={{ ...request, ...over }} isBroker={isBroker} />,
+    ["customer:read"],
+    "agency",
+  );
+  await waitFor(() => expect(container).toHaveTextContent(text));
+  return container;
+}
+
+describe("status of a request to erase", () => {
+  it.each<[string, Partial<ErasureRequest>, string, string]>([
+    [
+      "waits for the contest, also on the last day",
+      {},
+      "Você pode contestar até o fim do dia 03/01/2027. Nada é apagado antes disso. Se não contestar",
+      "Caio Teste pode contestar até o fim do dia 03/01/2027. Nada é apagado antes disso. Sem contestação",
+    ],
+    [
+      "has the document already",
+      attached,
+      "já foi anexado por Ana Exemplo em 01/01/2027. Com ele, os dados são apagados mesmo se você contestar.",
+      "Pedido escrito anexado por Ana Exemplo em 01/01/2027. Os dados são apagados depois de 03/01/2027, mesmo com",
+    ],
+    [
+      "was contested and waits for the document",
+      contested,
+      "Você contestou em 01/01/2027. A imobiliária pode anexar o pedido escrito da pessoa até o fim do dia 13/01/2027.",
+      "Caio Teste contestou em 01/01/2027. Anexe o pedido escrito da pessoa até o fim do dia 13/01/2027, ou cancele.",
+    ],
+    [
+      "was contested and has the document",
+      { ...contested, ...attached },
+      "Você contestou em 01/01/2027. O pedido escrito foi anexado por Ana Exemplo em 01/01/2027. Os dados são apagados depois de 03/01/2027",
+      "Caio Teste contestou em 01/01/2027. O pedido escrito foi anexado por Ana Exemplo",
+    ],
+  ])("says to each side that it %s", async (_, over, toBroker, toAgency) => {
+    (await shows(over, true, toBroker)).remove();
+    await shows(over, false, toAgency);
+  });
+
+  it.each<[string, Partial<ErasureRequest>, string]>([
+    ["a closed deal keeps the data", { retained_until: "2031-03-10", ...contested }, "a partir de 10/03/2031."],
+    ["nobody contested in time", { contest_until: "2027-01-02" }, "O prazo terminou. Os dados serão apagados em breve."],
+    [
+      "the document came and the term is over",
+      { contest_until: "2027-01-02", ...contested, ...attached },
+      "O prazo terminou. Os dados serão apagados em breve.",
+    ],
+    [
+      "the document did not come in time",
+      { ...contested, contest_until: "2026-12-20", attach_until: "2027-01-02" },
+      "O prazo para anexar terminou. O pedido vai ser encerrado, e nada será apagado.",
+    ],
+  ])("says that %s", async (_, over, text) => {
+    await shows(over, false, text);
+  });
+
+  it("never says that data will be erased while the document may still come", async () => {
+    const text = (await shows({ ...contested, contest_until: "2027-01-02" }, true, "Se não anexar, nada é apagado."))
+      .textContent;
+    expect(text).not.toContain("O prazo terminou");
+  });
+
+  it("names what is erased", () => {
+    expect(erasedItem({})).toBe("todos os dados do cliente");
+    expect(erasedItem({ block: "document" })).toBe("CPF ou CNPJ");
+    expect(erasedItem({ document_id: "arquivo" })).toBe("um arquivo");
+  });
+});
