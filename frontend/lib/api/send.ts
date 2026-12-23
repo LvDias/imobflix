@@ -11,7 +11,7 @@ const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
 type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
-type PageWatch = { leave: (leaving: Leaving) => void; stop: () => void };
+type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void };
 
 export class AccountChangedError extends Error {}
 
@@ -36,7 +36,7 @@ export const leavePage = (path?: string) => watch.leave({ path });
 function stopPage(): never {
   if (!stopped.signal.aborted) {
     stopped.abort();
-    watch.stop();
+    watch.stop(page?.account?.name);
   }
   throw new AccountChangedError("Another account is active in this session");
 }

@@ -41,7 +41,8 @@ const forgetLink = () => window.history.replaceState(null, "", pathWithoutAccoun
 // The address is untrusted: it is only compared with the person's own accounts, and never switches by itself.
 export function AccountLink({ accounts, activeId }: { accounts: Account[]; activeId: string }) {
   const [linked] = useState(linkedAccount);
-  const account = accounts.find(({ id }) => id === linked);
+  // Kept when the switch finds out that it was lost, so the question stays with the reason.
+  const [account] = useState(() => accounts.find(({ id }) => id === linked));
   const [asking, setAsking] = useState(account !== undefined && linked !== activeId);
   const unknown = linked !== null && !account;
   const resolved = linked !== null && !asking;

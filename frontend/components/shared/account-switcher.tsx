@@ -8,19 +8,32 @@ import { AccountList, useSwitchAccount, type Account } from "./account-list";
 import { LeaveDialog } from "./leave-dialog";
 
 function useUnsavedText() {
-  const typed = useRef(new Set<HTMLInputElement | HTMLTextAreaElement>());
+  const typed = useRef(new Map<HTMLInputElement | HTMLTextAreaElement, string>());
   useEffect(() => {
-    const remember = ({ target }: Event) => {
+    const before = new WeakMap<EventTarget, string>();
+    const fieldOf = ({ target }: Event) => {
       const isField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-      if (isField && target.closest("main form")) typed.current.add(target);
+      return isField && target.type !== "search" && target.closest("main form") ? target : undefined;
     };
-    document.addEventListener("input", remember);
-    return () => document.removeEventListener("input", remember);
+    const enter = (event: Event) => {
+      const field = fieldOf(event);
+      if (field && !before.has(field)) before.set(field, field.value);
+    };
+    const type = (event: Event) => {
+      const field = fieldOf(event);
+      if (field) typed.current.set(field, before.get(field) ?? "");
+    };
+    document.addEventListener("focusin", enter);
+    document.addEventListener("input", type);
+    return () => {
+      document.removeEventListener("focusin", enter);
+      document.removeEventListener("input", type);
+    };
   }, []);
   // Asks the pages that already hold the browser from closing, and then any form that was typed in and is still open.
   return () =>
     !window.dispatchEvent(new Event("beforeunload", { cancelable: true })) ||
-    [...typed.current].some((field) => field.isConnected && field.value !== "");
+    [...typed.current].some(([field, before]) => field.isConnected && field.value !== before);
 }
 
 export function AccountSwitcher({
@@ -41,7 +54,9 @@ export function AccountSwitcher({
   const nameClass = cn("min-w-0 text-left", side === "left" ? "line-clamp-2 wrap-anywhere" : "truncate");
 
   if (!name) return null;
-  if (accounts.length === 1) {
+  const single = accounts.length === 1;
+  // Open, it stays: the other account was lost while switching, and the list says so.
+  if (single && !open) {
     return (
       <p className={cn("min-w-0 text-sm", side === "left" ? "wrap-anywhere" : "truncate")}>
         <span className="sr-only">Conta ativa: </span>
@@ -63,13 +78,20 @@ export function AccountSwitcher({
         <span className={nameClass}>{name}</span>
         <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
       </SheetTrigger>
-      <SheetContent side={side} className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)]">
+      <SheetContent side={side} className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)]"
+        onCloseAutoFocus={(event) => {
+          if (!single) return;
+          event.preventDefault();
+          document.getElementById("conteudo")?.focus();
+        }}
+      >
         <SheetHeader className="pr-14">
           <SheetTitle ref={titleRef} tabIndex={-1}>
             Trocar de conta
           </SheetTitle>
           <SheetDescription>
-            A troca vale para todas as abas abertas neste navegador. O que não foi salvo nelas se perde.
+            A troca vale para todas as abas abertas neste navegador. Nas outras, copie o que não foi
+            salvo antes de recarregar.
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 overflow-y-auto px-2 pt-1 pb-4">

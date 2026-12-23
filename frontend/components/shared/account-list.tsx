@@ -2,10 +2,12 @@
 
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey, switchAccount } from "@/lib/session";
+import { cn } from "cn";
 import { focusOnMount } from "./failure-text";
 import { FormAlert } from "./form-alert";
 import { accountNotOpened, accountNotSwitched } from "./messages";
@@ -49,6 +51,8 @@ export function AccountList({
   switching: Pick<ReturnType<typeof useSwitchAccount>, "pendingId" | "failure">;
   onPick: (account: Account) => void;
 }) {
+  const choosing = activeId === undefined;
+  const List = choosing ? Card : "div";
   return (
     <div className="space-y-4">
       {failure && (
@@ -56,31 +60,39 @@ export function AccountList({
           <FormAlert>{failure.text}</FormAlert>
         </div>
       )}
-      <ul aria-label="Suas contas" className="space-y-1">
-        {accounts.map((account) => {
-          const active = account.id === activeId;
-          return (
-            <li key={account.id}>
-              <button
-                type="button"
-                aria-current={active || undefined}
-                aria-disabled={pendingId !== undefined}
-                className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-base hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-50 aria-[current]:bg-accent aria-[current]:font-semibold aria-[current]:text-accent-foreground"
-                onClick={() => pendingId === undefined && onPick(account)}
-              >
-                <span className="min-w-0 flex-1 wrap-anywhere">{account.name}</span>
-                {pendingId === account.id && <span className="shrink-0 text-sm">Trocando…</span>}
-                {active && (
-                  <span className="flex shrink-0 items-center gap-1 text-sm">
-                    <Check className="size-4" aria-hidden />
-                    Conta atual
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <List className={cn(choosing && "gap-0 overflow-hidden py-0")}>
+        <ul aria-label="Suas contas" className={choosing ? "divide-y" : "space-y-1"}>
+          {accounts.map((account) => {
+            const active = account.id === activeId;
+            return (
+              <li key={account.id}>
+                <button
+                  type="button"
+                  aria-current={active || undefined}
+                  aria-disabled={pendingId !== undefined}
+                  className={cn(
+                    "flex min-h-12 w-full items-center gap-3 py-2 text-left text-base hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring aria-disabled:opacity-50 aria-[current]:bg-accent aria-[current]:font-semibold aria-[current]:text-accent-foreground",
+                    choosing ? "px-4 focus-visible:-outline-offset-2" : "rounded-md px-3 focus-visible:outline-offset-2",
+                  )}
+                  onClick={() => pendingId === undefined && onPick(account)}
+                >
+                  <span className="min-w-0 flex-1 wrap-anywhere">{account.name}</span>
+                  {pendingId === account.id && <span className="shrink-0 text-sm">Trocando…</span>}
+                  {choosing && pendingId !== account.id && (
+                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                  {active && (
+                    <span className="flex shrink-0 items-center gap-1 text-sm">
+                      <Check className="size-4" aria-hidden />
+                      Conta atual
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </List>
     </div>
   );
 }

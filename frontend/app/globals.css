@@ -152,6 +152,9 @@
     scroll-padding-top: 64px;
     scroll-padding-bottom: 72px;
   }
+  html:has([data-account-changed]) {
+    scroll-padding-bottom: 272px;
+  }
   body {
     @apply bg-background text-foreground font-sans;
   }

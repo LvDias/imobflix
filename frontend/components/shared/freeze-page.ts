@@ -1,6 +1,10 @@
 const outside = "script, style, template, next-route-announcer, [aria-live]";
 const question = "[role=alertdialog], [data-slot=alert-dialog-overlay]";
+const typedFields = "textarea, input:not([type=radio], [type=checkbox], [type=file])";
 const media = "img, video, iframe, object, embed";
+
+// Nothing to copy in it, and it could not be closed: it would only cover the text of the page.
+const isEmptySheet = (node: Element | null) => !!node?.matches("[role=dialog]") && !node.querySelector(typedFields);
 
 const withDescendants = (nodes: Element[]) => nodes.flatMap((node) => [node, ...node.querySelectorAll("*")]);
 
@@ -20,13 +24,19 @@ function freeze(original: Element, copy: Element) {
     copy.selectedIndex = original.selectedIndex;
   } else if (copy instanceof HTMLButtonElement) copy.disabled = true;
   copy.removeAttribute("href");
-  // Hidden only by the question that was open over it.
+  // Hidden and out of reach of the mouse only by the question that was open over it.
   if (original.hasAttribute("data-aria-hidden")) copy.removeAttribute("aria-hidden");
+  if (copy instanceof HTMLElement) copy.style.pointerEvents = "";
 }
 
 // A still copy of the screen: no code, request, preview or revealed document is left, and the typed text can be copied.
 export function freezePage() {
-  const parts = [...document.body.children].filter((node) => !node.matches(`${outside}, ${question}`));
+  const parts = [...document.body.children].filter(
+    (node) =>
+      !node.matches(`${outside}, ${question}`) &&
+      !isEmptySheet(node) &&
+      !(node.matches("[data-slot=sheet-overlay]") && isEmptySheet(node.nextElementSibling)),
+  );
   const copies = parts.map((node) => node.cloneNode(true) as Element);
   const originals = withDescendants(parts);
   const nodes = withDescendants(copies);

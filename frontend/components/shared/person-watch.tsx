@@ -26,13 +26,13 @@ function openDocument({ path = "/", signedOut, lostAccount }: Leaving) {
 export function PersonWatch({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [leaving, setLeaving] = useState<Leaving>();
-  const [frozen, setFrozen] = useState<Frozen>();
+  const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
 
   useEffect(
     () =>
       watchPage({
         leave: (next) => setLeaving((current) => current ?? next),
-        stop: () => setFrozen(freezePage()),
+        stop: (accountName) => setFrozen({ ...freezePage(), accountName }),
       }),
     [],
   );
@@ -61,7 +61,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   return frozen ? <FrozenPage frozen={frozen} /> : children;
 }
 
-function FrozenPage({ frozen }: { frozen: Frozen }) {
+function FrozenPage({ frozen }: { frozen: Frozen & { accountName?: string } }) {
   const queryClient = useQueryClient();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -78,8 +78,9 @@ function FrozenPage({ frozen }: { frozen: Frozen }) {
         className="fixed inset-x-0 bottom-0 z-[60] border-t bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-foreground shadow-lg"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <p className="text-sm">
-            A conta ativa mudou em outra aba. Nada desta página será salvo. Copie o que precisar e recarregue.
+          <p className="text-sm wrap-anywhere">
+            A conta ativa mudou em outra aba. Esta página é da conta {frozen.accountName} e não salva mais nada. Se você
+            acabou de salvar, confira nessa conta antes de digitar de novo. Copie o que precisar e recarregue.
           </p>
           <Button className="h-11 md:h-9" onClick={() => leavePage()}>
             Recarregar

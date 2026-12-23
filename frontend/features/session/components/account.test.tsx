@@ -7,7 +7,7 @@ import { AccountSwitcher } from "@/components/shared/account-switcher";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { leavePage } from "@/lib/api/send";
-import { keepLostAccount } from "@/lib/session";
+import { keepLostAccount, signOut, useCurrentUser } from "@/lib/session";
 import { server } from "@/test/server";
 import { SessionGuard } from "./session-guard";
 
@@ -104,6 +104,64 @@ describe("switcher", () => {
     await waitFor(() => expect(switched).toHaveLength(1));
   });
 
+  it("asks when saved text was erased, and not when the typing was undone", async () => {
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <main>
+          <form>
+            <input aria-label="Descrição" defaultValue="Salva" />
+            <input aria-label="Buscar" type="search" />
+          </form>
+        </main>
+      </>,
+    );
+    const field = screen.getByLabelText("Descrição");
+    await userEvent.clear(field);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    await press("Continuar editando");
+    await press("Fechar");
+    await userEvent.type(field, "Salva");
+    await userEvent.type(screen.getByLabelText("Buscar"), "Bia");
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    await waitFor(() => expect(switched).toHaveLength(1));
+  });
+
+  it("says so when the only other account was lost, and keeps the focus on the page", async () => {
+    let own = [a, b];
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({
+          data: { id: "ana", name: "Ana", workspace: { id: a.id, role: "owner", permissions: [] }, workspaces: own },
+        }),
+      ),
+      http.put("*/api/active-workspace", () => {
+        own = [a];
+        return HttpResponse.json({ error: { code: "not_found", message: "Não encontrado.", field: null } }, { status: 404 });
+      }),
+    );
+    function Page() {
+      const { data } = useCurrentUser();
+      return (
+        <>
+          {data && <AccountSwitcher accounts={data.workspaces!} activeId={a.id} side="left" />}
+          <main id="conteudo" tabIndex={-1} />
+        </>
+      );
+    }
+    wrap(<Page />);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect(await screen.findByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Conta B" })).not.toBeInTheDocument());
+    expect(screen.getByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
+    await press("Fechar");
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+    expect(screen.getByText("Conta ativa:")).toBeInTheDocument();
+  });
+
   it("asks when the page holds the browser from closing", async () => {
     const hold = (event: Event) => event.preventDefault();
     window.addEventListener("beforeunload", hold);
@@ -149,6 +207,13 @@ describe("choosing an account", () => {
   });
 });
 
+it("forgets the lost account when signing out", async () => {
+  server.use(http.post("*/api/sign-out", () => new HttpResponse(null, { status: 204 })));
+  keepLostAccount("ana", "Conta C");
+  await signOut();
+  expect(sessionStorage).toHaveLength(0);
+});
+
 describe("the link of the daily e-mail", () => {
   const visit = (conta: string) =>
     window.history.replaceState(null, "", `/financeiro/avisos?conta=${encodeURIComponent(conta)}&livro=x`);
@@ -160,6 +225,30 @@ describe("the link of the daily e-mail", () => {
     expect(await screen.findByText("Página da conta")).toBeInTheDocument();
     await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the question with the reason when that account was lost, and then cleans the address", async () => {
+    visit(b.id);
+    openGuard(a.id);
+    await screen.findByRole("alertdialog");
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        return HttpResponse.json({
+          data: { id: "ana", name: "Ana", workspace: { id: a.id, role: "owner", permissions: [] }, workspaces: [a] },
+        });
+      }),
+      http.put("*/api/active-workspace", () =>
+        HttpResponse.json({ error: { code: "not_found", message: "Não encontrado.", field: null } }, { status: 404 }),
+      ),
+    );
+    await press("Abrir a conta");
+    await screen.findByText("Não foi possível abrir esta conta.");
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await press("Ficar na conta atual");
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
   });
 
   it("asks before opening another account, and stays when refused", async () => {

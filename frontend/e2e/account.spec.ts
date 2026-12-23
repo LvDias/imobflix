@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
+import { newProfile } from "../features/profile/components/test-support";
 import { expect, owner, test } from "./test";
 
 const id = (end: string) => `0193e0a0-0000-7000-8000-0000000000${end}`;
@@ -42,6 +43,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
       session.created.push({ account: session.active, name: request.postDataJSON().name });
       return route.fulfill({ status: 201, json: { data: contact } });
     }
+    if (path === "profile") return route.fulfill({ json: { data: newProfile } });
     if (path === "finance/books") return route.fallback();
     const data = path === "contacts" ? [contact] : [];
     return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, books: [] } });
@@ -230,14 +232,54 @@ test("a lost account leads to the choice, and the link of the e-mail waits for i
 
 test("the profile asks once, before switching", async ({ page, context }) => {
   const session = await serve(context);
-  await open(page, "/");
-  await page.evaluate(() => window.addEventListener("beforeunload", (event) => event.preventDefault(), { once: true }));
+  let native = 0;
+  page.on("dialog", (dialog) => (native++, dialog.accept()));
+  await open(page, "/configuracoes/perfil");
+  await page.getByRole("textbox", { name: "Nome profissional" }).fill("Texto novo");
   await switcher(page).press("Enter");
   await account(page, third.name).press("Enter");
-  await expect(page.getByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
+  const question = page.getByRole("alertdialog", { name: "Descartar o que você digitou?" });
+  await expect(question).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(question).toHaveCount(0);
   expect(session.active).toBe(first.id);
-  await page.keyboard.press("Escape");
-  await expect(switcher(page)).toBeFocused();
+  await account(page, third.name).press("Enter");
+  await question.getByRole("button", { name: "Descartar e trocar" }).click();
+  await expect(page).toHaveURL("/");
+  expect(session.active).toBe(third.id);
+  expect(native).toBe(0);
 });
+
+for (const width of [360, 1280]) {
+  test(`stopped behind the question, the sheet still takes the mouse and scrolls at ${width}px`, async ({ page, context }) => {
+    const session = await serve(context);
+    await missNotices(page);
+    await open(page, "/clientes", width);
+    await page.setViewportSize({ width, height: 420 });
+    await typeCustomer(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    session.active = second.id;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(stopped(page)).toBeVisible();
+    await typedName(page).scrollIntoViewIfNeeded();
+    await typedName(page).dblclick({ position: { x: 25, y: 15 } });
+    expect(await typedName(page).evaluate((field: HTMLInputElement) => field.selectionEnd! - field.selectionStart!)).toBeGreaterThan(0);
+  });
+
+  test(`stopped behind the account list, the text of the page can be reached at ${width}px`, async ({ page, context }) => {
+    const session = await serve(context);
+    await missNotices(page);
+    await open(page, "/configuracoes/perfil", width);
+    const field = page.getByRole("textbox", { name: "Nome profissional" });
+    await field.fill("Texto novo");
+    await switcher(page).click();
+    await expect(account(page, second.name)).toBeVisible();
+    session.active = second.id;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(stopped(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await field.dblclick({ position: { x: 25, y: 15 } });
+    expect(await field.evaluate((node: HTMLInputElement) => node.selectionEnd! - node.selectionStart!)).toBeGreaterThan(0);
+  });
+}

@@ -45,6 +45,9 @@ export async function switchAccount(workspaceId: string, path = "/") {
 export async function signOut() {
   const { error, response } = await api.POST("/api/sign-out");
   if (!response.ok) throw new ApiError(response, error);
+  try {
+    sessionStorage.removeItem(lostAccountKey);
+  } catch {}
 }
 
 export type ArrivalNotice = string | { warning: string };

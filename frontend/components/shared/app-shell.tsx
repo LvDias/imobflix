@@ -53,7 +53,7 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
         </Link>
         {switcher("bottom")}
       </header>
-      <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-48 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
+      <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
       <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} counters={counters} />

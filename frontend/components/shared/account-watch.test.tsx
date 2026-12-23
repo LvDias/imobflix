@@ -96,6 +96,18 @@ async function expectDropped() {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 }
 
+it("leaves out a sheet without fields, and keeps one with typed text reachable", async () => {
+  await openPage();
+  const add = (html: string) => document.body.insertAdjacentHTML("beforeend", html);
+  add('<div data-slot="sheet-overlay"></div><div role="dialog" data-test-sheet aria-label="Trocar de conta"></div>');
+  current = at("conta-b");
+  announce("account");
+  await notice();
+  const copy = document.querySelector("[data-account-changed]")!;
+  expect(copy.querySelector("[role=dialog], [data-slot=sheet-overlay], [inert]")).toBeNull();
+  document.querySelectorAll("[data-test-sheet], body > [data-slot=sheet-overlay]").forEach((node) => node.remove());
+});
+
 it("sends the account of the page in reads and writes", async () => {
   const { write } = await openPage();
   await write();
@@ -109,7 +121,7 @@ it("stops the page when the account changed, and keeps the typed text to be copi
   const { read, write, client } = await openPage();
   current = at("conta-b");
   await expect(read()).rejects.toThrow();
-  expect(await notice()).toHaveTextContent("A conta ativa mudou em outra aba.");
+  expect(await notice()).toHaveTextContent("Esta página é da conta Conta A e não salva mais nada.");
 
   const note = screen.getByLabelText<HTMLTextAreaElement>("Anotação");
   expect(note).toHaveValue("Ligar amanhã");
