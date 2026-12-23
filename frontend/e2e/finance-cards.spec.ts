@@ -111,37 +111,41 @@ const heading = (page: Page, month: string) =>
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`cards, invoice, payment and undoing have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
-      const check = () => expectAccessible(page, width);
+    const at = `${width}px ${colorScheme}`;
+    const check = (page: Page) => expectAccessible(page, width);
+
+    test(`cards, invoice and entry have no axe violations at ${at}`, async ({ page }) => {
       await visit(page, "", width, colorScheme);
       await expect(page.getByText("Limite ultrapassado")).toBeVisible();
       await expect(page).toHaveTitle(`Cartões · Financeiro · ${brandName}`);
-      await check();
+      await check(page);
 
       await page.getByRole("link", { name: "Ver faturas de Cartão Azul" }).click();
       await expect(heading(page, "janeiro")).toBeFocused();
-      await check();
+      await check(page);
 
       await page.getByRole("button", { name: "Compra dois" }).click();
       await expect(page.getByRole("button", { name: "Mover para a próxima fatura" })).toBeVisible();
-      await check();
-      await page.keyboard.press("Escape");
+      await check(page);
+    });
 
+    test(`payment and undoing have no axe violations at ${at}`, async ({ page }) => {
+      await visit(page, view, width, colorScheme);
       await page.getByRole("button", { name: "Registrar pagamento" }).click();
       const sheet = page.getByRole("dialog");
       await sheet.getByLabel("Data do pagamento").fill("");
       await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
       await expect(sheet.getByText("Preencha este campo.")).toBeVisible();
-      await check();
+      await check(page);
       await sheet.getByLabel("Data do pagamento").fill("2026-01-11");
       await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
       await expect(page.getByText("Paga em 11/01/2026 pela conta Conta Exemplo.")).toBeVisible();
       await expect(heading(page, "janeiro")).toBeFocused();
-      await check();
+      await check(page);
 
       await page.getByRole("button", { name: "Desfazer pagamento" }).click();
       await expect(page.getByRole("alertdialog", { name: "Desfazer o pagamento?" })).toBeVisible();
-      await check();
+      await check(page);
     });
   }
 }

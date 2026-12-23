@@ -59,7 +59,16 @@ function CardsContent({ book }: { book: Book }) {
         const card = cards.find(({ id }) => id === cartao);
         if (!card) return <CardNotFound />;
         const closingOn = fatura && isValidDate(fatura) ? fatura : card.invoice.closing_on;
-        return <InvoiceView key={card.id} book={book} card={card} closingOn={closingOn} moved={moved} />;
+        return (
+          <InvoiceView
+            key={card.id}
+            book={book}
+            card={card}
+            closingOn={closingOn}
+            inAddress={fatura === closingOn}
+            moved={moved}
+          />
+        );
       }}
     </FinanceBlock>
   );

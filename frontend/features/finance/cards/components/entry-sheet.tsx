@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
@@ -82,6 +83,7 @@ function InvoiceOfEntry({
 }) {
   const client = useQueryClient();
   const query = useEntryInvoice(bookId, entry.id);
+  const element = useRef<HTMLElement>(null);
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const move = useMutation({
     mutationFn: ({ closing_on }: InvoicePeriod) => moveEntry(bookId, entry.id, closing_on),
@@ -91,7 +93,11 @@ function InvoiceOfEntry({
       await reload();
       focusHeadingIfLost(headingRef);
     },
-    onError: reload,
+    onError: async (error) => {
+      const closed = !element.current || element.current.closest("[data-state=closed]") !== null;
+      if (closed) toast.error(actionFailure(error));
+      await reload();
+    },
   });
 
   if (query.isPending) {
@@ -125,7 +131,7 @@ function InvoiceOfEntry({
       </Button>
     );
   return (
-    <section aria-labelledby="lancamento-fatura" className="space-y-3 border-t pt-6">
+    <section ref={element} aria-labelledby="lancamento-fatura" className="space-y-3 border-t pt-6">
       <div>
         <h3 id="lancamento-fatura" className="text-base font-semibold">
           {capitalize(invoiceName(current))}

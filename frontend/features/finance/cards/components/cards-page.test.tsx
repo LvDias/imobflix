@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
@@ -386,6 +386,37 @@ describe("payment", () => {
   });
 });
 
+describe("an address without the date of the invoice", () => {
+  const next = { closing_on: "2026-02-05", due_on: "2026-02-12", status: "open" as const };
+  const openAndPay = async (answer: () => Response) => {
+    accounts = [accounts[0]];
+    open("?livro=empresa&cartao=azul");
+    server.use(
+      http.post(`${invoicePath}/payments`, () => {
+        paid();
+        cards = [{ ...cards[0], invoice: { ...invoice.summary, ...next } }];
+        return answer();
+      }),
+    );
+    expect(await title("janeiro de 2026")).not.toHaveFocus();
+    const sheet = await openPayment();
+    await submit(sheet);
+    return sheet;
+  };
+
+  it("stays on the invoice that was paid", async () => {
+    await openAndPay(() => HttpResponse.json({ data: payment("pago") }, { status: 201 }));
+    expect(await screen.findByText(/^Paga em/)).toBeInTheDocument();
+    expect(await title("janeiro de 2026")).toBeInTheDocument();
+  });
+
+  it("keeps the message when someone else paid first", async () => {
+    const sheet = await openAndPay(() => refuse(409, "refused", "Esta fatura não tem nada a pagar."));
+    await waitFor(() => expect(screen.getByText(/^Paga em/)).toBeInTheDocument());
+    expect(within(sheet).getByText("Esta fatura não tem nada a pagar.")).toBeInTheDocument();
+  });
+});
+
 describe("undoing a payment", () => {
   const confirm = async () => {
     await press("Desfazer pagamento");
@@ -414,6 +445,22 @@ describe("undoing a payment", () => {
     await waitFor(async () => expect(await title("janeiro de 2026")).toHaveFocus());
   });
 
+  it("says when someone else had already undone it", async () => {
+    const pending = invoice.summary;
+    paid();
+    open(view);
+    server.use(
+      http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => {
+        invoice.summary = pending;
+        invoice.payments = [];
+        return refuse(404, "not_found");
+      }),
+    );
+    await confirm();
+    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    await waitFor(async () => expect(await title("janeiro de 2026")).toHaveFocus());
+  });
+
   it("says why it was refused", async () => {
     paid();
     open(view);
@@ -424,6 +471,21 @@ describe("undoing a payment", () => {
 });
 
 describe("moving an entry", () => {
+  it("says it was refused also after the sheet was closed", async () => {
+    open(view);
+    server.use(
+      http.put(`${inBook}/entries/a/invoice`, async () => {
+        await delay(300);
+        return refuse(409, "refused", "Este cartão foi excluído.");
+      }),
+    );
+    await press("Compra a");
+    await press("Mover para a próxima fatura");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText("Este cartão foi excluído.")).toBeInTheDocument();
+  });
+
   it("moves it to the next invoice and leaves the focus on the title", async () => {
     open(view);
     server.use(

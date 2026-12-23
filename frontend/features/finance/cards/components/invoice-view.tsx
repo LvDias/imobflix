@@ -25,18 +25,20 @@ export function InvoiceView({
   book,
   card,
   closingOn,
+  inAddress,
   moved,
 }: {
   book: Book;
   card: CardUsage;
   closingOn: string;
+  inAddress: boolean;
   moved: boolean;
 }) {
   const client = useQueryClient();
   const { href, setAddress } = useFinanceAddress();
   const query = useInvoice(book.id, card.id, closingOn);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const shown = useRef<string>(undefined);
+  const shown = useRef(moved ? undefined : closingOn);
   const settled = query.isPending || query.isPlaceholderData ? undefined : closingOn;
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const { id: bookId } = book;
@@ -44,8 +46,12 @@ export function InvoiceView({
   useEffect(() => {
     if (!settled || shown.current === settled) return;
     shown.current = settled;
-    if (moved) headingRef.current?.focus();
-  }, [settled, moved]);
+    headingRef.current?.focus();
+  }, [settled]);
+
+  useEffect(() => {
+    if (!inAddress) void setAddress({ fatura: closingOn }, { history: "replace" });
+  }, [inAddress, closingOn, setAddress]);
 
   useEffect(() => {
     if (gone) void client.invalidateQueries({ queryKey: cardUsageKey(bookId) });
