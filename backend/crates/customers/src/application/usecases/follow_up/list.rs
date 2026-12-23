@@ -93,7 +93,7 @@ impl ListFollowUpsUseCase {
         Ok(ListFollowUpsResponse {
             data: records
                 .into_iter()
-                .map(|record| FollowUpView::new(record, &members))
+                .map(|record| FollowUpView::new(actor, record, &members))
                 .collect(),
             meta: request.page.meta(total),
         })

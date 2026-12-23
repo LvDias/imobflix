@@ -90,7 +90,7 @@ impl CompleteFollowUpUseCase {
         record.follow_up = after;
 
         Ok(CompleteFollowUpResponse {
-            data: FollowUpView::new(record, &members),
+            data: FollowUpView::new(actor, record, &members),
         })
     }
 }

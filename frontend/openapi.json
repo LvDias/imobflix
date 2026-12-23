@@ -21064,11 +21064,10 @@
       },
       "FollowUpBody": {
         "type": "object",
-        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal",
+        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it. And the contact takes part in the deal",
         "required": [
           "action",
           "due_on",
-          "assignee_id",
           "contact_id"
         ],
         "properties": {
@@ -21077,7 +21076,10 @@
             "maxLength": 200
           },
           "assignee_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "contact_id": {
@@ -21101,6 +21103,32 @@
               "null"
             ],
             "example": "14:30"
+          }
+        }
+      },
+      "FollowUpContactDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartyAccessDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -21128,7 +21156,7 @@
             ]
           },
           "contact": {
-            "$ref": "#/components/schemas/FollowUpPersonDto"
+            "$ref": "#/components/schemas/FollowUpContactDto"
           },
           "deal": {
             "oneOf": [

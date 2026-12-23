@@ -3758,11 +3758,11 @@ export interface components {
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
-            assignee_id: string;
+            assignee_id?: string | null;
             /** Format: uuid */
             contact_id: string;
             /** Format: uuid */
@@ -3772,11 +3772,17 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
         };
+        FollowUpContactDto: {
+            access?: components["schemas"]["PartyAccessDto"] | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
-            contact: components["schemas"]["FollowUpPersonDto"];
+            contact: components["schemas"]["FollowUpContactDto"];
             deal?: components["schemas"]["DealLinkDto"] | null;
             /** Format: date */
             due_on: string;

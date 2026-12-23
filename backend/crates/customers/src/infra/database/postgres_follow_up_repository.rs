@@ -12,6 +12,7 @@ use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 use crate::application::scope::Scope;
+use crate::application::usecases::follow_up::assignee_without_access;
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
 const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
@@ -129,13 +130,7 @@ async fn require_seen_by(
     targets::hold(conn, assignee, contact_id, data.deal_id)
         .await
         .map_err(|error| match error {
-            UseCaseError::Validation { .. } => UseCaseError::validation(
-                "assignee_id",
-                match data.deal_id {
-                    Some(_) => "Esta pessoa não é responsável por este negócio. Escolha outra.",
-                    None => "Esta pessoa não vê este cliente. Escolha outra.",
-                },
-            ),
+            UseCaseError::Validation { .. } => assignee_without_access(data.deal_id),
             error => error,
         })
 }

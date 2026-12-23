@@ -199,9 +199,19 @@ pub struct BoardResponse {
 #[schema(
     description = "Only in an agency. deal: this person sees the customer only through this deal"
 )]
-enum PartyAccessDto {
+pub enum PartyAccessDto {
     Full,
     Deal,
+}
+
+impl From<bool> for PartyAccessDto {
+    fn from(has_full_access: bool) -> Self {
+        if has_full_access {
+            Self::Full
+        } else {
+            Self::Deal
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -361,11 +371,7 @@ impl From<DealView> for DealDto {
             role: detail.party.role.into(),
             name: detail.name,
             whatsapp: detail.whatsapp.as_e164().to_string(),
-            access: is_in_agency.then_some(if detail.has_full_access {
-                PartyAccessDto::Full
-            } else {
-                PartyAccessDto::Deal
-            }),
+            access: is_in_agency.then(|| detail.has_full_access.into()),
             is_main: main == Some(detail.party.contact_id),
         };
         Self {

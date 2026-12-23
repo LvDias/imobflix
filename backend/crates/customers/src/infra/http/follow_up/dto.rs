@@ -11,6 +11,7 @@ use crate::application::usecases::follow_up::list::{ListFollowUpsRequest, WhoseF
 use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView};
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::http::activity::DealLinkDto;
+use crate::infra::http::deal::dto::PartyAccessDto;
 use crate::infra::http::options::RecordKindDto;
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
@@ -67,7 +68,7 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal"
+    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it. And the contact takes part in the deal"
 )]
 pub struct FollowUpBody {
     #[schema(max_length = 200)]
@@ -76,7 +77,7 @@ pub struct FollowUpBody {
     due_on: String,
     #[schema(example = "14:30")]
     due_time: Option<String>,
-    assignee_id: Uuid,
+    assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
 }
@@ -135,6 +136,14 @@ struct FollowUpPersonDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct FollowUpContactDto {
+    id: Uuid,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access: Option<PartyAccessDto>,
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
     description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal"
 )]
@@ -145,7 +154,7 @@ struct FollowUpDto {
     due_on: String,
     #[schema(example = "14:30")]
     due_time: Option<String>,
-    contact: FollowUpPersonDto,
+    contact: FollowUpContactDto,
     deal: Option<DealLinkDto>,
     assignee: Option<FollowUpPersonDto>,
 }
@@ -161,9 +170,10 @@ impl From<FollowUpView> for FollowUpDto {
             due_time: data
                 .due_time
                 .map(|time| format!("{:02}:{:02}", time.hour(), time.minute())),
-            contact: FollowUpPersonDto {
+            contact: FollowUpContactDto {
                 id: data.contact_id,
                 name: record.contact_name,
+                access: view.has_full_access.map(Into::into),
             },
             deal: data.deal_id.map(|id| DealLinkDto {
                 id,

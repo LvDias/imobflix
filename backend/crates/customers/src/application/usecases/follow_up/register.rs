@@ -40,7 +40,7 @@ impl RegisterFollowUpUseCase {
         actor.require("customer:write")?;
 
         let members = self.members.list(actor.workspace_id()).await?;
-        let data = request.fields.into_data(&members)?;
+        let data = request.fields.into_data(&members, None)?;
         let follow_up = FollowUp::new(actor.workspace_id(), data)?;
         let event = follow_up_event(actor, AuditAction::Created, None, &follow_up)?;
         let assignee = scope_of_assignee(actor, &members, follow_up.data());
@@ -50,7 +50,7 @@ impl RegisterFollowUpUseCase {
             .await?;
 
         Ok(RegisterFollowUpResponse {
-            data: FollowUpView::new(record, &members),
+            data: FollowUpView::new(actor, record, &members),
         })
     }
 }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::{FollowUpFields, FollowUpView, scope_of_assignee};
+use super::{FollowUpFields, FollowUpView, assignee_without_access, scope_of_assignee};
 use crate::application::audit::follow_up_event;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::FollowUpRepository;
@@ -48,7 +48,19 @@ impl UpdateFollowUpUseCase {
         let before = &record.follow_up;
         before.require_open()?;
         let members = self.members.list(actor.workspace_id()).await?;
-        let after = before.updated(request.fields.into_data(&members)?)?;
+        let (old, chosen) = (before.data(), request.fields.assignee_id);
+        let after = before.updated(request.fields.into_data(&members, Some(old.assignee_id))?)?;
+        let new = after.data();
+        let is_same_assignment = (old.contact_id, old.deal_id, old.assignee_id)
+            == (new.contact_id, new.deal_id, new.assignee_id);
+        if chosen.is_some()
+            && is_same_assignment
+            && FollowUpView::new(actor, record.clone(), &members)
+                .assignee
+                .is_none()
+        {
+            return Err(assignee_without_access(new.deal_id));
+        }
         if after != *before {
             let event = follow_up_event(actor, AuditAction::Updated, Some(before), &after)?;
             let assignee = scope_of_assignee(actor, &members, after.data());
@@ -59,7 +71,7 @@ impl UpdateFollowUpUseCase {
         }
 
         Ok(UpdateFollowUpResponse {
-            data: FollowUpView::new(record, &members),
+            data: FollowUpView::new(actor, record, &members),
         })
     }
 }
@@ -100,7 +112,7 @@ mod tests {
             let fields = FollowUpFields {
                 contact_id: data.contact_id,
                 deal_id: data.deal_id,
-                assignee_id,
+                assignee_id: Some(assignee_id),
                 action: data.action,
                 due_on: data.due_on,
                 due_time: data.due_time,
@@ -124,13 +136,28 @@ mod tests {
         }
         assert!(follow_ups.events().is_empty());
 
+        let data = orphan.data().clone();
+        let fields = FollowUpFields {
+            contact_id: data.contact_id,
+            deal_id: data.deal_id,
+            assignee_id: None,
+            action: "Ligar de novo".into(),
+            due_on: data.due_on,
+            due_time: data.due_time,
+        };
+        let id = orphan.id();
+        let request = UpdateFollowUpRequest { id, fields };
+        let kept = use_case.handle(&writer, request).await.unwrap().data;
+        assert_eq!(kept.assignee, None);
+        assert_eq!(kept.record.follow_up.data().assignee_id, left.user_id);
+
         let saved = hand_to(&writer, orphan.id(), ana.id).await.unwrap().data;
         assert_eq!(saved.assignee, Some(ana.clone()));
         hand_to(&writer, orphan.id(), ana.id).await.unwrap();
-        assert_eq!(follow_ups.events().len(), 1);
+        assert_eq!(follow_ups.events().len(), 2);
         assert_eq!(
-            follow_ups.events()[0].payload["changes"],
-            json!({ "assignee_id": ana.user_id })
+            follow_ups.events()[1].payload["changes"]["assignee_id"],
+            json!(ana.user_id)
         );
     }
 }

@@ -742,6 +742,10 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                     || uri.contains("?deal_id="),
                 "{role} {route} is empty"
             );
+            let shown = shown.to_string();
+            for field in ["\"origin\"", "\"access\"", "\"kept_values\""] {
+                assert!(!shown.contains(field), "{role} {route} {field}");
+            }
         }
         if role == "finance" {
             continue;
@@ -1594,6 +1598,36 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
         (&json!(tasks[0]), &Value::Null)
     );
 
+    let orphan = format!("/api/follow-ups/{}", tasks[0]);
+    let mut edit = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": only["contact"]["id"],
+    });
+    for action in ["Ligar", "Ligar cedo"] {
+        edit["action"] = json!(action);
+        let refused = call(&router, &of_ana, "PUT", &orphan, edit.clone()).await;
+        assert_eq!(field_of(&refused), (422, Some("assignee_id")), "{action}");
+        let message = "Esta pessoa não vê este cliente. Escolha outra.";
+        assert_eq!(refused.1["error"]["message"], message);
+    }
+    edit["assignee_id"] = Value::Null;
+    let edited = api(&of_ana, "PUT", &orphan, edit.clone(), 200).await;
+    assert_eq!(edited["data"]["action"], "Ligar cedo");
+    assert_eq!(edited["data"]["assignee"], Value::Null);
+    let refused = call(&router, &of_ana, "POST", "/api/follow-ups", edit).await;
+    assert_eq!(field_of(&refused), (422, Some("assignee_id")));
+
+    for (session, access) in [(&of_ana, "full"), (&of_caio, "deal")] {
+        let shown = api(session, "GET", "/api/follow-ups", Value::Null, 200).await;
+        let mut shown = shown["data"].as_array().unwrap().iter();
+        let of_deal = shown.find(|task| task["id"] == json!(tasks[1])).unwrap();
+        assert_eq!(of_deal["contact"]["access"], access);
+    }
+    let of_bias = format!(
+        "/api/follow-ups?contact_id={}",
+        only["contact"]["id"].as_str().unwrap()
+    );
+    let shown = api(&of_bia, "GET", &of_bias, Value::Null, 200).await;
+    assert_eq!(shown["data"][0]["contact"]["access"], "full");
     let everything = api(&of_ana, "GET", "/api/follow-ups", Value::Null, 200).await;
     let of_deal = everything["data"].as_array().unwrap().iter();
     let of_deal = of_deal
@@ -1603,6 +1637,19 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
     assert_eq!(of_deal["assignee"]["id"], json!(caio_id));
     let leave = json!({ "version": 2, "assignee_ids": [bia_id] });
     api(&of_ana, "PATCH", &deal, leave, 200).await;
+    let of_deal = format!("/api/follow-ups/{}", tasks[1]);
+    let mut edit = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": only["contact"]["id"],
+        "deal_id": deal.rsplit('/').next(),
+    });
+    let refused = call(&router, &of_ana, "PUT", &of_deal, edit.clone()).await;
+    let message = "Esta pessoa não é responsável por este negócio. Escolha outra.";
+    assert_eq!(field_of(&refused), (422, Some("assignee_id")));
+    assert_eq!(refused.1["error"]["message"], message);
+    edit["assignee_id"] = Value::Null;
+    edit["due_on"] = json!("2027-01-11");
+    let edited = api(&of_ana, "PUT", &of_deal, edit, 200).await;
+    assert_eq!(edited["data"]["due_on"], "2027-01-11");
     let listed = api(&of_ana, "GET", nobody, Value::Null, 200).await;
     let names: Vec<_> = listed["data"]
         .as_array()
