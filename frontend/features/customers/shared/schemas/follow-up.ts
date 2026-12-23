@@ -12,6 +12,9 @@ export const followUpSchema = z.object({
   deal_id: z.string(),
 });
 
+// Editing the text or the date of one that lost who was in charge does not ask for a person.
+export const unassignedSchema = followUpSchema.extend({ assignee_id: z.string() });
+
 export const resultKinds = recordKinds.filter((kind) => kind !== "proposal");
 
 export const completionSchema = z.object({

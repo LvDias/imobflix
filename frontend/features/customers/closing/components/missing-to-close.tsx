@@ -8,6 +8,7 @@ import { ContactSearch } from "@/features/customers/shared/components/contact-se
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal, Missing, Parties } from "../api/use-closing";
 import { BuyerBlock, type BuyerHandle } from "./buyer-block";
 
@@ -124,7 +125,10 @@ export function MissingToClose({
   }
 
   const currentParties = () => parties.map(({ contact_id, role }) => ({ contact_id, role }));
-  const pending = people.some(({ contact_id }) => fieldsOf(contact_id).length > 0);
+  const pending = people.some(({ contact_id }) => {
+    const fields = fieldsOf(contact_id);
+    return fields.length > 0 && !isRestricted(fields);
+  });
 
   return (
     <>
@@ -192,13 +196,15 @@ export function MissingToClose({
                 </p>
               );
             }
+            const ref = (handle: BuyerHandle | null) => {
+              if (handle) blocks.current.set(contact_id, handle);
+              else blocks.current.delete(contact_id);
+            };
+            if (isRestricted(fields)) return <RestrictedBuyer key={contact_id} ref={ref} name={name} />;
             return (
               <BuyerBlock
                 key={contact_id}
-                ref={(handle: BuyerHandle | null) => {
-                  if (handle) blocks.current.set(contact_id, handle);
-                  else blocks.current.delete(contact_id);
-                }}
+                ref={ref}
                 dealId={deal?.id ?? ""}
                 contactId={contact_id}
                 name={name}
@@ -220,5 +226,22 @@ export function MissingToClose({
         </section>
       )}
     </>
+  );
+}
+
+function RestrictedBuyer({ name, ref }: { name: string; ref: React.Ref<BuyerHandle> }) {
+  const id = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => headingRef.current?.focus(),
+    check: async () => headingRef.current?.focus(),
+  }));
+  return (
+    <section aria-labelledby={id} className="space-y-1 rounded-lg border p-4">
+      <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
+        {name}
+      </h4>
+      <RestrictedData />
+    </section>
   );
 }

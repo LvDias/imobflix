@@ -5,6 +5,7 @@ import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
+import type { components } from "@/lib/api/schema";
 import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
 import type { DueDate } from "./dates";
@@ -16,7 +17,7 @@ import { isGone } from "./is-gone";
 export type FollowUp = DueDate & {
   id: string;
   action: string;
-  contact: { id: string; name: string };
+  contact: components["schemas"]["FollowUpContactDto"];
   deal?: DealRef | null;
   assignee?: { id: string; name: string } | null;
 };
@@ -157,6 +158,7 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={step.kind === "edit" ? step.followUp : { ...step.start, ...fixed }}
+            keepsNobody={step.kind === "edit" && !step.followUp.assignee}
             onSave={(values) => (step.kind === "edit" ? source.update(step.followUp.id, values) : source.create(values))}
             onSaved={() => {
               toast.success("Follow-up salvo.");
