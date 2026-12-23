@@ -31,4 +31,4 @@ The three answer `{ id, version, stage_id }` and put the card at the top of the 
 - `DealData::ending` is `Closed { id, closed_on }`, `Lost(reason)` or nothing. Only the use cases of this area and `place` change it.
 - A closed deal locks property, value, fee and parties in `PATCH /deals/{id}` (409 `refused`). Description, due date, people in charge, contract link, labels, checklist, follow-ups, activities and files stay open. The lock is in the use case, not in `deals::update`, so a merge (C8) can still change the parties.
 - C8: the close date is `deals.closed_on`, empty again after a reopening. The text of a loss or a reopening is only in `activities.body`. `contract_url` is personal data to erase or export.
-- `deal.closed` and `deal.reopened` follow the contract in `product/phase-3.md` and wait in the outbox until 3B10 registers a consumer. The port with the deal title and the buyer's name is of 3B10.
+- `deal.closed` and `deal.reopened` follow the contract in `product/phase-3.md` and are consumed by `finance` (`finance-commissions.md`). `app/src/deals.rs` reads the deal title and the buyer's name for it.

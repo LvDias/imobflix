@@ -57,6 +57,7 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.subcategories,
     finance.accounts,
     finance.cards,
+    finance.commissions,
     finance.entries,
     finance.invoice_payments,
     finance.invoice_moves,

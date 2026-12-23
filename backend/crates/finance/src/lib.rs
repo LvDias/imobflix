@@ -6,12 +6,14 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ChargeMailer, ChargeNoticeEmail, ChargeNoticeLine, FinanceMember, FinanceMembers,
+    ChargeMailer, ChargeNoticeEmail, ChargeNoticeLine, DealDirectory, DealName, FinanceMember,
+    FinanceMembers,
 };
 pub use application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
 pub use context::FinanceContext;
+pub use infra::events::DealConsumer;
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{charge_notices, clean_up, send_charge_notices};
 

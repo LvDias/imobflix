@@ -3,6 +3,7 @@ mod asset_kind;
 mod billing_day;
 mod budget_status;
 mod charge_schedule;
+mod commission_status;
 mod entry_options;
 mod last_digits;
 mod missing_target;
@@ -19,6 +20,7 @@ pub use asset_kind::AssetKind;
 pub use billing_day::BillingDay;
 pub use budget_status::BudgetStatus;
 pub use charge_schedule::ChargeSchedule;
+pub use commission_status::{CommissionIssue, CommissionStatus};
 pub(crate) use entry_options::text_enum;
 pub use entry_options::{
     BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, OriginKind, PaymentMethod, Risk,
