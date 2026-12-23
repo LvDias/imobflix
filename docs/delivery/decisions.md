@@ -358,6 +358,14 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - The reserve goal is rounded up to the cent, not half up: otherwise the screen could say "Meta atingida" and "Hoje cobre 2 meses e meio" for a goal of 3 months. The fictional year does not change.
 - For 3W6, assumed by the Maestro: the list says the next month in which a goal has an amount of its own, even an equal one, or ends, so that the screen does not promise "até você mudar" when a change already exists; and a reserve without a goal says why, no complete month yet or no Gasto in the last 12.
 
+### Goals and reserve screen (3W6), all reversible. frontend-dev.
+
+- With no goal in the month, "Definir meta" is only in the empty state, not also beside the title.
+- When a later month already has its own amount or the end of the goal, the sheet says "Já existe uma mudança em {mês}, e ela continua valendo." instead of "até você mudar".
+- A removed category says "Categoria excluída" and, without a goal, does not offer "Definir meta".
+- Without a reserve goal in reais, the card shows "Meta escolhida: {N} meses de gastos.", so that "Alterar meta" has a visible result. With nothing saved, it does not say how many months are covered.
+- With no Gasto in the last 12 complete months: "Não dá para calcular a meta agora, porque não há gastos nos últimos 12 meses completos."
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
