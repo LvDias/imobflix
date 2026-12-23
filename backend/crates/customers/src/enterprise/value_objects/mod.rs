@@ -4,6 +4,7 @@ mod fee;
 mod missing;
 mod options;
 mod placement;
+pub mod retention;
 mod rg;
 mod site_address;
 pub mod text;

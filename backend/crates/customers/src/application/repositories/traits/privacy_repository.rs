@@ -1,0 +1,102 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use time::{Date, OffsetDateTime, Time};
+use uuid::Uuid;
+
+use super::{ContactConsent, LabelTag};
+use crate::enterprise::entities::{Contact, ContactDocument, Deal, Lead};
+
+pub type DealAudit<'a> =
+    &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+pub type ErasureAudit<'a> =
+    &'a (dyn Fn(&Erased) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+pub struct ContactMerge<'a> {
+    pub before: &'a Contact,
+    pub after: &'a Contact,
+    pub removed: &'a Contact,
+    pub author_id: Uuid,
+    pub events: &'a [OutboxEvent],
+    pub deal_audit: DealAudit<'a>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum MergeResult {
+    Merged,
+    OppositeSides {
+        deal_id: Uuid,
+        property_title: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Erased {
+    pub deal_ids: Vec<Uuid>,
+    pub contact_document_ids: Vec<Uuid>,
+    pub storage_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnonymizeResult {
+    Anonymized(Erased),
+    OtherName,
+    Retained { closed_on: Date },
+}
+
+pub struct ExportedDeal {
+    pub deal: Deal,
+    pub stage: String,
+    pub is_only_person: bool,
+    pub checklist: Vec<(String, bool)>,
+}
+
+pub struct ExportedActivity {
+    pub kind: String,
+    pub deal_id: Option<Uuid>,
+    pub occurred_at: OffsetDateTime,
+    pub text: Option<String>,
+    pub amount_cents: Option<i64>,
+}
+
+pub struct ExportedFollowUp {
+    pub action: String,
+    pub deal_id: Option<Uuid>,
+    pub due_on: Date,
+    pub due_time: Option<Time>,
+    pub completed_at: Option<OffsetDateTime>,
+}
+
+pub struct ContactExport {
+    pub contact: Contact,
+    pub merged_contacts: Vec<Contact>,
+    pub labels: Vec<LabelTag>,
+    pub leads: Vec<Lead>,
+    pub consents: Vec<ContactConsent>,
+    pub deals: Vec<ExportedDeal>,
+    pub activities: Vec<ExportedActivity>,
+    pub follow_ups: Vec<ExportedFollowUp>,
+    pub documents: Vec<ContactDocument>,
+}
+
+#[async_trait]
+pub trait PrivacyRepository: Send + Sync {
+    async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
+
+    async fn merge(&self, merge: ContactMerge<'_>) -> Result<MergeResult, UseCaseError>;
+
+    async fn export(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<ContactExport, UseCaseError>;
+
+    async fn anonymize(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        typed_name: &str,
+        now: OffsetDateTime,
+        audit: ErasureAudit<'_>,
+    ) -> Result<AnonymizeResult, UseCaseError>;
+}

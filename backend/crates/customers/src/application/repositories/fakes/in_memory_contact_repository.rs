@@ -18,6 +18,7 @@ pub struct InMemoryContactRepository {
     in_use: Mutex<Vec<Uuid>>,
     audits: Mutex<Vec<OutboxEvent>>,
     pub fails_to_audit: bool,
+    pub anonymized: Option<ContactRecord>,
 }
 
 impl InMemoryContactRepository {
@@ -110,7 +111,19 @@ impl ContactRepository for InMemoryContactRepository {
             .map(|contact| ContactRecord {
                 contact,
                 labels: Vec::new(),
+                anonymized_on: None,
             }))
+    }
+
+    async fn find_anonymized(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ContactRecord>, UseCaseError> {
+        let anonymized = self.anonymized.as_ref().filter(|record| {
+            record.contact.workspace_id() == workspace_id && record.contact.id() == id
+        });
+        Ok(anonymized.cloned())
     }
 
     async fn update(

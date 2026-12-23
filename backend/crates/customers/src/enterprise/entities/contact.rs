@@ -33,6 +33,40 @@ impl Address {
         .into_iter()
         .all(Option::is_some)
     }
+
+    fn filled_from(&self, other: &Self) -> Self {
+        let (own, new) = (self.lines(), other.lines());
+        if !own.iter().zip(new).all(|(own, new)| agree(own, new)) {
+            return self.clone();
+        }
+        let [zip_code, street, number, complement, district, city, state] =
+            std::array::from_fn(|line| own[line].clone().or_else(|| new[line].clone()));
+        Self {
+            zip_code,
+            street,
+            number,
+            complement,
+            district,
+            city,
+            state,
+        }
+    }
+
+    fn lines(&self) -> [&Option<String>; 7] {
+        [
+            &self.zip_code,
+            &self.street,
+            &self.number,
+            &self.complement,
+            &self.district,
+            &self.city,
+            &self.state,
+        ]
+    }
+}
+
+fn agree<T: PartialEq>(own: &Option<T>, other: &Option<T>) -> bool {
+    own.is_none() || other.is_none() || own == other
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -76,6 +110,41 @@ impl ContactData {
             source: None,
             legal_basis: LegalBasis::PreContract,
             external_reference: None,
+        }
+    }
+
+    fn filled_from(&self, other: &Self) -> Self {
+        let (own_rg, own_issuer) = (&self.rg, &self.rg_issuer);
+        let same_rg = agree(own_rg, &other.rg) && agree(own_issuer, &other.rg_issuer);
+        let (rg, rg_issuer) = if same_rg {
+            (
+                own_rg.clone().or_else(|| other.rg.clone()),
+                own_issuer.clone().or_else(|| other.rg_issuer.clone()),
+            )
+        } else {
+            (own_rg.clone(), own_issuer.clone())
+        };
+        Self {
+            email: self.email.clone().or_else(|| other.email.clone()),
+            document: self.document.clone().or_else(|| other.document.clone()),
+            rg,
+            rg_issuer,
+            birth_date: self.birth_date.or(other.birth_date),
+            marital_status: self.marital_status.or(other.marital_status),
+            profession: self.profession.clone().or_else(|| other.profession.clone()),
+            address: self.address.filled_from(&other.address),
+            profiles: if self.profiles.is_empty() {
+                other.profiles.clone()
+            } else {
+                self.profiles.clone()
+            },
+            notes: self.notes.clone().or_else(|| other.notes.clone()),
+            source: self.source.or(other.source),
+            external_reference: self
+                .external_reference
+                .clone()
+                .or_else(|| other.external_reference.clone()),
+            ..self.clone()
         }
     }
 
@@ -149,6 +218,24 @@ impl Contact {
     pub fn updated(&self, data: ContactData, now: OffsetDateTime) -> Result<Self, UseCaseError> {
         Ok(Self {
             data: data.validated(now)?,
+            version: self.version + 1,
+            ..self.clone()
+        })
+    }
+
+    pub fn merged_with(&self, removed: &Contact) -> Result<Self, UseCaseError> {
+        let numbers = [self, removed].map(|contact| contact.data.document.as_ref());
+        if let [Some(own), Some(other)] = numbers
+            && own.number() != other.number()
+        {
+            return Err(UseCaseError::validation(
+                "document",
+                "Os documentos são diferentes, então parecem ser pessoas diferentes. \
+                 Se um deles estiver errado, corrija antes de unir.",
+            ));
+        }
+        Ok(Self {
+            data: self.data.filled_from(&removed.data),
             version: self.version + 1,
             ..self.clone()
         })
@@ -295,5 +382,65 @@ mod tests {
             updated.data().profiles,
             [ContactProfile::Buyer, ContactProfile::Seller]
         );
+    }
+
+    #[test]
+    fn a_merge_fills_only_what_is_empty_and_never_mixes_two_addresses() {
+        let full = |data| Contact::new(Uuid::now_v7(), data, NOW).unwrap();
+        let other = full(crate::test_support::full_contact_data());
+        let bare = full(data());
+
+        let filled = bare.merged_with(&other).unwrap();
+        assert_eq!((filled.id(), filled.version()), (bare.id(), 2));
+        let expected = ContactData {
+            name: "Ana Inventada".into(),
+            first_contact_on: bare.data().first_contact_on,
+            ..other.data().clone()
+        };
+        assert!(*filled.data() == expected);
+
+        let line = |value: &str| Some(value.to_string());
+        let elsewhere = full(ContactData {
+            rg_issuer: line("SSP/SP"),
+            notes: line("Minha nota"),
+            address: Address {
+                city: line("Anápolis"),
+                ..Address::default()
+            },
+            ..data()
+        });
+        let kept = elsewhere.merged_with(&other).unwrap();
+        assert!(kept.data().address == elsewhere.data().address);
+        assert!(kept.data().rg.is_none());
+        assert_eq!(kept.data().notes, line("Minha nota"));
+
+        let near = full(ContactData {
+            address: Address {
+                city: line("Goiânia"),
+                ..Address::default()
+            },
+            ..data()
+        });
+        let near = near.merged_with(&other).unwrap();
+        assert!(near.data().address == other.data().address);
+    }
+
+    #[test]
+    fn two_different_documents_are_two_people() {
+        use shared_kernel::DocumentType;
+        let with = |number| {
+            let document = Document::parse(DocumentType::Cpf, number).unwrap();
+            let data = ContactData {
+                document: Some(document),
+                ..data()
+            };
+            Contact::new(Uuid::now_v7(), data, NOW).unwrap()
+        };
+        let [ana, bia] = ["52998224725", "11144477735"].map(with);
+        assert!(ana.merged_with(&with("52998224725")).is_ok());
+        assert!(matches!(
+            ana.merged_with(&bia),
+            Err(UseCaseError::Validation { field: Some(field), .. }) if field == "document"
+        ));
     }
 }

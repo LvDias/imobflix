@@ -2,7 +2,7 @@ use shared_kernel::{Document, DocumentType, Encryption, UseCaseError};
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
 use sqlx::{PgConnection, Postgres};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::stored;
@@ -10,6 +10,11 @@ use crate::enterprise::entities::{Address, Contact, ContactData};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, Rg, WhatsApp,
 };
+
+const SELECT: &str = "SELECT id, workspace_id, version, contact_type, name, whatsapp, email, document_type, \
+     document, rg, rg_issuer, birth_date, marital_status, profession, zip_code, street, street_number, \
+     complement, district, city, state, profiles, notes, first_contact_on, source, legal_basis, \
+     external_reference FROM customers.contacts WHERE workspace_id = $1";
 
 const DOCUMENT_UNIQUE: &str = "contacts_document_unique";
 
@@ -222,18 +227,58 @@ pub async fn find(
     workspace_id: Uuid,
     id: Uuid,
 ) -> Result<Option<Contact>, UseCaseError> {
-    sqlx::query_as::<_, ContactRow>(
-        "SELECT id, workspace_id, version, contact_type, name, whatsapp, email, document_type, document, rg, \
-         rg_issuer, birth_date, marital_status, profession, zip_code, street, street_number, complement, \
-         district, city, state, profiles, notes, first_contact_on, source, legal_basis, external_reference \
-         FROM customers.contacts WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    let sql = format!("{SELECT} AND id = $2 AND deleted_at IS NULL");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(|row| row.into_contact(encryption))
+        .transpose()
+}
+
+pub async fn list_merged_into(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Vec<Contact>, UseCaseError> {
+    let sql = format!("{SELECT} AND merged_into_id = $2 ORDER BY id");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(|row| row.into_contact(encryption))
+        .collect()
+}
+
+pub async fn find_anonymized(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<(Contact, OffsetDateTime)>, UseCaseError> {
+    let anonymized_at: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT anonymized_at FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NOT NULL AND merged_into_id IS NULL",
     )
     .bind(workspace_id)
     .bind(id)
-    .fetch_optional(conn)
-    .await?
-    .map(|row| row.into_contact(encryption))
-    .transpose()
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(anonymized_at) = anonymized_at else {
+        return Ok(None);
+    };
+    let sql = format!("{SELECT} AND id = $2");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(|row| Ok((row.into_contact(encryption)?, anonymized_at)))
+        .transpose()
 }
 
 pub async fn hold(
@@ -250,6 +295,32 @@ pub async fn hold(
     .fetch_all(conn)
     .await?;
     if ids.iter().all(|id| held.contains(id)) {
+        Ok(())
+    } else {
+        Err(UseCaseError::NotFound("contact"))
+    }
+}
+
+pub async fn hold_parties(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    before: &[Uuid],
+    after: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let held: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "SELECT id, deleted_at IS NULL, anonymized_at IS NOT NULL FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2) ORDER BY id FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind([before, after].concat())
+    .fetch_all(conn)
+    .await?;
+    let may_be_in = |id: &Uuid| {
+        held.iter().any(|(held, is_live, is_anonymized)| {
+            held == id && (*is_live || (*is_anonymized && before.contains(id)))
+        })
+    };
+    if after.iter().all(may_be_in) {
         Ok(())
     } else {
         Err(UseCaseError::NotFound("contact"))

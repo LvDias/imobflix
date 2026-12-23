@@ -44,6 +44,7 @@ impl RegisterContactUseCase {
             data: ContactRecord {
                 contact,
                 labels: Vec::new(),
+                anonymized_on: None,
             },
         })
     }

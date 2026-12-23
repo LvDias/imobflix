@@ -62,7 +62,9 @@ impl UpdateActivityUseCase {
         let data = before.updated(data, clock::now())?;
         if data != before {
             let event = activity_event(actor, AuditAction::Updated, Some(&before), &data)?;
-            self.activity_repository.update(&data, &event).await?;
+            self.activity_repository
+                .update(&before, &data, &event)
+                .await?;
         }
 
         Ok(UpdateActivityResponse { data })

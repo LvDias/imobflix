@@ -7,6 +7,7 @@ mod follow_up_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
+mod privacy_repository;
 mod site_lead_repository;
 mod stage_repository;
 
@@ -24,6 +25,10 @@ pub use follow_up_repository::{
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
+pub use privacy_repository::{
+    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, ExportedActivity,
+    ExportedDeal, ExportedFollowUp, MergeResult, PrivacyRepository,
+};
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,
 };

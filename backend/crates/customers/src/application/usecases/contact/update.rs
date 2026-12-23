@@ -56,6 +56,7 @@ impl UpdateContactUseCase {
             data: ContactRecord {
                 contact: after,
                 labels: record.labels,
+                anonymized_on: None,
             },
         })
     }

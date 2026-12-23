@@ -1,0 +1,348 @@
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    ContactExport, ExportedActivity, ExportedDeal, ExportedFollowUp,
+};
+use crate::enterprise::entities::{Contact, DealEnding};
+use crate::infra::http::activity::dto::DealLinkDto;
+use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto};
+use crate::infra::http::contact_document::dto::ContactDocumentDto;
+use crate::infra::http::lead::LeadDto;
+use crate::infra::http::lead_form::dto::ContactConsentDto;
+use crate::infra::http::options::{
+    ContactProfileDto, ContactTypeDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
+    MaritalStatusDto, PartyRoleDto, PropertyUseDto, iso_date,
+};
+
+#[derive(Deserialize, ToSchema)]
+#[schema(description = "The versions are the ones shown in the comparison")]
+pub struct MergeContactsBody {
+    pub version: i64,
+    pub other_id: Uuid,
+    pub other_version: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MergedContactDto {
+    pub id: Uuid,
+    pub version: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MergedContactResponse {
+    pub data: MergedContactDto,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "deal comes only with the code opposite_sides; every other 422 has the usual shape"
+)]
+pub struct MergeContactsErrorBody {
+    error: MergeContactsErrorDetail,
+}
+
+#[derive(Serialize, ToSchema)]
+struct MergeContactsErrorDetail {
+    #[schema(example = "opposite_sides")]
+    code: &'static str,
+    message: &'static str,
+    field: Option<String>,
+    #[schema(required = false)]
+    deal: DealLinkDto,
+}
+
+impl MergeContactsErrorBody {
+    pub fn opposite_sides(deal: DealLinkDto) -> Self {
+        Self {
+            error: MergeContactsErrorDetail {
+                code: "opposite_sides",
+                message: "Os dois estão no mesmo negócio, um comprando e outro vendendo. \
+                          Ajuste os participantes antes de unir.",
+                field: None,
+                deal,
+            },
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "The name of the contact, typed to confirm. Case, accents and repeated spaces do not matter"
+)]
+pub struct AnonymizeContactBody {
+    #[serde(default)]
+    #[schema(required = true)]
+    pub name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape"
+)]
+pub struct AnonymizeContactErrorBody {
+    error: AnonymizeContactErrorDetail,
+}
+
+#[derive(Serialize, ToSchema)]
+struct AnonymizeContactErrorDetail {
+    #[schema(example = "retention_period")]
+    code: &'static str,
+    message: &'static str,
+    field: Option<String>,
+    #[serde(with = "iso_date")]
+    #[schema(required = false)]
+    closed_on: Date,
+    #[serde(with = "iso_date")]
+    #[schema(required = false)]
+    allowed_on: Date,
+}
+
+impl AnonymizeContactErrorBody {
+    pub fn retained(closed_on: Date, allowed_on: Date) -> Self {
+        Self {
+            error: AnonymizeContactErrorDetail {
+                code: "retention_period",
+                message: "Este cliente participou de um negócio fechado e os dados ainda precisam ser guardados.",
+                field: None,
+                closed_on,
+                allowed_on,
+            },
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedDocumentDto {
+    r#type: ContactDocumentTypeDto,
+    number: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedContactDto {
+    id: Uuid,
+    contact_type: ContactTypeDto,
+    name: String,
+    whatsapp: String,
+    email: Option<String>,
+    document: Option<ExportedDocumentDto>,
+    rg: Option<String>,
+    rg_issuer: Option<String>,
+    #[serde(with = "iso_date::option")]
+    birth_date: Option<Date>,
+    marital_status: Option<MaritalStatusDto>,
+    profession: Option<String>,
+    zip_code: Option<String>,
+    street: Option<String>,
+    number: Option<String>,
+    complement: Option<String>,
+    district: Option<String>,
+    city: Option<String>,
+    state: Option<String>,
+    profiles: Vec<ContactProfileDto>,
+    notes: Option<String>,
+    #[serde(with = "iso_date")]
+    first_contact_on: Date,
+    source: Option<LeadSourceDto>,
+    legal_basis: LegalBasisDto,
+    external_reference: Option<String>,
+}
+
+impl From<Contact> for ExportedContactDto {
+    fn from(contact: Contact) -> Self {
+        let data = contact.data().clone();
+        Self {
+            id: contact.id(),
+            contact_type: data.contact_type.into(),
+            name: data.name,
+            whatsapp: data.whatsapp.as_e164().to_string(),
+            email: data.email.map(|email| email.address().to_string()),
+            document: data.document.map(|document| ExportedDocumentDto {
+                r#type: document.document_type().into(),
+                number: document.number().to_string(),
+            }),
+            rg: data.rg.map(|rg| rg.number().to_string()),
+            rg_issuer: data.rg_issuer,
+            birth_date: data.birth_date,
+            marital_status: data.marital_status.map(Into::into),
+            profession: data.profession,
+            zip_code: data.address.zip_code,
+            street: data.address.street,
+            number: data.address.number,
+            complement: data.address.complement,
+            district: data.address.district,
+            city: data.address.city,
+            state: data.address.state,
+            profiles: data.profiles.into_iter().map(Into::into).collect(),
+            notes: data.notes,
+            first_contact_on: data.first_contact_on,
+            source: data.source.map(Into::into),
+            legal_basis: data.legal_basis.into(),
+            external_reference: data.external_reference,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedChecklistItemDto {
+    text: String,
+    done: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "With another person in the deal, description, contract_url, external_reference and checklist are left out, because they may speak of that person"
+)]
+struct ExportedDealDto {
+    id: Uuid,
+    role: Option<PartyRoleDto>,
+    stage: String,
+    property_title: Option<String>,
+    development: Option<String>,
+    floor_plan: Option<String>,
+    property_use: Option<PropertyUseDto>,
+    property_type: Option<String>,
+    value_cents: Option<i64>,
+    #[serde(with = "iso_date::option")]
+    due_on: Option<Date>,
+    #[serde(with = "iso_date::option")]
+    closed_on: Option<Date>,
+    loss_reason: Option<LossReasonDto>,
+    has_other_people: bool,
+    description: Option<String>,
+    contract_url: Option<String>,
+    external_reference: Option<String>,
+    checklist: Vec<ExportedChecklistItemDto>,
+}
+
+impl ExportedDealDto {
+    fn new(contact_id: Uuid, exported: ExportedDeal) -> Self {
+        let deal = exported.deal.data().clone();
+        let own = |text: Option<String>| text.filter(|_| exported.is_only_person);
+        let loss_reason = match deal.ending {
+            Some(DealEnding::Lost(reason)) => Some(reason.into()),
+            _ => None,
+        };
+        let mut parties = deal.parties.iter();
+        Self {
+            id: exported.deal.id(),
+            role: parties
+                .find(|party| party.contact_id == contact_id)
+                .map(|party| party.role.into()),
+            stage: exported.stage,
+            property_title: deal.property.title,
+            development: deal.property.development,
+            floor_plan: deal.property.floor_plan,
+            property_use: deal.property.property_use.map(Into::into),
+            property_type: deal.property.property_type,
+            value_cents: deal.value_cents,
+            due_on: deal.due_on,
+            closed_on: exported.deal.closing().map(|closing| closing.closed_on),
+            loss_reason,
+            has_other_people: !exported.is_only_person,
+            description: own(deal.description),
+            contract_url: own(deal.contract_url),
+            external_reference: own(deal.external_reference),
+            checklist: exported
+                .checklist
+                .into_iter()
+                .map(|(text, done)| ExportedChecklistItemDto { text, done })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedActivityDto {
+    #[schema(example = "visit")]
+    kind: String,
+    deal_id: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339")]
+    occurred_at: OffsetDateTime,
+    text: Option<String>,
+    amount_cents: Option<i64>,
+}
+
+impl From<ExportedActivity> for ExportedActivityDto {
+    fn from(activity: ExportedActivity) -> Self {
+        Self {
+            kind: activity.kind,
+            deal_id: activity.deal_id,
+            occurred_at: activity.occurred_at,
+            text: activity.text,
+            amount_cents: activity.amount_cents,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedFollowUpDto {
+    action: String,
+    deal_id: Option<Uuid>,
+    #[serde(with = "iso_date")]
+    due_on: Date,
+    #[schema(example = "14:30")]
+    due_time: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    completed_at: Option<OffsetDateTime>,
+}
+
+impl From<ExportedFollowUp> for ExportedFollowUpDto {
+    fn from(follow_up: ExportedFollowUp) -> Self {
+        Self {
+            action: follow_up.action,
+            deal_id: follow_up.deal_id,
+            due_on: follow_up.due_on,
+            due_time: follow_up
+                .due_time
+                .map(|time| format!("{:02}:{:02}", time.hour(), time.minute())),
+            completed_at: follow_up.completed_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "merged_contacts is what was left of the records of this person that were merged into this one. files are opened with revealContactDocument"
+)]
+pub struct ContactExportDto {
+    contact: ExportedContactDto,
+    merged_contacts: Vec<ExportedContactDto>,
+    labels: Vec<LabelTagDto>,
+    leads: Vec<LeadDto>,
+    consents: Vec<ContactConsentDto>,
+    deals: Vec<ExportedDealDto>,
+    activities: Vec<ExportedActivityDto>,
+    follow_ups: Vec<ExportedFollowUpDto>,
+    files: Vec<ContactDocumentDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ContactExportResponse {
+    data: ContactExportDto,
+}
+
+impl From<ContactExport> for ContactExportResponse {
+    fn from(export: ContactExport) -> Self {
+        let id = export.contact.id();
+        Self {
+            data: ContactExportDto {
+                contact: export.contact.into(),
+                merged_contacts: export.merged_contacts.into_iter().map(Into::into).collect(),
+                labels: export.labels.into_iter().map(Into::into).collect(),
+                leads: export.leads.into_iter().map(Into::into).collect(),
+                consents: export.consents.into_iter().map(Into::into).collect(),
+                deals: export
+                    .deals
+                    .into_iter()
+                    .map(|deal| ExportedDealDto::new(id, deal))
+                    .collect(),
+                activities: export.activities.into_iter().map(Into::into).collect(),
+                follow_ups: export.follow_ups.into_iter().map(Into::into).collect(),
+                files: export.documents.iter().map(Into::into).collect(),
+            },
+        }
+    }
+}

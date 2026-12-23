@@ -35,7 +35,12 @@ pub trait ActivityRepository: Send + Sync {
 
     async fn insert(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError>;
 
-    async fn update(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn update(
+        &self,
+        before: &Activity,
+        after: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn remove(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError>;
 }

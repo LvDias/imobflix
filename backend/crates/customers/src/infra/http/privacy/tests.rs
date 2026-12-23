@@ -1,0 +1,208 @@
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use axum::{Extension, Router};
+use serde_json::{Value, json};
+use shared_kernel::{InMemoryStorage, Storage, clock};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::*;
+use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+use crate::enterprise::entities::{Contact, ContactData};
+use crate::infra::database::contacts;
+use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
+
+const MANAGER: &[&str] = &[
+    "customer:read",
+    "customer:write",
+    "customer:document",
+    "customer:manage",
+];
+
+async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
+    shared_kernel::migrate(pool).await.unwrap();
+    crate::infra::http::router(&CustomersContext {
+        pool: pool.clone(),
+        encryption: encryption(),
+        members: Arc::new(InMemoryMemberDirectory::default()),
+        limits: Arc::new(InMemoryLimits::default()),
+        deal_stopped_after_days: 7,
+        storage,
+        site_form_limits: Default::default(),
+    })
+}
+
+async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let app = app.clone().layer(Extension(who.clone()));
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn insert_full(pool: &PgPool, workspace_id: Uuid) -> Contact {
+    let contact = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &contact)
+        .await
+        .unwrap();
+    contact
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn merged_exported_and_anonymized_over_http(pool: PgPool) {
+    let storage = Arc::new(InMemoryStorage::default());
+    let app = app(&pool, storage.clone()).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let kept = insert_contact(&pool, workspace_id, "Ana I.").await;
+    let removed = insert_full(&pool, workspace_id).await;
+    let deal = insert_deal(&pool, &[&removed]).await;
+    let key = "contact-documents/a.pdf";
+    storage
+        .put(workspace_id, key, vec![1], "application/pdf")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, storage_key, \
+         content_type, size_bytes, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'cpf', 'cpf.pdf', $4, 'application/pdf', 1, now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(removed.id())
+    .bind(key)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let uri = |contact: &Contact, action: &str| format!("/contacts/{}{action}", contact.id());
+    let body =
+        |version: i64| json!({ "version": 1, "other_id": removed.id(), "other_version": version });
+
+    let merge = uri(&kept, "/merge");
+    let (status, stale) = send(&app, &manager, "POST", &merge, body(9)).await;
+    assert_eq!((status, &stale["error"]["code"]), (409, &json!("conflict")));
+    let (status, merged) = send(&app, &manager, "POST", &merge, body(1)).await;
+    assert_eq!(status, 200, "{merged}");
+    assert_eq!(merged["data"], json!({ "id": kept.id(), "version": 2 }));
+    let (status, _) = send(&app, &manager, "GET", &uri(&removed, ""), json!({})).await;
+    assert_eq!(status, 404);
+
+    let (status, export) = send(&app, &manager, "POST", &uri(&kept, "/exports"), json!({})).await;
+    assert_eq!(status, 200, "{export}");
+    let data = &export["data"];
+    assert_eq!(data["contact"]["document"]["number"], "52998224725");
+    assert_eq!(data["contact"]["rg"], "1234567");
+    assert_eq!(data["merged_contacts"][0]["name"], "Ana Inventada");
+    assert_eq!(data["deals"][0]["id"], json!(deal.id()));
+    assert_eq!(data["deals"][0]["role"], "buyer");
+    assert_eq!(data["files"][0]["file_name"], "cpf.pdf");
+    assert!(!export.to_string().contains(key));
+
+    let anonymize = uri(&kept, "/anonymize");
+    let (status, wrong) = send(&app, &manager, "POST", &anonymize, json!({ "name": "Bia" })).await;
+    assert_eq!((status, &wrong["error"]["field"]), (422, &json!("name")));
+    let name = json!({ "name": " ANA  i. " });
+    let (status, _) = send(&app, &manager, "POST", &anonymize, name.clone()).await;
+    assert_eq!(status, 204);
+    assert!(storage.get(workspace_id, key).is_none());
+    let (status, shown) = send(&app, &manager, "GET", &uri(&kept, ""), json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(shown["data"]["name"], "Pessoa removida");
+    assert_eq!(
+        shown["data"]["anonymized_on"],
+        json!(clock::business_date(clock::now()).to_string())
+    );
+    let card = format!("/deals/{}", deal.id());
+    let (_, card) = send(&app, &manager, "GET", &card, json!({})).await;
+    assert_eq!(card["data"]["parties"][0]["name"], "Pessoa removida");
+    let (_, list) = send(&app, &manager, "GET", "/contacts", json!({})).await;
+    assert_eq!(list["meta"]["total"], 0);
+    for (method, action, body) in [
+        ("POST", "/anonymize", name),
+        ("POST", "/exports", json!({})),
+        ("PATCH", "", json!({ "version": 3, "notes": "x" })),
+        ("DELETE", "", json!({})),
+        ("GET", "/timeline", json!({})),
+    ] {
+        let (status, _) = send(&app, &manager, method, &uri(&kept, action), body).await;
+        assert_eq!(status, 404, "{method} {action}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let deal = insert_deal(&pool, &[&ana, &bia]).await;
+    sqlx::query(
+        "UPDATE customers.deal_parties SET role = 'seller' WHERE deal_id = $1 AND contact_id = $2",
+    )
+    .bind(deal.id())
+    .bind(bia.id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let merge = format!("/contacts/{}/merge", ana.id());
+    let body = json!({ "version": 1, "other_id": bia.id(), "other_version": 1 });
+
+    let (status, refused) = send(&app, &manager, "POST", &merge, body.clone()).await;
+    assert_eq!(status, 422);
+    assert_eq!(refused["error"]["code"], "opposite_sides");
+    assert_eq!(refused["error"]["deal"]["id"], json!(deal.id()));
+
+    sqlx::query(
+        "UPDATE customers.deals SET closing_id = id, closed_on = current_date WHERE id = $1",
+    )
+    .bind(deal.id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let anonymize = format!("/contacts/{}/anonymize", ana.id());
+    let name = json!({ "name": ana.data().name });
+    let (status, refused) = send(&app, &manager, "POST", &anonymize, name.clone()).await;
+    assert_eq!(status, 409);
+    assert_eq!(refused["error"]["code"], "retention_period");
+    for field in ["closed_on", "allowed_on"] {
+        assert_eq!(refused["error"][field].as_str().unwrap().len(), 10);
+    }
+
+    let exports = format!("/contacts/{}/exports", ana.id());
+    let broker = actor(
+        workspace_id,
+        &["customer:read", "customer:write", "customer:document"],
+    );
+    let stranger = actor(Uuid::now_v7(), MANAGER);
+    for (who, expected) in [(&broker, 403), (&stranger, 404)] {
+        for (uri, body) in [
+            (&merge, body.clone()),
+            (&anonymize, name.clone()),
+            (&exports, json!({})),
+        ] {
+            let (status, _) = send(&app, who, "POST", uri, body).await;
+            assert_eq!(status, expected, "{uri}");
+        }
+    }
+    let foreign = ContactData::named("Caio".into(), ana.data().whatsapp.clone(), clock::now());
+    let foreign = Contact::new(stranger.workspace_id(), foreign, clock::now()).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &foreign)
+        .await
+        .unwrap();
+    drop(conn);
+    let body = json!({ "version": 1, "other_id": foreign.id(), "other_version": 1 });
+    let (status, _) = send(&app, &manager, "POST", &merge, body).await;
+    assert_eq!(status, 404);
+}

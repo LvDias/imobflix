@@ -20,6 +20,7 @@ pub struct LabelTag {
 pub struct ContactRecord {
     pub contact: Contact,
     pub labels: Vec<LabelTag>,
+    pub anonymized_on: Option<Date>,
 }
 
 pub struct ContactSummary {
@@ -72,6 +73,12 @@ pub trait ContactRepository: Send + Sync {
     async fn register(&self, contact: &Contact, audit: OutboxEvent) -> Result<(), UseCaseError>;
 
     async fn find(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ContactRecord>, UseCaseError>;
+
+    async fn find_anonymized(
         &self,
         workspace_id: Uuid,
         id: Uuid,

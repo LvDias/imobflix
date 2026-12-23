@@ -178,7 +178,7 @@ pub async fn insert(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let data = deal.data();
-    hold_parties(conn, deal.workspace_id(), &data.parties).await?;
+    contacts::hold(conn, deal.workspace_id(), &contact_ids(&data.parties)).await?;
     hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
     let columns = ClosingColumns::from(data);
     sqlx::query(
@@ -232,8 +232,8 @@ pub async fn update(
     let mut history = after.history_since(before);
     let parties_changed = before.data().parties != data.parties;
     if parties_changed {
-        let parties = [before.data().parties.as_slice(), &data.parties].concat();
-        hold_parties(conn, workspace_id, &parties).await?;
+        let [old, new] = [before.data(), data].map(|data| contact_ids(&data.parties));
+        contacts::hold_parties(conn, workspace_id, &old, &new).await?;
     }
     if before.data().stage_id != data.stage_id {
         let from = stage_name(conn, workspace_id, before.data().stage_id).await?;
@@ -282,12 +282,7 @@ pub async fn update(
         return Err(UseCaseError::Conflict("deal".into()));
     }
     if parties_changed {
-        sqlx::query("DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2")
-            .bind(workspace_id)
-            .bind(before.id())
-            .execute(&mut *conn)
-            .await?;
-        insert_parties(conn, after).await?;
+        save_parties(conn, after).await?;
     }
     if before.data().assignees != data.assignees {
         sqlx::query(
@@ -323,13 +318,44 @@ pub async fn remove(
     Ok(())
 }
 
-async fn hold_parties(
+pub async fn save_merged_parties(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
-    parties: &[DealParty],
+    before: &Deal,
+    after: &Deal,
+    author_id: Uuid,
+    now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
-    let ids: Vec<Uuid> = parties.iter().map(|party| party.contact_id).collect();
-    contacts::hold(conn, workspace_id, &ids).await
+    let updated = sqlx::query(
+        "UPDATE customers.deals SET version = $4, updated_at = $5 \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+    )
+    .bind(before.workspace_id())
+    .bind(before.id())
+    .bind(before.version())
+    .bind(after.version())
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("deal".into()));
+    }
+    save_parties(conn, after).await?;
+    let mut history = after.history_since(before);
+    history.retain(|change| matches!(change, HistoryChange::PartyRoleChanged { .. }));
+    write_history(conn, after, history, Some(author_id), now).await
+}
+
+fn contact_ids(parties: &[DealParty]) -> Vec<Uuid> {
+    parties.iter().map(|party| party.contact_id).collect()
+}
+
+async fn save_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
+    sqlx::query("DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2")
+        .bind(deal.workspace_id())
+        .bind(deal.id())
+        .execute(&mut *conn)
+        .await?;
+    insert_parties(conn, deal).await
 }
 
 async fn hold_stage(
@@ -364,7 +390,6 @@ async fn stage_name(
 
 async fn insert_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
     let data = deal.data();
-    let contact_ids: Vec<Uuid> = data.parties.iter().map(|party| party.contact_id).collect();
     let roles: Vec<&str> = data
         .parties
         .iter()
@@ -377,7 +402,7 @@ async fn insert_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseC
     )
     .bind(deal.workspace_id())
     .bind(deal.id())
-    .bind(contact_ids)
+    .bind(contact_ids(&data.parties))
     .bind(roles)
     .execute(conn)
     .await?;

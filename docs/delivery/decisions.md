@@ -14,6 +14,27 @@ Taken by the developer of the task; all reversible.
 - **A commission with a pending matter keeps its book from being removed,** or the matter would disappear with it.
 - **Confirming is safe to repeat for the same person.** Another person gets "Esta comissão já foi revisada."
 
+## 2026-12-23 — Phase 2, privacy (C8)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+1. **The discarded record of a merge stays, removed, with `merged_into_id`,** and is anonymized together with the one that stayed, in the same transaction, however long the chain of merges. An export brings what was left of those records in a section of its own. The old link answers 404.
+2. **A deal is erased (description, contract link, reference, checklist, comments, files) only when nobody else is in it,** or when everybody else was already anonymized. **Known limit:** with another person in the deal, its description and comments may still mention who asked for the erasure.
+3. **The 5 years of a closed deal (criterion 72) come before everything,** also when the deal came from a merged record or was removed later.
+4. **What stays after anonymizing has no personal value:** type of customer, first contact, source, legal basis, property and amounts of the deals, dates, and the proof of the consent (date, form, version of the text).
+5. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name.
+6. **LGPD pending, for Luan:** a contact removed with "Remover" (criterion 11) keeps its data in the database and is out of C8. Consequence: **whoever was removed before cannot be anonymized through the screen.**
+
+Taken by the developer of the task; all reversible, except for what was already merged or erased:
+
+- **Only owner and admin, only on the web:** an MCP token never merges, exports or anonymizes. Exporting also needs `customer:document`, since CPF, CNPJ and RG go unmasked.
+- **At most 10 exports per person and hour.** Each one is audited as `revealed`.
+- **A merge fills the address and the RG with its issuer as a block:** when a line that both have differs, the one that stays is not touched, so two addresses are never mixed.
+- **Two different CPF or CNPJ refuse the merge** (422 on `document`).
+- **The export leaves out the fee, the names of other people, the people in charge, authors and removed items.** With another person in the deal, it also leaves out the description, the contract link, the reference, the checklist and the comments, and says so in `has_other_people`.
+- **Open follow-ups of the anonymized person are removed;** the done ones stay without text.
+- **"Pode ser repetido" stays on the card after a merge,** until someone dismisses it.
+
 ## 2026-12-23 — Phase 2, closing screens (W4)
 
 All reversible. frontend-dev.

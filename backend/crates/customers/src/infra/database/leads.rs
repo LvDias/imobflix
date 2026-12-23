@@ -144,7 +144,9 @@ pub async fn find(
         "SELECT {COLUMNS} FROM customers.leads \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
          AND deal_id IN (SELECT d.id FROM customers.deals d \
-         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL)"
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL) \
+         AND contact_id NOT IN (SELECT c.id FROM customers.contacts c \
+         WHERE c.workspace_id = $1 AND c.anonymized_at IS NOT NULL)"
     );
     sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
         .bind(workspace_id)
@@ -153,6 +155,27 @@ pub async fn find(
         .await?
         .map(TryInto::try_into)
         .transpose()
+}
+
+pub async fn list_by_contact(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Lead>, UseCaseError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM customers.leads \
+         WHERE workspace_id = $1 AND contact_id = $2 AND deleted_at IS NULL \
+         AND deal_id IN (SELECT d.id FROM customers.deals d \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL) ORDER BY received_at DESC, id DESC"
+    );
+    sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
 }
 
 pub async fn list_by_deal(

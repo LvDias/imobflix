@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use shared_kernel::{Document, Encryption, OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{Document, Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
@@ -108,7 +108,7 @@ fn phone_digits(text: &str) -> Option<String> {
     (phone && !digits.is_empty()).then_some(digits)
 }
 
-async fn labels_of(
+pub(super) async fn labels_of(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_ids: &[Uuid],
@@ -157,7 +157,26 @@ impl ContactRepository for PostgresContactRepository {
             .await?
             .remove(&id)
             .unwrap_or_default();
-        Ok(Some(ContactRecord { contact, labels }))
+        Ok(Some(ContactRecord {
+            contact,
+            labels,
+            anonymized_on: None,
+        }))
+    }
+
+    async fn find_anonymized(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ContactRecord>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let found =
+            contacts::find_anonymized(&mut conn, &self.encryption, workspace_id, id).await?;
+        Ok(found.map(|(contact, anonymized_at)| ContactRecord {
+            contact,
+            labels: Vec::new(),
+            anonymized_on: Some(clock::business_date(anonymized_at)),
+        }))
     }
 
     async fn update(
@@ -365,7 +384,7 @@ impl ContactRepository for PostgresContactRepository {
 mod tests {
     use std::time::Duration;
 
-    use shared_kernel::{AuditAction, DocumentType, clock};
+    use shared_kernel::{AuditAction, DocumentType};
     use time::macros::date;
 
     use super::*;

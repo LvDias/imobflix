@@ -7,6 +7,7 @@ mod in_memory_follow_up_repository;
 mod in_memory_label_repository;
 mod in_memory_lead_form_repository;
 mod in_memory_lead_repository;
+mod in_memory_privacy_repository;
 mod in_memory_site_lead_repository;
 mod in_memory_stage_repository;
 
@@ -19,5 +20,6 @@ pub use in_memory_follow_up_repository::InMemoryFollowUpRepository;
 pub use in_memory_label_repository::InMemoryLabelRepository;
 pub use in_memory_lead_form_repository::InMemoryLeadFormRepository;
 pub use in_memory_lead_repository::InMemoryLeadRepository;
+pub use in_memory_privacy_repository::InMemoryPrivacyRepository;
 pub use in_memory_site_lead_repository::InMemorySiteLeadRepository;
 pub use in_memory_stage_repository::InMemoryStageRepository;
