@@ -1,10 +1,9 @@
 const outside = "script, style, template, next-route-announcer, [aria-live]";
 const question = "[role=alertdialog], [data-slot=alert-dialog-overlay]";
-const typedFields = "textarea, input:not([type=radio], [type=checkbox], [type=file])";
 const media = "img, video, iframe, object, embed";
 
-// Nothing to copy in it, and it could not be closed: it would only cover the text of the page.
-const isEmptySheet = (node: Element | null) => !!node?.matches("[role=dialog]") && !node.querySelector(typedFields);
+// Nothing typed in it, and it could not be closed: it would only cover the text of the page.
+const isUntouchedSheet = (node: Element | null) => !!node?.matches("[role=dialog]") && !node.querySelector("[data-dirty]");
 
 const withDescendants = (nodes: Element[]) => nodes.flatMap((node) => [node, ...node.querySelectorAll("*")]);
 
@@ -34,8 +33,8 @@ export function freezePage() {
   const parts = [...document.body.children].filter(
     (node) =>
       !node.matches(`${outside}, ${question}`) &&
-      !isEmptySheet(node) &&
-      !(node.matches("[data-slot=sheet-overlay]") && isEmptySheet(node.nextElementSibling)),
+      !isUntouchedSheet(node) &&
+      !(node.matches("[data-slot=sheet-overlay]") && isUntouchedSheet(node.nextElementSibling)),
   );
   const copies = parts.map((node) => node.cloneNode(true) as Element);
   const originals = withDescendants(parts);

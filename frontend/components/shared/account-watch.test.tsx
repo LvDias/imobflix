@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
+import { FormSheet, FormSheetFooter } from "./form-sheet";
 
 const accounts = [
   { id: "conta-a", name: "Conta A" },
@@ -43,7 +45,7 @@ beforeEach(() => {
   );
 });
 
-async function openPage() {
+async function openPage(sheet?: React.ReactNode) {
   vi.doMock("@/lib/session", async (original) => ({
     ...(await original<typeof import("@/lib/session")>()),
     replaceDocument,
@@ -81,6 +83,7 @@ async function openPage() {
     <QueryClientProvider client={client}>
       <PersonWatch>
         <Page />
+        {sheet}
       </PersonWatch>
     </QueryClientProvider>,
   );
@@ -96,16 +99,26 @@ async function expectDropped() {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 }
 
-it("leaves out a sheet without fields, and keeps one with typed text reachable", async () => {
-  await openPage();
-  const add = (html: string) => document.body.insertAdjacentHTML("beforeend", html);
-  add('<div data-slot="sheet-overlay"></div><div role="dialog" data-test-sheet aria-label="Trocar de conta"></div>');
+it.each([true, false])("keeps an open sheet only when something was changed in it: %s", async (dirty) => {
+  function EditDeal() {
+    const [open, setOpen] = useState(false);
+    return (
+      <FormSheet trigger={<button>Editar</button>} title="Editar negócio" open={open} onOpenChange={setOpen}>
+        <input aria-label="Valor" defaultValue="350.000" />
+        <FormSheetFooter dirty={dirty} pending={false} />
+      </FormSheet>
+    );
+  }
+  await openPage(<EditDeal />);
+  await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+  await screen.findByRole("dialog");
   current = at("conta-b");
   announce("account");
   await notice();
   const copy = document.querySelector("[data-account-changed]")!;
-  expect(copy.querySelector("[role=dialog], [data-slot=sheet-overlay], [inert]")).toBeNull();
-  document.querySelectorAll("[data-test-sheet], body > [data-slot=sheet-overlay]").forEach((node) => node.remove());
+  expect(copy.querySelectorAll("[role=dialog]")).toHaveLength(dirty ? 1 : 0);
+  expect(copy.querySelectorAll("[data-slot=sheet-overlay]")).toHaveLength(dirty ? 1 : 0);
+  expect(screen.getByLabelText("Anotação").closest("[inert]") !== null).toBe(dirty);
 });
 
 it("sends the account of the page in reads and writes", async () => {
