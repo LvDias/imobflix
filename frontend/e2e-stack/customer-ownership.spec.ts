@@ -309,7 +309,10 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   newContext,
 }) => {
   const { bruno, caio } = await team(context, newContext);
-  const [document, whatsapp, email] = [newCpf(), newPhone(), "bia@example.com"];
+  // Both a valid CPF and a valid mobile, the only number that document_or_whatsapp compares with both.
+  let document = newCpf();
+  while (!/^[1-9]19/.test(document)) document = newCpf();
+  const [whatsapp, email] = [newPhone(), "bia@example.com"];
   const birth_date = `1984${today.slice(4)}`;
   const contact = await register(bruno, "Bia Inventada", { ...cpf(document), whatsapp, email, birth_date, ...address });
   const file = await sendFile(bruno, { contact_id: contact.id });
@@ -369,10 +372,62 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   await expect(page.getByText("Falta dado do cliente. Fale com quem o atende.").first()).toBeVisible();
   await expect(page.getByText(/CPF ou CNPJ/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Bia Inventada/ })).toHaveCount(0);
+  await page.goto(`/clientes/${contact.id}`);
+  await expect(heading(page, "Não encontramos este cliente")).toBeVisible();
 
   await share([bruno]);
-  await page.reload();
+  await page.goto(`/negocios/${id}`);
   await expect(heading(page, "Não encontramos este negócio")).toBeVisible();
+});
+
+test("a colleague closes the deal only after who attends the customer fills in the CPF, and is never told it was that", async ({
+  context,
+  newContext,
+}) => {
+  const { bruno, caio } = await team(context, newContext);
+  const contact = await register(bruno, "Beto Inventado", { rg: "1234567", ...address });
+  const { id, version } = await send<Deal>(bruno.context, "POST", "/deals", {
+    contact_id: contact.id,
+    intent: "buy",
+    property_title: "Casa Inventada",
+    value_cents: 30_000_000,
+  });
+  await send(bruno.context, "PATCH", `/deals/${id}`, { version, assignee_ids: [bruno.id, caio.id] });
+  const lacking = async ({ context }: Member) => (await get<Deal>(context, `/deals/${id}`)).missing?.contacts.map(({ fields }) => fields);
+  expect(await lacking(bruno)).toEqual([["document"]]);
+  expect(await lacking(caio)).toEqual([["restricted"]]);
+
+  const page = await caio.context.newPage();
+  const answers: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.startsWith("/api/")) answers.push(response.text().catch(() => ""));
+  });
+  const sheet = page.getByRole("dialog");
+  const close = sheet.getByRole("button", { name: "Fechar negócio" });
+  await page.goto(`/negocios/${id}`);
+  await button(page, "Fechar negócio").click();
+  await expect(sheet.getByText("Falta dado do cliente. Fale com quem o atende.")).toBeVisible();
+  await sheet.getByLabel("Honorários em reais").fill("9.100,00");
+  await close.click();
+  await expect(sheet.getByText("Falta 1 item para fechar.")).toBeVisible();
+  await expect(sheet.getByText(/CPF|CNPJ|RG|Endereço/)).toHaveCount(0);
+  const direct = { property_title: "Casa Inventada", sale_value_cents: 30_000_000, fee: { amount_cents: 910_000 }, closed_on: today };
+  const refused = await call<Schemas["CloseDealErrorBody"]>(caio.context, "POST", `/deals/${id}/close`, {
+    ...direct,
+    version: (await get<Deal>(caio.context, `/deals/${id}`)).version,
+  });
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.missing?.contacts.map(({ fields }) => fields)).toEqual([["restricted"]]);
+  const bodies = await Promise.all(answers);
+  expect(bodies.some((body) => body.includes('"restricted"'))).toBe(true);
+  for (const body of bodies) expect(body).not.toMatch(/"fields":\[[^\]]*"(document|rg|address|street|zip_code)"/);
+
+  expect((await change(bruno, contact.id, cpf(newCpf()))).status).toBe(200);
+  await close.click();
+  await expect(sheet.getByText("Falta dado do cliente. Fale com quem o atende.")).toHaveCount(0);
+  await expect(sheet.getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+  await close.click();
+  await expect(page.getByText(/^Negócio fechado em /)).toBeVisible();
 });
 
 test("a broker merges two customers they brought, and none of somebody else", async ({ context, newContext }) => {
@@ -509,7 +564,15 @@ test("the person in charge changes while the one before has the record open", as
   await test.step("the follow-up waits for somebody who sees the customer", async () => {
     await page.goto("/agenda?responsavel=sem-responsavel");
     await expect(page.getByText(/^Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio\./)).toBeVisible();
-    await button(page, "Passar para…: Ligar para a Bia").click();
+    await button(page, "Editar: Ligar para a Bia").click();
+    const edit = page.getByRole("dialog", { name: "Editar follow-up" });
+    await expect(edit.getByRole("radio", { name: "Sem responsável" })).toBeChecked();
+    await edit.getByLabel("O que fazer?").fill("Ligar cedo para a Bia");
+    await edit.getByRole("button", { name: "Salvar" }).click();
+    await expect(edit).toHaveCount(0);
+    const [orphan] = await get<Schemas["FollowUpDto"][]>(ana.context, "/follow-ups?assignee=nobody");
+    expect([orphan.action, orphan.assignee ?? null]).toEqual(["Ligar cedo para a Bia", null]);
+    await button(page, "Passar para…: Ligar cedo para a Bia").click();
     const passing = page.getByRole("dialog");
     await passing.getByRole("radio", { name: bruno.name }).click();
     await passing.getByRole("button", { name: "Salvar" }).click();
@@ -518,7 +581,7 @@ test("the person in charge changes while the one before has the record open", as
     await passing.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText(`Follow-up passado para ${caio.name}.`)).toBeVisible();
     const [followUp] = await get<Schemas["FollowUpDto"][]>(caio.context, "/follow-ups");
-    expect([followUp.action, followUp.assignee?.id]).toEqual(["Ligar para a Bia", caio.id]);
+    expect([followUp.action, followUp.assignee?.id]).toEqual(["Ligar cedo para a Bia", caio.id]);
   });
 });
 
@@ -685,6 +748,13 @@ test("an individual account sees no ownership, and its broker sees every custome
     await page.getByRole("link", { name: "Bia Inventada" }).click();
     await expect(region(page, "Contato")).toBeVisible();
     await expect(region(page, "Atendimento")).toHaveCount(0);
+    const asked: string[] = [];
+    page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(region(page, "Contato")).toBeVisible();
+    expect(asked).toContain(`/api/contacts/${contact.id}`);
+    expect(asked).not.toContain("/api/members");
+    page.removeAllListeners("request");
     await page.goto("/clientes?novo=1");
     const form = page.getByRole("dialog", { name: "Novo cliente" });
     await expect(form.getByLabel("Nome", { exact: true })).toBeVisible();
