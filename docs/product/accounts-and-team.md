@@ -158,7 +158,7 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
    - **T1 changes no destination.** Each person still has one membership and no agency exists, so events stay where they are recorded today, including the sign-ins of an assistant.
    - **Before T4,** they go to a record of the person: who, event, session, channel and date, without values. Only that person reads it, in Configurações → Segurança. It also covers events with no active account. The cleanup of sessions does not touch it. **[confirmar]** how long to keep it (Marco Civil, art. 15).
 
-   Tests: in T1, the audit of an assistant's sign-in is the same as before. After the second step, every event runs for an admin with an individual account and one without: nothing in the agency, the same rows in each person's record, 404 for anyone else, and turning 2FA off is still there after the cleanup.
+   Tests: in T1, the audit of an assistant's sign-in is the same as before. After the second step, every event runs for an admin with an individual account and one without: nothing in the agency, the same rows in each person's record, each person lists only their own, and turning 2FA off is still there after the cleanup.
 
 ### Invitation and rule
 

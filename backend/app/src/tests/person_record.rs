@@ -35,6 +35,41 @@ fn totp(secret: &str) -> String {
 }
 
 impl Stack {
+    async fn new(pool: &PgPool) -> (Self, PgPool) {
+        let app = app_role_pool(pool).await;
+        let emails = Arc::new(InMemoryEmailGateway::default());
+        let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+        let stack = Self {
+            router: router_with(app.clone(), emails.clone(), whatsapp.clone()),
+            pool: pool.clone(),
+            emails,
+            whatsapp,
+        };
+        (stack, app)
+    }
+
+    async fn run(&self, sql: &'static str) {
+        sqlx::query(sql).execute(&self.pool).await.unwrap();
+    }
+
+    async fn state(&self) -> String {
+        sqlx::query_scalar(
+            "SELECT concat_ws(E'\\n', \
+             (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.users t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.sessions t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.two_factors t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.recovery_codes t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.notices t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.broker_profiles t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.contact_changes t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.password_recoveries t), \
+             (SELECT count(*) FROM auth.person_events))",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
     async fn count(&self, sql: &'static str) -> i64 {
         sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
     }
@@ -201,15 +236,7 @@ impl Stack {
 
 #[sqlx::test(migrations = false)]
 async fn what_happens_to_a_login_is_read_only_by_the_person_whatever_the_accounts(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let emails = Arc::new(InMemoryEmailGateway::default());
-    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
-    let stack = Stack {
-        router: router_with(app.clone(), emails.clone(), whatsapp.clone()),
-        pool: pool.clone(),
-        emails,
-        whatsapp,
-    };
+    let (stack, app) = Stack::new(&pool).await;
     let one_account = Person::ana(&pool).await;
     let no_account = Person::bia(&pool, "owner").await;
     sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
@@ -286,5 +313,90 @@ async fn what_happens_to_a_login_is_read_only_by_the_person_whatever_the_account
         .execute(&app)
         .await
         .unwrap();
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_change_whose_event_cannot_be_written_never_happened(pool: PgPool) {
+    let (stack, app) = Stack::new(&pool).await;
+    let router = &stack.router;
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let ana_session = ana.sign_in(router).await;
+    let bia_session = bia.sign_in(router).await;
+    let setup = async |session: &str| {
+        let body = json!({ "current_password": PASSWORD });
+        let (_, setup) = send(router, "POST", "/api/two-factor", session, body).await;
+        json!({ "code": totp(setup["data"]["secret"].as_str().unwrap()) })
+    };
+    let ana_code = setup(&ana_session).await;
+    let bia_code = setup(&bia_session).await;
+    let uri = "/api/two-factor/confirm";
+    let (_, enabled) = send(router, "POST", uri, &bia_session, bia_code).await;
+    let recovery_codes = &enabled["data"]["recovery_codes"];
+    let bia_pending = bia.sign_in(router).await;
+    let token = stack.recovery_token(bia.email).await;
+    let body = json!({ "email": "nova.ana@example.com", "current_password": PASSWORD });
+    let uri = "/api/contact-changes/email";
+    send(router, "PUT", uri, &ana_session, body).await;
+    let email_code = json!({ "code": stack.email_code() });
+    let body = json!({ "phone": "62987654321", "current_password": PASSWORD });
+    let uri = "/api/contact-changes/phone";
+    send(router, "PUT", uri, &ana_session, body).await;
+    let phone_code = json!({ "code": stack.whatsapp.sent().pop().unwrap().1 });
+
+    let presentation = json!({ "version": 0, "experience": "Vivência inventada" });
+    let bank = json!({ "version": 0, "bank_name": "Banco Inventado" });
+    let reveal = json!({ "field": "bank_name" });
+    let second_step = json!({ "code": recovery_codes[0] });
+    let disable = json!({ "current_password": PASSWORD, "code": recovery_codes[1] });
+    let reset = json!({ "token": token, "password": NEW_PASSWORD });
+    for (session, method, uri, body) in [
+        (
+            &ana_session,
+            "PUT",
+            "/api/profile/presentation",
+            presentation,
+        ),
+        (&ana_session, "PUT", "/api/profile/bank-details", bank),
+        (&ana_session, "POST", "/api/profile/reveals", reveal),
+        (
+            &ana_session,
+            "POST",
+            "/api/contact-changes/email/confirm",
+            email_code,
+        ),
+        (
+            &ana_session,
+            "POST",
+            "/api/contact-changes/phone/confirm",
+            phone_code,
+        ),
+        (&ana_session, "POST", "/api/two-factor/confirm", ana_code),
+        (
+            &bia_pending,
+            "POST",
+            "/api/sign-in/second-step",
+            second_step,
+        ),
+        (&bia_session, "POST", "/api/two-factor/disable", disable),
+        (&bia_session, "POST", "/api/password-resets", reset),
+    ] {
+        let before = stack.state().await;
+        stack
+            .run("REVOKE INSERT ON auth.person_events FROM imobflix_app")
+            .await;
+        let (status, answer) = call(router, session, method, uri, body.clone()).await;
+        assert_eq!(status, 500, "{uri} {answer}");
+        assert!(answer["data"].is_null(), "{uri} {answer}");
+        assert_eq!(stack.state().await, before, "{uri}");
+
+        stack
+            .run("GRANT INSERT ON auth.person_events TO imobflix_app")
+            .await;
+        let (status, answer) = call(router, session, method, uri, body).await;
+        assert!((200..300).contains(&status), "{uri} {status} {answer}");
+        assert_ne!(stack.state().await, before, "{uri}");
+    }
     app.close().await;
 }
