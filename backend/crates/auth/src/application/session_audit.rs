@@ -12,7 +12,7 @@ pub async fn session_event(
     changes: AuditChanges,
 ) -> Result<Option<OutboxEvent>, UseCaseError> {
     memberships
-        .find_by_user_id(user_id)
+        .find_only(user_id)
         .await?
         .map(|member| {
             let actor = member.actor(channel);

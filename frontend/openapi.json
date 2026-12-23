@@ -9,6 +9,76 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/active-workspace": {
+      "put": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "switchWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchWorkspaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is now the active one in every tab of this session; other sessions keep theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveWorkspaceResponseBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an account of the caller, or it does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid workspace_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/activities": {
       "post": {
         "tags": [
@@ -12624,7 +12694,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user; workspace is null until one exists",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none",
             "content": {
               "application/json": {
                 "schema": {
@@ -15528,6 +15598,17 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AccountDto"
+          }
+        }
+      },
+      "ActiveWorkspaceResponseBody": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CurrentUserWorkspaceDto"
           }
         }
       },
@@ -18826,6 +18907,12 @@
                 "type": "null"
               }
             ]
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnWorkspaceDto"
+            }
           }
         }
       },
@@ -22051,6 +22138,22 @@
           "zero"
         ]
       },
+      "OwnWorkspaceDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "PageMeta": {
         "type": "object",
         "required": [
@@ -25013,6 +25116,18 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SummaryDto"
+          }
+        }
+      },
+      "SwitchWorkspaceBody": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

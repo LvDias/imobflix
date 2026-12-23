@@ -6,11 +6,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    Acceptance, InvitationRepository, MemberProfile, MemberRepository, MembershipRepository,
-    UserRepository, WorkspaceRepository,
+    Acceptance, InvitationRepository, MemberProfile, MemberRepository, Membership,
+    MembershipRepository, UserRepository, WorkspaceInsertion, WorkspaceRepository,
 };
 use crate::enterprise::entities::{Invitation, Member, User, Workspace};
-use crate::enterprise::value_objects::Email;
+use crate::enterprise::value_objects::{Email, Role};
 
 #[derive(Default)]
 pub struct AccountState {
@@ -92,13 +92,22 @@ impl UserRepository for InMemoryAccountStore {
 
 #[async_trait]
 impl MembershipRepository for InMemoryAccountStore {
-    async fn find_by_user_id(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {
+    async fn list(&self, user_id: Uuid) -> Result<Vec<Membership>, UseCaseError> {
         let state = self.state();
         Ok(state
             .members
             .iter()
-            .find(|member| member.user_id() == user_id)
-            .cloned())
+            .filter(|member| member.user_id() == user_id)
+            .map(|member| Membership {
+                member: member.clone(),
+                workspace_name: state
+                    .workspaces
+                    .iter()
+                    .find(|workspace| workspace.id() == member.workspace_id())
+                    .map(|workspace| workspace.name().to_string())
+                    .unwrap_or_default(),
+            })
+            .collect())
     }
 }
 
@@ -108,24 +117,43 @@ impl WorkspaceRepository for InMemoryAccountStore {
         &self,
         workspace: &Workspace,
         owner: &Member,
+        _session_id: Uuid,
         events: &[OutboxEvent],
-    ) -> Result<bool, UseCaseError> {
+    ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut state = self.state();
-        let taken = state
+        if state
             .workspaces
             .iter()
             .any(|other| other.holder_document() == workspace.holder_document())
-            || state
-                .members
-                .iter()
-                .any(|member| member.user_id() == owner.user_id());
-        if taken {
-            return Ok(false);
+        {
+            return Ok(WorkspaceInsertion::DocumentTaken);
+        }
+        if state
+            .members
+            .iter()
+            .any(|member| member.user_id() == owner.user_id())
+        {
+            return Ok(WorkspaceInsertion::AlreadyMember);
         }
         state.workspaces.push(workspace.clone());
         state.members.push(owner.clone());
         state.events.extend_from_slice(events);
-        Ok(true)
+        Ok(WorkspaceInsertion::Inserted)
+    }
+
+    async fn find_owned(&self, user_id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .members
+            .iter()
+            .find(|member| member.user_id() == user_id && member.role() == Role::Owner)
+            .and_then(|member| {
+                state
+                    .workspaces
+                    .iter()
+                    .find(|workspace| workspace.id() == member.workspace_id())
+            })
+            .cloned())
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
@@ -281,6 +309,7 @@ impl InvitationRepository for InMemoryAccountStore {
         &self,
         invitation: &Invitation,
         member: &Member,
+        _session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,
     ) -> Result<Acceptance, UseCaseError> {

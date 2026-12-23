@@ -7,13 +7,15 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Rotation, SessionRepository};
-use crate::enterprise::entities::{RefreshTokenState, Session};
+use crate::enterprise::entities::{ActiveAccount, Member, RefreshTokenState, Session};
 
 #[derive(Default)]
 struct Stored {
     active: Vec<Session>,
     tokens: HashMap<String, (Uuid, Option<OffsetDateTime>)>,
     events: Vec<OutboxEvent>,
+    members: Vec<Member>,
+    workspaces: HashMap<Uuid, Uuid>,
 }
 
 #[derive(Default)]
@@ -30,10 +32,32 @@ impl InMemorySessionRepository {
         self.stored.lock().unwrap().events.clone()
     }
 
+    pub fn join(&self, member: Member) {
+        self.stored.lock().unwrap().members.push(member);
+    }
+
     pub fn age_replaced_tokens(&self) {
         for (_, replaced_at) in self.stored.lock().unwrap().tokens.values_mut() {
             *replaced_at = replaced_at.map(|at| at - Session::CONCURRENT_REFRESH_WINDOW);
         }
+    }
+}
+
+impl Stored {
+    fn is_open(&self, user: &SignedInUser, now: OffsetDateTime) -> bool {
+        self.active.iter().any(|session| {
+            session.user_id() == user.user_id
+                && session.id() == user.session_id
+                && is_live(session, now)
+        })
+    }
+
+    fn members_of(&self, user_id: Uuid) -> Vec<Member> {
+        self.members
+            .iter()
+            .filter(|member| member.user_id() == user_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -106,15 +130,41 @@ impl SessionRepository for InMemorySessionRepository {
             }))
     }
 
-    async fn is_active(
+    async fn active_account(
         &self,
-        user_id: Uuid,
-        id: Uuid,
+        user: &SignedInUser,
+        now: OffsetDateTime,
+    ) -> Result<Option<ActiveAccount>, UseCaseError> {
+        let mut stored = self.stored.lock().unwrap();
+        if !stored.is_open(user, now) {
+            return Ok(None);
+        }
+        let recorded = stored.workspaces.get(&user.session_id).copied();
+        let account = ActiveAccount::resolve(recorded, stored.members_of(user.user_id));
+        if let ActiveAccount::Chosen(member) = &account {
+            stored
+                .workspaces
+                .insert(user.session_id, member.workspace_id());
+        }
+        Ok(Some(account))
+    }
+
+    async fn switch_workspace(
+        &self,
+        user: &SignedInUser,
+        workspace_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<bool, UseCaseError> {
-        Ok(self.active().iter().any(|session| {
-            session.user_id() == user_id && session.id() == id && is_live(session, now)
-        }))
+        let mut stored = self.stored.lock().unwrap();
+        let allowed = stored.is_open(user, now)
+            && stored
+                .members_of(user.user_id)
+                .iter()
+                .any(|member| member.workspace_id() == workspace_id);
+        if allowed {
+            stored.workspaces.insert(user.session_id, workspace_id);
+        }
+        Ok(allowed)
     }
 
     async fn list_active(

@@ -292,6 +292,70 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 10] = [
+    "/api/health",
+    "/api/sign-",
+    "/api/sessions",
+    "/api/active-workspace",
+    "/api/workspaces",
+    "/api/opened-invitation",
+    "/api/marketing-consent",
+    "/api/contact-changes",
+    "/api/password",
+    "/api/two-factor",
+];
+
+#[sqlx::test(migrations = false)]
+async fn every_route_of_an_account_refuses_a_tab_that_shows_another(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut checked = 0;
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        if path == "/api/me"
+            || ROUTES_WITHOUT_AN_ACCOUNT
+                .iter()
+                .any(|prefix| path.starts_with(prefix))
+        {
+            continue;
+        }
+        let uri = path
+            .split('/')
+            .map(|part| match part.starts_with('{') {
+                true => Uuid::now_v7().to_string(),
+                false => part.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("/");
+        for method in operations.as_object().unwrap().keys() {
+            let request = Request::builder()
+                .method(method.to_uppercase().as_str())
+                .uri(&uri)
+                .header(header::COOKIE, &session)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("sec-fetch-site", "same-origin")
+                .header("x-workspace-id", Uuid::now_v7().to_string());
+            let response = router
+                .clone()
+                .oneshot(request.body(Body::from("{}")).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            assert_eq!(
+                (status.as_u16(), &body["error"]["code"]),
+                (409, &json!("workspace_changed")),
+                "{method} {path}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
 #[test]
 fn openapi_documents_every_route() {
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
@@ -303,6 +367,7 @@ fn openapi_documents_every_route() {
         "/api/sign-in",
         "/api/sign-out",
         "/api/me",
+        "/api/active-workspace",
         "/api/sessions",
         "/api/sessions/refresh",
         "/api/sessions/{id}",
@@ -2346,7 +2411,10 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     );
     let line = format!("- Aluguel da sala: venceu em {due_date} (Atrasado)\n");
     assert!(text.contains(&line), "{text}");
-    assert!(text.contains("https://imobflix.example/financeiro/avisos"));
+    let link = "https://imobflix.example/financeiro/avisos?conta=";
+    assert!(text.contains(&format!("{link}{}\n", ana.workspace_id)));
+    assert!(text.contains("da conta Imobiliária Inventada"));
+    assert!(!text.contains(&other.workspace_id.to_string()));
     assert!(!text.contains("Internet"));
     for amount in ["987654", "9.876", "9876", "R$"] {
         assert!(!text.contains(amount), "{text}");

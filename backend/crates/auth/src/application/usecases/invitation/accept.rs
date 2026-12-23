@@ -54,7 +54,7 @@ impl AcceptInvitationUseCase {
         let already_member = || UseCaseError::Conflict("user already has a workspace".into());
         if self
             .membership_repository
-            .find_by_user_id(user.user_id)
+            .find(opened.invitation.workspace_id(), user.user_id)
             .await?
             .is_some()
         {
@@ -80,7 +80,7 @@ impl AcceptInvitationUseCase {
         .into_event(member.workspace_id())?;
         match self
             .invitation_repository
-            .accept(invitation, &member, clock::now(), &event)
+            .accept(invitation, &member, user.session_id, clock::now(), &event)
             .await?
         {
             Acceptance::Accepted => Ok(AcceptInvitationResponse {

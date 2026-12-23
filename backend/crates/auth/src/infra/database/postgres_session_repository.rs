@@ -5,8 +5,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Rotation, SessionRepository};
-use crate::enterprise::entities::{RefreshTokenState, Session};
-use crate::enterprise::value_objects::Device;
+use crate::enterprise::entities::{ActiveAccount, Member, MemberData, RefreshTokenState, Session};
+use crate::enterprise::value_objects::{Device, Role};
 
 pub struct PostgresSessionRepository {
     pool: PgPool,
@@ -38,6 +38,32 @@ impl From<SessionRow> for Session {
             },
             row.last_used_at,
         )
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct AccountRow {
+    active_workspace_id: Option<Uuid>,
+    member_id: Option<Uuid>,
+    workspace_id: Option<Uuid>,
+    role: Option<String>,
+    finance_granted: Option<bool>,
+}
+
+impl AccountRow {
+    fn member(self, user_id: Uuid) -> Option<Result<Member, UseCaseError>> {
+        let (id, workspace_id, role) = (self.member_id?, self.workspace_id?, self.role?);
+        Some(Role::parse(&role).map(|role| {
+            Member::restore(
+                id,
+                MemberData {
+                    workspace_id,
+                    user_id,
+                    role,
+                    finance_granted: self.finance_granted.unwrap_or_default(),
+                },
+            )
+        }))
     }
 }
 
@@ -160,23 +186,68 @@ impl SessionRepository for PostgresSessionRepository {
         }))
     }
 
-    async fn is_active(
+    async fn active_account(
         &self,
-        user_id: Uuid,
-        id: Uuid,
+        user: &SignedInUser,
         now: OffsetDateTime,
-    ) -> Result<bool, UseCaseError> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
+    ) -> Result<Option<ActiveAccount>, UseCaseError> {
+        let rows = sqlx::query_as::<_, AccountRow>(
+            "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.role, m.finance_granted \
+             FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
+             LEFT JOIN auth.members m ON m.user_id = s.user_id AND m.deleted_at IS NULL \
              WHERE s.user_id = $1 AND s.id = $2 AND s.ended_at IS NULL AND s.last_used_at > $3 \
-             AND s.created_at > $4 AND u.deleted_at IS NULL)",
+             AND s.created_at > $4 AND u.deleted_at IS NULL",
         )
-        .bind(user_id)
-        .bind(id)
+        .bind(user.user_id)
+        .bind(user.session_id)
         .bind(Session::idle_cutoff(now))
         .bind(Session::start_cutoff(now))
-        .fetch_one(&self.pool)
-        .await?)
+        .fetch_all(&self.pool)
+        .await?;
+        let Some(first) = rows.first() else {
+            return Ok(None);
+        };
+        let recorded = first.active_workspace_id;
+        let members = rows
+            .into_iter()
+            .filter_map(|row| row.member(user.user_id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let account = ActiveAccount::resolve(recorded, members.clone());
+        let (None, ActiveAccount::Chosen(member)) = (recorded, &account) else {
+            return Ok(Some(account));
+        };
+        let recorded: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE auth.sessions SET active_workspace_id = coalesce(active_workspace_id, $3) \
+             WHERE user_id = $1 AND id = $2 AND ended_at IS NULL RETURNING active_workspace_id",
+        )
+        .bind(user.user_id)
+        .bind(user.session_id)
+        .bind(member.workspace_id())
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(recorded.map(|recorded| ActiveAccount::resolve(Some(recorded), members)))
+    }
+
+    async fn switch_workspace(
+        &self,
+        user: &SignedInUser,
+        workspace_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        let switched = sqlx::query(
+            "UPDATE auth.sessions SET active_workspace_id = $3 \
+             WHERE user_id = $1 AND id = $2 AND ended_at IS NULL AND last_used_at > $4 AND created_at > $5 \
+             AND EXISTS (SELECT 1 FROM auth.members \
+             WHERE user_id = $1 AND workspace_id = $3 AND deleted_at IS NULL)",
+        )
+        .bind(user.user_id)
+        .bind(user.session_id)
+        .bind(workspace_id)
+        .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
+        .execute(&self.pool)
+        .await?;
+        Ok(switched.rows_affected() > 0)
     }
 
     async fn list_active(
@@ -311,7 +382,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((listed[0].id(), total), (session_a, 1));
-        assert!(!repository.is_active(ana, session_b, now).await.unwrap());
+        let is_active = async |user_id, session_id| {
+            let user = SignedInUser {
+                user_id,
+                session_id,
+            };
+            repository
+                .active_account(&user, now)
+                .await
+                .unwrap()
+                .is_some()
+        };
+        assert!(!is_active(ana, session_b).await);
         assert!(
             repository
                 .end(ana, session_b, now, None)
@@ -320,7 +402,7 @@ mod tests {
                 .is_none()
         );
         repository.end_all(ana, now, None).await.unwrap();
-        assert!(!repository.is_active(ana, session_a, now).await.unwrap());
-        assert!(repository.is_active(bia, session_b, now).await.unwrap());
+        assert!(!is_active(ana, session_a).await);
+        assert!(is_active(bia, session_b).await);
     }
 }

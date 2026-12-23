@@ -13,6 +13,7 @@ pub struct ChargeNoticeLine {
 #[derive(Clone, PartialEq, Eq)]
 pub struct ChargeNoticeEmail {
     pub id: Uuid,
+    pub workspace_id: Uuid,
     pub user_id: Uuid,
     pub charges: Vec<ChargeNoticeLine>,
 }

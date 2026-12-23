@@ -605,3 +605,26 @@ async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPoo
         }
     }
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_document_comes_from_the_first_account_whichever_is_active(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let expected = ana.get().await["private"]["document"].clone();
+    sqlx::query("DROP INDEX auth.members_user_key")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = insert_workspace(&pool, "39053344705").await;
+    insert_member(&pool, second, ana.user_id, Role::Owner).await;
+
+    for _ in 0..5 {
+        assert_eq!(ana.get().await["private"]["document"], expected);
+    }
+    sqlx::query("UPDATE auth.sessions SET active_workspace_id = $1 WHERE user_id = $2")
+        .bind(second)
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ana.get().await["private"]["document"], expected);
+}

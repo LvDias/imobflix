@@ -54,6 +54,7 @@ pub trait InvitationRepository: Send + Sync {
         &self,
         invitation: &Invitation,
         member: &Member,
+        session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,
     ) -> Result<Acceptance, UseCaseError>;

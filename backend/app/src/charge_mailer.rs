@@ -15,22 +15,26 @@ pub struct EmailChargeMailer {
 #[async_trait]
 impl ChargeMailer for EmailChargeMailer {
     async fn send(&self, email: &ChargeNoticeEmail) -> Result<(), UseCaseError> {
-        let to: String = sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1")
-            .bind(email.user_id)
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(UseCaseError::NotFound("user"))?;
+        let (to, account): (String, String) = sqlx::query_as(
+            "SELECT u.email, w.name FROM auth.users u, auth.workspaces w \
+             WHERE u.id = $1 AND w.id = $2",
+        )
+        .bind(email.user_id)
+        .bind(email.workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(UseCaseError::NotFound("user"))?;
         let lines: String = email.charges.iter().map(line).collect();
         let message = EmailMessage {
             id: email.id,
             to,
             subject: "Cobranças para pagar".into(),
             text: format!(
-                "Estas cobranças precisam da sua atenção:\n\n\
+                "Estas cobranças da conta {account} precisam da sua atenção:\n\n\
                  {lines}\n\
-                 Veja os detalhes e registre os pagamentos em:\n{}/financeiro/avisos\n\n\
+                 Veja os detalhes e registre os pagamentos em:\n{}/financeiro/avisos?conta={}\n\n\
                  Você recebe este aviso uma vez por dia, até o pagamento ser registrado.\n",
-                self.web_url
+                self.web_url, email.workspace_id
             ),
         };
         self.email_gateway.send(&message).await

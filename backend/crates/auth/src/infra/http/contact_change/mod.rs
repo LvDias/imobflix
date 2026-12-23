@@ -10,7 +10,8 @@ use time::OffsetDateTime;
 use utoipa::{OpenApi, ToSchema};
 
 use super::client_ip::ClientIp;
-use super::finish_even_if_disconnected;
+use super::{audited_actor, finish_even_if_disconnected};
+use crate::application::repositories::traits::MembershipRepository;
 use crate::application::usecases::contact_change::PendingContactChange;
 use crate::application::usecases::contact_change::confirm::{
     ConfirmContactChangeRequest, ConfirmContactChangeUseCase,
@@ -24,7 +25,7 @@ use crate::application::usecases::contact_change::start::{
 use crate::application::usecases::sign_up::code_delivery::CodeFlow;
 use crate::context::AuthContext;
 use crate::enterprise::value_objects::ContactChannel;
-use crate::infra::database::PostgresContactChangeRepository;
+use crate::infra::database::{PostgresContactChangeRepository, PostgresMembershipRepository};
 
 #[cfg(test)]
 mod tests;
@@ -39,6 +40,7 @@ mod tests;
 pub struct ApiDoc;
 
 struct UseCases {
+    membership_repository: Arc<dyn MembershipRepository>,
     start: StartContactChangeUseCase,
     resend: ResendContactCodeUseCase,
     confirm: ConfirmContactChangeUseCase,
@@ -48,6 +50,7 @@ pub fn router(context: &AuthContext) -> Router {
     let contact_changes = Arc::new(PostgresContactChangeRepository::new(context.pool.clone()));
     let delivery = Arc::new(context.code_delivery(CodeFlow::ContactChange));
     let use_cases = Arc::new(UseCases {
+        membership_repository: Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
         start: StartContactChangeUseCase {
             contact_change_repository: contact_changes.clone(),
             current_password: context.current_password_check(),
@@ -269,11 +272,13 @@ async fn confirm_contact_change(
     let channel = ContactChannel::parse(&channel)?;
     let Json(body) = body?;
     let contacts = finish_even_if_disconnected(async move {
+        let memberships = use_cases.membership_repository.as_ref();
+        let actor = audited_actor(memberships, actor, user.user_id).await?;
         let response = use_cases
             .confirm
             .handle(
                 &user,
-                actor.as_deref(),
+                actor.as_ref(),
                 ConfirmContactChangeRequest {
                     channel,
                     code: body.code,

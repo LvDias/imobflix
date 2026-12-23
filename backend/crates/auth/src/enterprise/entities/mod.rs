@@ -1,3 +1,4 @@
+mod active_account;
 mod contact_change;
 mod invitation;
 mod marketing_consent;
@@ -13,6 +14,7 @@ mod user;
 mod verification_code;
 mod workspace;
 
+pub use active_account::ActiveAccount;
 pub use contact_change::ContactChange;
 pub use marketing_consent::{MARKETING_CONSENT_VERSION, MarketingConsent};
 

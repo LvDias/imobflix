@@ -17,6 +17,8 @@ use crate::test_support::{
     context, insert_member, insert_unverified_user, insert_user, insert_workspace, secrets,
 };
 
+mod active_account;
+
 const PASSWORD: &str = "senhalonga1!";
 const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 

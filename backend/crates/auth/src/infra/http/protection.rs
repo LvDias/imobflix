@@ -5,30 +5,31 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderName, Method, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use shared_kernel::{Actor, Channel, UseCaseError, clock};
+use shared_kernel::{Actor, ActorRefusal, Channel, UseCaseError, clock};
+use uuid::Uuid;
 
-use crate::application::repositories::traits::{MembershipRepository, SessionRepository};
+use crate::application::repositories::traits::SessionRepository;
 use crate::context::AuthContext;
+use crate::enterprise::entities::ActiveAccount;
 use crate::infra::crypto::AccessTokenKeys;
-use crate::infra::database::{PostgresMembershipRepository, PostgresSessionRepository};
+use crate::infra::database::PostgresSessionRepository;
 use crate::infra::http::cookies::read_cookie;
 use crate::infra::http::session_cookies::ACCESS_COOKIE;
 
 const PROVIDER_WEBHOOK: &str = "/webhooks/evolution";
+const SHOWN_WORKSPACE: HeaderName = HeaderName::from_static("x-workspace-id");
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 
 #[derive(Clone)]
 struct Authentication {
     keys: AccessTokenKeys,
     session_repository: Arc<dyn SessionRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
 }
 
 pub fn protect(router: Router, context: &AuthContext) -> Router {
     let authentication = Authentication {
         keys: context.config.access_token_keys.clone(),
         session_repository: Arc::new(PostgresSessionRepository::new(context.pool.clone())),
-        membership_repository: Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
     };
     router
         .layer(middleware::from_fn_with_state(authentication, authenticate))
@@ -47,23 +48,37 @@ async fn authenticate(
     let user = read_cookie(request.headers(), ACCESS_COOKIE)
         .and_then(|token| authentication.keys.read(token, now));
     if let Some(user) = user
-        && authentication
+        && let Some(account) = authentication
             .session_repository
-            .is_active(user.user_id, user.session_id, now)
+            .active_account(&user, now)
             .await?
     {
-        let member = authentication
-            .membership_repository
-            .find_by_user_id(user.user_id)
-            .await?;
+        let changed = matches!(&account, ActiveAccount::Chosen(member)
+            if shows_another_workspace(request.headers(), member.workspace_id()));
         let extensions = request.extensions_mut();
         extensions.insert(user);
         extensions.remove::<Actor>();
-        if let Some(member) = member {
-            extensions.insert(member.actor(Channel::Web));
+        match account {
+            ActiveAccount::Chosen(member) => {
+                extensions.insert(member.actor(Channel::Web));
+            }
+            ActiveAccount::ChoiceRequired => {
+                extensions.insert(ActorRefusal::WorkspaceChoiceRequired);
+            }
+            ActiveAccount::Missing => {}
+        }
+        if changed {
+            extensions.insert(ActorRefusal::WorkspaceChanged);
         }
     }
     Ok(next.run(request).await)
+}
+
+fn shows_another_workspace(headers: &HeaderMap, active_id: Uuid) -> bool {
+    headers
+        .get_all(SHOWN_WORKSPACE)
+        .iter()
+        .any(|shown| shown.to_str().ok().and_then(|shown| shown.parse().ok()) != Some(active_id))
 }
 
 async fn refuse_cross_site_writes(

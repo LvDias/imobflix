@@ -22,8 +22,7 @@ async fn require_manager(
 ) -> Result<Member, UseCaseError> {
     actor.require("member:write")?;
     membership_repository
-        .find_by_user_id(actor.user_id())
+        .find(actor.workspace_id(), actor.user_id())
         .await?
-        .filter(|member| member.workspace_id() == actor.workspace_id())
         .ok_or(UseCaseError::Forbidden)
 }

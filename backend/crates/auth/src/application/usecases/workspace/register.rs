@@ -9,7 +9,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::{MembershipRepository, WorkspaceRepository};
+use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, MemberData, Workspace};
 use crate::enterprise::value_objects::{Document, DocumentType, RateLimit, Role};
 
@@ -27,7 +27,6 @@ pub struct RegisterWorkspaceResponse {
 
 pub struct RegisterWorkspaceUseCase {
     workspace_repository: Arc<dyn WorkspaceRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     rate_limiter: Arc<RateLimiter>,
     refused_documents: RateLimit,
 }
@@ -35,13 +34,11 @@ pub struct RegisterWorkspaceUseCase {
 impl RegisterWorkspaceUseCase {
     pub fn new(
         workspace_repository: Arc<dyn WorkspaceRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
         rate_limiter: Arc<RateLimiter>,
         refused_documents: RateLimit,
     ) -> Self {
         Self {
             workspace_repository,
-            membership_repository,
             rate_limiter,
             refused_documents,
         }
@@ -52,7 +49,7 @@ impl RegisterWorkspaceUseCase {
         user: SignedInUser,
         request: RegisterWorkspaceRequest,
     ) -> Result<RegisterWorkspaceResponse, UseCaseError> {
-        if let Some(data) = self.owned_workspace(user.user_id).await? {
+        if let Some(data) = self.workspace_repository.find_owned(user.user_id).await? {
             return Ok(RegisterWorkspaceResponse { data });
         }
         let now = clock::now();
@@ -86,7 +83,9 @@ impl RegisterWorkspaceUseCase {
             .rate_limiter
             .reserve(&[(self.refused_documents, &user.user_id.to_string())], now)
             .await?;
-        let result = self.insert(workspace, &owner, &events).await;
+        let result = self
+            .insert(workspace, &owner, user.session_id, &events)
+            .await;
         if !matches!(result, Err(UseCaseError::Validation { .. })) {
             self.rate_limiter.release(reservation).await?;
         }
@@ -97,35 +96,32 @@ impl RegisterWorkspaceUseCase {
         &self,
         workspace: Workspace,
         owner: &Member,
+        session_id: Uuid,
         events: &[OutboxEvent],
     ) -> Result<Workspace, UseCaseError> {
-        if self
+        let outcome = self
             .workspace_repository
-            .insert(&workspace, owner, events)
-            .await?
-        {
+            .insert(&workspace, owner, session_id, events)
+            .await?;
+        if outcome == WorkspaceInsertion::Inserted {
             return Ok(workspace);
         }
-        self.owned_workspace(owner.user_id()).await?.ok_or_else(|| {
-            UseCaseError::validation(
+        if let Some(owned) = self
+            .workspace_repository
+            .find_owned(owner.user_id())
+            .await?
+        {
+            return Ok(owned);
+        }
+        Err(match outcome {
+            WorkspaceInsertion::AlreadyMember => {
+                UseCaseError::Conflict("user already has a workspace".into())
+            }
+            _ => UseCaseError::validation(
                 "document",
                 "Não foi possível usar este documento. Fale com o suporte.",
-            )
+            ),
         })
-    }
-
-    async fn owned_workspace(&self, user_id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
-        let Some(member) = self.membership_repository.find_by_user_id(user_id).await? else {
-            return Ok(None);
-        };
-        if member.role() != Role::Owner {
-            return Err(UseCaseError::Conflict(
-                "user already has a workspace".into(),
-            ));
-        }
-        self.workspace_repository
-            .find_by_id(member.workspace_id())
-            .await
     }
 }
 
@@ -152,7 +148,6 @@ mod tests {
 
     fn use_case(store: &Arc<InMemoryAccountStore>) -> RegisterWorkspaceUseCase {
         RegisterWorkspaceUseCase::new(
-            store.clone(),
             store.clone(),
             Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),

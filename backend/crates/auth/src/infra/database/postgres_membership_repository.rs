@@ -3,7 +3,7 @@ use shared_kernel::UseCaseError;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::MembershipRepository;
+use crate::application::repositories::traits::{Membership, MembershipRepository};
 use crate::enterprise::entities::{Member, MemberData};
 use crate::enterprise::value_objects::Role;
 
@@ -24,36 +24,43 @@ struct MemberRow {
     user_id: Uuid,
     role: String,
     finance_granted: bool,
+    workspace_name: String,
 }
 
-impl TryFrom<MemberRow> for Member {
+impl TryFrom<MemberRow> for Membership {
     type Error = UseCaseError;
 
     fn try_from(row: MemberRow) -> Result<Self, Self::Error> {
-        Ok(Member::restore(
-            row.id,
-            MemberData {
-                workspace_id: row.workspace_id,
-                user_id: row.user_id,
-                role: Role::parse(&row.role)?,
-                finance_granted: row.finance_granted,
-            },
-        ))
+        Ok(Membership {
+            member: Member::restore(
+                row.id,
+                MemberData {
+                    workspace_id: row.workspace_id,
+                    user_id: row.user_id,
+                    role: Role::parse(&row.role)?,
+                    finance_granted: row.finance_granted,
+                },
+            ),
+            workspace_name: row.workspace_name,
+        })
     }
 }
 
 #[async_trait]
 impl MembershipRepository for PostgresMembershipRepository {
-    async fn find_by_user_id(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {
+    async fn list(&self, user_id: Uuid) -> Result<Vec<Membership>, UseCaseError> {
         sqlx::query_as::<_, MemberRow>(
-            "SELECT id, workspace_id, user_id, role, finance_granted FROM auth.members \
-             WHERE user_id = $1 AND deleted_at IS NULL",
+            "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, \
+             w.name AS workspace_name \
+             FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+             WHERE m.user_id = $1 AND m.deleted_at IS NULL ORDER BY lower(w.name), w.id",
         )
         .bind(user_id)
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await?
+        .into_iter()
         .map(TryInto::try_into)
-        .transpose()
+        .collect()
     }
 }
 
@@ -73,19 +80,19 @@ mod tests {
         insert_member(&pool, workspace_a, ana, Role::Owner).await;
         insert_member(&pool, workspace_b, bia, Role::Owner).await;
 
-        let found = repository.find_by_user_id(ana).await.unwrap().unwrap();
+        let found = repository.find_only(ana).await.unwrap().unwrap();
         assert_eq!(found.workspace_id(), workspace_a);
         assert_eq!(found.role(), Role::Owner);
-        let found = repository.find_by_user_id(bia).await.unwrap().unwrap();
+        let found = repository.find_only(bia).await.unwrap().unwrap();
         assert_eq!(found.workspace_id(), workspace_b);
-        assert!(repository.find_by_user_id(nobody).await.unwrap().is_none());
+        assert!(repository.find_only(nobody).await.unwrap().is_none());
 
         sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
             .bind(ana)
             .execute(&pool)
             .await
             .unwrap();
-        assert!(repository.find_by_user_id(ana).await.unwrap().is_none());
+        assert!(repository.find_only(ana).await.unwrap().is_none());
     }
 
     #[sqlx::test(migrations = "./migrations")]

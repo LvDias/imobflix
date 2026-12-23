@@ -54,6 +54,21 @@ pub struct SignedInUser {
     pub session_id: Uuid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActorRefusal {
+    WorkspaceChoiceRequired,
+    WorkspaceChanged,
+}
+
+impl From<ActorRefusal> for UseCaseError {
+    fn from(refusal: ActorRefusal) -> Self {
+        match refusal {
+            ActorRefusal::WorkspaceChoiceRequired => UseCaseError::WorkspaceChoiceRequired,
+            ActorRefusal::WorkspaceChanged => UseCaseError::WorkspaceChanged,
+        }
+    }
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for SignedInUser {
     type Rejection = UseCaseError;
 
@@ -70,6 +85,9 @@ impl<S: Send + Sync> FromRequestParts<S> for Actor {
     type Rejection = UseCaseError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        if let Some(refusal) = parts.extensions.get::<ActorRefusal>() {
+            return Err((*refusal).into());
+        }
         match parts.extensions.get::<Actor>() {
             Some(actor) => Ok(actor.clone()),
             None if parts.extensions.get::<SignedInUser>().is_some() => {
@@ -126,5 +144,27 @@ mod tests {
             Actor::from_request_parts(&mut parts, &()).await,
             Err(UseCaseError::WorkspaceRequired)
         ));
+    }
+
+    #[tokio::test]
+    async fn a_refusal_wins_over_the_actor() {
+        let (mut parts, ()) = axum::http::Request::new(()).into_parts();
+        parts.extensions.insert(Actor::new(
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            Vec::new(),
+            Channel::Web,
+        ));
+        for (refusal, code) in [
+            (
+                ActorRefusal::WorkspaceChoiceRequired,
+                "workspace_choice_required",
+            ),
+            (ActorRefusal::WorkspaceChanged, "workspace_changed"),
+        ] {
+            parts.extensions.insert(refusal);
+            let refused = Actor::from_request_parts(&mut parts, &()).await;
+            assert_eq!(refused.unwrap_err().body().error.code, code);
+        }
     }
 }

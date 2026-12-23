@@ -14,7 +14,7 @@ use crate::application::usecases::workspace::register::{
     RegisterWorkspaceRequest, RegisterWorkspaceUseCase,
 };
 use crate::context::AuthContext;
-use crate::infra::database::{PostgresMembershipRepository, PostgresWorkspaceRepository};
+use crate::infra::database::PostgresWorkspaceRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(create_workspace))]
@@ -23,7 +23,6 @@ pub struct ApiDoc;
 pub fn router(context: &AuthContext) -> Router {
     let register = Arc::new(RegisterWorkspaceUseCase::new(
         Arc::new(PostgresWorkspaceRepository::new(context.pool.clone())),
-        Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
         context.rate_limiter.clone(),
         context.config.limits.refused_documents_per_user,
     ));

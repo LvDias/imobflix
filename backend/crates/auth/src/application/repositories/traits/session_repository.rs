@@ -3,7 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::Session;
+use crate::enterprise::entities::{ActiveAccount, Session};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rotation {
@@ -35,10 +35,16 @@ pub trait SessionRepository: Send + Sync {
         token_hash: &str,
     ) -> Result<Option<SignedInUser>, UseCaseError>;
 
-    async fn is_active(
+    async fn active_account(
         &self,
-        user_id: Uuid,
-        id: Uuid,
+        user: &SignedInUser,
+        now: OffsetDateTime,
+    ) -> Result<Option<ActiveAccount>, UseCaseError>;
+
+    async fn switch_workspace(
+        &self,
+        user: &SignedInUser,
+        workspace_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<bool, UseCaseError>;
 

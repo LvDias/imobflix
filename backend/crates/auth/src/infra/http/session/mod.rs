@@ -4,10 +4,10 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{ErrorBody, PageMeta, PageRequest, SignedInUser, UseCaseError, clock};
+use shared_kernel::{Actor, ErrorBody, PageMeta, PageRequest, SignedInUser, UseCaseError, clock};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
@@ -18,7 +18,7 @@ use crate::application::second_step;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
 use crate::application::usecases::session::end_all::EndAllSessionsUseCase;
 use crate::application::usecases::session::get_current_user::{
-    GetCurrentUserResponse, GetCurrentUserUseCase,
+    GetCurrentUserRequest, GetCurrentUserResponse, GetCurrentUserUseCase,
 };
 use crate::application::usecases::session::list::{ListSessionsRequest, ListSessionsUseCase};
 use crate::application::usecases::session::refresh::{
@@ -26,8 +26,11 @@ use crate::application::usecases::session::refresh::{
 };
 use crate::application::usecases::session::sign_in::{SignInOutcome, SignInRequest, SignInUseCase};
 use crate::application::usecases::session::sign_out::{SignOutRequest, SignOutUseCase};
+use crate::application::usecases::session::switch_workspace::{
+    SwitchWorkspaceRequest, SwitchWorkspaceUseCase,
+};
 use crate::context::AuthContext;
-use crate::enterprise::entities::Session;
+use crate::enterprise::entities::{Member, Session};
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
@@ -46,6 +49,7 @@ pub(super) mod tests;
     refresh_session,
     sign_out,
     get_current_user,
+    switch_workspace,
     list_sessions,
     end_session,
     end_all_sessions
@@ -57,6 +61,7 @@ struct SessionState {
     sign_in: Arc<SignInUseCase>,
     refresh: Arc<RefreshSessionUseCase>,
     get_current_user: Arc<GetCurrentUserUseCase>,
+    switch_workspace: Arc<SwitchWorkspaceUseCase>,
     list: Arc<ListSessionsUseCase>,
     end: Arc<EndSessionUseCase>,
     sign_out: Arc<SignOutUseCase>,
@@ -84,6 +89,10 @@ pub fn router(context: &AuthContext) -> Router {
             context.secrets.clone(),
         )),
         get_current_user: Arc::new(GetCurrentUserUseCase::new(users, memberships.clone())),
+        switch_workspace: Arc::new(SwitchWorkspaceUseCase::new(
+            sessions.clone(),
+            memberships.clone(),
+        )),
         list: Arc::new(ListSessionsUseCase::new(sessions.clone())),
         end: Arc::new(EndSessionUseCase::new(
             sessions.clone(),
@@ -102,6 +111,7 @@ pub fn router(context: &AuthContext) -> Router {
         .route("/sign-in", post(sign_in))
         .route("/sign-out", post(sign_out))
         .route("/me", get(get_current_user))
+        .route("/active-workspace", put(switch_workspace))
         .route("/sessions", get(list_sessions).delete(end_all_sessions))
         .route("/sessions/refresh", post(refresh_session))
         .route("/sessions/{id}", delete(end_session))
@@ -141,6 +151,22 @@ struct CurrentUserWorkspaceDto {
     permissions: Vec<String>,
 }
 
+impl From<Member> for CurrentUserWorkspaceDto {
+    fn from(member: Member) -> Self {
+        Self {
+            id: member.workspace_id(),
+            role: member.role().as_str(),
+            permissions: member.permissions(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct OwnWorkspaceDto {
+    id: Uuid,
+    name: String,
+}
+
 #[derive(Serialize, ToSchema)]
 struct CurrentUserDto {
     id: Uuid,
@@ -148,6 +174,8 @@ struct CurrentUserDto {
     email: String,
     phone: String,
     workspace: Option<CurrentUserWorkspaceDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    workspaces: Vec<OwnWorkspaceDto>,
 }
 
 impl From<GetCurrentUserResponse> for CurrentUserDto {
@@ -158,11 +186,15 @@ impl From<GetCurrentUserResponse> for CurrentUserDto {
             name: user.name().to_string(),
             email: user.email().address().to_string(),
             phone: user.phone().as_e164().to_string(),
-            workspace: response.member.map(|member| CurrentUserWorkspaceDto {
-                id: member.workspace_id(),
-                role: member.role().as_str(),
-                permissions: member.permissions(),
-            }),
+            workspace: response.active.map(Into::into),
+            workspaces: response
+                .memberships
+                .into_iter()
+                .map(|membership| OwnWorkspaceDto {
+                    id: membership.member.workspace_id(),
+                    name: membership.workspace_name,
+                })
+                .collect(),
         }
     }
 }
@@ -355,17 +387,60 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user; workspace is null until one exists", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
 async fn get_current_user(
     State(state): State<SessionState>,
     user: SignedInUser,
+    actor: Option<Extension<Actor>>,
 ) -> Result<Json<CurrentUserResponseBody>, UseCaseError> {
-    let response = state.get_current_user.handle(&user).await?;
+    let request = GetCurrentUserRequest {
+        active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
+    };
+    let response = state.get_current_user.handle(&user, request).await?;
     Ok(Json(CurrentUserResponseBody {
         data: response.into(),
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct SwitchWorkspaceBody {
+    workspace_id: Uuid,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ActiveWorkspaceResponseBody {
+    data: CurrentUserWorkspaceDto,
+}
+
+#[utoipa::path(
+    put,
+    path = "/active-workspace",
+    tag = "session",
+    operation_id = "switchWorkspace",
+    request_body = SwitchWorkspaceBody,
+    responses(
+        (status = 200, description = "The account is now the active one in every tab of this session; other sessions keep theirs", body = ActiveWorkspaceResponseBody),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
+        (status = 404, description = "Not an account of the caller, or it does not exist", body = ErrorBody),
+        (status = 422, description = "Invalid workspace_id", body = ErrorBody),
+    )
+)]
+async fn switch_workspace(
+    State(state): State<SessionState>,
+    user: SignedInUser,
+    body: Result<Json<SwitchWorkspaceBody>, JsonRejection>,
+) -> Result<Json<ActiveWorkspaceResponseBody>, UseCaseError> {
+    let Json(body) = body?;
+    let request = SwitchWorkspaceRequest {
+        workspace_id: body.workspace_id,
+    };
+    let response = state.switch_workspace.handle(&user, request).await?;
+    Ok(Json(ActiveWorkspaceResponseBody {
+        data: response.data.into(),
     }))
 }
 

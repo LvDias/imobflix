@@ -199,6 +199,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         &self,
         invitation: &Invitation,
         member: &Member,
+        session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,
     ) -> Result<Acceptance, UseCaseError> {
@@ -217,7 +218,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         if accepted.rows_affected() == 0 {
             return Ok(Acceptance::NoLongerValid);
         }
-        if !insert_member(&mut tx, member).await? {
+        if !insert_member(&mut tx, member, session_id).await? {
             return Ok(Acceptance::AlreadyMember);
         }
         outbox::publish(&mut tx, event).await?;
@@ -244,6 +245,7 @@ mod tests {
         let workspace_id = insert_workspace(&pool, "52998224725").await;
         let other = insert_workspace(&pool, "11144477735").await;
         let now = clock::now();
+        let session_id = Uuid::now_v7();
         let id = Uuid::now_v7();
         let version = |workspace_id, token_hash: &str| {
             Invitation::restore(
@@ -274,17 +276,23 @@ mod tests {
         for stale in [version(other, "current"), version(workspace_id, "old")] {
             assert!(!repository.renew(&stale, &stored, &event).await.unwrap());
             assert!(!repository.remove(&stale, &event).await.unwrap());
-            let accepted = repository.accept(&stale, &member, now, &event).await;
+            let accepted = repository
+                .accept(&stale, &member, session_id, now, &event)
+                .await;
             assert_eq!(accepted.unwrap(), Acceptance::NoLongerValid);
         }
         let too_late = now + Duration::DAY;
-        let expired = repository.accept(&stored, &member, too_late, &event).await;
+        let expired = repository
+            .accept(&stored, &member, session_id, too_late, &event)
+            .await;
         assert_eq!(expired.unwrap(), Acceptance::NoLongerValid);
 
         let found = repository.find_pending(workspace_id, id).await.unwrap();
         assert_eq!(found, Some(stored.clone()));
         let event = OutboxEvent::new(workspace_id, AUDIT_RECORDED, json!({}));
-        let accepted = repository.accept(&stored, &member, now, &event).await;
+        let accepted = repository
+            .accept(&stored, &member, session_id, now, &event)
+            .await;
         assert_eq!(accepted.unwrap(), Acceptance::Accepted);
         assert!(!repository.remove(&stored, &event).await.unwrap());
     }
