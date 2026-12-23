@@ -4,6 +4,8 @@ Invented data for 2025, with the results Phase 3 must reproduce to the cent (cri
 
 `python3 docs/product/phase-3-year/year.py` recomputes every table here, and the redemption tables of criterion 95, from `entries.csv` and the rules; it uses no code of the system. `measure.py`, in the same folder, measures criterion 91 (p95 with 20.000 entries) against a running `make e2e-stack-up`.
 
+Measured on 2026-12-23 with the production build on Compose (Apple M4, 10 cores, Docker with 4), 3 rounds of 100 calls each, machine load from 32 down to 22. Worst p95 of the rounds: summary 280 ms, cash flow 241 ms, list 307 ms (last page 199 ms, text search 251 ms). Limit: 500 ms.
+
 Reference date ("today"): **2026-01-15**. Money in the tables is in reais; the CSV is in cents. In the CSV, `status` is `settled` (Efetivado), `pending` (Aguardando) or `cancelled` (Cancelado), and entries with the same `link` were created together by one action (`transfer-*`, `owner-paid-*`, `installments-*`).
 
 Opening balance of 2025: PJ 2.500,00; PF -350,00.
