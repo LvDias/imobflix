@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -17,8 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
+import { useIsInAgency, useOwnershipReviews } from "@/features/customers/shared/api/use-ownership";
 import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
-import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -56,6 +58,10 @@ export function ContactsPage() {
   const [hiddenSearch, setHiddenSearch] = useState("");
   const [filtering, setFiltering] = useState(false);
   const canSeeDocuments = useCanSeeDocuments();
+  const inAgency = useIsInAgency();
+  const canManage = useCanManagePrivacy();
+  const reviews = useOwnershipReviews(1, inAgency && canManage);
+  const toReview = reviews.data?.meta.total ?? 0;
   const searchRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
@@ -167,10 +173,17 @@ export function ContactsPage() {
       <PageHeader
         title="Clientes"
         actions={
-          <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
-            <UserRoundPlus aria-hidden />
-            Novo cliente
-          </Button>
+          <div className="flex flex-col gap-2 md:flex-row">
+            <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
+              <UserRoundPlus aria-hidden />
+              Novo cliente
+            </Button>
+            {toReview > 0 && (
+              <Button asChild variant="outline" className="h-11 md:h-9">
+                <Link href="/clientes/revisar">Revisar quem trouxe ({toReview})</Link>
+              </Button>
+            )}
+          </div>
         }
       />
       <div className="space-y-2">

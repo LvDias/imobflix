@@ -23,9 +23,12 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
+import { useIsInAgency, whoLosesAccess } from "@/features/customers/shared/api/use-ownership";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -104,6 +107,8 @@ function PersonStep({
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [missing, setMissing] = useState(false);
+  const inAgency = useIsInAgency();
+  const canManage = useCanManagePrivacy();
   return (
     <form
       noValidate
@@ -117,6 +122,7 @@ function PersonStep({
     >
       <StepTitle>Quem é a mesma pessoa?</StepTitle>
       <p className="text-sm wrap-anywhere">Escolha o outro cadastro de {contact.name}.</p>
+      {inAgency && !canManage && <p className="text-sm">Só dá para unir clientes que você trouxe.</p>}
       {picked && (
         <p className="text-sm wrap-anywhere">
           Escolhido: <span className="font-semibold">{picked.name}</span>
@@ -186,6 +192,22 @@ function ResultStep({
     );
   }
   const [current, other] = query.data ?? [];
+  if (current && other && (current.contact.origin?.owner_id ?? null) !== (other.contact.origin?.owner_id ?? null)) {
+    return (
+      <div className="space-y-6">
+        <StepTitle>Estes cadastros têm origens diferentes e não podem ser unidos.</StepTitle>
+        <MemberNamesFailure />
+        <div className="space-y-2 text-sm wrap-anywhere">
+          {[current, other].map(({ contact: { id, name, origin } }) => (
+            <p key={id}>
+              {name}: {origin?.owner_id ? <>trazido por <MemberName id={origin.owner_id} /></> : "da imobiliária"}.
+            </p>
+          ))}
+        </div>
+        {back}
+      </div>
+    );
+  }
   const keepsCurrent = keptId === contactId;
   // Who loses access depends on the members: the result comes whole, or not yet.
   const waitsForMembers = Boolean(current?.contact.origin) && members.isPending;
@@ -212,7 +234,7 @@ function ResultStep({
         return { path: `/clientes/${kept.id}`, notice: "Cadastros unidos." };
       },
       async (error) => {
-        if (error instanceof ApiError && error.status === 409) {
+        if (error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused") {
           const { isError } = await query.refetch();
           void queryClient.invalidateQueries({
             queryKey: ["customers"],
@@ -342,16 +364,17 @@ type Members = ReturnType<typeof useAllMembers>["data"];
 function lostAccess({ kept, discarded }: Choice, members: Members) {
   const stays = kept.contact.origin;
   const loser = discarded.contact.origin?.assignee_id;
-  if (!stays?.assignee_id || !loser || loser === stays.assignee_id || loser === stays.owner_id) return undefined;
+  if (!stays?.assignee_id) return undefined;
   const keeps = "ontinua vendo os negócios de que cuida, mas perde os follow-ups sem negócio, que ficam sem responsável.";
   if (!members) {
+    if (!loser || loser === stays.assignee_id || loser === stays.owner_id) return undefined;
     return {
       who: "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.",
       keeps: `Nesse caso, c${keeps}`,
     };
   }
-  const member = members.find(({ id }) => id === loser);
-  if (!member || member.role === "owner" || member.role === "admin") return undefined;
+  const member = whoLosesAccess({ owner_id: stays.owner_id, before: loser, after: stays.assignee_id }, members);
+  if (!member) return undefined;
   return { who: `${member.name}, responsável pelo cadastro descartado, deixa de ver este cliente.`, keeps: `C${keeps}` };
 }
 

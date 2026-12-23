@@ -56,7 +56,7 @@ export function FollowUpsView({
         <>
           {unassigned && (
             <p className="text-sm text-muted-foreground">
-              Estes follow-ups eram de quem saiu da conta{inAgency && " ou deixou de ver o cliente"}.
+              Estes follow-ups eram de quem saiu da conta{inAgency && " ou deixou de ver o cliente ou o negócio"}.
             </p>
           )}
           <Group title="Atrasados" items={loaded.due.filter(isLate)} viewRef={viewRef} handOver={unassigned} />

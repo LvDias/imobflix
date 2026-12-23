@@ -1,0 +1,246 @@
+# Customer ownership in an agency (T3)
+
+Uses `phase-2-shared.md`; adds to `phase-2-contacts.md`, `phase-2-board.md`, `phase-2-deal.md`, `phase-2-privacy.md` and `phase-2-agenda.md`. Source: `../accounts-and-team.md`, criteria 20 to 30, 69, 71 and 76. API rules: `../../conventions/customers-ownership.md`.
+
+**Only in an agency.** Every block below is rendered only when `getContact` answers `origin` or, outside the record, when the active account is an agency. In an individual account the screens, texts and requests stay as they are.
+
+## Who sees what
+
+| Block | Owner, admin | Who brought the customer | Person in charge only |
+|---|---|---|---|
+| "Atendimento": who brought, person in charge | yes | yes | yes |
+| "Trocar responsável" | yes | no | no |
+| "Voltar ao meu valor" | only on customers they brought | yes | no |
+| "Cadastro repetido" | yes | no, not even that it exists | no |
+| "Quem trouxe: revisar" | yes | no | no |
+| "Unir com outro cadastro" | yes | yes, two customers they brought | no |
+| Export, anonymize | yes | no | no |
+| "Quem trouxe este cliente?" on registering | yes | every broker | every broker |
+
+Buttons a person cannot use are not rendered. The way in through a deal (`access: "deal"`) never opens the record, so nothing here applies to it.
+
+**Vocabulary.** "Quem trouxe" for the origin, never "dono" or "origem" (that is already the lead source). "Responsável" for the person in charge. "Da imobiliária" for a customer of the agency.
+
+**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar de novo". An id that is not in the loaded list: "Pessoa que saiu da conta".
+
+## 1. Record: who brought, person in charge
+
+New `RecordSection` "Atendimento" (`#atendimento`), right after "Contato", also in "Ir para". Two `Value`s:
+
+| Label | Content |
+|---|---|
+| "Quem trouxe" | "{nome}" or "Da imobiliária" |
+| "Responsável" | "{nome}" or "Sem responsável" |
+
+Action: "Trocar responsável" (`variant="outline"`), or "Escolher responsável" when there is nobody.
+
+**360 px:** heading, then the button (44 px) on the same line when it fits, below it when not; values one under the other. **1280 px:** same place in the left column, values side by side, as in the other sections.
+
+### Sheet "Trocar responsável"
+
+`FormSheet` with `MemberPicker` (one), legend "Responsável", the current person selected, and "Sem responsável" as the last option. `MemberPicker` needs that extra option; nothing else in it changes.
+
+Below the list, a `role="status"` region that follows the choice. Each sentence is its own paragraph:
+
+| When | Text |
+|---|---|
+| Always, once the choice differs | "Quem trouxe o cliente não muda. Os negócios continuam com os responsáveis de cada um." |
+| The person before loses access | "**{nome} deixa de ver este cliente.** Continua vendo os negócios de que cuida, mas perde os follow-ups sem negócio, que ficam sem responsável." |
+| Another person is chosen | "{nome} passa a ver o cadastro." Not shown for owner, admin or who brought the customer: they already see it |
+
+**The person before does not lose access,** and the second sentence does not appear, when there was nobody, when they brought the customer, or when they are owner or admin. Same exceptions as the merge sheet: one shared function.
+
+- While members load: the picker's own loading rows; "Salvar" does nothing until they arrive. If they fail: the picker's own error. So the generic sentence of the merge sheet is not needed here.
+- No second dialog: the change can be undone by choosing the person again.
+- "Salvar" / "Salvando…". Without a change it closes and sends nothing.
+- Success: closes, focus back on the button, toast "Responsável alterado." The customer and the follow-ups are read again.
+
+| Refusal | Behavior |
+|---|---|
+| 409 `conflict` | shared text and "Recarregar" |
+| 409 `refused` | form alert with the API message: "Esta pessoa já atende outro cadastro com este documento. Una os dois cadastros antes de trocar o responsável." Below it, inside the alert, "Ver cadastro repetido": closes the sheet without asking to discard, reads the customer again and moves focus to the notice of section 3 |
+| 422 `assignee_id` | on the field, with the API message |
+| 403, 429, network | shared, in the form alert |
+| 404 | shared "Não encontramos este cliente" |
+
+## 2. "Voltar ao meu valor"
+
+For who brought the customer, one `Alert` (`role="note"`, `History` icon) per item of `origin.changed_by_others`, at the top of the section that has the data, before its values. It does not say who changed it: the API does not tell.
+
+| Block | Section | Name in the text |
+|---|---|---|
+| `document` | Documentos pessoais | "o CPF" or "o CNPJ" |
+| `rg` | Documentos pessoais | "o RG e o órgão emissor" |
+| `address` | Endereço | "o endereço" |
+| `birth_date` | Sobre a pessoa | "o nascimento" |
+| `marital_status` | Sobre a pessoa | "o estado civil" |
+| `profession` | Sobre a pessoa | "a profissão" |
+
+- Text: "Outra pessoa alterou {dado} em 20/12/2026. Você pode voltar ao valor que tinha preenchido até 19/01/2027." The second date is the change plus 30 days, in `America/Sao_Paulo`.
+- Button "Voltar ao meu valor" (`outline`), accessible name "Voltar ao meu valor: {dado}".
+- `document` and `rg` need `customer:document`. Without it, the notice is not rendered.
+- Several in the same section: one `Alert`, a `<ul>` with text and button per item.
+
+**360 px:** text, then a full-width button. **1280 px:** the same, with the button at its own width: the section is narrow in both.
+
+**Confirmation.** `ConfirmDialog`, title "Voltar ao seu valor?", description "Vamos trocar {dado} pelo último valor que você preencheu. Não dá para mostrar esse valor antes, e o atual não fica guardado.", button "Voltar ao meu valor".
+
+- During the request: button `aria-disabled`, "Voltando…".
+- Success: read the customer again; a CPF or RG that was open goes back to masked. The notice leaves, focus goes to the section heading, toast "Seu valor voltou."
+
+| Refusal | Behavior, as a `FormAlert` in the section, with focus |
+|---|---|
+| 409 `refused` | "Não há mais um valor seu guardado para este dado. Ele fica disponível por 30 dias." The customer is read again and the notice leaves |
+| 409 `conflict` | "O cadastro mudou. Confira e tente de novo." The customer is read again; the notice stays if the value is still kept |
+| 422 | the API message, such as "Este documento já está em outro cadastro." |
+| 403, 429, network, 404 | shared |
+
+## 3. Repeated customers, for owner and admin
+
+### Notice in the record: "Cadastro repetido"
+
+When `origin.repeated` has items, an `Alert` (`role="note"`, `Users` icon) above the sections, in the place and layout of `DuplicateNotice`. It only looks at CPF or CNPJ.
+
+- Heading `h2` "Cadastro repetido", `tabIndex={-1}`.
+- "Este CPF também está em:" ("Este CNPJ" for a company), then a `<ul>`: name as an underlined link to the record, "Quem trouxe: {nome}" or "Da imobiliária", and "Responsável: {nome}" or "Sem responsável".
+- **Same origin** (same `owner_id`, or both of the agency): button "Unir cadastros", accessible name with the customer's name. Opens `MergeSheet` with that person chosen.
+- **Different origins:** no button. One sentence below the list: "Cadastros de origens diferentes não podem ser unidos. Cada um continua com quem trouxe."
+- There is no "Não é repetido": the document is the same, and the API has no way to record it.
+- An empty or missing list renders nothing. It comes with the record, so it has no loading or error of its own.
+
+**360 px:** each item is name, origin, button, one under the other. **1280 px:** name and origin on the left, button on the right; full page width.
+
+### Page "Quem trouxe: revisar" (`/clientes/revisar`)
+
+**Purpose:** owner and admin check registrations marked "Eu trouxe", starting from those that look like a customer the agency already had.
+
+**Way in:** in the header of Clientes, the link-button "Revisar quem trouxe ({N})" (`outline`), beside "Novo cliente", only when N is above zero. N is `meta.total`. While loading or failed, it is not rendered and nothing else on the page changes. On 360 px it goes below "Novo cliente", full width.
+
+- "← Clientes"; `h1` "Quem trouxe: revisar"; description "Clientes que os corretores marcaram com “Eu trouxe”."
+- Text above the list: "Marcar como revisado só tira o cliente desta lista. O cadastro e quem trouxe não mudam."
+- Order of the API, newest first, 20 per page, shared `Pagination` (`?pagina=`).
+
+| Part | Content |
+|---|---|
+| Customer | name, underlined link to the record |
+| Who | "{nome} marcou “Eu trouxe” em 20/12/2026" |
+| Mark, when `is_repeated` | `CircleAlert` + "Parece repetido", warning tone, then "A imobiliária já tinha um cliente com o mesmo documento ou WhatsApp." and the underlined link "Ver o cadastro anterior" (accessible name "Ver o cadastro anterior, parecido com {nome}") |
+| Action | "Marcar como revisado" (`outline`), with the name in the accessible name |
+
+**360 px:** `<ul>` of cards in that order, full-width button. **1280 px:** `Table` with "Cliente", "Quem trouxe", "Registrado em", "Situação" and the action; without the mark, "Situação" says "Sem repetição". The switch is at `lg`; from 360 to 1023 px it is the list.
+
+**No "Unir" here.** The two always have different origins, one of a broker and one of the agency, and the API refuses that merge.
+
+**Reviewing:** no dialog, since nothing is lost. The body sends the `is_repeated` that was on screen. The row leaves, focus goes to the next one or, with none, to the `h1`; toast "Marcado como revisado." The list and N are read again. A row may come back marked, if it became repeated meanwhile: that is expected.
+
+| State | Behavior |
+|---|---|
+| Loading | 6 rows |
+| Empty | icon `ListChecks`, "Nada para revisar", "Os próximos clientes marcados com “Eu trouxe” aparecem aqui.", "Ver clientes" |
+| Error | "Não foi possível carregar a lista." + "Tentar de novo" |
+| Page past the end, after reviewing the last row | goes to the last page that exists |
+| 404 on reviewing | the row leaves; toast "Este cliente não está mais na lista." |
+| 403 on the page, also in an individual account | shared "Acesso não permitido" |
+| 403, 429, network on reviewing | toast with the shared text; the row stays |
+
+## 4. Merge
+
+The notice about who loses access is in `phase-2-privacy.md`. Besides it:
+
+**Different origins, known before asking.** The comparison already brings `origin` of the two. When `owner_id` differs, step 2 shows, in place of the result: "Estes cadastros têm origens diferentes e não podem ser unidos.", then "{nome A}: trazido por {pessoa}." and "{nome B}: da imobiliária.", and "Voltar". There is no "Unir cadastros".
+
+**Refusals of the server.** Told apart by the code:
+
+| 409 | Text |
+|---|---|
+| `conflict` | "Um dos cadastros mudou. Confira o resultado de novo.", as today |
+| `refused` | the API message, in the form alert, with focus. It keeps the choice |
+
+The messages: "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros."; "Não dá para unir estes cadastros. Fale com quem administra a conta."; and the one about different origins, only if the origin changed meanwhile.
+
+**Coming from a refused change of person in charge** (section 1), the person who stays is the one of the record that stays. The notice says who loses access, so no extra text.
+
+### A broker merging two customers they brought
+
+- **Button:** "Unir com outro cadastro", in "Dados e privacidade", also for the reader who is `origin.owner_id` and has `customer:write` and `customer:document`. "Exportar dados" and "Anonimizar" stay with `customer:manage`. On a customer they only attend, the button is not rendered.
+- **Step 1,** only for them, below "Escolha o outro cadastro de {nome}.": "Só dá para unir clientes que você trouxe." The search also brings customers they only attend; choosing one leads to the message of different origins in step 2.
+- **Steps 2 and 3, refusals and the notice of who loses access:** the same.
+- **"Este documento já está em outro cadastro: {nome}."**: "Unir cadastros" appears by the same rule.
+- **"Há outros clientes com este WhatsApp",** in the deal, does not know who brought each one, so it has no button for a broker. In an agency, its last sentence becomes: "Se for a mesma pessoa e você trouxe os dois, abra um dos cadastros e use “Unir com outro cadastro”. Se não, fale com quem administra a conta." In an individual account it does not change.
+
+## 5. Agenda: "Sem responsável"
+
+- In an agency, the text becomes: "Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio." In an individual account it stays "Estes follow-ups eram de quem saiu da conta."
+- The items say "Sem responsável": the API sends no one when the person no longer sees the customer or the deal.
+- "Passar para…": the person chosen must see the customer or, when there is one, the deal. Otherwise 422 on `assignee_id`, on the field. In an agency, help under the legend: "Só quem já vê este cliente." or, with a deal, "Só quem já é responsável por este negócio, ou administra a conta."
+- Everything else, including empty, loading, error and keyboard, stays as in `phase-2-agenda.md`.
+
+## 6. Export limit
+
+In an agency there are two limits per person, 10 per hour and 50 in 24 hours, and the answer does not say which one was reached. One text is true for both:
+
+"Você chegou ao limite de exportações, de 10 por hora e 50 por dia. Tente de novo em {tempo}."
+
+- {tempo} from `Retry-After`: up to 59 minutes, "12 minutos"; from 60 on, rounded up in hours, "1 hora", "5 horas". Without the header: "Tente de novo mais tarde."
+- In the form alert, with focus, as today. The button stays available. In an individual account the text of 10 per hour does not change.
+- No counter and no warning before the limit: the API does not send how many are left.
+
+## 7. Registering: who brought the customer
+
+A required `RadioField` in the four places that register a customer. Nothing is selected, ever: not by role, and not from the customer registered before.
+
+- Legend "Quem trouxe este cliente?"
+- Help: "Para mudar depois, a outra parte precisa aceitar."
+- Error, also for 422 on `ownership`: "Diga quem trouxe este cliente."
+
+| Reader | Options, in this order |
+|---|---|
+| Broker | "Eu trouxe" (`me`), "A imobiliária entregou" (`agency`) |
+| Owner, admin | "Eu trouxe" (`me`), "A imobiliária" (`agency`) |
+
+An owner or admin cannot choose a broker; there is no text about it.
+
+| Where | Position | Notes |
+|---|---|---|
+| "Novo cliente" | after WhatsApp, before "Mais dados" | never inside "Mais dados" |
+| Quick creation in the column | after WhatsApp, before the possible matches | one option per line. After "Adicionar" it clears with the other fields |
+| "Novo negócio" and "Adicionar participante" | after WhatsApp, only while registering a new customer | goes away with "Buscar cliente cadastrado", and the choice is cleared |
+
+- **"Usar este cadastro"** sends only the customer's id, without `ownership`: nothing is registered.
+- Changing the option does not clear the possible matches: they do not depend on it.
+- Submitting without it: the first field with an error gets the focus, in the order of the form; on this one, the first radio.
+- The kind of the active account comes with the session, so the field is there from the first render. If the API refuses `ownership` because the account is individual, the message goes to the form alert.
+- **360 px:** each option is a full-width 44 px line. **1280 px:** the same, inside the 480 px sheet or the column. In quick creation, "Adicionar" and "Cancelar" stay reachable by scrolling the column.
+
+## 8. Giving a deal does not give the customer
+
+In "Editar" of the deal's people (`PeopleForm`), a `role="status"` region below "Responsáveis". It appears when the choice **adds** someone whose role is broker, and leaves when that person is taken off.
+
+- One: "{nome} vai ver este negócio, com o nome e o WhatsApp dos clientes. O cadastro completo não vai junto, a menos que {nome} já tenha acesso a ele."
+- Several: "{nome} e {nome} vão ver este negócio, com o nome e o WhatsApp dos clientes. O cadastro completo não vai junto, a menos que já tenham acesso a ele."
+- For owner and admin, one more sentence: "Para dar acesso, troque o responsável na ficha do cliente." It is not a link: leaving would lose what was chosen. The customers are already links in the deal, behind the sheet.
+- It is information: it does not block "Salvar" and has no dialog. While members load there is no one to choose, so it needs no loading.
+
+## Keyboard and screen readers
+
+- Order in the record: header, "Cadastro repetido", "Ir para", sections. The notice does not take the focus when the page opens.
+- In the sheet of section 1, arrows change the radio and the status region speaks the consequence once, without moving focus.
+- Esc closes the sheet; with another person chosen it asks to discard, as in every `FormSheet`.
+- After an action that removes its own button, focus goes to the place named in each section, never to the page body.
+- "Parece repetido" and who loses access are text, never only a color. Targets are 44 px below `md`.
+- At 320 px wide no name is cut and nothing scrolls sideways; names have up to 120 characters and wrap.
+
+## Limits
+
+- The review list does not name the older customer: the API sends only the id.
+- It brings every "Eu trouxe" not reviewed, newest first. If it grows, the API sorts the marked ones first; the screen never sorts only its own page.
+- Emptying a protected data, or removing a file, of who brought the customer is refused with the API message, in the form alert or the toast.
+- The broker finds out that a value changed on opening the record. Other notices come in T5.
+
+## Checks
+
+- 360 and 1280 px, light and dark, axe: record with each notice, sheet with and without loss of access, review list with and without mark, merge refused by origin, export at the limit.
+- Each block with owner, admin, who brought, only in charge, and in an individual account: nothing of this file appears there, and no new request is made.
+- Registering in the four places, with each role, without a choice, with a possible match used and refused; in an individual account the field and `ownership` are not there.
+- A broker merging two of theirs, one of theirs with one they only attend, and without `customer:document`.
+- 320x256: the sheet of section 1 keeps the focused field visible.

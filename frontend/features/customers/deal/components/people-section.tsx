@@ -3,10 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useRef } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { useAllMembers } from "@/features/customers/shared/api/use-members";
+import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
 import { MemberPicker } from "@/features/customers/shared/components/member-picker";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Value, Values } from "@/features/customers/shared/components/values";
@@ -65,6 +68,8 @@ function PeopleForm(props: DealFormProps) {
   });
   const { control, formState } = form;
   const { dirtyFields, errors } = formState;
+  const chosen = useWatch({ control, name: "assignee_ids" });
+  const inAgency = useIsInAgency();
   return (
     <DealForm
       {...props}
@@ -90,11 +95,32 @@ function PeopleForm(props: DealFormProps) {
           />
         )}
       />
+      {inAgency && <AddedBrokers added={chosen.filter((id) => !deal.assignees.some((before) => before.id === id))} />}
       <Controller
         control={control}
         name="due_on"
         render={({ field }) => <DateField {...field} label="Prazo (opcional)" shortcuts error={errors.due_on?.message} />}
       />
     </DealForm>
+  );
+}
+
+// Giving a deal does not give the record of its customers.
+function AddedBrokers({ added }: { added: string[] }) {
+  const { data: members } = useAllMembers();
+  const canManage = useCanManagePrivacy();
+  const names = (members ?? []).filter(({ id, role }) => role === "broker" && added.includes(id)).map(({ name }) => name);
+  const joined = new Intl.ListFormat("pt-BR").format(names);
+  const several = names.length > 1;
+  return (
+    <div role="status" className="space-y-2 text-sm wrap-anywhere empty:sr-only">
+      {names.length > 0 && (
+        <p>
+          {joined} {several ? "vão" : "vai"} ver este negócio, com o nome e o WhatsApp dos clientes. O cadastro completo não vai
+          junto, a menos que {several ? "já tenham" : `${joined} já tenha`} acesso a ele.
+        </p>
+      )}
+      {names.length > 0 && canManage && <p>Para dar acesso, troque o responsável na ficha do cliente.</p>}
+    </div>
   );
 }

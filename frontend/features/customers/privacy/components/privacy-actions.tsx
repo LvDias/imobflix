@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { AnonymizeSheet } from "./anonymize-sheet";
@@ -17,7 +17,8 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
   const merging = useSheet(mergeRef);
   const exporting = useSheet(exportRef);
   const anonymizing = useSheet(exportRef);
-  const canExport = useCanSeeDocuments();
+  const canManage = useCanManagePrivacy();
+  const canExport = useCanSeeDocuments() && canManage;
 
   function exportInstead() {
     anonymizing.landOn(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -45,13 +46,15 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           Exportar dados
         </Button>
       )}
-      <Button
-        variant="outline"
-        className={`${buttonClass} text-destructive`}
-        onClick={(event) => anonymizing.show(event.currentTarget)}
-      >
-        Anonimizar
-      </Button>
+      {canManage && (
+        <Button
+          variant="outline"
+          className={`${buttonClass} text-destructive`}
+          onClick={(event) => anonymizing.show(event.currentTarget)}
+        >
+          Anonimizar
+        </Button>
+      )}
       <MergeSheet
         contact={contact}
         other={mergeWith}
@@ -59,13 +62,17 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           ...merging.sheet,
           open: merging.sheet.open || Boolean(mergeWith),
           onOpenChange(open) {
+            const opener = mergeWith?.opener;
+            if (opener) merging.landOn(() => (opener.isConnected ? opener : null));
             merging.sheet.onOpenChange(open);
             if (!open) onMergeClosed();
           },
         }}
       />
       {canExport && <ExportSheet contact={contact} sheet={exporting.sheet} />}
-      <AnonymizeSheet contact={contact} sheet={anonymizing.sheet} onExport={canExport ? exportInstead : undefined} />
+      {canManage && (
+        <AnonymizeSheet contact={contact} sheet={anonymizing.sheet} onExport={canExport ? exportInstead : undefined} />
+      )}
     </div>
   );
 };

@@ -72,13 +72,14 @@ describe("a possible duplicate", () => {
         Unir {contact.name} com {other?.name}
       </p>
     );
-  const show = (permissions = owner) =>
+  const show = (permissions = owner, kind?: "individual" | "agency") =>
     renderSignedIn(
       <NuqsTestingAdapter>
         <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
         <Toaster />
       </NuqsTestingAdapter>,
       permissions,
+      kind,
     );
   const match = (id: string, name: string, reasons: string[]) => ({ id, name, whatsapp: "+5562999990000", reasons });
 
@@ -118,6 +119,46 @@ describe("a possible duplicate", () => {
     await press("Não é repetido");
     await waitFor(() => expect(screen.queryByText(/Há outros clientes/)).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});
+
+it("in an agency, tells a broker that they merge only what they brought", async () => {
+  deal = { ...openDeal, possible_duplicate: true };
+  server.use(http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })));
+  open(assistant, undefined, "", "agency");
+  expect(await screen.findByText(/você trouxe os dois/)).toBeInTheDocument();
+});
+
+describe("the people of a deal", () => {
+  const editPeople = async (kind: "individual" | "agency") => {
+    serveMembers([
+      ...openDeal.assignees.map(({ id, name }) => member(id, name)),
+      member("davi", "Davi Teste"),
+      member("eva", "Eva Teste"),
+      { ...member("gil", "Gil Teste"), role: "admin" },
+    ]);
+    open(owner, undefined, "", kind);
+    await press("Editar Responsáveis e data");
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(await sheet.findByRole("checkbox", { name: "Davi Teste" }));
+    return sheet;
+  };
+
+  it("in an agency, says that a broker added does not get the record", async () => {
+    const sheet = await editPeople("agency");
+    expect(sheet.getByText(/^Davi Teste vai ver este negócio.* a menos que Davi Teste já tenha acesso/)).toBeInTheDocument();
+    expect(sheet.getByText("Para dar acesso, troque o responsável na ficha do cliente.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Eva Teste" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Gil Teste" }));
+    expect(sheet.getByText(/^Davi Teste e Eva Teste vão ver este negócio.* a menos que já tenham acesso/)).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Davi Teste" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Eva Teste" }));
+    expect(sheet.queryByText(/ver este negócio/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing in an individual account", async () => {
+    const sheet = await editPeople("individual");
+    expect(sheet.queryByText(/ver este negócio/)).not.toBeInTheDocument();
   });
 });
 

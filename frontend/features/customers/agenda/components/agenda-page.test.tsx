@@ -139,8 +139,12 @@ describe("AgendaPage", () => {
     serveFollowUps(() => rows);
     open("?responsavel=sem-responsavel", manager, undefined, "agency");
     expect(
-      await screen.findByText("Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente."),
+      await screen.findByText("Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio."),
     ).toBeInTheDocument();
+    await press("Passar para…: Ação sobrou");
+    expect(await screen.findByRole("radiogroup", { name: "Passar para" })).toHaveAccessibleDescription(
+      "Só quem já vê este cliente.",
+    );
   });
 
   it("offers what has no one in charge only to who manages", async () => {
