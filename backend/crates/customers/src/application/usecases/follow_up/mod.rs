@@ -4,12 +4,13 @@ pub mod register;
 pub mod remove;
 pub mod update;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use time::{Date, Time};
 use uuid::Uuid;
 
 use crate::application::ports::Member;
 use crate::application::repositories::traits::FollowUpRecord;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::FollowUpData;
 
 pub struct FollowUpFields {
@@ -57,6 +58,13 @@ impl FollowUpView {
             record,
         }
     }
+}
+
+fn scope_of_assignee(actor: &Actor, members: &[Member], data: &FollowUpData) -> Option<Scope> {
+    actor.agency_member_id()?;
+    active(members)
+        .find(|member| member.user_id == data.assignee_id)
+        .map(|member| Scope::of_member(actor.workspace_id(), member))
 }
 
 fn active(members: &[Member]) -> impl Iterator<Item = &Member> {

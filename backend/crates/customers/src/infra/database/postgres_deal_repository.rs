@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
@@ -31,18 +32,20 @@ fn contact_gone(field: &'static str) -> impl Fn(UseCaseError) -> UseCaseError {
 
 async fn place(
     conn: &mut PgConnection,
+    scope: Scope,
     before: &Deal,
     after: &Deal,
     placement: Placement,
     outcome: Option<HistoryChange>,
     author_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    let (workspace_id, stage_id) = (after.workspace_id(), after.data().stage_id);
-    let position = places::choose(conn, workspace_id, stage_id, after.id(), placement).await?;
-    let current = deals::find(conn, workspace_id, before.id())
+    let stage_id = after.data().stage_id;
+    let position = places::choose(conn, scope, stage_id, after.id(), placement).await?;
+    let current = deals::find(conn, scope, before.id())
         .await?
         .ok_or_else(|| UseCaseError::Conflict("deal".into()))?;
     let change = DealUpdate {
+        scope,
         before: &before.at(current.data().position),
         after: &after.at(position),
         outcome,
@@ -52,34 +55,42 @@ async fn place(
 
 #[async_trait]
 impl DealRepository for PostgresDealRepository {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Deal>, UseCaseError> {
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Deal>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        deals::find(&mut conn, workspace_id, id).await
+        deals::find(&mut conn, scope, id).await
     }
 
     async fn insert(
         &self,
+        scope: Scope,
         card: &NewCard,
         author_id: Uuid,
         events: &[OutboxEvent],
     ) -> Result<(), UseCaseError> {
         let NewCard {
             contact,
+            origin,
             deal,
             lead,
         } = card;
-        let workspace_id = deal.workspace_id();
         let mut tx = self.pool.begin().await?;
         if let Some(contact) = contact {
-            contacts::insert(&mut tx, &self.encryption, contact).await?;
+            contacts::insert(&mut tx, &self.encryption, contact, *origin).await?;
         }
-        contacts::hold(&mut tx, workspace_id, &[lead.data().contact_id])
+        contacts::hold(&mut tx, scope, &[lead.data().contact_id])
             .await
             .map_err(contact_gone("contact_id"))?;
         let stage_id = deal.data().stage_id;
         let position =
-            places::choose(&mut tx, workspace_id, stage_id, deal.id(), Placement::First).await?;
-        deals::insert(&mut tx, &deal.at(position), Some(author_id), clock::now()).await?;
+            places::choose(&mut tx, scope, stage_id, deal.id(), Placement::First).await?;
+        deals::insert(
+            &mut tx,
+            scope,
+            &deal.at(position),
+            Some(author_id),
+            clock::now(),
+        )
+        .await?;
         leads::insert(&mut tx, lead).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -90,17 +101,20 @@ impl DealRepository for PostgresDealRepository {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Deal,
         after: &Deal,
         author_id: Uuid,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let change = DealUpdate {
+            scope,
             before,
             after,
             outcome: None,
         };
         let mut tx = self.pool.begin().await?;
+        deals::refuse_leaving_own_customer(&mut tx, scope, after).await?;
         deals::update(&mut tx, change, Some(author_id), clock::now())
             .await
             .map_err(contact_gone("parties"))?;
@@ -111,6 +125,7 @@ impl DealRepository for PostgresDealRepository {
 
     async fn place(
         &self,
+        scope: Scope,
         before: &Deal,
         after: &Deal,
         placement: Placement,
@@ -118,7 +133,7 @@ impl DealRepository for PostgresDealRepository {
         event: Option<&OutboxEvent>,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        place(&mut tx, before, after, placement, None, author_id).await?;
+        place(&mut tx, scope, before, after, placement, None, author_id).await?;
         if let Some(event) = event {
             outbox::publish(&mut tx, event).await?;
         }
@@ -128,6 +143,7 @@ impl DealRepository for PostgresDealRepository {
 
     async fn conclude(
         &self,
+        scope: Scope,
         outcome: DealOutcome<'_>,
         author_id: Uuid,
     ) -> Result<(), UseCaseError> {
@@ -142,6 +158,7 @@ impl DealRepository for PostgresDealRepository {
         contacts::hold_unchanged(&mut tx, before.workspace_id(), &checked_contacts).await?;
         place(
             &mut tx,
+            scope,
             before,
             after,
             Placement::First,

@@ -43,7 +43,7 @@ impl UpdateActivityUseCase {
 
         let before = self
             .activity_repository
-            .find_record(actor.workspace_id(), request.id)
+            .find_record(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("activity"))?;
         require_change(actor, &before)?;

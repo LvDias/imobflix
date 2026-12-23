@@ -64,6 +64,7 @@ impl AcceptInvitationUseCase {
         let invitation = &opened.invitation;
         let member = Member::new(MemberData {
             workspace_id: invitation.workspace_id(),
+            workspace_kind: opened.workspace.kind(),
             user_id: user.user_id,
             role: invitation.role(),
             finance_granted: false,
@@ -100,6 +101,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::enterprise::value_objects::WorkspaceKind;
     use crate::test_support::InvitationFixture;
 
     async fn accept(
@@ -155,6 +157,7 @@ mod tests {
         fixture.store.state().members.push(
             Member::new(MemberData {
                 workspace_id: Uuid::now_v7(),
+                workspace_kind: WorkspaceKind::Individual,
                 user_id: recipient,
                 role: Role::Owner,
                 finance_granted: false,

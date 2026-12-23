@@ -34,7 +34,7 @@ impl ListChecklistItemsUseCase {
 
         let data = self
             .checklist_repository
-            .list(actor.workspace_id(), request.deal_id)
+            .list(actor.into(), request.deal_id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
 

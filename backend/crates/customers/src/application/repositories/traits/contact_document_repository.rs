@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::ContactDocument;
 
 pub const MAX_DOCUMENTS: i64 = 50;
@@ -14,32 +15,28 @@ pub enum DocumentOwner {
 
 #[async_trait]
 pub trait ContactDocumentRepository: Send + Sync {
-    async fn check_room(&self, document: &ContactDocument) -> Result<(), UseCaseError>;
+    async fn check_room(
+        &self,
+        scope: Scope,
+        document: &ContactDocument,
+    ) -> Result<(), UseCaseError>;
 
     async fn register(
         &self,
+        scope: Scope,
         document: &ContactDocument,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactDocument>, UseCaseError>;
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactDocument>, UseCaseError>;
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         owner: DocumentOwner,
     ) -> Result<Vec<ContactDocument>, UseCaseError>;
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError>;
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError>;
 
     async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError>;
 

@@ -17,25 +17,13 @@ impl CustomersDealDirectory {
 #[async_trait]
 impl DealDirectory for CustomersDealDirectory {
     async fn names(&self, actor: &Actor, deal_ids: &[Uuid]) -> Result<Vec<DealName>, UseCaseError> {
-        let rows: Vec<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT d.id, d.property_title, (SELECT c.name FROM customers.deal_parties p \
-             JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
-             WHERE $3 AND p.workspace_id = d.workspace_id AND p.deal_id = d.id \
-             AND p.role = 'buyer' AND c.deleted_at IS NULL ORDER BY p.position LIMIT 1) \
-             FROM customers.deals d \
-             WHERE d.workspace_id = $1 AND d.id = ANY ($2) AND d.deleted_at IS NULL",
-        )
-        .bind(actor.workspace_id())
-        .bind(deal_ids)
-        .bind(actor.require("customer:read").is_ok())
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
+        Ok(customers::deal_names(&self.pool, actor, deal_ids)
+            .await?
             .into_iter()
-            .map(|(deal_id, property_title, buyer_name)| DealName {
-                deal_id,
-                property_title,
-                buyer_name,
+            .map(|deal| DealName {
+                deal_id: deal.deal_id,
+                property_title: deal.property_title,
+                buyer_name: deal.buyer_name,
             })
             .collect())
     }

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::ContactDocument;
 
 #[derive(Default)]
@@ -50,7 +51,11 @@ fn belongs_to(document: &ContactDocument, owner: DocumentOwner) -> bool {
 
 #[async_trait]
 impl ContactDocumentRepository for InMemoryContactDocumentRepository {
-    async fn check_room(&self, document: &ContactDocument) -> Result<(), UseCaseError> {
+    async fn check_room(
+        &self,
+        _scope: Scope,
+        document: &ContactDocument,
+    ) -> Result<(), UseCaseError> {
         let Some(contact_id) = document.data().contact_id else {
             return Ok(());
         };
@@ -59,7 +64,12 @@ impl ContactDocumentRepository for InMemoryContactDocumentRepository {
             return Err(UseCaseError::NotFound("contact"));
         }
         let owner = DocumentOwner::Contact(contact_id);
-        if self.list(workspace_id, owner).await?.len() as i64 >= MAX_DOCUMENTS {
+        if self
+            .list(Scope::everything_in(workspace_id), owner)
+            .await?
+            .len() as i64
+            >= MAX_DOCUMENTS
+        {
             return Err(UseCaseError::validation("file", "cheio"));
         }
         Ok(())
@@ -67,20 +77,19 @@ impl ContactDocumentRepository for InMemoryContactDocumentRepository {
 
     async fn register(
         &self,
+        _scope: Scope,
         document: &ContactDocument,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        self.check_room(document).await?;
+        self.check_room(Scope::everything_in(document.workspace_id()), document)
+            .await?;
         self.audit(audit)?;
         self.documents.lock().unwrap().push(document.clone());
         Ok(())
     }
 
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactDocument>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactDocument>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .stored()
             .into_iter()
@@ -89,9 +98,10 @@ impl ContactDocumentRepository for InMemoryContactDocumentRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         owner: DocumentOwner,
     ) -> Result<Vec<ContactDocument>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut documents = self.stored();
         documents.retain(|document| {
             document.workspace_id() == workspace_id && belongs_to(document, owner)
@@ -99,13 +109,9 @@ impl ContactDocumentRepository for InMemoryContactDocumentRepository {
         Ok(documents)
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
-        self.find(workspace_id, id)
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        self.find(Scope::everything_in(workspace_id), id)
             .await?
             .ok_or(UseCaseError::NotFound("contact document"))?;
         self.audit(audit)?;

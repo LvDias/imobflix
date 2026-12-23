@@ -67,7 +67,7 @@ impl RevealContactFieldUseCase {
             .await?;
         let record = self
             .contact_repository
-            .find(actor.workspace_id(), request.id)
+            .find(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let contact = record.contact.data();

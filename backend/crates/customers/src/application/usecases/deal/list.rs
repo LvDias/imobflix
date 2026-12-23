@@ -58,7 +58,7 @@ impl ListDealsUseCase {
         };
         let (cards, total) = self
             .deal_query
-            .list(actor.workspace_id(), &filter, request.sort, request.page)
+            .list(actor.into(), &filter, request.sort, request.page)
             .await?;
 
         Ok(ListDealsResponse {

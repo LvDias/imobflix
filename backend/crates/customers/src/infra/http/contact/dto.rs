@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 use shared_kernel::{Document, DocumentType, PageMeta, PageRequest, UseCaseError, clock};
-use time::Date;
 use time::macros::format_description;
+use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    BirthdayContact, ContactMatch, ContactRecord, ContactSummary, LabelTag,
+    BirthdayContact, ContactMatch, ContactOrigin, ContactRecord, ContactSummary, LabelTag,
 };
 use crate::application::usecases::contact::ContactChanges;
 use crate::application::usecases::contact::list_matches::ListContactMatchesRequest;
@@ -14,7 +14,8 @@ use crate::application::usecases::contact::reveal::RevealableField;
 use crate::application::usecases::contact::search::IdentityTerm;
 use crate::enterprise::value_objects::{Email, Rg, WhatsApp, birthday};
 use crate::infra::http::options::{
-    ContactProfileDto, ContactTypeDto, LeadSourceDto, LegalBasisDto, MaritalStatusDto, sent,
+    ChosenOwnershipDto, ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto,
+    LegalBasisDto, MaritalStatusDto, OwnershipDto, sent,
 };
 
 const MIN_CHARS_TO_SHOW_ENDING: usize = 6;
@@ -102,6 +103,44 @@ struct ContactDto {
     #[schema(format = Date)]
     #[serde(skip_serializing_if = "Option::is_none")]
     anonymized_on: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<ContactOriginDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value"
+)]
+struct ContactOriginDto {
+    ownership: OwnershipDto,
+    owner_id: Option<Uuid>,
+    assignee_id: Option<Uuid>,
+    changed_by_others: Vec<ChangedDataDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ChangedDataDto {
+    block: DataBlockDto,
+    #[serde(with = "time::serde::rfc3339")]
+    changed_at: OffsetDateTime,
+}
+
+impl From<ContactOrigin> for ContactOriginDto {
+    fn from(origin: ContactOrigin) -> Self {
+        Self {
+            ownership: origin.ownership.into(),
+            owner_id: origin.owner_member_id,
+            assignee_id: origin.assignee_member_id,
+            changed_by_others: origin
+                .changed_by_others
+                .into_iter()
+                .map(|(block, changed_at)| ChangedDataDto {
+                    block: block.into(),
+                    changed_at,
+                })
+                .collect(),
+        }
+    }
 }
 
 fn ending(value: &str) -> Option<String> {
@@ -155,6 +194,7 @@ impl From<ContactRecord> for ContactResponse {
                 legal_basis: data.legal_basis.into(),
                 external_reference: data.external_reference,
                 anonymized_on: record.anonymized_on.map(|date| date.to_string()),
+                origin: record.origin.map(Into::into),
             },
         }
     }
@@ -515,7 +555,7 @@ macro_rules! contact_body {
 }
 
 contact_body!(
-    "Only name and whatsapp are required. document, rg and rg_issuer need customer:document",
+    "Only name and whatsapp are required, and ownership in an agency, where it says who brought the customer. document, rg and rg_issuer need customer:document",
     RegisterContactBody {
         #[serde(default)]
         #[schema(required = true)]
@@ -523,6 +563,7 @@ contact_body!(
         #[serde(default)]
         #[schema(required = true)]
         pub whatsapp: String,
+        pub ownership: Option<ChosenOwnershipDto>,
     }
 );
 

@@ -3,8 +3,10 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::scope::{sees_deal, sees_deal_of};
 use super::stored;
 use crate::application::repositories::traits::Exported;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Lead, LeadData, Utm};
 use crate::enterprise::value_objects::{LeadIntent, LeadSource};
 
@@ -138,20 +140,22 @@ pub async fn update(
 
 pub async fn find(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<Option<Lead>, UseCaseError> {
+    let sees = sees_deal("d", 3);
     let sql = format!(
         "SELECT {COLUMNS} FROM customers.leads \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
          AND deal_id IN (SELECT d.id FROM customers.deals d \
-         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL) \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND {sees}) \
          AND contact_id NOT IN (SELECT c.id FROM customers.contacts c \
          WHERE c.workspace_id = $1 AND c.anonymized_at IS NOT NULL)"
     );
     sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
-        .bind(workspace_id)
+        .bind(scope.workspace_id())
         .bind(id)
+        .bind(scope.only_user())
         .fetch_optional(conn)
         .await?
         .map(TryInto::try_into)
@@ -167,17 +171,19 @@ struct ExportedLeadRow {
 
 pub async fn list_even_removed(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     contact_id: Uuid,
 ) -> Result<Vec<Exported<Lead>>, UseCaseError> {
+    let sees = sees_deal_of("leads", 3);
     let sql = format!(
         "SELECT {COLUMNS}, deleted_at IS NOT NULL OR deal_id IN (SELECT d.id FROM customers.deals d \
          WHERE d.workspace_id = $1 AND d.deleted_at IS NOT NULL) AS is_removed FROM customers.leads \
-         WHERE workspace_id = $1 AND contact_id = $2 ORDER BY received_at DESC, id DESC"
+         WHERE workspace_id = $1 AND contact_id = $2 AND {sees} ORDER BY received_at DESC, id DESC"
     );
     sqlx::query_as::<_, ExportedLeadRow>(sqlx::AssertSqlSafe(sql))
-        .bind(workspace_id)
+        .bind(scope.workspace_id())
         .bind(contact_id)
+        .bind(scope.only_user())
         .fetch_all(conn)
         .await?
         .into_iter()
@@ -261,8 +267,18 @@ mod tests {
         update(&mut conn, &lead, &changed).await.unwrap();
         let stale = update(&mut conn, &lead, &changed).await.unwrap_err();
         assert_eq!(stale.status().as_u16(), 409);
-        assert!(find(&mut conn, ana, lead.id()).await.unwrap() == Some(changed.clone()));
-        assert!(find(&mut conn, bia, lead.id()).await.unwrap().is_none());
+        assert!(
+            find(&mut conn, Scope::everything_in(ana), lead.id())
+                .await
+                .unwrap()
+                == Some(changed.clone())
+        );
+        assert!(
+            find(&mut conn, Scope::everything_in(bia), lead.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
         let intruder = Lead::restore(lead.id(), bia, changed.version(), data.clone());
         assert!(update(&mut conn, &intruder, &intruder).await.is_err());
         let elsewhere = list_by_deal(&mut conn, bia, deal.id()).await.unwrap();

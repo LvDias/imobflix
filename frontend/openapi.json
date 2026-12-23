@@ -1024,6 +1024,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "refused: sent by who brought the customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -1261,7 +1271,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, or a document that is in another contact (field document)",
+            "description": "Invalid field, or a document that is in another contact (field document). Field ownership: missing in an agency, or sent in an individual account",
             "content": {
               "application/json": {
                 "schema": {
@@ -1662,7 +1672,7 @@
             }
           },
           "409": {
-            "description": "Someone else saved it first",
+            "description": "Someone else saved it first; or refused: empties what who brought the customer filled",
             "content": {
               "application/json": {
                 "schema": {
@@ -2140,7 +2150,7 @@
             }
           },
           "409": {
-            "description": "One of them changed meanwhile: compare again",
+            "description": "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled",
             "content": {
               "application/json": {
                 "schema": {
@@ -16874,6 +16884,22 @@
           }
         }
       },
+      "ChangedDataDto": {
+        "type": "object",
+        "required": [
+          "block",
+          "changed_at"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/DataBlockDto"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ChangedTransferSideBody": {
         "type": "object",
         "required": [
@@ -17447,6 +17473,13 @@
             "$ref": "#/components/schemas/LineSituationDto"
           }
         }
+      },
+      "ChosenOwnershipDto": {
+        "type": "string",
+        "enum": [
+          "me",
+          "agency"
+        ]
       },
       "CloseDealBody": {
         "type": "object",
@@ -18269,6 +18302,16 @@
               "null"
             ]
           },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContactOriginDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "profession": {
             "type": [
               "string",
@@ -18380,6 +18423,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ExportedFollowUpDto"
+            }
+          },
+          "kept_values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptValueDto"
             }
           },
           "labels": {
@@ -18504,6 +18553,39 @@
           },
           "whatsapp": {
             "type": "string"
+          }
+        }
+      },
+      "ContactOriginDto": {
+        "type": "object",
+        "description": "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value",
+        "required": [
+          "ownership",
+          "changed_by_others"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "changed_by_others": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedDataDto"
+            }
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/OwnershipDto"
           }
         }
       },
@@ -18633,6 +18715,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "ownership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChosenOwnershipDto"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "property_title": {
@@ -18973,6 +19065,17 @@
             "type": "string"
           }
         }
+      },
+      "DataBlockDto": {
+        "type": "string",
+        "enum": [
+          "document",
+          "rg",
+          "address",
+          "birth_date",
+          "marital_status",
+          "profession"
+        ]
       },
       "DealCardDto": {
         "type": "object",
@@ -19335,6 +19438,16 @@
           "is_main"
         ],
         "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartyAccessDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contact_id": {
             "type": "string",
             "format": "uuid"
@@ -21036,6 +21149,25 @@
           }
         }
       },
+      "KeptValueDto": {
+        "type": "object",
+        "description": "A value that another person of the agency changed and is still kept",
+        "required": [
+          "block",
+          "value",
+          "changed_at"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/DataBlockDto"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {}
+        }
+      },
       "LabelColorDto": {
         "type": "string",
         "enum": [
@@ -21918,7 +22050,8 @@
         "enum": [
           "document",
           "rg",
-          "address"
+          "address",
+          "restricted"
         ]
       },
       "MissingTargetDto": {
@@ -22190,6 +22323,13 @@
           }
         }
       },
+      "OwnershipDto": {
+        "type": "string",
+        "enum": [
+          "broker",
+          "agency"
+        ]
+      },
       "PageMeta": {
         "type": "object",
         "required": [
@@ -22229,6 +22369,14 @@
             "$ref": "#/components/schemas/EntryToPairBody"
           }
         }
+      },
+      "PartyAccessDto": {
+        "type": "string",
+        "description": "Only in an agency. deal: this person sees the customer only through this deal",
+        "enum": [
+          "full",
+          "deal"
+        ]
       },
       "PartyRoleDto": {
         "type": "string",
@@ -23438,7 +23586,7 @@
       },
       "RegisterContactBody": {
         "type": "object",
-        "description": "Only name and whatsapp are required. document, rg and rg_issuer need customer:document",
+        "description": "Only name and whatsapp are required, and ownership in an agency, where it says who brought the customer. document, rg and rg_issuer need customer:document",
         "required": [
           "name",
           "whatsapp"
@@ -23535,6 +23683,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "ownership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChosenOwnershipDto"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "profession": {

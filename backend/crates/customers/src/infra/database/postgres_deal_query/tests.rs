@@ -4,10 +4,11 @@ use time::Duration;
 
 use super::*;
 use crate::application::repositories::traits::{DealRepository, StageRepository};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, Property};
 use crate::enterprise::value_objects::LeadSource;
 use crate::infra::database::{PostgresDealRepository, PostgresStageRepository};
-use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+use crate::test_support::{actor, broker, encryption, insert_contact, insert_deal};
 
 async fn run(pool: &PgPool, sql: &str, workspace_id: Uuid, id: Uuid) {
     sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
@@ -29,7 +30,13 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
     )
     .unwrap();
     PostgresDealRepository::new(pool.clone(), encryption())
-        .update(deal, &after, writer.user_id(), &event)
+        .update(
+            Scope::everything_in(deal.workspace_id()),
+            deal,
+            &after,
+            writer.user_id(),
+            &event,
+        )
         .await
         .unwrap();
     after
@@ -37,7 +44,12 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
 
 async fn list(pool: &PgPool, workspace_id: Uuid, filter: DealFilter, sort: DealSort) -> Vec<Uuid> {
     let (cards, total) = PostgresDealQuery::new(pool.clone())
-        .list(workspace_id, &filter, sort, PageRequest::default())
+        .list(
+            Scope::everything_in(workspace_id),
+            &filter,
+            sort,
+            PageRequest::default(),
+        )
         .await
         .unwrap();
     assert_eq!(total, cards.len() as u64);
@@ -234,7 +246,7 @@ async fn each_filter_finds_its_deals_and_nothing_of_another_workspace(pool: PgPo
         let foreign = list(&pool, other, filter.clone(), DealSort::Board).await;
         assert!(foreign.is_empty(), "case {index}");
         let board = PostgresDealQuery::new(pool.clone())
-            .board(scene.workspace_id, &filter, 30)
+            .board(Scope::everything_in(scene.workspace_id), &filter, 30)
             .await
             .unwrap();
         let on_board: Vec<Uuid> = board
@@ -376,7 +388,7 @@ async fn a_card_joins_labels_next_action_checklist_and_the_main_customer(pool: P
 
     let query = PostgresDealQuery::new(pool.clone());
     let detail = query
-        .detail(scene.workspace_id, deal.id())
+        .detail(Scope::everything_in(scene.workspace_id), deal.id())
         .await
         .unwrap()
         .unwrap();
@@ -402,7 +414,7 @@ async fn a_card_joins_labels_next_action_checklist_and_the_main_customer(pool: P
     assert_eq!(names, ["Ana Inventada", "Bia Inventada"]);
     assert!(
         query
-            .detail(Uuid::now_v7(), deal.id())
+            .detail(Scope::everything_in(Uuid::now_v7()), deal.id())
             .await
             .unwrap()
             .is_none()
@@ -420,7 +432,10 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
     let query = PostgresDealQuery::new(pool.clone());
     let filter = DealFilter::default();
 
-    let board = query.board(workspace_id, &filter, 30).await.unwrap();
+    let board = query
+        .board(Scope::everything_in(workspace_id), &filter, 30)
+        .await
+        .unwrap();
     assert_eq!(board.len(), 1);
     assert_eq!(board[0].total, 32);
     let shown: Vec<Uuid> = board[0].cards.iter().map(|card| card.id).collect();
@@ -432,7 +447,12 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
         ..DealFilter::default()
     };
     let (rest, total) = query
-        .list(workspace_id, &in_novo, DealSort::Board, page)
+        .list(
+            Scope::everything_in(workspace_id),
+            &in_novo,
+            DealSort::Board,
+            page,
+        )
         .await
         .unwrap();
     let rest: Vec<Uuid> = rest.iter().map(|card| card.id).collect();
@@ -442,6 +462,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(pool: PgPool) {
     let workspace_id = Uuid::now_v7();
+    let who = broker(workspace_id);
     let stages = PostgresStageRepository::new(pool.clone())
         .list(workspace_id)
         .await
@@ -467,11 +488,16 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
         "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, occurred_at, created_at, updated_at) \
          SELECT gen_random_uuid(), $1, id, 'deal_created', now(), now(), now() FROM customers.deals \
          WHERE workspace_id = $1",
+        "UPDATE customers.deal_assignees SET user_id = $3 WHERE ('x' || right(deal_id::text, 1))::bit(4)::int < 4 AND workspace_id = $1",
+        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $4 WHERE workspace_id = $1 \
+         AND id IN (SELECT contact_id FROM customers.deal_parties JOIN customers.deal_assignees USING (workspace_id, deal_id) WHERE user_id = $3)",
         "ANALYZE",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement.to_string()))
             .bind(workspace_id)
             .bind(&open)
+            .bind(who.user_id())
+            .bind(who.agency_member_id())
             .execute(&pool)
             .await
             .unwrap();
@@ -482,47 +508,60 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
         ..DealFilter::default()
     };
     query
-        .board(workspace_id, &DealFilter::default(), 30)
+        .board(
+            Scope::everything_in(workspace_id),
+            &DealFilter::default(),
+            30,
+        )
         .await
         .unwrap();
 
-    let mut fastest = [std::time::Duration::MAX; 3];
-    for _ in 0..3 {
-        let started = std::time::Instant::now();
-        let board = query
-            .board(workspace_id, &DealFilter::default(), 30)
-            .await
-            .unwrap();
-        fastest[0] = fastest[0].min(started.elapsed());
-        let started = std::time::Instant::now();
-        let (_, total) = query
-            .list(
-                workspace_id,
-                &DealFilter::default(),
-                DealSort::LastChange,
-                PageRequest::default(),
-            )
-            .await
-            .unwrap();
-        fastest[1] = fastest[1].min(started.elapsed());
-        let started = std::time::Instant::now();
-        query
-            .list(
-                workspace_id,
-                &customer,
-                DealSort::LastChange,
-                PageRequest::default(),
-            )
-            .await
-            .unwrap();
-        fastest[2] = fastest[2].min(started.elapsed());
-        assert_eq!(board.iter().map(|page| page.total).sum::<u64>(), 2000);
-        assert_eq!(total, 2000);
-    }
+    for scope in [Scope::everything_in(workspace_id), Scope::from(&who)] {
+        let mut fastest = [std::time::Duration::MAX; 3];
+        let mut totals = [0; 2];
+        for _ in 0..3 {
+            let started = std::time::Instant::now();
+            let board = query
+                .board(scope, &DealFilter::default(), 30)
+                .await
+                .unwrap();
+            fastest[0] = fastest[0].min(started.elapsed());
+            let started = std::time::Instant::now();
+            let (_, total) = query
+                .list(
+                    scope,
+                    &DealFilter::default(),
+                    DealSort::LastChange,
+                    PageRequest::default(),
+                )
+                .await
+                .unwrap();
+            fastest[1] = fastest[1].min(started.elapsed());
+            let started = std::time::Instant::now();
+            query
+                .list(
+                    scope,
+                    &customer,
+                    DealSort::LastChange,
+                    PageRequest::default(),
+                )
+                .await
+                .unwrap();
+            fastest[2] = fastest[2].min(started.elapsed());
+            totals = [board.iter().map(|page| page.total).sum::<u64>(), total];
+        }
 
-    let [board, list, search] = fastest;
-    println!("fastest of 3: board {board:?} list {list:?} customer search {search:?}");
-    for took in fastest {
-        assert!(took < std::time::Duration::from_millis(300), "{took:?}");
+        let [board, list, search] = fastest;
+        println!(
+            "{totals:?} fastest of 3: board {board:?} list {list:?} customer search {search:?}"
+        );
+        assert_eq!(totals[0], totals[1]);
+        match scope.only_user() {
+            None => assert_eq!(totals[0], 2000),
+            Some(_) => assert!((200..1000).contains(&totals[0]), "{totals:?}"),
+        }
+        for took in fastest {
+            assert!(took < std::time::Duration::from_millis(300), "{took:?}");
+        }
     }
 }

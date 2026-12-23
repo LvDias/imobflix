@@ -36,7 +36,7 @@ impl ListContactMatchesUseCase {
         let data = self
             .contact_repository
             .list_matches(
-                actor.workspace_id(),
+                actor.into(),
                 &name,
                 &request.whatsapp,
                 request.email.as_ref(),

@@ -26,7 +26,7 @@ impl ListLabelsUseCase {
     ) -> Result<ListLabelsResponse, UseCaseError> {
         actor.require("customer:read")?;
 
-        let data = self.label_repository.list(actor.workspace_id()).await?;
+        let data = self.label_repository.list(actor.into()).await?;
 
         Ok(ListLabelsResponse { data })
     }

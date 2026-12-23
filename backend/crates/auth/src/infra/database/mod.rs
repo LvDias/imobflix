@@ -34,6 +34,7 @@ use sqlx::postgres::PgQueryResult;
 use uuid::Uuid;
 
 use crate::enterprise::entities::Member;
+use crate::enterprise::value_objects::WorkspaceKind;
 
 fn unless_duplicate(result: Result<PgQueryResult, sqlx::Error>) -> Result<bool, UseCaseError> {
     match result {
@@ -83,4 +84,9 @@ async fn insert_member(
         .await?;
     }
     Ok(inserted)
+}
+
+fn workspace_kind(stored: &str) -> Result<WorkspaceKind, UseCaseError> {
+    WorkspaceKind::parse(stored)
+        .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))
 }

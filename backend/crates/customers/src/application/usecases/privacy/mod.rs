@@ -1,4 +1,5 @@
 pub mod anonymize;
+pub mod erase_kept_values;
 pub mod export;
 pub mod merge;
 pub mod preview_anonymization;
@@ -7,6 +8,10 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 
 fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
     actor.require("customer:manage")?;
+    require_web(actor)
+}
+
+fn require_web(actor: &Actor) -> Result<(), UseCaseError> {
     if actor.channel() != Channel::Web {
         return Err(UseCaseError::Forbidden);
     }

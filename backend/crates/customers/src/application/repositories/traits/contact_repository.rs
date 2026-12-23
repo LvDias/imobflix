@@ -1,10 +1,13 @@
 use async_trait::async_trait;
 use shared_kernel::{Document, OutboxEvent, PageRequest, UseCaseError};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::entities::Contact;
-use crate::enterprise::value_objects::{ContactProfile, ContactType, Email, LeadSource, WhatsApp};
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{Contact, DataBlock};
+use crate::enterprise::value_objects::{
+    ContactProfile, ContactType, Email, LeadSource, Origin, Ownership, WhatsApp,
+};
 
 pub const MATCH_LIMIT: usize = 5;
 pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
@@ -21,6 +24,26 @@ pub struct ContactRecord {
     pub contact: Contact,
     pub labels: Vec<LabelTag>,
     pub anonymized_on: Option<Date>,
+    pub origin: Option<ContactOrigin>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ContactOrigin {
+    pub ownership: Ownership,
+    pub owner_member_id: Option<Uuid>,
+    pub assignee_member_id: Option<Uuid>,
+    pub changed_by_others: Vec<(DataBlock, OffsetDateTime)>,
+}
+
+impl From<Origin> for ContactOrigin {
+    fn from(origin: Origin) -> Self {
+        Self {
+            ownership: origin.ownership(),
+            owner_member_id: origin.owner_member_id(),
+            assignee_member_id: origin.registered_by(),
+            changed_by_others: Vec::new(),
+        }
+    }
 }
 
 pub struct ContactSummary {
@@ -70,44 +93,41 @@ pub struct ContactFilter {
 
 #[async_trait]
 pub trait ContactRepository: Send + Sync {
-    async fn register(&self, contact: &Contact, audit: OutboxEvent) -> Result<(), UseCaseError>;
-
-    async fn find(
+    async fn register(
         &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactRecord>, UseCaseError>;
+        contact: &Contact,
+        origin: Option<Origin>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactRecord>, UseCaseError>;
 
     async fn find_anonymized(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Option<ContactRecord>, UseCaseError>;
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Contact,
         after: &Contact,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError>;
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &ContactFilter,
         page: PageRequest,
     ) -> Result<(Vec<ContactSummary>, u64), UseCaseError>;
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         name: &str,
         whatsapp: &WhatsApp,
         email: Option<&Email>,
@@ -115,7 +135,7 @@ pub trait ContactRepository: Send + Sync {
 
     async fn list_birthdays(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         from: Date,
         to: Date,
         page: PageRequest,

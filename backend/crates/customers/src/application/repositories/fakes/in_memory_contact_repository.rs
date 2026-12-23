@@ -9,8 +9,9 @@ use crate::application::repositories::traits::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
     ContactSummary, ContactTerm, MATCH_LIMIT,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
-use crate::enterprise::value_objects::{Email, WhatsApp, birthday};
+use crate::enterprise::value_objects::{Email, Origin, WhatsApp, birthday};
 
 #[derive(Default)]
 pub struct InMemoryContactRepository {
@@ -92,18 +93,20 @@ fn matches_term(contact: &Contact, term: &ContactTerm) -> bool {
 
 #[async_trait]
 impl ContactRepository for InMemoryContactRepository {
-    async fn register(&self, contact: &Contact, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn register(
+        &self,
+        contact: &Contact,
+        _origin: Option<Origin>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         self.document_is_free(contact)?;
         self.audit(audit)?;
         self.contacts.lock().unwrap().push(contact.clone());
         Ok(())
     }
 
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactRecord>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactRecord>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .of(workspace_id)
             .into_iter()
@@ -112,14 +115,16 @@ impl ContactRepository for InMemoryContactRepository {
                 contact,
                 labels: Vec::new(),
                 anonymized_on: None,
+                origin: None,
             }))
     }
 
     async fn find_anonymized(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Option<ContactRecord>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let anonymized = self.anonymized.as_ref().filter(|record| {
             record.contact.workspace_id() == workspace_id && record.contact.id() == id
         });
@@ -128,6 +133,7 @@ impl ContactRepository for InMemoryContactRepository {
 
     async fn update(
         &self,
+        _scope: Scope,
         before: &Contact,
         after: &Contact,
         audit: OutboxEvent,
@@ -143,12 +149,8 @@ impl ContactRepository for InMemoryContactRepository {
         Ok(())
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         if self.in_use.lock().unwrap().contains(&id) {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));
         }
@@ -162,10 +164,11 @@ impl ContactRepository for InMemoryContactRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &ContactFilter,
         page: PageRequest,
     ) -> Result<(Vec<ContactSummary>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let found = self
             .of(workspace_id)
             .into_iter()
@@ -202,11 +205,12 @@ impl ContactRepository for InMemoryContactRepository {
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         name: &str,
         whatsapp: &WhatsApp,
         email: Option<&Email>,
     ) -> Result<Vec<ContactMatch>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .of(workspace_id)
             .into_iter()
@@ -229,11 +233,12 @@ impl ContactRepository for InMemoryContactRepository {
 
     async fn list_birthdays(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         from: Date,
         to: Date,
         page: PageRequest,
     ) -> Result<(Vec<BirthdayContact>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut found: Vec<BirthdayContact> = self
             .of(workspace_id)
             .into_iter()

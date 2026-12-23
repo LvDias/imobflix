@@ -4,10 +4,12 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::scope::{sees_contact, sees_deal};
 use super::{activities, contacts, deals, leads, places, stages};
 use crate::application::repositories::traits::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, HistoryChange};
 use crate::enterprise::value_objects::{LeadIntent, Placement, StageKind, WhatsApp};
 
@@ -29,7 +31,8 @@ async fn hold_same_whatsapp(
 ) -> Result<Vec<Uuid>, UseCaseError> {
     Ok(sqlx::query_scalar(
         "SELECT id FROM customers.contacts \
-         WHERE workspace_id = $1 AND whatsapp = $2 AND deleted_at IS NULL ORDER BY id FOR SHARE",
+         WHERE workspace_id = $1 AND whatsapp = $2 AND deleted_at IS NULL AND transferred_at IS NULL \
+         AND ownership IS DISTINCT FROM 'broker' ORDER BY id FOR SHARE",
     )
     .bind(workspace_id)
     .bind(whatsapp.as_e164())
@@ -56,7 +59,7 @@ async fn hold_open_deal(
         "SELECT d.id FROM customers.deals d \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
          JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
-         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND p.contact_id = $2 \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND d.transferred_at IS NULL AND p.contact_id = $2 \
          AND p.role = ANY ($3) AND s.kind = ANY ($4) \
          ORDER BY d.updated_at DESC, d.id DESC LIMIT 1 FOR SHARE OF d",
     )
@@ -131,14 +134,14 @@ async fn insert_card(
         return Ok(());
     };
     if let Some(contact) = &card.contact {
-        contacts::insert(conn, encryption, contact).await?;
+        contacts::insert(conn, encryption, contact, card.origin).await?;
     }
     let deal = &card.deal;
     let stage_id = deal.data().stage_id;
     let workspace_id = deal.workspace_id();
-    let position =
-        places::choose(conn, workspace_id, stage_id, deal.id(), Placement::First).await?;
-    deals::insert(conn, &deal.at(position), None, now).await?;
+    let scope = Scope::everything_in(workspace_id);
+    let position = places::choose(conn, scope, stage_id, deal.id(), Placement::First).await?;
+    deals::insert(conn, scope, &deal.at(position), None, now).await?;
     if *possible_duplicate {
         sqlx::query(
             "UPDATE customers.deals SET possible_duplicate = true WHERE workspace_id = $1 AND id = $2",
@@ -227,17 +230,20 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
 
     async fn dismiss_duplicate(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         deal_id: Uuid,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
-        let was_marked: bool = sqlx::query_scalar(
-            "SELECT possible_duplicate FROM customers.deals \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
-        )
+        let sees = sees_deal("d", 3);
+        let was_marked: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT d.possible_duplicate FROM customers.deals d WHERE d.workspace_id = $1 \
+             AND d.id = $2 AND d.deleted_at IS NULL AND {sees} FOR UPDATE"
+        )))
         .bind(workspace_id)
         .bind(deal_id)
+        .bind(scope.only_user())
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("deal"))?;
@@ -257,19 +263,22 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
 
     async fn list_consents(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<ContactConsent>, u64), UseCaseError> {
-        let total: Option<i64> = sqlx::query_scalar(
+        let workspace_id = scope.workspace_id();
+        let sees = sees_contact("c", 3);
+        let total: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT (SELECT count(*) FROM customers.lead_submissions s \
              JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
              WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id) \
              FROM customers.contacts c \
-             WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL",
-        )
+             WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL AND {sees}"
+        )))
         .bind(workspace_id)
         .bind(contact_id)
+        .bind(scope.only_member())
         .fetch_optional(&self.pool)
         .await?;
         let total = total.ok_or(UseCaseError::NotFound("contact"))?;

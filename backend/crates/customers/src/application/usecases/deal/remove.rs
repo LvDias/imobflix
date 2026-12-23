@@ -42,7 +42,7 @@ impl RemoveDealUseCase {
         let workspace_id = actor.workspace_id();
         let deal = self
             .deal_repository
-            .find_by_id(workspace_id, request.id)
+            .find_by_id(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         let stages = self.stage_repository.list(workspace_id).await?;

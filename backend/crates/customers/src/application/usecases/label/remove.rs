@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::application::audit::label_event;
 use crate::application::repositories::traits::LabelRepository;
+use crate::application::scope::READ_ALL_PERMISSION;
 use crate::enterprise::entities::Label;
 
 pub struct RemoveLabelRequest {
@@ -30,6 +31,7 @@ impl RemoveLabelUseCase {
         request: RemoveLabelRequest,
     ) -> Result<RemoveLabelResponse, UseCaseError> {
         actor.require("customer:write")?;
+        actor.require(READ_ALL_PERMISSION)?;
 
         let label = self
             .label_repository

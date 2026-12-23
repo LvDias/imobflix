@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, FollowUp, business_minute};
 
 #[derive(Default)]
@@ -38,7 +39,7 @@ fn matches(follow_up: &FollowUp, filter: &FollowUpFilter) -> bool {
     let assignee = match &filter.assignee {
         None => true,
         Some(FollowUpAssignee::User(id)) => data.assignee_id == *id,
-        Some(FollowUpAssignee::NobodyOf(ids)) => !ids.contains(&data.assignee_id),
+        Some(FollowUpAssignee::NobodyOf { active: ids, .. }) => !ids.contains(&data.assignee_id),
     };
     when && assignee
         && filter.contact_id.is_none_or(|id| data.contact_id == id)
@@ -77,11 +78,8 @@ impl InMemoryFollowUpRepository {
 
 #[async_trait]
 impl FollowUpRepository for InMemoryFollowUpRepository {
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .follow_ups()
             .into_iter()
@@ -91,10 +89,11 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
 
     async fn list_open(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &FollowUpFilter,
         _page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let found: Vec<FollowUpRecord> = self
             .follow_ups()
             .into_iter()
@@ -111,6 +110,8 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
 
     async fn insert(
         &self,
+        _scope: Scope,
+        _assignee: Option<Scope>,
         follow_up: &FollowUp,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
@@ -121,6 +122,8 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
 
     async fn update(
         &self,
+        _scope: Scope,
+        _assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
         event: &OutboxEvent,

@@ -60,7 +60,7 @@ impl GetBoardUseCase {
         let stages = self.stage_repository.list(workspace_id).await?;
         let mut pages = self
             .deal_query
-            .board(workspace_id, &filter, i64::from(CARDS_PER_STAGE))
+            .board(actor.into(), &filter, i64::from(CARDS_PER_STAGE))
             .await?;
         let now = clock::now();
         let data = stages

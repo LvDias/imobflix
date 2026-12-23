@@ -235,6 +235,7 @@ mod tests {
 
     use super::*;
     use crate::enterprise::entities::MemberData;
+    use crate::enterprise::value_objects::WorkspaceKind;
     use crate::test_support::{insert_user, insert_workspace};
 
     #[sqlx::test(migrations = "./migrations")]
@@ -266,6 +267,7 @@ mod tests {
         assert!(repository.insert(&stored, &event).await.unwrap());
         let member = Member::new(MemberData {
             workspace_id,
+            workspace_kind: WorkspaceKind::Individual,
             user_id: ana,
             role: Role::Broker,
             finance_granted: false,

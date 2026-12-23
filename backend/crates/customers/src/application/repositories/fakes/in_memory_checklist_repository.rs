@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::ChecklistRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_reached};
 
 pub struct InMemoryChecklistRepository {
@@ -38,15 +39,17 @@ impl InMemoryChecklistRepository {
 impl ChecklistRepository for InMemoryChecklistRepository {
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         deal_id: Uuid,
     ) -> Result<Option<Vec<ChecklistItem>>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let found = (workspace_id, deal_id) == (self.workspace_id, self.deal_id);
         Ok(found.then(|| self.items.lock().unwrap().clone()))
     }
 
     async fn register(
         &self,
+        _scope: Scope,
         item: &ChecklistItem,
         index: Option<usize>,
         audit: OutboxEvent,
@@ -66,6 +69,7 @@ impl ChecklistRepository for InMemoryChecklistRepository {
 
     async fn update(
         &self,
+        _scope: Scope,
         before: &ChecklistItem,
         after: &ChecklistItem,
         index: Option<usize>,
@@ -83,7 +87,12 @@ impl ChecklistRepository for InMemoryChecklistRepository {
         Ok(())
     }
 
-    async fn remove(&self, item: &ChecklistItem, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        _scope: Scope,
+        item: &ChecklistItem,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut items = self.items.lock().unwrap();
         items.retain(|other| other.id() != item.id());
         self.audits.lock().unwrap().push(audit);

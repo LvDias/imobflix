@@ -9,6 +9,7 @@ use crate::application::audit::{contact_anonymized, contact_merged, contact_reve
 use crate::application::repositories::traits::{
     ActivityRepository, ChecklistRepository, ContactDocumentRepository, LeadRepository,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, ChecklistItem, Closing, ContactData,
     ContactDocumentData, Deal, DealData, DealEnding, DealParty,
@@ -39,13 +40,17 @@ const TREATED: &[(&str, &str)] = &[
         "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
+        "contact_data_facts",
+        "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
+    ),
+    (
         "contact_documents",
-        "contact_id content_type created_at deal_id deleted_at file_name id kind size_bytes storage_key updated_at workspace_id",
+        "contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id",
     ),
     ("contact_labels", "contact_id label_id workspace_id"),
     (
         "contacts",
-        "anonymized_at birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes profession profiles rg rg_issuer source state street street_number updated_at version whatsapp workspace_id zip_code",
+        "anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code",
     ),
     ("deal_assignees", "deal_id position user_id workspace_id"),
     (
@@ -59,7 +64,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id updated_at value_cents version workspace_id",
+        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
         "follow_ups",
@@ -141,7 +146,7 @@ fn secret_data(name: &str) -> ContactData {
 async fn insert(pool: &PgPool, workspace_id: Uuid, data: ContactData) -> Contact {
     let contact = Contact::new(workspace_id, data, NOW).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    contacts::insert(&mut conn, &encryption(), &contact)
+    contacts::insert(&mut conn, &encryption(), &contact, None)
         .await
         .unwrap();
     contact
@@ -222,7 +227,7 @@ async fn current(pool: &PgPool, contact: &Contact) -> Contact {
     contacts::find(
         &mut conn,
         &encryption(),
-        contact.workspace_id(),
+        Scope::everything_in(contact.workspace_id()),
         contact.id(),
     )
     .await
@@ -232,16 +237,21 @@ async fn current(pool: &PgPool, contact: &Contact) -> Contact {
 
 async fn deal(pool: &PgPool, deal: &Deal) -> Deal {
     let mut conn = pool.acquire().await.unwrap();
-    deals::find(&mut conn, deal.workspace_id(), deal.id())
-        .await
-        .unwrap()
-        .unwrap()
+    deals::find(
+        &mut conn,
+        Scope::everything_in(deal.workspace_id()),
+        deal.id(),
+    )
+    .await
+    .unwrap()
+    .unwrap()
 }
 
 async fn change_deal(pool: &PgPool, before: &Deal, data: DealData) -> Result<(), UseCaseError> {
     let after = before.updated(data).unwrap();
     let mut tx = pool.begin().await.unwrap();
     let change = DealUpdate {
+        scope: Scope::everything_in(before.workspace_id()),
         before,
         after: &after,
         outcome: None,
@@ -260,6 +270,7 @@ async fn merge(
     let after = before.merged_with(removed)?;
     repository
         .merge(ContactMerge {
+            scope: Scope::everything_in(before.workspace_id()),
             before,
             after: &after,
             removed,
@@ -282,7 +293,7 @@ async fn anonymize(
     let audit = |erased: &Erased| contact_anonymized(&author, id, erased);
     let name = &contact.data().name;
     repository
-        .anonymize(workspace_id, id, name, now, &audit)
+        .anonymize(Scope::everything_in(workspace_id), id, name, now, &audit)
         .await
 }
 
@@ -365,9 +376,21 @@ async fn a_merge_moves_everything_and_a_closing_keeps_its_data(pool: PgPool) {
         WHERE contact_id = $1 AND kind = 'party_role_changed' AND details->'change'->>'to' = 'buyer'";
     assert_eq!(count(&pool, role_changes, kept.id()).await, 1);
     let mut conn = pool.acquire().await.unwrap();
-    let old = contacts::find(&mut conn, &encryption(), workspace_id, removed.id()).await;
+    let old = contacts::find(
+        &mut conn,
+        &encryption(),
+        Scope::everything_in(workspace_id),
+        removed.id(),
+    )
+    .await;
     assert!(old.unwrap().is_none());
-    let old = contacts::find_anonymized(&mut conn, &encryption(), workspace_id, removed.id()).await;
+    let old = contacts::find_anonymized(
+        &mut conn,
+        &encryption(),
+        Scope::everything_in(workspace_id),
+        removed.id(),
+    )
+    .await;
     assert!(old.unwrap().is_none());
     let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
         .fetch_one(&pool)
@@ -441,7 +464,13 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
     let audit = |erased: &Erased| contact_anonymized(&author, last.id(), erased);
     let typed = " segredo   c ";
     let result = repository
-        .anonymize(workspace_id, last.id(), typed, NOW, &audit)
+        .anonymize(
+            Scope::everything_in(workspace_id),
+            last.id(),
+            typed,
+            NOW,
+            &audit,
+        )
         .await
         .unwrap();
 
@@ -507,8 +536,13 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
         (workspace_id, &first, false),
         (elsewhere, &last, false),
     ] {
-        let found =
-            contacts::find_anonymized(&mut conn, &encryption(), workspace, contact.id()).await;
+        let found = contacts::find_anonymized(
+            &mut conn,
+            &encryption(),
+            Scope::everything_in(workspace),
+            contact.id(),
+        )
+        .await;
         assert_eq!(found.unwrap().is_some(), expected);
     }
     drop(conn);
@@ -617,7 +651,13 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
     let author = actor(workspace_id, &[]);
     let audit = |erased: &Erased| contact_anonymized(&author, kept.id(), erased);
     let other = repository
-        .anonymize(workspace_id, kept.id(), "Bia", allowed, &audit)
+        .anonymize(
+            Scope::everything_in(workspace_id),
+            kept.id(),
+            "Bia",
+            allowed,
+            &audit,
+        )
         .await;
     assert_eq!(other.unwrap(), AnonymizeResult::OtherName);
     let done = anonymize(&repository, &kept, allowed).await.unwrap();
@@ -642,7 +682,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
     let own = deal(&pool, &own).await;
     let leads_repository = PostgresLeadRepository::new(pool.clone());
     let mut conn = pool.acquire().await.unwrap();
-    let [lead] = leads::list_even_removed(&mut conn, workspace_id, ana.id())
+    let [lead] = leads::list_even_removed(&mut conn, Scope::everything_in(workspace_id), ana.id())
         .await
         .unwrap()
         .try_into()
@@ -668,7 +708,10 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
         let saved =
             Activity::new(workspace_id, record(Some("Segredo dito")), clock::now()).unwrap();
         let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "x").unwrap();
-        activities.insert(&saved, &audit).await.unwrap();
+        activities
+            .insert(Scope::everything_in(saved.workspace_id()), &saved, &audit)
+            .await
+            .unwrap();
         let edited = saved
             .updated(record(Some("Segredo de novo")), clock::now())
             .unwrap();
@@ -687,14 +730,21 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
         .await;
     assert_eq!(refused.unwrap_err().status(), 409);
     let found = leads_repository
-        .find_by_id(workspace_id, lead.item.id())
+        .find_by_id(Scope::everything_in(workspace_id), lead.item.id())
         .await;
     assert!(found.unwrap().is_none());
     let refused = change_deal(&pool, &own, own.data().clone()).await;
     assert_eq!(refused.unwrap_err().status(), 409);
     let edited = ana.updated(ana.data().clone(), clock::now()).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    let refused = contacts::update(&mut conn, &encryption(), &ana, &edited).await;
+    let refused = contacts::update(
+        &mut conn,
+        &encryption(),
+        Scope::everything_in(ana.workspace_id()),
+        &ana,
+        &edited,
+    )
+    .await;
     assert_eq!(refused.unwrap_err().status(), 409);
     drop(conn);
     let left = dump(&pool, workspace_id).await;
@@ -717,7 +767,14 @@ async fn merging_erasing_and_editing_at_once_never_break_nor_leave_half(pool: Pg
         let edited = removed.updated(edited, clock::now()).unwrap();
         let edit = async {
             let mut conn = pool.acquire().await.unwrap();
-            contacts::update(&mut conn, &encryption(), &removed, &edited).await
+            contacts::update(
+                &mut conn,
+                &encryption(),
+                Scope::everything_in(removed.workspace_id()),
+                &removed,
+                &edited,
+            )
+            .await
         };
 
         let (merged, erased, edit) = if round % 2 == 0 {
@@ -762,9 +819,13 @@ async fn something_attached_during_a_merge_waits_and_is_refused(pool: PgPool) {
     let kept = insert_contact(&pool, workspace_id, "Ana I.").await;
     let removed = insert_contact(&pool, workspace_id, "Ana Inventada").await;
     let mut attaching = pool.begin().await.unwrap();
-    contacts::hold(&mut attaching, workspace_id, &[removed.id()])
-        .await
-        .unwrap();
+    contacts::hold(
+        &mut attaching,
+        Scope::everything_in(workspace_id),
+        &[removed.id()],
+    )
+    .await
+    .unwrap();
     let merging = tokio::spawn({
         let (repository, kept, removed) = (repository.clone(), kept.clone(), removed.clone());
         async move { merge(&repository, &kept, &removed).await.map(|_| ()) }
@@ -786,7 +847,12 @@ async fn something_attached_during_a_merge_waits_and_is_refused(pool: PgPool) {
     let moved = "SELECT count(*) FROM customers.activities WHERE contact_id = $1";
     assert_eq!(count(&pool, moved, kept.id()).await, 1);
     let mut conn = pool.acquire().await.unwrap();
-    let late = contacts::hold(&mut conn, workspace_id, &[removed.id()]).await;
+    let late = contacts::hold(
+        &mut conn,
+        Scope::everything_in(workspace_id),
+        &[removed.id()],
+    )
+    .await;
     assert!(matches!(late, Err(UseCaseError::NotFound("contact"))));
 }
 
@@ -815,7 +881,7 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "export").unwrap();
 
     let export = repository
-        .export(workspace_id, ana.id(), audit.clone())
+        .export(Scope::everything_in(workspace_id), ana.id(), audit.clone())
         .await
         .unwrap();
 
@@ -863,7 +929,9 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     let texts = texts.map(|item| item.is_removed).collect();
     assert_eq!(marks(texts), (5, 5));
     for (workspace, id) in [(elsewhere, ana.id()), (workspace_id, old.id())] {
-        let missing = repository.export(workspace, id, audit.clone()).await;
+        let missing = repository
+            .export(Scope::everything_in(workspace), id, audit.clone())
+            .await;
         assert_eq!(missing.err().unwrap().status(), 404);
     }
     let revealed: i64 = sqlx::query_scalar(
@@ -920,7 +988,9 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
     deals::remove(&mut conn, &gone, NOW).await.unwrap();
     drop(conn);
 
-    let preview = repository.list_shared_deals(workspace_id, ana.id()).await;
+    let preview = repository
+        .list_shared_deals(Scope::everything_in(workspace_id), ana.id())
+        .await;
     let preview: Vec<(Uuid, bool)> = preview
         .unwrap()
         .iter()
@@ -928,7 +998,9 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
         .collect();
     assert_eq!(preview, [(gone.id(), true), (shared.id(), false)]);
     assert!(!preview.iter().any(|(id, _)| *id == alone.id()));
-    let elsewhere = repository.list_shared_deals(Uuid::now_v7(), ana.id()).await;
+    let elsewhere = repository
+        .list_shared_deals(Scope::everything_in(Uuid::now_v7()), ana.id())
+        .await;
     assert_eq!(elsewhere.err().unwrap().status(), 404);
 
     let AnonymizeResult::Anonymized(erased) = anonymize(&repository, &ana, NOW).await.unwrap()
@@ -1073,7 +1145,15 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
         .unwrap();
     let uploading = tokio::spawn({
         let (documents, document, audit) = (documents.clone(), document(), audit.clone());
-        async move { documents.register(&document, audit).await }
+        async move {
+            documents
+                .register(
+                    Scope::everything_in(document.workspace_id()),
+                    &document,
+                    audit,
+                )
+                .await
+        }
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!uploading.is_finished());
@@ -1086,10 +1166,27 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
         assert!(matches!(result, Err(UseCaseError::Refused(_))));
     };
     refused(uploading.await.unwrap());
-    refused(documents.register(&document(), audit.clone()).await);
+    refused(
+        documents
+            .register(
+                Scope::everything_in(document().workspace_id()),
+                &document(),
+                audit.clone(),
+            )
+            .await,
+    );
     let item = ChecklistItem::new(workspace_id, own.id(), "Segredo".into(), false).unwrap();
     let checklists = PostgresChecklistRepository::new(pool.clone());
-    refused(checklists.register(&item, None, audit.clone()).await);
+    refused(
+        checklists
+            .register(
+                Scope::everything_in(item.workspace_id()),
+                &item,
+                None,
+                audit.clone(),
+            )
+            .await,
+    );
     let comment = ActivityData {
         author_id: None,
         occurred_at: clock::now(),
@@ -1102,7 +1199,15 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
     };
     let comment = Activity::new(workspace_id, comment, clock::now()).unwrap();
     let activities = PostgresActivityRepository::new(pool.clone());
-    refused(activities.insert(&comment, &audit).await);
+    refused(
+        activities
+            .insert(
+                Scope::everything_in(comment.workspace_id()),
+                &comment,
+                &audit,
+            )
+            .await,
+    );
     assert!(!dump(&pool, workspace_id).await.contains("segredo"));
 
     let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
@@ -1115,7 +1220,14 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
         ..current.data().clone()
     };
     change_deal(&pool, &current, data).await.unwrap();
-    activities.insert(&comment, &audit).await.unwrap();
+    activities
+        .insert(
+            Scope::everything_in(comment.workspace_id()),
+            &comment,
+            &audit,
+        )
+        .await
+        .unwrap();
 }
 
 #[sqlx::test(migrations = "./migrations")]

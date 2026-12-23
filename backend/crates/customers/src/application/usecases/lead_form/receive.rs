@@ -135,10 +135,12 @@ impl ReceiveSiteLeadUseCase {
             .into_iter()
             .find(|member| member.is_owner && member.is_active)
             .ok_or_else(|| UseCaseError::Internal("workspace without an owner".into()))?;
+        let is_in_agency = owner.is_in_agency;
         let owner = Actor::new(owner.user_id, workspace_id, Vec::new(), Channel::System);
         self.site_lead_repository
             .receive(&SiteLead {
                 owner,
+                is_in_agency,
                 contact,
                 lead,
                 submission: SiteSubmission {

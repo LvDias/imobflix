@@ -5,13 +5,15 @@ use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use super::ContactChanges;
 use crate::application::audit::contact_event;
 use crate::application::repositories::traits::{ContactRecord, ContactRepository};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData};
-use crate::enterprise::value_objects::WhatsApp;
+use crate::enterprise::value_objects::{Ownership, WhatsApp};
 
 pub struct RegisterContactRequest {
     pub name: String,
     pub whatsapp: WhatsApp,
     pub details: ContactChanges,
+    pub ownership: Option<Ownership>,
 }
 
 pub struct RegisterContactResponse {
@@ -34,17 +36,21 @@ impl RegisterContactUseCase {
     ) -> Result<RegisterContactResponse, UseCaseError> {
         request.details.authorize(actor)?;
 
+        let origin = Scope::from(actor).origin(request.ownership)?;
         let now = clock::now();
         let data = ContactData::named(request.name, request.whatsapp, now);
         let contact = Contact::new(actor.workspace_id(), request.details.apply(data)?, now)?;
         let audit = contact_event(actor, AuditAction::Created, None, &contact)?;
-        self.contact_repository.register(&contact, audit).await?;
+        self.contact_repository
+            .register(&contact, origin, audit)
+            .await?;
 
         Ok(RegisterContactResponse {
             data: ContactRecord {
                 contact,
                 labels: Vec::new(),
                 anonymized_on: None,
+                origin: origin.map(Into::into),
             },
         })
     }
@@ -62,6 +68,7 @@ mod tests {
 
     fn request(details: ContactChanges) -> RegisterContactRequest {
         RegisterContactRequest {
+            ownership: None,
             name: "Ana Inventada".into(),
             whatsapp: WhatsApp::parse("62900000001").unwrap(),
             details,

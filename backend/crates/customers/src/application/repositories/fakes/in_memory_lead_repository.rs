@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::LeadRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Lead;
 
 #[derive(Default)]
@@ -26,7 +27,8 @@ impl InMemoryLeadRepository {
 
 #[async_trait]
 impl LeadRepository for InMemoryLeadRepository {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Lead>, UseCaseError> {
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Lead>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let leads = self.leads.lock().unwrap();
         let found = |lead: &&Lead| lead.workspace_id() == workspace_id && lead.id() == id;
         Ok(leads.iter().find(found).cloned())

@@ -5,14 +5,21 @@ use uuid::Uuid;
 
 use crate::application::audit::{contact_event, deal_event, lead_event};
 use crate::application::repositories::traits::{DealRepository, NewCard, StageRepository};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactData, Deal, DealData, DealParty, Lead, LeadData, Property, Utm,
 };
-use crate::enterprise::value_objects::{LeadIntent, LeadSource, PartyRole, StageKind, WhatsApp};
+use crate::enterprise::value_objects::{
+    LeadIntent, LeadSource, Ownership, PartyRole, StageKind, WhatsApp,
+};
 
 pub enum CardCustomer {
     Registered(Uuid),
-    New { name: String, whatsapp: String },
+    New {
+        name: String,
+        whatsapp: String,
+        ownership: Option<Ownership>,
+    },
 }
 
 pub struct RegisterDealRequest {
@@ -54,15 +61,20 @@ impl RegisterDealUseCase {
         let workspace_id = actor.workspace_id();
         let now = clock::now();
         let source = LeadSource::chosen_by_person(request.source)?;
-        let (contact_id, contact) = match request.customer {
-            CardCustomer::Registered(id) => (id, None),
-            CardCustomer::New { name, whatsapp } => {
+        let (contact_id, contact, origin) = match request.customer {
+            CardCustomer::Registered(id) => (id, None, None),
+            CardCustomer::New {
+                name,
+                whatsapp,
+                ownership,
+            } => {
+                let origin = Scope::from(actor).origin(ownership)?;
                 let data = ContactData {
                     source,
                     ..ContactData::named(name, WhatsApp::parse(&whatsapp)?, now)
                 };
                 let contact = Contact::new(workspace_id, data, now)?;
-                (contact.id(), Some(contact))
+                (contact.id(), Some(contact), origin)
             }
         };
         let stages = self.stage_repository.list(workspace_id).await?;
@@ -122,11 +134,12 @@ impl RegisterDealUseCase {
         events.push(lead_event(actor, AuditAction::Created, None, &lead)?);
         let card = NewCard {
             contact,
+            origin,
             deal,
             lead,
         };
         self.deal_repository
-            .insert(&card, actor.user_id(), &events)
+            .insert(actor.into(), &card, actor.user_id(), &events)
             .await?;
 
         Ok(RegisterDealResponse { data: card.deal })
@@ -162,6 +175,7 @@ mod tests {
     fn quick() -> RegisterDealRequest {
         RegisterDealRequest {
             customer: CardCustomer::New {
+                ownership: None,
                 name: "Ana Inventada".into(),
                 whatsapp: "62900000001".into(),
             },
@@ -239,6 +253,7 @@ mod tests {
             request
         };
         let person = |name: &str, whatsapp: &str| CardCustomer::New {
+            ownership: None,
             name: name.into(),
             whatsapp: whatsapp.into(),
         };

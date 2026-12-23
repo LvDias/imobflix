@@ -30,7 +30,7 @@ impl DismissDuplicateUseCase {
 
         let event = duplicate_dismissed(actor, request.deal_id)?;
         self.site_lead_repository
-            .dismiss_duplicate(actor.workspace_id(), request.deal_id, &event)
+            .dismiss_duplicate(actor.into(), request.deal_id, &event)
             .await
     }
 }

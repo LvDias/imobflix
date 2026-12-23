@@ -71,7 +71,7 @@ async fn scene(pool: PgPool) -> Scene {
     });
     let ana = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    contacts::insert(&mut conn, &encryption(), &ana)
+    contacts::insert(&mut conn, &encryption(), &ana, None)
         .await
         .unwrap();
     drop(conn);

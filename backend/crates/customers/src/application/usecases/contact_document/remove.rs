@@ -41,9 +41,9 @@ impl RemoveContactDocumentUseCase {
 
         let workspace_id = actor.workspace_id();
         let repository = self.contact_document_repository.as_ref();
-        let document = find(repository, workspace_id, request.id).await?;
+        let document = find(repository, actor.into(), request.id).await?;
         let audit = contact_document_event(actor, AuditAction::Deleted, &document)?;
-        repository.remove(workspace_id, request.id, audit).await?;
+        repository.remove(actor.into(), request.id, audit).await?;
         delete_file(self.storage.as_ref(), workspace_id, document.storage_key()).await;
 
         Ok(RemoveContactDocumentResponse { data: document })

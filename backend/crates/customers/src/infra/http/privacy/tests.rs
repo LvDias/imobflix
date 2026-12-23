@@ -52,7 +52,7 @@ async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -
 async fn insert_full(pool: &PgPool, workspace_id: Uuid) -> Contact {
     let contact = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    contacts::insert(&mut conn, &encryption(), &contact)
+    contacts::insert(&mut conn, &encryption(), &contact, None)
         .await
         .unwrap();
     contact
@@ -199,7 +199,7 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
     let foreign = ContactData::named("Caio".into(), ana.data().whatsapp.clone(), clock::now());
     let foreign = Contact::new(stranger.workspace_id(), foreign, clock::now()).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    contacts::insert(&mut conn, &encryption(), &foreign)
+    contacts::insert(&mut conn, &encryption(), &foreign, None)
         .await
         .unwrap();
     drop(conn);

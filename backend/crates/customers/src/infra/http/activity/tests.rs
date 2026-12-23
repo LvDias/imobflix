@@ -38,6 +38,8 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
             name: name.to_string(),
             is_owner: false,
             is_active: true,
+            is_in_agency: false,
+            sees_all_customers: true,
         };
         members = members.with(person.workspace_id(), member);
     }

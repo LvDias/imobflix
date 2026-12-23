@@ -71,6 +71,7 @@ impl Scene {
         let parties: Vec<PartyDetail> = people
             .iter()
             .map(|(role, identity)| PartyDetail {
+                has_full_access: true,
                 party: DealParty {
                     contact_id: Uuid::now_v7(),
                     role: *role,

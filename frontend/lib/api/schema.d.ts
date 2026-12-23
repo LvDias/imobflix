@@ -2730,6 +2730,11 @@ export interface components {
         ChangePhoneBody: {
             phone?: string;
         };
+        ChangedDataDto: {
+            block: components["schemas"]["DataBlockDto"];
+            /** Format: date-time */
+            changed_at: string;
+        };
         ChangedTransferSideBody: {
             /** Format: uuid */
             account: string | null;
@@ -2883,6 +2888,8 @@ export interface components {
             number: number;
             situation: components["schemas"]["LineSituationDto"];
         };
+        /** @enum {string} */
+        ChosenOwnershipDto: "me" | "agency";
         /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing */
         CloseDealBody: {
             /** Format: date */
@@ -3099,6 +3106,7 @@ export interface components {
             name: string;
             notes?: string | null;
             number?: string | null;
+            origin?: components["schemas"]["ContactOriginDto"] | null;
             profession?: string | null;
             profiles: components["schemas"]["ContactProfileDto"][];
             rg?: components["schemas"]["MaskedRgDto"] | null;
@@ -3119,6 +3127,7 @@ export interface components {
             deals: components["schemas"]["ExportedDto_ExportedDealDto"][];
             files: components["schemas"]["ExportedDto_ContactDocumentDto"][];
             follow_ups: components["schemas"]["ExportedDto_ExportedFollowUpDto"][];
+            kept_values?: components["schemas"]["KeptValueDto"][];
             labels: components["schemas"]["ExportedDto_LabelTagDto"][];
             leads: components["schemas"]["ExportedDto_LeadDto"][];
             merged_contacts: components["schemas"]["ExportedContactDto"][];
@@ -3147,6 +3156,15 @@ export interface components {
             email?: string | null;
             name: string;
             whatsapp: string;
+        };
+        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value */
+        ContactOriginDto: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            changed_by_others: components["schemas"]["ChangedDataDto"][];
+            /** Format: uuid */
+            owner_id?: string | null;
+            ownership: components["schemas"]["OwnershipDto"];
         };
         /** @enum {string} */
         ContactProfileDto: "buyer" | "seller" | "investor";
@@ -3180,6 +3198,7 @@ export interface components {
             contact_id?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;
             name?: string | null;
+            ownership?: components["schemas"]["ChosenOwnershipDto"] | null;
             property_title?: string | null;
             source?: components["schemas"]["LeadSourceDto"] | null;
             /** Format: uuid */
@@ -3264,6 +3283,8 @@ export interface components {
             permissions: string[];
             role: string;
         };
+        /** @enum {string} */
+        DataBlockDto: "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DealCardDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             checklist: components["schemas"]["ChecklistCountDto"];
@@ -3352,6 +3373,7 @@ export interface components {
             role: components["schemas"]["PartyRoleDto"];
         };
         DealPartyDto: {
+            access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
             contact_id: string;
             is_main: boolean;
@@ -3788,6 +3810,13 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
+        /** @description A value that another person of the agency changed and is still kept */
+        KeptValueDto: {
+            block: components["schemas"]["DataBlockDto"];
+            /** Format: date-time */
+            changed_at: string;
+            value: unknown;
+        };
         /** @enum {string} */
         LabelColorDto: "gray" | "red" | "orange" | "mustard" | "green" | "blue" | "purple" | "pink";
         LabelDto: {
@@ -4041,7 +4070,7 @@ export interface components {
             name: string;
         };
         /** @enum {string} */
-        MissingPartyFieldDto: "document" | "rg" | "address";
+        MissingPartyFieldDto: "document" | "rg" | "address" | "restricted";
         /** @enum {string} */
         MissingTargetDto: "no_complete_month" | "no_recent_expense";
         MissingToCloseDto: {
@@ -4122,6 +4151,8 @@ export interface components {
             name: string;
             role: components["schemas"]["RoleDto"];
         };
+        /** @enum {string} */
+        OwnershipDto: "broker" | "agency";
         PageMeta: {
             /** Format: int32 */
             page: number;
@@ -4134,6 +4165,11 @@ export interface components {
             counterpart: components["schemas"]["EntryToPairBody"];
             entry: components["schemas"]["EntryToPairBody"];
         };
+        /**
+         * @description Only in an agency. deal: this person sees the customer only through this deal
+         * @enum {string}
+         */
+        PartyAccessDto: "full" | "deal";
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
         /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense */
@@ -4449,7 +4485,7 @@ export interface components {
             position?: number | null;
             text: string;
         };
-        /** @description Only name and whatsapp are required. document, rg and rg_issuer need customer:document */
+        /** @description Only name and whatsapp are required, and ownership in an agency, where it says who brought the customer. document, rg and rg_issuer need customer:document */
         RegisterContactBody: {
             /** Format: date */
             birth_date?: string | null;
@@ -4466,6 +4502,7 @@ export interface components {
             name: string;
             notes?: string | null;
             number?: string | null;
+            ownership?: components["schemas"]["ChosenOwnershipDto"] | null;
             profession?: string | null;
             profiles?: components["schemas"]["ContactProfileDto"][] | null;
             rg?: string | null;
@@ -6082,6 +6119,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description refused: sent by who brought the customer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     revealContactDocument: {
@@ -6245,7 +6291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, or a document that is in another contact (field document) */
+            /** @description Invalid field, or a document that is in another contact (field document). Field ownership: missing in an agency, or sent in an individual account */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6566,7 +6612,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved it first */
+            /** @description Someone else saved it first; or refused: empties what who brought the customer filled */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6937,7 +6983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description One of them changed meanwhile: compare again */
+            /** @description One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled */
             409: {
                 headers: {
                     [name: string]: unknown;

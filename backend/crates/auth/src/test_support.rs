@@ -254,6 +254,7 @@ fn store_with<const N: usize>(
         let user = user(&format!("{}@example.com", role.as_str()), true);
         let member = Member::new(MemberData {
             workspace_id: workspace.id(),
+            workspace_kind: kind,
             user_id: user.id(),
             role,
             finance_granted: false,

@@ -2,10 +2,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
+use crate::enterprise::entities::DataBlock;
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, MissingDealField, MissingPartyField, PartyRole, PropertyUse,
-    RecordKind, StageKind,
+    LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
+    PropertyUse, RecordKind, StageKind,
 };
 
 macro_rules! option_dtos {
@@ -37,6 +38,8 @@ macro_rules! option_dtos {
 }
 
 option_dtos! {
+    OwnershipDto = Ownership { Broker, Agency }
+    DataBlockDto = DataBlock { Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }
     ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
     MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }
@@ -53,7 +56,23 @@ option_dtos! {
     RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
     MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
-    MissingPartyFieldDto = MissingPartyField { Document, Rg, Address }
+    MissingPartyFieldDto = MissingPartyField { Document, Rg, Address, Restricted }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChosenOwnershipDto {
+    Me,
+    Agency,
+}
+
+impl From<ChosenOwnershipDto> for Ownership {
+    fn from(chosen: ChosenOwnershipDto) -> Self {
+        match chosen {
+            ChosenOwnershipDto::Me => Self::Broker,
+            ChosenOwnershipDto::Agency => Self::Agency,
+        }
+    }
 }
 
 time::serde::format_description!(pub iso_date, Date, "[year]-[month]-[day]");

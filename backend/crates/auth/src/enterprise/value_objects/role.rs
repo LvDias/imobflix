@@ -1,5 +1,7 @@
 use shared_kernel::UseCaseError;
 
+use super::WorkspaceKind;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Owner,
@@ -37,6 +39,13 @@ impl Role {
 
     pub fn accepts_finance_grant(self) -> bool {
         matches!(self, Role::Admin | Role::Broker)
+    }
+
+    pub fn sees_all_customers(self, kind: WorkspaceKind) -> bool {
+        match kind {
+            WorkspaceKind::Individual => self != Role::Finance,
+            WorkspaceKind::Agency => matches!(self, Role::Owner | Role::Admin),
+        }
     }
 
     pub fn permissions(self) -> &'static [&'static str] {

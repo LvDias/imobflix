@@ -57,7 +57,7 @@ impl RevealContactDocumentUseCase {
             .reserve(&[(OPENINGS_PER_PERSON, &person)])
             .await?;
         let repository = self.contact_document_repository.as_ref();
-        let document = find(repository, actor.workspace_id(), request.id).await?;
+        let document = find(repository, actor.into(), request.id).await?;
         let url = self
             .storage
             .presigned_get(actor.workspace_id(), document.storage_key(), URL_LIFETIME)

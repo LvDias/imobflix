@@ -4,7 +4,9 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::scope::{sees_contact, sees_deal};
 use super::{activities, contacts, stored};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, Closing, Deal, DealData, DealEnding, DealParty,
     HistoryChange, Property,
@@ -123,6 +125,7 @@ impl From<&DealData> for ClosingColumns {
 }
 
 pub struct DealUpdate<'a> {
+    pub scope: Scope,
     pub before: &'a Deal,
     pub after: &'a Deal,
     pub outcome: Option<HistoryChange>,
@@ -142,11 +145,19 @@ const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.posi
 
 pub async fn find(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<Option<Deal>, UseCaseError> {
-    let sql = format!("{SELECT} AND d.deleted_at IS NULL");
-    fetch(conn, sql, workspace_id, id).await
+    let sees = sees_deal("d", 3);
+    let sql = format!("{SELECT} AND d.deleted_at IS NULL AND {sees}");
+    sqlx::query_as::<_, DealRow>(sqlx::AssertSqlSafe(sql))
+        .bind(scope.workspace_id())
+        .bind(id)
+        .bind(scope.only_user())
+        .fetch_optional(conn)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
 }
 
 pub async fn find_even_removed(
@@ -154,16 +165,7 @@ pub async fn find_even_removed(
     workspace_id: Uuid,
     id: Uuid,
 ) -> Result<Option<Deal>, UseCaseError> {
-    fetch(conn, SELECT.into(), workspace_id, id).await
-}
-
-async fn fetch(
-    conn: &mut PgConnection,
-    sql: String,
-    workspace_id: Uuid,
-    id: Uuid,
-) -> Result<Option<Deal>, UseCaseError> {
-    sqlx::query_as::<_, DealRow>(sqlx::AssertSqlSafe(sql))
+    sqlx::query_as::<_, DealRow>(SELECT)
         .bind(workspace_id)
         .bind(id)
         .fetch_optional(conn)
@@ -172,21 +174,49 @@ async fn fetch(
         .transpose()
 }
 
-pub async fn hold(
+pub async fn refuse_leaving_own_customer(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
+    scope: Scope,
+    after: &Deal,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT 1 FROM customers.deals \
-         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE",
-    )
-    .bind(workspace_id)
+    let Some(member_id) = scope
+        .only_member()
+        .filter(|_| after.data().assignees.is_empty())
+    else {
+        return Ok(());
+    };
+    let contact_ids: Vec<Uuid> = after.data().parties.iter().map(|p| p.contact_id).collect();
+    let sees = sees_contact("contacts", 3);
+    let is_own: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND {sees})"
+    )))
+    .bind(scope.workspace_id())
+    .bind(contact_ids)
+    .bind(member_id)
+    .fetch_one(conn)
+    .await?;
+    if is_own {
+        return Err(UseCaseError::Refused(
+            "Este negócio é de um cliente seu. Escolha outra pessoa antes de sair.".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn hold(conn: &mut PgConnection, scope: Scope, id: Uuid) -> Result<(), UseCaseError> {
+    let sees = sees_deal("d", 3);
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM customers.deals d \
+         WHERE d.workspace_id = $1 AND d.id = $2 AND d.deleted_at IS NULL AND {sees} FOR SHARE"
+    )))
+    .bind(scope.workspace_id())
     .bind(id)
+    .bind(scope.only_user())
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(UseCaseError::NotFound("deal"))?;
-    refuse_erased(conn, workspace_id, id).await
+    refuse_erased(conn, scope.workspace_id(), id).await
 }
 
 pub async fn refuse_erased(
@@ -213,12 +243,13 @@ pub async fn refuse_erased(
 
 pub async fn insert(
     conn: &mut PgConnection,
+    scope: Scope,
     deal: &Deal,
     author_id: Option<Uuid>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let data = deal.data();
-    contacts::hold(conn, deal.workspace_id(), &contact_ids(&data.parties)).await?;
+    contacts::hold(conn, scope, &contact_ids(&data.parties)).await?;
     hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
     let columns = ClosingColumns::from(data);
     sqlx::query(
@@ -264,6 +295,7 @@ pub async fn update(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let DealUpdate {
+        scope,
         before,
         after,
         outcome,
@@ -273,7 +305,7 @@ pub async fn update(
     let parties_changed = before.data().parties != data.parties;
     if parties_changed {
         let [old, new] = [before.data(), data].map(|data| contact_ids(&data.parties));
-        contacts::hold_parties(conn, workspace_id, &old, &new).await?;
+        contacts::hold_parties(conn, scope, &old, &new).await?;
     }
     if before.data().stage_id != data.stage_id {
         let from = stage_name(conn, workspace_id, before.data().stage_id).await?;
@@ -532,6 +564,7 @@ mod tests {
         author_id: Option<Uuid>,
     ) -> Result<(), UseCaseError> {
         let change = DealUpdate {
+            scope: Scope::everything_in(before.workspace_id()),
             before,
             after,
             outcome,
@@ -589,6 +622,7 @@ mod tests {
 
         let mut tx = pool.begin().await.unwrap();
         let change = DealUpdate {
+            scope: Scope::everything_in(created.workspace_id()),
             before: &created,
             after: &moved,
             outcome: None,
@@ -603,7 +637,9 @@ mod tests {
         save(&pool, &created, &moved, None, author).await.unwrap();
 
         let mut conn = pool.acquire().await.unwrap();
-        let found = find(&mut conn, workspace_id, created.id()).await.unwrap();
+        let found = find(&mut conn, Scope::everything_in(workspace_id), created.id())
+            .await
+            .unwrap();
         assert!(found == Some(moved.clone()));
         let activities = activities_of_deal(&pool, workspace_id, created.id()).await;
         assert!(
@@ -701,15 +737,37 @@ mod tests {
             assert_eq!(error.status().as_u16(), 404);
             let created = Deal::new(workspace_id, data).unwrap();
             let mut tx = pool.begin().await.unwrap();
-            let error = insert(&mut tx, &created, None, clock::now()).await;
+            let error = insert(
+                &mut tx,
+                Scope::everything_in(created.workspace_id()),
+                &created,
+                None,
+                clock::now(),
+            )
+            .await;
             assert_eq!(error.unwrap_err().status().as_u16(), 404);
         }
 
         let mut conn = pool.acquire().await.unwrap();
-        assert!(find(&mut conn, other, deal.id()).await.unwrap().is_none());
-        assert!(hold(&mut conn, other, deal.id()).await.is_err());
-        assert!(hold(&mut conn, workspace_id, deal.id()).await.is_ok());
-        let found = find(&mut conn, workspace_id, deal.id()).await.unwrap();
+        assert!(
+            find(&mut conn, Scope::everything_in(other), deal.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            hold(&mut conn, Scope::everything_in(other), deal.id())
+                .await
+                .is_err()
+        );
+        assert!(
+            hold(&mut conn, Scope::everything_in(workspace_id), deal.id())
+                .await
+                .is_ok()
+        );
+        let found = find(&mut conn, Scope::everything_in(workspace_id), deal.id())
+            .await
+            .unwrap();
         assert!(found == Some(first));
     }
 
@@ -729,7 +787,14 @@ mod tests {
             let pool = pool.clone();
             async move {
                 let mut tx = pool.begin().await.unwrap();
-                insert(&mut tx, &deal, None, clock::now()).await
+                insert(
+                    &mut tx,
+                    Scope::everything_in(deal.workspace_id()),
+                    &deal,
+                    None,
+                    clock::now(),
+                )
+                .await
             }
         });
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -765,6 +830,7 @@ mod tests {
             async move {
                 let mut tx = pool.begin().await.unwrap();
                 let change = DealUpdate {
+                    scope: Scope::everything_in(deal.workspace_id()),
                     before: &deal,
                     after: &valued,
                     outcome: None,

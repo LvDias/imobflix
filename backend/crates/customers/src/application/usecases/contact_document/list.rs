@@ -34,7 +34,7 @@ impl ListContactDocumentsUseCase {
 
         let data = self
             .contact_document_repository
-            .list(actor.workspace_id(), request.owner)
+            .list(actor.into(), request.owner)
             .await?;
 
         Ok(ListContactDocumentsResponse { data })

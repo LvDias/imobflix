@@ -186,6 +186,7 @@ async fn register_contact_document(
         (status = 200, description = "Removed for good", body = ContactDocumentResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without customer:document, or no workspace yet", body = ErrorBody),
+        (status = 409, description = "refused: sent by who brought the customer", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
     )
 )]

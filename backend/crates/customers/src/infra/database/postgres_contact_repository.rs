@@ -6,13 +6,17 @@ use sqlx::{PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
 
-use super::{contacts, stored};
+use super::scope::sees_contact;
+use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
     ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
-use crate::enterprise::value_objects::{ContactProfile, ContactType, Email, LeadSource, WhatsApp};
+use crate::enterprise::value_objects::{
+    ContactProfile, ContactType, Email, LeadSource, Origin, WhatsApp,
+};
 
 pub struct PostgresContactRepository {
     pool: PgPool,
@@ -78,7 +82,10 @@ struct BirthdayRow {
     birthday: Date,
 }
 
-const FILTERED: &str = "FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \
+fn filtered() -> String {
+    let sees = sees_contact("c", 10);
+    format!(
+        "FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \
      AND ($2::text IS NULL OR strpos(c.name_key, (SELECT customers.search_key($2))) > 0 \
           OR strpos(lower(c.email), lower($2)) > 0 OR strpos(c.whatsapp, $3) > 0) \
      AND (NOT $4 OR c.document = $5 OR c.whatsapp = $6) \
@@ -89,16 +96,23 @@ const FILTERED: &str = "FROM customers.contacts c WHERE c.workspace_id = $1 AND 
           AND l.deleted_at IS NULL)) \
      AND ($9::text IS NULL OR c.source = $9 OR EXISTS (SELECT 1 FROM customers.leads d \
           WHERE d.workspace_id = c.workspace_id AND d.contact_id = c.id AND d.source = $9 \
-          AND d.deleted_at IS NULL))";
+          AND d.deleted_at IS NULL)) AND {sees}"
+    )
+}
 
-const BIRTHDAYS: &str = "FROM (SELECT id, name, name_key, whatsapp, birth_date, \
+fn birthdays() -> String {
+    let sees = sees_contact("c", 4);
+    format!(
+        "FROM (SELECT id, name, name_key, whatsapp, birth_date, \
      CASE WHEN this_year >= $2 THEN this_year ELSE next_year END AS birthday \
      FROM (SELECT *, \
            (birth_date + make_interval(years => (extract(year FROM $2) - extract(year FROM birth_date))::int))::date AS this_year, \
            (birth_date + make_interval(years => (extract(year FROM $2) - extract(year FROM birth_date))::int + 1))::date AS next_year \
-           FROM customers.contacts \
-           WHERE workspace_id = $1 AND deleted_at IS NULL AND contact_type = 'person' AND birth_date IS NOT NULL) y) b \
-     WHERE birthday <= $3 AND birthday > birth_date";
+           FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \
+           AND c.contact_type = 'person' AND c.birth_date IS NOT NULL AND {sees}) y) b \
+     WHERE birthday <= $3 AND birthday > birth_date"
+    )
+}
 
 fn phone_digits(text: &str) -> Option<String> {
     let phone = text
@@ -135,29 +149,31 @@ async fn labels_of(
 
 #[async_trait]
 impl ContactRepository for PostgresContactRepository {
-    async fn register(&self, contact: &Contact, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn register(
+        &self,
+        contact: &Contact,
+        origin: Option<Origin>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        contacts::insert(&mut tx, &self.encryption, contact).await?;
+        contacts::insert(&mut tx, &self.encryption, contact, origin).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactRecord>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactRecord>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let Some(contact) = contacts::find(&mut conn, &self.encryption, workspace_id, id).await?
-        else {
+        let Some(contact) = contacts::find(&mut conn, &self.encryption, scope, id).await? else {
             return Ok(None);
         };
-        let labels = labels_of(&mut conn, workspace_id, &[id])
+        let labels = labels_of(&mut conn, scope.workspace_id(), &[id])
             .await?
             .remove(&id)
             .unwrap_or_default();
+        let origin = data_facts::origin_of(&mut conn, scope, id).await?;
         Ok(Some(ContactRecord {
+            origin,
             contact,
             labels,
             anonymized_on: None,
@@ -166,45 +182,44 @@ impl ContactRepository for PostgresContactRepository {
 
     async fn find_anonymized(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Option<ContactRecord>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let found =
-            contacts::find_anonymized(&mut conn, &self.encryption, workspace_id, id).await?;
+        let found = contacts::find_anonymized(&mut conn, &self.encryption, scope, id).await?;
         Ok(found.map(|(contact, anonymized_at)| ContactRecord {
             contact,
             labels: Vec::new(),
+            origin: None,
             anonymized_on: Some(clock::business_date(anonymized_at)),
         }))
     }
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Contact,
         after: &Contact,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        contacts::update(&mut tx, &self.encryption, before, after).await?;
+        contacts::update(&mut tx, &self.encryption, scope, before, after).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
-        sqlx::query(
+        let sees = sees_contact("contacts", 3);
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT 1 FROM customers.contacts \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
-        )
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND {sees} FOR UPDATE"
+        )))
         .bind(workspace_id)
         .bind(id)
+        .bind(scope.only_member())
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
@@ -237,10 +252,11 @@ impl ContactRepository for PostgresContactRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &ContactFilter,
         page: PageRequest,
     ) -> Result<(Vec<ContactSummary>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let (text, document, whatsapp) = match &filter.term {
             Some(ContactTerm::Text(text)) => (Some(text.as_str()), None, None),
             Some(ContactTerm::Identity { document, whatsapp }) => (
@@ -254,10 +270,11 @@ impl ContactRepository for PostgresContactRepository {
         let digits = text.and_then(phone_digits);
         let profile = filter.profile.map(ContactProfile::as_str);
         let source = filter.source.map(LeadSource::as_str);
+        let filtered = filtered();
         let mut conn = self.pool.acquire().await?;
 
         let total: i64 =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {FILTERED}")))
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {filtered}")))
                 .bind(workspace_id)
                 .bind(text)
                 .bind(&digits)
@@ -267,11 +284,12 @@ impl ContactRepository for PostgresContactRepository {
                 .bind(profile)
                 .bind(filter.label_id)
                 .bind(source)
+                .bind(scope.only_member())
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.id, c.contact_type, c.name, c.whatsapp, c.email, c.profiles, c.first_contact_on \
-             {FILTERED} ORDER BY c.name_key, c.id LIMIT $10 OFFSET $11"
+             {filtered} ORDER BY c.name_key, c.id LIMIT $11 OFFSET $12"
         )))
         .bind(workspace_id)
         .bind(text)
@@ -282,6 +300,7 @@ impl ContactRepository for PostgresContactRepository {
         .bind(profile)
         .bind(filter.label_id)
         .bind(source)
+        .bind(scope.only_member())
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -301,24 +320,27 @@ impl ContactRepository for PostgresContactRepository {
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         name: &str,
         whatsapp: &WhatsApp,
         email: Option<&Email>,
     ) -> Result<Vec<ContactMatch>, UseCaseError> {
-        let rows: Vec<MatchRow> = sqlx::query_as(
+        let workspace_id = scope.workspace_id();
+        let sees = sees_contact("contacts", 6);
+        let rows: Vec<MatchRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT id, name, whatsapp, email, whatsapp = $2 AS same_whatsapp, \
              coalesce(lower(email) = lower($3), false) AS same_email, \
              name_key = (SELECT customers.search_key($4)) AS same_name \
-             FROM customers.contacts WHERE workspace_id = $1 AND deleted_at IS NULL \
+             FROM customers.contacts WHERE workspace_id = $1 AND deleted_at IS NULL AND {sees} \
              AND (whatsapp = $2 OR lower(email) = lower($3) OR name_key = (SELECT customers.search_key($4))) \
-             ORDER BY same_whatsapp DESC, same_email DESC, same_name DESC, name_key, id LIMIT $5",
-        )
+             ORDER BY same_whatsapp DESC, same_email DESC, same_name DESC, name_key, id LIMIT $5"
+        )))
         .bind(workspace_id)
         .bind(whatsapp.as_e164())
         .bind(email.map(Email::address))
         .bind(name)
         .bind(MATCH_LIMIT as i64)
+        .bind(scope.only_member())
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
@@ -337,26 +359,30 @@ impl ContactRepository for PostgresContactRepository {
 
     async fn list_birthdays(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         from: Date,
         to: Date,
         page: PageRequest,
     ) -> Result<(Vec<BirthdayContact>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let birthdays = birthdays();
         let mut conn = self.pool.acquire().await?;
         let total: i64 =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {BIRTHDAYS}")))
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {birthdays}")))
                 .bind(workspace_id)
                 .bind(from)
                 .bind(to)
+                .bind(scope.only_member())
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<BirthdayRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT id, name, whatsapp, birth_date, birthday {BIRTHDAYS} \
-             ORDER BY birthday, name_key, id LIMIT $4 OFFSET $5"
+            "SELECT id, name, whatsapp, birth_date, birthday {birthdays} \
+             ORDER BY birthday, name_key, id LIMIT $5 OFFSET $6"
         )))
         .bind(workspace_id)
         .bind(from)
         .bind(to)
+        .bind(scope.only_member())
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -422,7 +448,7 @@ mod tests {
     async fn insert(pool: &PgPool, workspace_id: Uuid, data: ContactData) -> Contact {
         let contact = Contact::new(workspace_id, data, clock::now()).unwrap();
         let mut conn = pool.acquire().await.unwrap();
-        contacts::insert(&mut conn, &encryption(), &contact)
+        contacts::insert(&mut conn, &encryption(), &contact, None)
             .await
             .unwrap();
         contact
@@ -470,7 +496,11 @@ mod tests {
         filter: ContactFilter,
     ) -> Vec<String> {
         let (found, total) = repository
-            .list(workspace_id, &filter, PageRequest::default())
+            .list(
+                Scope::everything_in(workspace_id),
+                &filter,
+                PageRequest::default(),
+            )
             .await
             .unwrap();
         assert_eq!(total, found.len() as u64);
@@ -548,14 +578,28 @@ mod tests {
             assert_eq!(names(&repository, ana, filter).await.len(), expected);
         }
 
-        let record = repository.find(ana, joao.id()).await.unwrap().unwrap();
+        let record = repository
+            .find(Scope::everything_in(ana), joao.id())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(record.labels[0].name, "Vip");
-        assert!(repository.find(bia, joao.id()).await.unwrap().is_none());
+        assert!(
+            repository
+                .find(Scope::everything_in(bia), joao.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
         sqlx::query("UPDATE customers.labels SET deleted_at = now()")
             .execute(&pool)
             .await
             .unwrap();
-        let record = repository.find(ana, joao.id()).await.unwrap().unwrap();
+        let record = repository
+            .find(Scope::everything_in(ana), joao.id())
+            .await
+            .unwrap()
+            .unwrap();
         assert!(record.labels.is_empty());
         assert!(
             names(&repository, ana, by(None, Some(vip), None))
@@ -565,13 +609,17 @@ mod tests {
 
         let second = PageRequest::new(Some(2), Some(1)).unwrap();
         let (page, total) = repository
-            .list(ana, &ContactFilter::default(), second)
+            .list(Scope::everything_in(ana), &ContactFilter::default(), second)
             .await
             .unwrap();
         assert_eq!((page.len(), total), (1, 2));
         assert_eq!(page[0].id, joao.id());
         repository
-            .remove(ana, full.id(), audit(&full, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(ana),
+                full.id(),
+                audit(&full, AuditAction::Deleted),
+            )
             .await
             .unwrap();
         assert!(names(&repository, ana, text("ana")).await.is_empty());
@@ -635,13 +683,22 @@ mod tests {
         insert(&pool, bia, named("José Inventado", "62900000030")).await;
         let removed = insert(&pool, ana, named("José Inventado", "62900000030")).await;
         repository
-            .remove(ana, removed.id(), audit(&removed, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(ana),
+                removed.id(),
+                audit(&removed, AuditAction::Deleted),
+            )
             .await
             .unwrap();
         let whatsapp = WhatsApp::parse("62900000030").unwrap();
 
         let found = repository
-            .list_matches(ana, "JOSE  INVENTADO", &whatsapp, Some(&email))
+            .list_matches(
+                Scope::everything_in(ana),
+                "JOSE  INVENTADO",
+                &whatsapp,
+                Some(&email),
+            )
             .await
             .unwrap();
 
@@ -655,7 +712,12 @@ mod tests {
             [(true, false, false), (false, true, false), name, name, name]
         );
         let nobody = repository
-            .list_matches(ana, "Outra", &WhatsApp::parse("62900000099").unwrap(), None)
+            .list_matches(
+                Scope::everything_in(ana),
+                "Outra",
+                &WhatsApp::parse("62900000099").unwrap(),
+                None,
+            )
             .await
             .unwrap();
         assert!(nobody.is_empty());
@@ -672,7 +734,7 @@ mod tests {
         let remove = async |workspace_id: Uuid, contact: &Contact| {
             let audit = audit(contact, AuditAction::Deleted);
             repository
-                .remove(workspace_id, contact.id(), audit)
+                .remove(Scope::everything_in(workspace_id), contact.id(), audit)
                 .await
                 .map_err(|error| (error.status().as_u16(), error.body().error.message))
         };
@@ -706,13 +768,17 @@ mod tests {
         let ana = Uuid::now_v7();
         let contact = insert_contact(&pool, ana, "Ana Inventada").await;
         let mut attaching = pool.begin().await.unwrap();
-        contacts::hold(&mut attaching, ana, &[contact.id()])
+        contacts::hold(&mut attaching, Scope::everything_in(ana), &[contact.id()])
             .await
             .unwrap();
 
         let event = audit(&contact, AuditAction::Deleted);
         let id = contact.id();
-        let removal = tokio::spawn(async move { repository.remove(ana, id, event).await });
+        let removal = tokio::spawn(async move {
+            repository
+                .remove(Scope::everything_in(ana), id, event)
+                .await
+        });
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(!removal.is_finished());
         insert_document(&pool, &contact).await;
@@ -737,7 +803,14 @@ mod tests {
                     let data = named(&format!("Versão {index}"), "62900000001");
                     let after = before.updated(data, clock::now()).unwrap();
                     let audit = audit(&after, AuditAction::Updated);
-                    repository.update(&before, &after, audit).await
+                    repository
+                        .update(
+                            Scope::everything_in(before.workspace_id()),
+                            &before,
+                            &after,
+                            audit,
+                        )
+                        .await
                 })
             })
             .collect();
@@ -757,13 +830,18 @@ mod tests {
 
         let repository = repository(&pool).await;
         insert(&pool, ana, full_contact_data()).await;
-        let current = repository.find(ana, before.id()).await.unwrap().unwrap();
+        let current = repository
+            .find(Scope::everything_in(ana), before.id())
+            .await
+            .unwrap()
+            .unwrap();
         let taken = current
             .contact
             .updated(full_contact_data(), clock::now())
             .unwrap();
         let refused = repository
             .update(
+                Scope::everything_in(current.contact.workspace_id()),
                 &current.contact,
                 &taken,
                 audit(&taken, AuditAction::Updated),
@@ -798,7 +876,7 @@ mod tests {
         insert(&pool, bia, born("De Fora", date!(1990 - 12 - 22))).await;
         let list = async |from: Date, to: Date| -> Vec<(String, Date)> {
             let (found, total) = repository
-                .list_birthdays(ana, from, to, PageRequest::default())
+                .list_birthdays(Scope::everything_in(ana), from, to, PageRequest::default())
                 .await
                 .unwrap();
             assert_eq!(total, found.len() as u64);

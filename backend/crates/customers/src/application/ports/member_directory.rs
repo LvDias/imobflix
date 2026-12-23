@@ -9,6 +9,8 @@ pub struct Member {
     pub name: String,
     pub is_owner: bool,
     pub is_active: bool,
+    pub is_in_agency: bool,
+    pub sees_all_customers: bool,
 }
 
 #[async_trait]

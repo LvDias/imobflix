@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{MemberProfile, MemberRepository};
 use crate::enterprise::entities::{Member, MemberData};
 use crate::enterprise::value_objects::{Email, Role};
+use crate::infra::database::workspace_kind;
 
 pub struct PostgresMemberRepository {
     pool: PgPool,
@@ -22,6 +23,7 @@ struct ProfileRow {
     id: Uuid,
     workspace_id: Uuid,
     user_id: Uuid,
+    kind: String,
     role: String,
     finance_granted: bool,
     name: String,
@@ -38,6 +40,7 @@ impl TryFrom<ProfileRow> for MemberProfile {
                 row.id,
                 MemberData {
                     workspace_id: row.workspace_id,
+                    workspace_kind: workspace_kind(&row.kind)?,
                     user_id: row.user_id,
                     role: Role::parse(&row.role)?,
                     finance_granted: row.finance_granted,
@@ -57,7 +60,7 @@ impl MemberRepository for PostgresMemberRepository {
         id: Uuid,
     ) -> Result<Option<MemberProfile>, UseCaseError> {
         sqlx::query_as::<_, ProfileRow>(
-            "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
              FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
              WHERE m.workspace_id = $1 AND m.id = $2 AND m.deleted_at IS NULL",
         )
@@ -81,7 +84,7 @@ impl MemberRepository for PostgresMemberRepository {
         .fetch_one(&self.pool)
         .await?;
         let members = sqlx::query_as::<_, ProfileRow>(
-            "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
              FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
              WHERE m.workspace_id = $1 AND m.deleted_at IS NULL \
              ORDER BY m.role = 'owner' DESC, lower(u.name), m.id LIMIT $2 OFFSET $3",
@@ -162,6 +165,7 @@ mod tests {
     use shared_kernel::AUDIT_RECORDED;
 
     use super::*;
+    use crate::enterprise::value_objects::WorkspaceKind;
     use crate::test_support::{insert_member, insert_user, insert_workspace};
 
     #[sqlx::test(migrations = "./migrations")]
@@ -175,6 +179,7 @@ mod tests {
         let member = |workspace_id, role, finance_granted| {
             let data = MemberData {
                 workspace_id,
+                workspace_kind: WorkspaceKind::Individual,
                 user_id: ana,
                 role,
                 finance_granted,

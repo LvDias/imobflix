@@ -52,7 +52,7 @@ impl UpdateLeadUseCase {
 
         let before = self
             .lead_repository
-            .find_by_id(actor.workspace_id(), request.id)
+            .find_by_id(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("lead"))?;
         if before.version() != request.version {

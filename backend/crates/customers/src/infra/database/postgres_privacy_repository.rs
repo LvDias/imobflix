@@ -6,12 +6,14 @@ use uuid::Uuid;
 
 use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_site_lead_repository::consents;
+use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, deals, leads};
+use super::{contacts, data_facts, deals, leads};
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, SharedDeal,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument};
 use crate::enterprise::value_objects::retention;
 
@@ -170,6 +172,9 @@ async fn erase_contact(
         "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \
          WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
+         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -208,13 +213,19 @@ async fn erase_deals(
 
 #[async_trait]
 impl PrivacyRepository for PostgresPrivacyRepository {
-    async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        contacts::find(&mut conn, &self.encryption, workspace_id, id).await
+        contacts::find(&mut conn, &self.encryption, scope, id).await
+    }
+
+    async fn erase_kept_before(&self, limit: OffsetDateTime) -> Result<(), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        data_facts::erase_kept_before(&mut conn, limit).await
     }
 
     async fn merge(&self, merge: ContactMerge<'_>) -> Result<MergeResult, UseCaseError> {
         let ContactMerge {
+            scope,
             before,
             after,
             removed,
@@ -227,8 +238,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let now = clock::now();
         let mut tx = self.pool.begin().await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
+        data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
-            let Some(deal) = deals::find(&mut tx, workspace_id, deal_id).await? else {
+            let Some(deal) =
+                deals::find(&mut tx, Scope::everything_in(workspace_id), deal_id).await?
+            else {
                 continue;
             };
             let Some(merged) = deal.with_merged_contact(kept_id, removed_id)? else {
@@ -258,7 +272,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .bind(now)
         .execute(&mut *tx)
         .await?;
-        contacts::update(&mut tx, &self.encryption, before, after).await?;
+        contacts::update_row(&mut tx, &self.encryption, before, after).await?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -269,15 +283,16 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
     async fn export(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         audit: OutboxEvent,
     ) -> Result<ContactExport, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut tx = self
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
-        let contact = contacts::find(&mut tx, &self.encryption, workspace_id, id)
+        let contact = contacts::find(&mut tx, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let merged_contacts =
@@ -292,15 +307,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_all(&mut *tx)
         .await?;
 
+        let sees = sees_deal("d", 3);
         let takes_part: Vec<(Uuid, String, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT d.id, s.name, {ONLY_PERSON}, d.deleted_at IS NOT NULL FROM customers.deals d \
                  JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
                  JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
-                 WHERE d.workspace_id = $1 AND p.contact_id = $2 ORDER BY d.id"
+                 WHERE d.workspace_id = $1 AND p.contact_id = $2 AND {sees} ORDER BY d.id"
             )))
             .bind(workspace_id)
             .bind(id)
+            .bind(scope.only_user())
             .fetch_all(&mut *tx)
             .await?;
         let mut exported_deals = Vec::new();
@@ -339,27 +356,33 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             });
         }
 
+        let sees = sees_deal_of("t", 4);
         let activities: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.kind, t.deal_id, t.occurred_at, t.body, t.amount_cents, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.activities t \
              WHERE t.workspace_id = $1 AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) \
-             ORDER BY t.occurred_at, t.id"
+             AND {sees} ORDER BY t.occurred_at, t.id"
         )))
         .bind(workspace_id)
         .bind(id)
         .bind(&own_deals)
+        .bind(scope.only_user())
         .fetch_all(&mut *tx)
         .await?;
+        let sees = sees_deal_of("t", 3);
         let follow_ups: Vec<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.action, t.deal_id, t.due_on, t.due_time, t.completed_at, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.follow_ups t \
-             WHERE t.workspace_id = $1 AND t.contact_id = $2 ORDER BY t.due_on, t.due_time, t.id"
+             WHERE t.workspace_id = $1 AND t.contact_id = $2 AND {sees} \
+             ORDER BY t.due_on, t.due_time, t.id"
         )))
         .bind(workspace_id)
         .bind(id)
+        .bind(scope.only_user())
         .fetch_all(&mut *tx)
         .await?;
-        let documents: Vec<DocumentRow> = sqlx::query_as(
+        let sees = sees_deal_of("f", 4);
+        let documents: Vec<DocumentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT f.id, f.workspace_id, f.contact_id, f.deal_id, f.kind, f.file_name, f.storage_key, \
              f.content_type, f.size_bytes, f.created_at, f.deleted_at IS NOT NULL \
              OR (f.contact_id IS NULL AND d.deleted_at IS NOT NULL) AS is_removed \
@@ -367,15 +390,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
              LEFT JOIN customers.deals d ON d.workspace_id = f.workspace_id AND d.id = f.deal_id \
              WHERE f.workspace_id = $1 \
              AND (f.contact_id = $2 OR (f.contact_id IS NULL AND f.deal_id = ANY ($3))) \
-             ORDER BY f.created_at, f.id",
-        )
+             AND {sees} ORDER BY f.created_at, f.id"
+        )))
         .bind(workspace_id)
         .bind(id)
         .bind(&own_deals)
+        .bind(scope.only_user())
         .fetch_all(&mut *tx)
         .await?;
 
         let export = ContactExport {
+            kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
             contact,
             merged_contacts,
             labels: labels
@@ -385,7 +410,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     is_removed,
                 })
                 .collect(),
-            leads: leads::list_even_removed(&mut tx, workspace_id, id).await?,
+            leads: leads::list_even_removed(&mut tx, scope, id).await?,
             consents: consents(&mut tx, workspace_id, id, None).await?,
             deals: exported_deals,
             activities: activities
@@ -431,10 +456,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
     async fn list_shared_deals(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError> {
-        self.find(workspace_id, id)
+        let workspace_id = scope.workspace_id();
+        self.find(scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let deals: Vec<(Uuid, Option<String>, bool)> =
@@ -459,20 +485,23 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
     async fn anonymize(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         typed_name: &str,
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
-        let same_name: bool = sqlx::query_scalar(
+        let sees = sees_contact("contacts", 4);
+        let same_name: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT name_key = customers.search_key($3) FROM customers.contacts \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
-        )
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND {sees} FOR UPDATE"
+        )))
         .bind(workspace_id)
         .bind(id)
         .bind(typed_name)
+        .bind(scope.only_member())
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;

@@ -4,19 +4,29 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::scope::{sees_contact, sees_deal};
 use super::{contacts, deals, stored};
 use crate::application::repositories::traits::{
     ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{ContactDocument, ContactDocumentData};
 use crate::enterprise::value_objects::{DocumentKind, FileType};
 
-const SELECT: &str = "SELECT f.id, f.workspace_id, f.contact_id, d.id AS deal_id, f.kind, f.file_name, \
+fn select() -> String {
+    let (contact, deal) = (sees_contact("c", 3), sees_deal("d", 4));
+    format!(
+        "SELECT f.id, f.workspace_id, f.contact_id, d.id AS deal_id, f.kind, f.file_name, \
      f.storage_key, f.content_type, f.size_bytes, f.created_at FROM customers.contact_documents f \
      LEFT JOIN customers.deals d \
      ON d.workspace_id = f.workspace_id AND d.id = f.deal_id AND d.deleted_at IS NULL \
      WHERE f.workspace_id = $1 AND f.deleted_at IS NULL \
-     AND (f.contact_id IS NOT NULL OR d.id IS NOT NULL)";
+     AND (f.contact_id IS NOT NULL OR d.id IS NOT NULL) \
+     AND CASE WHEN d.id IS NOT NULL THEN {deal} \
+     ELSE EXISTS (SELECT 1 FROM customers.contacts c \
+     WHERE c.workspace_id = f.workspace_id AND c.id = f.contact_id AND {contact}) END"
+    )
+}
 
 pub struct PostgresContactDocumentRepository {
     pool: PgPool,
@@ -69,15 +79,16 @@ impl TryFrom<ContactDocumentRow> for ContactDocument {
 
 async fn hold_room(
     conn: &mut PgConnection,
+    scope: Scope,
     document: &ContactDocument,
 ) -> Result<(), UseCaseError> {
     let workspace_id = document.workspace_id();
     let data = document.data();
     if let Some(contact_id) = data.contact_id {
-        contacts::hold(conn, workspace_id, &[contact_id]).await?;
+        contacts::hold(conn, scope, &[contact_id]).await?;
     }
     if let Some(deal_id) = data.deal_id {
-        deals::hold(conn, workspace_id, deal_id).await?;
+        deals::hold(conn, scope, deal_id).await?;
     }
     if let (Some(contact_id), Some(deal_id)) = (data.contact_id, data.deal_id) {
         let takes_part: bool = sqlx::query_scalar(
@@ -123,27 +134,58 @@ async fn hold_room(
     Ok(())
 }
 
+async fn refuse_file_of_owner(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let is_of_owner: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM customers.contact_documents f \
+         JOIN customers.contacts c ON c.workspace_id = f.workspace_id AND c.owner_member_id = f.sender_member_id \
+         WHERE f.workspace_id = $1 AND f.id = $2 AND f.sender_member_id <> $3 \
+         AND (c.id = f.contact_id OR (f.contact_id IS NULL AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+         WHERE p.workspace_id = f.workspace_id AND p.deal_id = f.deal_id AND p.contact_id = c.id))))",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(member_id)
+    .fetch_one(conn)
+    .await?;
+    if is_of_owner {
+        return Err(UseCaseError::Refused(
+            "Quem trouxe este cliente enviou este arquivo. Só essa pessoa pode remover.".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[async_trait]
 impl ContactDocumentRepository for PostgresContactDocumentRepository {
-    async fn check_room(&self, document: &ContactDocument) -> Result<(), UseCaseError> {
+    async fn check_room(
+        &self,
+        scope: Scope,
+        document: &ContactDocument,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, document).await?;
+        hold_room(&mut tx, scope, document).await?;
         tx.rollback().await?;
         Ok(())
     }
 
     async fn register(
         &self,
+        scope: Scope,
         document: &ContactDocument,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, document).await?;
+        hold_room(&mut tx, scope, document).await?;
         let data = document.data();
         sqlx::query(
             "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, \
-             file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)",
+             file_name, storage_key, content_type, size_bytes, created_at, updated_at, sender_member_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)",
         )
         .bind(document.id())
         .bind(document.workspace_id())
@@ -155,6 +197,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         .bind(data.file_type.as_str())
         .bind(data.size_bytes)
         .bind(data.created_at)
+        .bind(scope.agency_member_id())
         .execute(&mut *tx)
         .await?;
         outbox::publish(&mut tx, &audit).await?;
@@ -162,15 +205,14 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         Ok(())
     }
 
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<ContactDocument>, UseCaseError> {
-        let sql = format!("{SELECT} AND f.id = $2");
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactDocument>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let sql = format!("{} AND f.id = $2", select());
         sqlx::query_as::<_, ContactDocumentRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
             .bind(id)
+            .bind(scope.only_member())
+            .bind(scope.only_user())
             .fetch_optional(&self.pool)
             .await?
             .map(TryInto::try_into)
@@ -179,17 +221,23 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         owner: DocumentOwner,
     ) -> Result<Vec<ContactDocument>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let (filter, id) = match owner {
             DocumentOwner::Contact(id) => ("f.contact_id = $2", id),
             DocumentOwner::Deal(id) => ("d.id = $2", id),
         };
-        let sql = format!("{SELECT} AND {filter} ORDER BY f.created_at DESC, f.id DESC");
+        let sql = format!(
+            "{} AND {filter} ORDER BY f.created_at DESC, f.id DESC",
+            select()
+        );
         sqlx::query_as::<_, ContactDocumentRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
             .bind(id)
+            .bind(scope.only_member())
+            .bind(scope.only_user())
             .fetch_all(&self.pool)
             .await?
             .into_iter()
@@ -197,13 +245,12 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
             .collect()
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
+        if let Some(member_id) = scope.agency_member_id() {
+            refuse_file_of_owner(&mut tx, workspace_id, id, member_id).await?;
+        }
         let removed = sqlx::query(
             "UPDATE customers.contact_documents SET file_name = '', deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
@@ -293,7 +340,13 @@ mod tests {
         document: &ContactDocument,
     ) -> Result<(), (u16, Option<String>)> {
         let event = event(document, AuditAction::Created);
-        let saved = repository.register(document, event).await;
+        let saved = repository
+            .register(
+                Scope::everything_in(document.workspace_id()),
+                document,
+                event,
+            )
+            .await;
         saved.map_err(|error| (error.status().as_u16(), error.body().error.field))
     }
 
@@ -320,24 +373,56 @@ mod tests {
         let of_contact = DocumentOwner::Contact(contact.id());
         let of_deal = DocumentOwner::Deal(deal.id());
 
-        let listed = repository.list(ana, of_contact).await.unwrap();
+        let listed = repository
+            .list(Scope::everything_in(ana), of_contact)
+            .await
+            .unwrap();
         assert_eq!(listed, [shared.clone(), personal.clone()]);
-        let listed = repository.list(ana, of_deal).await.unwrap();
+        let listed = repository
+            .list(Scope::everything_in(ana), of_deal)
+            .await
+            .unwrap();
         assert_eq!(listed, [of_the_deal.clone(), shared.clone()]);
         for owner in [of_contact, of_deal] {
-            assert_eq!(repository.list(bia, owner).await.unwrap(), []);
+            assert_eq!(
+                repository
+                    .list(Scope::everything_in(bia), owner)
+                    .await
+                    .unwrap(),
+                []
+            );
         }
-        assert!(repository.find(bia, shared.id()).await.unwrap().is_none());
+        assert!(
+            repository
+                .find(Scope::everything_in(bia), shared.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
         let foreign = event(&shared, AuditAction::Deleted);
-        let foreign = repository.remove(bia, shared.id(), foreign).await;
+        let foreign = repository
+            .remove(Scope::everything_in(bia), shared.id(), foreign)
+            .await;
         assert!(matches!(foreign, Err(UseCaseError::NotFound(_))));
         assert_eq!(audits(&pool).await, 3);
-        let found = repository.find(ana, shared.id()).await.unwrap();
+        let found = repository
+            .find(Scope::everything_in(ana), shared.id())
+            .await
+            .unwrap();
         assert_eq!(found, Some(shared.clone()));
 
         let removed = event(&shared, AuditAction::Deleted);
-        repository.remove(ana, shared.id(), removed).await.unwrap();
-        assert!(repository.find(ana, shared.id()).await.unwrap().is_none());
+        repository
+            .remove(Scope::everything_in(ana), shared.id(), removed)
+            .await
+            .unwrap();
+        assert!(
+            repository
+                .find(Scope::everything_in(ana), shared.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(audits(&pool).await, 4);
         let name: String =
             sqlx::query_scalar("SELECT file_name FROM customers.contact_documents WHERE id = $1")
@@ -381,8 +466,18 @@ mod tests {
 
         let gone = save(&repository, &document(ana, None, deal_id)).await;
         assert_eq!(gone.unwrap_err().0, 404);
-        assert_eq!(repository.find(ana, of_the_deal.id()).await.unwrap(), None);
-        let kept = repository.find(ana, shared.id()).await.unwrap().unwrap();
+        assert_eq!(
+            repository
+                .find(Scope::everything_in(ana), of_the_deal.id())
+                .await
+                .unwrap(),
+            None
+        );
+        let kept = repository
+            .find(Scope::everything_in(ana), shared.id())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(kept.data().deal_id, None);
     }
 
@@ -413,7 +508,12 @@ mod tests {
 
         assert_eq!(saved, 3);
         let one_more = document(ana, Some(contact.id()), None);
-        assert!(repository.check_room(&one_more).await.is_err());
+        assert!(
+            repository
+                .check_room(Scope::everything_in(one_more.workspace_id()), &one_more)
+                .await
+                .is_err()
+        );
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -449,7 +549,10 @@ mod tests {
         let removed = old(document(ana, in_use[0].data().contact_id, None));
         save(&repository, &removed).await.unwrap();
         let deleted = event(&removed, AuditAction::Deleted);
-        repository.remove(ana, removed.id(), deleted).await.unwrap();
+        repository
+            .remove(Scope::everything_in(ana), removed.id(), deleted)
+            .await
+            .unwrap();
         let never_saved = format!("contact-documents/{}.pdf", old_id());
         let sending_now = format!("contact-documents/{}.pdf", Uuid::now_v7());
         let of_ana_in_bia = in_use[0].storage_key().to_string();

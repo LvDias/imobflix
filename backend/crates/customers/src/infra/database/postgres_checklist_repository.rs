@@ -4,7 +4,9 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::deals;
+use super::scope::sees_deal;
 use crate::application::repositories::traits::ChecklistRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_reached};
 
 pub struct PostgresChecklistRepository {
@@ -42,15 +44,17 @@ impl From<ItemRow> for ChecklistItem {
 
 async fn lock_deal(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     deal_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT 1 FROM customers.deals \
-         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE",
-    )
-    .bind(workspace_id)
+    let sees = sees_deal("d", 3);
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = $2 \
+         AND d.deleted_at IS NULL AND {sees} FOR NO KEY UPDATE"
+    )))
+    .bind(scope.workspace_id())
     .bind(deal_id)
+    .bind(scope.only_user())
     .fetch_optional(conn)
     .await?
     .map(|_| ())
@@ -97,16 +101,19 @@ async fn arrange(
 impl ChecklistRepository for PostgresChecklistRepository {
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         deal_id: Uuid,
     ) -> Result<Option<Vec<ChecklistItem>>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut conn = self.pool.acquire().await?;
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM customers.deals \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)",
-        )
+        let sees = sees_deal("d", 3);
+        let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM customers.deals d \
+             WHERE d.workspace_id = $1 AND d.id = $2 AND d.deleted_at IS NULL AND {sees})"
+        )))
         .bind(workspace_id)
         .bind(deal_id)
+        .bind(scope.only_user())
         .fetch_one(&mut *conn)
         .await?;
         if !exists {
@@ -125,12 +132,13 @@ impl ChecklistRepository for PostgresChecklistRepository {
 
     async fn register(
         &self,
+        scope: Scope,
         item: &ChecklistItem,
         index: Option<usize>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        lock_deal(&mut tx, item.workspace_id(), item.deal_id()).await?;
+        lock_deal(&mut tx, scope, item.deal_id()).await?;
         deals::refuse_erased(&mut tx, item.workspace_id(), item.deal_id()).await?;
         let ids = ids(&mut tx, item.workspace_id(), item.deal_id()).await?;
         if ids.len() >= MAX_CHECKLIST_ITEMS {
@@ -158,13 +166,14 @@ impl ChecklistRepository for PostgresChecklistRepository {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &ChecklistItem,
         after: &ChecklistItem,
         index: Option<usize>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        lock_deal(&mut tx, before.workspace_id(), before.deal_id()).await?;
+        lock_deal(&mut tx, scope, before.deal_id()).await?;
         let updated = sqlx::query(
             "UPDATE customers.deal_checklist_items SET version = $5, text = $6, done = $7, updated_at = now() \
              WHERE workspace_id = $1 AND deal_id = $2 AND id = $3 AND version = $4 AND deleted_at IS NULL",
@@ -190,9 +199,14 @@ impl ChecklistRepository for PostgresChecklistRepository {
         Ok(())
     }
 
-    async fn remove(&self, item: &ChecklistItem, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        scope: Scope,
+        item: &ChecklistItem,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        lock_deal(&mut tx, item.workspace_id(), item.deal_id()).await?;
+        lock_deal(&mut tx, scope, item.deal_id()).await?;
         let removed = sqlx::query(
             "UPDATE customers.deal_checklist_items SET deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND deal_id = $2 AND id = $3 AND deleted_at IS NULL",
@@ -242,7 +256,9 @@ mod tests {
     }
 
     async fn texts(repository: &PostgresChecklistRepository, deal: &Deal) -> Vec<String> {
-        let items = repository.list(deal.workspace_id(), deal.id()).await;
+        let items = repository
+            .list(Scope::everything_in(deal.workspace_id()), deal.id())
+            .await;
         items
             .unwrap()
             .unwrap()
@@ -256,22 +272,58 @@ mod tests {
         let (repository, deal) = scenario(&pool).await;
         let [a, b, c] = ["A", "B", "C"].map(|text| item(&deal, text));
         for (item, index) in [(&b, None), (&c, Some(9)), (&a, Some(0))] {
-            repository.register(item, index, audit(item)).await.unwrap();
+            repository
+                .register(
+                    Scope::everything_in(item.workspace_id()),
+                    item,
+                    index,
+                    audit(item),
+                )
+                .await
+                .unwrap();
         }
         assert_eq!(texts(&repository, &deal).await, ["A", "B", "C"]);
 
-        repository.update(&a, &a, Some(1), audit(&a)).await.unwrap();
+        repository
+            .update(
+                Scope::everything_in(a.workspace_id()),
+                &a,
+                &a,
+                Some(1),
+                audit(&a),
+            )
+            .await
+            .unwrap();
         assert_eq!(texts(&repository, &deal).await, ["B", "A", "C"]);
-        repository.update(&c, &c, Some(0), audit(&c)).await.unwrap();
+        repository
+            .update(
+                Scope::everything_in(c.workspace_id()),
+                &c,
+                &c,
+                Some(0),
+                audit(&c),
+            )
+            .await
+            .unwrap();
         assert_eq!(texts(&repository, &deal).await, ["C", "B", "A"]);
-        repository.remove(&b, audit(&b)).await.unwrap();
+        repository
+            .remove(Scope::everything_in(b.workspace_id()), &b, audit(&b))
+            .await
+            .unwrap();
         let undone = item(&deal, "B de novo");
         repository
-            .register(&undone, Some(1), audit(&undone))
+            .register(
+                Scope::everything_in(undone.workspace_id()),
+                &undone,
+                Some(1),
+                audit(&undone),
+            )
             .await
             .unwrap();
         assert_eq!(texts(&repository, &deal).await, ["C", "B de novo", "A"]);
-        let again = repository.remove(&b, audit(&b)).await;
+        let again = repository
+            .remove(Scope::everything_in(b.workspace_id()), &b, audit(&b))
+            .await;
         assert!(matches!(
             again,
             Err(UseCaseError::NotFound("checklist item"))
@@ -289,14 +341,28 @@ mod tests {
         for number in 0..MAX_CHECKLIST_ITEMS - 2 {
             let item = item(&deal, &number.to_string());
             repository
-                .register(&item, None, audit(&item))
+                .register(
+                    Scope::everything_in(item.workspace_id()),
+                    &item,
+                    None,
+                    audit(&item),
+                )
                 .await
                 .unwrap();
         }
         let requests: Vec<_> = (0..8)
             .map(|_| {
                 let (repository, item) = (repository.clone(), item(&deal, "Novo"));
-                tokio::spawn(async move { repository.register(&item, Some(0), audit(&item)).await })
+                tokio::spawn(async move {
+                    repository
+                        .register(
+                            Scope::everything_in(item.workspace_id()),
+                            &item,
+                            Some(0),
+                            audit(&item),
+                        )
+                        .await
+                })
             })
             .collect();
         let mut stored = 0;
@@ -324,41 +390,87 @@ mod tests {
         let (repository, deal) = scenario(&pool).await;
         let saved = item(&deal, "Matrícula");
         repository
-            .register(&saved, None, audit(&saved))
+            .register(
+                Scope::everything_in(saved.workspace_id()),
+                &saved,
+                None,
+                audit(&saved),
+            )
             .await
             .unwrap();
         let ticked = saved.updated(None, Some(true)).ok().unwrap();
         repository
-            .update(&saved, &ticked, None, audit(&ticked))
+            .update(
+                Scope::everything_in(saved.workspace_id()),
+                &saved,
+                &ticked,
+                None,
+                audit(&ticked),
+            )
             .await
             .unwrap();
         let stale = saved.updated(Some("Outro".into()), None).ok().unwrap();
-        let refused = repository.update(&saved, &stale, None, audit(&stale)).await;
+        let refused = repository
+            .update(
+                Scope::everything_in(saved.workspace_id()),
+                &saved,
+                &stale,
+                None,
+                audit(&stale),
+            )
+            .await;
         assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
 
         let bia = Uuid::now_v7();
         let elsewhere = insert_deal(&pool, &[&insert_contact(&pool, bia, "Bia").await]).await;
-        assert!(repository.list(bia, deal.id()).await.unwrap().is_none());
+        assert!(
+            repository
+                .list(Scope::everything_in(bia), deal.id())
+                .await
+                .unwrap()
+                .is_none()
+        );
         for deal_id in [deal.id(), elsewhere.id()] {
             let foreign =
                 ChecklistItem::restore(saved.id(), bia, deal_id, 2, "Matrícula".into(), true);
             let changed = foreign.updated(None, Some(false)).ok().unwrap();
             let update = repository
-                .update(&foreign, &changed, Some(0), audit(&changed))
+                .update(
+                    Scope::everything_in(foreign.workspace_id()),
+                    &foreign,
+                    &changed,
+                    Some(0),
+                    audit(&changed),
+                )
                 .await;
             assert!(matches!(
                 update,
                 Err(UseCaseError::NotFound("deal") | UseCaseError::Conflict(_))
             ));
-            let removed = repository.remove(&foreign, audit(&foreign)).await;
+            let removed = repository
+                .remove(
+                    Scope::everything_in(foreign.workspace_id()),
+                    &foreign,
+                    audit(&foreign),
+                )
+                .await;
             assert!(matches!(removed, Err(UseCaseError::NotFound(_))));
         }
         let intruder = ChecklistItem::new(bia, deal.id(), "Item".into(), false)
             .ok()
             .unwrap();
-        let entered = repository.register(&intruder, None, audit(&intruder)).await;
+        let entered = repository
+            .register(
+                Scope::everything_in(intruder.workspace_id()),
+                &intruder,
+                None,
+                audit(&intruder),
+            )
+            .await;
         assert!(matches!(entered, Err(UseCaseError::NotFound("deal"))));
-        let kept = repository.list(deal.workspace_id(), deal.id()).await;
+        let kept = repository
+            .list(Scope::everything_in(deal.workspace_id()), deal.id())
+            .await;
         assert!(kept.unwrap().unwrap() == [ticked.clone()]);
 
         sqlx::query("UPDATE customers.deals SET deleted_at = now() WHERE id = $1")
@@ -366,9 +478,17 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let gone = repository.list(deal.workspace_id(), deal.id()).await;
+        let gone = repository
+            .list(Scope::everything_in(deal.workspace_id()), deal.id())
+            .await;
         assert!(gone.unwrap().is_none());
-        let refused = repository.remove(&ticked, audit(&ticked)).await;
+        let refused = repository
+            .remove(
+                Scope::everything_in(ticked.workspace_id()),
+                &ticked,
+                audit(&ticked),
+            )
+            .await;
         assert!(matches!(refused, Err(UseCaseError::NotFound("deal"))));
     }
 }

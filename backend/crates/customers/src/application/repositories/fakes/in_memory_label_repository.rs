@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     AssignmentAudit, LabelRepository, LabelTarget, LabelUsage,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Label, MAX_LABELS, label_limit_reached, label_name_taken};
 
 #[derive(Default)]
@@ -62,7 +63,8 @@ impl InMemoryLabelRepository {
 
 #[async_trait]
 impl LabelRepository for InMemoryLabelRepository {
-    async fn list(&self, workspace_id: Uuid) -> Result<Vec<LabelUsage>, UseCaseError> {
+    async fn list(&self, scope: Scope) -> Result<Vec<LabelUsage>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .of(workspace_id)
             .into_iter()
@@ -123,9 +125,10 @@ impl LabelRepository for InMemoryLabelRepository {
 
     async fn list_of(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: LabelTarget,
     ) -> Result<Option<Vec<Label>>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         if !self
             .targets
             .lock()
@@ -142,7 +145,7 @@ impl LabelRepository for InMemoryLabelRepository {
 
     async fn assign(
         &self,
-        _workspace_id: Uuid,
+        _scope: Scope,
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],

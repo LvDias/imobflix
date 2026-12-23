@@ -8,17 +8,18 @@ use shared_kernel::{Storage, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::ContactDocumentRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::ContactDocument;
 
 pub const PERMISSION: &str = "customer:document";
 
 async fn find(
     repository: &dyn ContactDocumentRepository,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<ContactDocument, UseCaseError> {
     repository
-        .find(workspace_id, id)
+        .find(scope, id)
         .await?
         .ok_or(UseCaseError::NotFound("contact document"))
 }

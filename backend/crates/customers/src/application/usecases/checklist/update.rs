@@ -42,7 +42,7 @@ impl UpdateChecklistItemUseCase {
         let index = index_of(request.position)?;
         let items = self
             .checklist_repository
-            .list(actor.workspace_id(), request.deal_id)
+            .list(actor.into(), request.deal_id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         let (current, before) = items
@@ -59,7 +59,7 @@ impl UpdateChecklistItemUseCase {
             let action = AuditAction::Updated;
             let audit = checklist_item_event(actor, action, Some(before), &after, moved)?;
             self.checklist_repository
-                .update(before, &after, index, audit)
+                .update(actor.into(), before, &after, index, audit)
                 .await?;
         }
 

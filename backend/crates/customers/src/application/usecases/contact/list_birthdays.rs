@@ -35,12 +35,7 @@ impl ListBirthdaysUseCase {
         let today = clock::business_date(clock::now());
         let (data, total) = self
             .contact_repository
-            .list_birthdays(
-                actor.workspace_id(),
-                today,
-                today + DAYS_AHEAD,
-                request.page,
-            )
+            .list_birthdays(actor.into(), today, today + DAYS_AHEAD, request.page)
             .await?;
 
         Ok(ListBirthdaysResponse {

@@ -33,6 +33,7 @@ use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod commissions;
 mod customer_labels;
+mod customer_ownership;
 mod customer_privacy;
 mod site_forms;
 
@@ -1740,6 +1741,8 @@ async fn the_member_directory_keeps_who_left_and_lists_each_person_once(pool: Pg
         name: "Pessoa Inventada".into(),
         is_owner: false,
         is_active: false,
+        is_in_agency: false,
+        sees_all_customers: true,
     };
     assert_eq!(bia_in_ana().await, expected);
 

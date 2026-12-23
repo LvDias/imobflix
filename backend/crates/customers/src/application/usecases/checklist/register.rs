@@ -46,7 +46,7 @@ impl RegisterChecklistItemUseCase {
         )?;
         let audit = checklist_item_event(actor, AuditAction::Created, None, &item, false)?;
         self.checklist_repository
-            .register(&item, index, audit)
+            .register(actor.into(), &item, index, audit)
             .await?;
 
         Ok(RegisterChecklistItemResponse { data: item })

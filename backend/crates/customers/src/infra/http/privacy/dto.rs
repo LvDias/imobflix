@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, SharedDeal,
+    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, KeptValue,
+    SharedDeal,
 };
 use crate::enterprise::entities::{Contact, DealEnding};
 use crate::infra::http::activity::dto::DealLinkDto;
@@ -13,7 +15,7 @@ use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
 use crate::infra::http::options::{
-    ContactProfileDto, ContactTypeDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
+    ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
     MaritalStatusDto, PartyRoleDto, PropertyUseDto, iso_date,
 };
 
@@ -370,6 +372,28 @@ pub struct ContactExportDto {
     activities: Vec<ExportedDto<ExportedActivityDto>>,
     follow_ups: Vec<ExportedDto<ExportedFollowUpDto>>,
     files: Vec<ExportedDto<ContactDocumentDto>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    kept_values: Vec<KeptValueDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A value that another person of the agency changed and is still kept")]
+struct KeptValueDto {
+    block: DataBlockDto,
+    value: Value,
+    #[serde(with = "time::serde::rfc3339")]
+    changed_at: OffsetDateTime,
+}
+
+impl From<KeptValue> for KeptValueDto {
+    fn from(kept: KeptValue) -> Self {
+        Self {
+            block: kept.block.into(),
+            value: kept.value,
+            changed_at: kept.replaced_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -390,6 +414,7 @@ impl From<ContactExport> for ContactExportResponse {
                 deals: exported(export.deals, |deal| ExportedDealDto::new(id, deal)),
                 activities: exported(export.activities, Into::into),
                 follow_ups: exported(export.follow_ups, Into::into),
+                kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files: exported(export.documents, |document| (&document).into()),
             },
         }

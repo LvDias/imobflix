@@ -5,10 +5,13 @@ use sqlx::{PgConnection, Postgres};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::data_facts;
+use super::scope::sees_contact;
 use super::stored;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, Contact, ContactData};
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, Rg, WhatsApp,
+    ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, Origin, Rg, WhatsApp,
 };
 
 const SELECT: &str = "SELECT id, workspace_id, version, contact_type, name, whatsapp, email, document_type, \
@@ -16,7 +19,11 @@ const SELECT: &str = "SELECT id, workspace_id, version, contact_type, name, what
      complement, district, city, state, profiles, notes, first_contact_on, source, legal_basis, \
      external_reference FROM customers.contacts WHERE workspace_id = $1";
 
-const DOCUMENT_UNIQUE: &str = "contacts_document_unique";
+const DOCUMENT_UNIQUE: [&str; 3] = [
+    "contacts_document_without_ownership_unique",
+    "contacts_document_of_broker_unique",
+    "contacts_document_of_agency_unique",
+];
 
 #[derive(sqlx::FromRow)]
 struct ContactRow {
@@ -124,23 +131,45 @@ pub async fn insert(
     conn: &mut PgConnection,
     encryption: &Encryption,
     contact: &Contact,
+    origin: Option<Origin>,
 ) -> Result<(), UseCaseError> {
     let query = sqlx::query(
         "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, email, \
          document_type, document, rg, rg_issuer, birth_date, marital_status, profession, zip_code, street, \
          street_number, complement, district, city, state, profiles, notes, first_contact_on, source, \
-         legal_basis, external_reference, created_at, updated_at) \
+         legal_basis, external_reference, ownership, owner_member_id, assignee_member_id, created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, \
-         $21, $22, $23, $24, $25, $26, $27, now(), now())",
+         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, now(), now())",
     );
+    let registered_by = origin.and_then(Origin::registered_by);
     bind_contact(query, encryption, contact)?
-        .execute(conn)
+        .bind(origin.map(|origin| origin.ownership().as_str()))
+        .bind(origin.and_then(Origin::owner_member_id))
+        .bind(registered_by)
+        .execute(&mut *conn)
         .await
         .map_err(document_taken)?;
+    if let Some(member_id) = registered_by {
+        data_facts::record_new(conn, contact, member_id).await?;
+    }
     Ok(())
 }
 
 pub async fn update(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    scope: Scope,
+    before: &Contact,
+    after: &Contact,
+) -> Result<(), UseCaseError> {
+    update_row(conn, encryption, before, after).await?;
+    if let Some(member_id) = scope.agency_member_id() {
+        data_facts::record_changes(conn, encryption, member_id, before, after).await?;
+    }
+    Ok(())
+}
+
+pub async fn update_row(
     conn: &mut PgConnection,
     encryption: &Encryption,
     before: &Contact,
@@ -214,7 +243,11 @@ fn bind_contact<'q>(
 
 pub fn document_taken(error: sqlx::Error) -> UseCaseError {
     match &error {
-        sqlx::Error::Database(database) if database.constraint() == Some(DOCUMENT_UNIQUE) => {
+        sqlx::Error::Database(database)
+            if database
+                .constraint()
+                .is_some_and(|name| DOCUMENT_UNIQUE.contains(&name)) =>
+        {
             UseCaseError::validation("document", "Este documento já está em outro cadastro.")
         }
         _ => error.into(),
@@ -224,13 +257,15 @@ pub fn document_taken(error: sqlx::Error) -> UseCaseError {
 pub async fn find(
     conn: &mut PgConnection,
     encryption: &Encryption,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<Option<Contact>, UseCaseError> {
-    let sql = format!("{SELECT} AND id = $2 AND deleted_at IS NULL");
+    let sees = sees_contact("contacts", 3);
+    let sql = format!("{SELECT} AND id = $2 AND deleted_at IS NULL AND {sees}");
     sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
-        .bind(workspace_id)
+        .bind(scope.workspace_id())
         .bind(id)
+        .bind(scope.only_member())
         .fetch_optional(conn)
         .await?
         .map(|row| row.into_contact(encryption))
@@ -257,15 +292,18 @@ pub async fn list_merged_into(
 pub async fn find_anonymized(
     conn: &mut PgConnection,
     encryption: &Encryption,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<Option<(Contact, OffsetDateTime)>, UseCaseError> {
-    let anonymized_at: Option<OffsetDateTime> = sqlx::query_scalar(
-        "SELECT anonymized_at FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NOT NULL AND merged_into_id IS NULL",
-    )
+    let workspace_id = scope.workspace_id();
+    let sees = sees_contact("contacts", 3);
+    let anonymized_at: Option<OffsetDateTime> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT anonymized_at FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
+         AND anonymized_at IS NOT NULL AND merged_into_id IS NULL AND {sees}"
+    )))
     .bind(workspace_id)
     .bind(id)
+    .bind(scope.only_member())
     .fetch_optional(&mut *conn)
     .await?;
     let Some(anonymized_at) = anonymized_at else {
@@ -281,17 +319,15 @@ pub async fn find_anonymized(
         .transpose()
 }
 
-pub async fn hold(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    ids: &[Uuid],
-) -> Result<(), UseCaseError> {
-    let held: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR SHARE",
-    )
-    .bind(workspace_id)
+pub async fn hold(conn: &mut PgConnection, scope: Scope, ids: &[Uuid]) -> Result<(), UseCaseError> {
+    let sees = sees_contact("contacts", 3);
+    let held: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT id FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) \
+         AND deleted_at IS NULL AND {sees} ORDER BY id FOR SHARE"
+    )))
+    .bind(scope.workspace_id())
     .bind(ids)
+    .bind(scope.only_member())
     .fetch_all(conn)
     .await?;
     if ids.iter().all(|id| held.contains(id)) {
@@ -303,21 +339,24 @@ pub async fn hold(
 
 pub async fn hold_parties(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     before: &[Uuid],
     after: &[Uuid],
 ) -> Result<(), UseCaseError> {
-    let held: Vec<(Uuid, bool, bool)> = sqlx::query_as(
-        "SELECT id, deleted_at IS NULL, anonymized_at IS NOT NULL FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = ANY ($2) ORDER BY id FOR SHARE",
-    )
-    .bind(workspace_id)
+    let sees = sees_contact("contacts", 3);
+    let held: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, deleted_at IS NULL, anonymized_at IS NOT NULL, coalesce({sees}, false) \
+         FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) ORDER BY id FOR SHARE"
+    )))
+    .bind(scope.workspace_id())
     .bind([before, after].concat())
+    .bind(scope.only_member())
     .fetch_all(conn)
     .await?;
     let may_be_in = |id: &Uuid| {
-        held.iter().any(|(held, is_live, is_anonymized)| {
-            held == id && (*is_live || (*is_anonymized && before.contains(id)))
+        held.iter().any(|(held, is_live, is_anonymized, is_seen)| {
+            let was_in = before.contains(id);
+            held == id && ((*is_live && (*is_seen || was_in)) || (*is_anonymized && was_in))
         })
     };
     if after.iter().all(may_be_in) {
@@ -365,24 +404,38 @@ mod tests {
         let [ana, bia] = [Uuid::now_v7(), Uuid::now_v7()];
         let mut conn = pool.acquire().await.unwrap();
         let full = contact(ana, full_contact_data());
-        insert(&mut conn, &encryption(), &full).await.unwrap();
+        insert(&mut conn, &encryption(), &full, None).await.unwrap();
         let bare = insert_contact(&pool, ana, "Caio Inventado").await;
 
         for stored in [&full, &bare] {
-            let found = find(&mut conn, &encryption(), ana, stored.id())
-                .await
-                .unwrap()
-                .unwrap();
+            let found = find(
+                &mut conn,
+                &encryption(),
+                Scope::everything_in(ana),
+                stored.id(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
             assert!(found == *stored);
             assert!(
-                find(&mut conn, &encryption(), bia, stored.id())
-                    .await
-                    .unwrap()
-                    .is_none()
+                find(
+                    &mut conn,
+                    &encryption(),
+                    Scope::everything_in(bia),
+                    stored.id()
+                )
+                .await
+                .unwrap()
+                .is_none()
             );
-            assert!(hold(&mut conn, ana, &[stored.id()]).await.is_ok());
+            assert!(
+                hold(&mut conn, Scope::everything_in(ana), &[stored.id()])
+                    .await
+                    .is_ok()
+            );
             assert!(matches!(
-                hold(&mut conn, bia, &[stored.id()]).await,
+                hold(&mut conn, Scope::everything_in(bia), &[stored.id()]).await,
                 Err(UseCaseError::NotFound("contact"))
             ));
         }
@@ -401,12 +454,21 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            find(&mut conn, &encryption(), ana, full.id())
-                .await
-                .unwrap()
-                .is_none()
+            find(
+                &mut conn,
+                &encryption(),
+                Scope::everything_in(ana),
+                full.id()
+            )
+            .await
+            .unwrap()
+            .is_none()
         );
-        assert!(hold(&mut conn, ana, &[full.id()]).await.is_err());
+        assert!(
+            hold(&mut conn, Scope::everything_in(ana), &[full.id()])
+                .await
+                .is_err()
+        );
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -418,7 +480,7 @@ mod tests {
                 let contact = contact(ana, full_contact_data());
                 tokio::spawn(async move {
                     let mut conn = pool.acquire().await.unwrap();
-                    insert(&mut conn, &encryption(), &contact).await
+                    insert(&mut conn, &encryption(), &contact, None).await
                 })
             })
             .collect();
@@ -436,7 +498,9 @@ mod tests {
 
         let mut conn = pool.acquire().await.unwrap();
         let elsewhere = contact(bia, full_contact_data());
-        insert(&mut conn, &encryption(), &elsewhere).await.unwrap();
+        insert(&mut conn, &encryption(), &elsewhere, None)
+            .await
+            .unwrap();
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -450,19 +514,44 @@ mod tests {
         let moved = Contact::restore(before.id(), bia, 2, full_contact_data());
         let mut conn = pool.acquire().await.unwrap();
 
-        let foreign = update(&mut conn, &encryption(), &elsewhere, &moved).await;
+        let foreign = update(
+            &mut conn,
+            &encryption(),
+            Scope::everything_in(elsewhere.workspace_id()),
+            &elsewhere,
+            &moved,
+        )
+        .await;
         assert!(matches!(foreign, Err(UseCaseError::Conflict(_))));
-        update(&mut conn, &encryption(), &before, &after)
-            .await
-            .unwrap();
+        update(
+            &mut conn,
+            &encryption(),
+            Scope::everything_in(before.workspace_id()),
+            &before,
+            &after,
+        )
+        .await
+        .unwrap();
         let stale = before.updated(before.data().clone(), clock::now()).unwrap();
-        let stale = update(&mut conn, &encryption(), &before, &stale).await;
+        let stale = update(
+            &mut conn,
+            &encryption(),
+            Scope::everything_in(before.workspace_id()),
+            &before,
+            &stale,
+        )
+        .await;
         assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
 
-        let stored = find(&mut conn, &encryption(), ana, before.id())
-            .await
-            .unwrap()
-            .unwrap();
+        let stored = find(
+            &mut conn,
+            &encryption(),
+            Scope::everything_in(ana),
+            before.id(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         assert!(stored == after);
     }
 }
