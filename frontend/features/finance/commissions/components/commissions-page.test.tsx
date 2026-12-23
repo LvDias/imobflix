@@ -282,6 +282,7 @@ describe("the lists", () => {
   });
 
   it("goes to the last page when the one in the address is gone", async () => {
+    open("?pagina=3");
     server.use(
       http.get("*/api/finance/commissions", ({ request }) => {
         const page = Number(new URL(request.url).searchParams.get("page"));
@@ -292,7 +293,6 @@ describe("the lists", () => {
         });
       }),
     );
-    open("?pagina=3");
     expect(await screen.findByRole("link", { name: name("a") })).toBeInTheDocument();
   });
 
