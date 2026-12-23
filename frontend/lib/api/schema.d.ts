@@ -7100,7 +7100,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It is in a deal or has a file; the text is the same for both */
+            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8138,7 +8138,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: a closed deal must be reopened first; conflict: changed by someone else meanwhile */
+            /** @description refused: a closed deal must be reopened first, or in an agency someone else brought its customer; conflict: changed by someone else meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;

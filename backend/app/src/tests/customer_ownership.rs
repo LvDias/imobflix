@@ -1845,6 +1845,13 @@ async fn documentation_holds_a_deal_until_it_ends_and_the_ending_of_another_pers
     let lose = async |session: &str, deal: Uuid| {
         on_deal(&router, session, deal, "lose", json!({ "reason": "price" })).await;
     };
+    let close = async |deal: Uuid| {
+        let body = json!({
+            "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+            "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+        });
+        on_deal(&router, &of_bia, deal, "close", body).await;
+    };
     let reopen = async |session: &str, deal: Uuid, stage: Uuid| {
         let body = json!({ "stage_id": stage, "reason": "Voltou" });
         on_deal(&router, session, deal, "reopen", body).await;
@@ -1874,20 +1881,20 @@ async fn documentation_holds_a_deal_until_it_ends_and_the_ending_of_another_pers
     assert_eq!(facts_of(&pool, deal).await, both);
 
     let deal = new_deal(papers).await;
-    on_deal(
-        &router,
-        &of_bia,
-        deal,
-        "close",
-        json!({
-            "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
-            "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
-        }),
-    )
-    .await;
+    close(deal).await;
     assert_eq!(facts_of(&pool, deal).await, ["documentation live"]);
     reopen(&of_ana, deal, new).await;
     assert_eq!(facts_of(&pool, deal).await, ["documentation other"]);
+
+    let deal = new_deal(papers).await;
+    place(&of_bia, deal, new).await;
+    close(deal).await;
+    reopen(&of_ana, deal, new).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation own"]);
+    close(deal).await;
+    reopen(&of_bia, deal, papers).await;
+    let both = ["documentation own", "documentation live"];
+    assert_eq!(facts_of(&pool, deal).await, both);
 
     let deal = new_deal(papers).await;
     let uri = format!("/api/deals/{deal}");
@@ -1945,6 +1952,11 @@ async fn only_the_own_proposal_of_a_person_holds_a_deal(pool: PgPool) {
         let (status, answer) = call(&router, session, "PUT", &uri, body).await;
         assert_eq!(status, 200, "{answer}");
     };
+    let remove = async |session: &str, id: Uuid| {
+        let uri = format!("/api/activities/{id}");
+        let (status, _) = call(&router, session, "DELETE", &uri, Value::Null).await;
+        assert_eq!(status, 200);
+    };
     let recorded = async |deal: Uuid| -> Vec<time::OffsetDateTime> {
         sqlx::query_scalar(
             "SELECT recorded_at FROM customers.hold_facts WHERE deal_id = $1 ORDER BY id",
@@ -1963,6 +1975,17 @@ async fn only_the_own_proposal_of_a_person_holds_a_deal(pool: PgPool) {
     edit(&of_ana, proposal, 2, "call", "Outro tipo").await;
     assert_eq!(facts_of(&pool, deal).await, ["proposal live"]);
     assert_eq!(recorded(deal).await, first);
+    edit(&of_bia, proposal, 3, "proposal", "De volta").await;
+    assert_eq!(recorded(deal).await, first);
+    edit(&of_ana, proposal, 4, "call", "Outro tipo").await;
+    remove(&of_bia, proposal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal own"]);
+
+    let deal = new_deal().await;
+    let proposal = write(deal, "proposal").await;
+    edit(&of_ana, proposal, 1, "call", "x").await;
+    edit(&of_bia, proposal, 2, "note", "x").await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal own"]);
 
     let deal = new_deal().await;
     let call_made = write(deal, "call").await;
@@ -1977,10 +2000,14 @@ async fn only_the_own_proposal_of_a_person_holds_a_deal(pool: PgPool) {
     assert_eq!(facts_of(&pool, deal).await, ["proposal other"]);
 
     let deal = new_deal().await;
+    let proposal = write(deal, "proposal").await;
+    on_deal(&router, &of_ana, deal, "lose", json!({ "reason": "price" })).await;
+    remove(&of_bia, proposal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal other"]);
+
+    let deal = new_deal().await;
     for (session, state) in [(&of_ana, "proposal live"), (&of_bia, "proposal own")] {
-        let uri = format!("/api/activities/{}", write(deal, "proposal").await);
-        let (status, _) = call(&router, session, "DELETE", &uri, Value::Null).await;
-        assert_eq!(status, 200);
+        remove(session, write(deal, "proposal").await).await;
         assert_eq!(facts_of(&pool, deal).await.last().unwrap(), state);
     }
     let task = json!({

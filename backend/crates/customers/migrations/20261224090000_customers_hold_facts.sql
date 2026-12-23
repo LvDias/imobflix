@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 CREATE TABLE customers.hold_facts (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL,

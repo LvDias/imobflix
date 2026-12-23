@@ -45,11 +45,12 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 | Closing the deal, or between two stages of that kind (today an account has only one) | nothing |
 | The author removes their proposal or turns it into something else | ends that fact |
 | Correcting a proposal that stays one, or anyone else editing or removing it | nothing |
-| Taking the deal out of Documentação, or reopening a closed one into an open stage | ends the `documentation` ones |
+| Taking the deal out of Documentação, or reopening into an open stage a deal closed from there | ends the `documentation` ones |
 | Perdido, or removing the deal | ends all |
 | Anonymizing that erases the deal | ends all, with nobody in `ended_by_member_id` |
 
-- An ending by another person replaces the one by who recorded the fact, and never the contrary. Only a fact that is live, or ended by its own member in the 30 days before, counts at the departure (T6).
+- An ending by another person replaces the one by who recorded the fact, and never the contrary. Only a fact that is live, or ended by its own member in the 30 days before, counts at the departure (T6). T6 must check that the deal is in progress: a proposal recorded in a lost deal is live too.
+- When the author removes the own record, or saves it as something else than a proposal, its fact ends, even if someone else had already changed the kind. One record never has two live facts.
 - `stage_changed` in the history keeps the kinds of both stages, because names change. Rows from before have none.
 
 ## What only who brought the customer does

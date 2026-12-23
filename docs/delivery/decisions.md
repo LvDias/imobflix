@@ -19,7 +19,7 @@ Taken by the developer of the task (T5a); reversible:
 - **Closing a deal does not end what holds it.** Reopening it into an open stage does, as taking it out of Documentação.
 - **The proposal that completes a follow-up also holds the deal,** because the person recorded it.
 - **A merge that would make a deal follow a customer of another owner is refused,** like the same change made by hand.
-- **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure.
+- **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure. It must also look at the deal itself: a proposal recorded in a deal already lost creates a live fact, and only a deal in progress is held.
 
 ## 2026-12-23 — Rule of the agency (T4)
 

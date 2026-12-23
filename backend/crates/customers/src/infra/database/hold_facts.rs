@@ -33,6 +33,10 @@ pub async fn stage_reached(
             };
             record(conn, workspace_id, member_id, fact, now).await
         }
+        // Closing keeps the fact live, so without a live one the sale was not closed from Documentação.
+        (Some(Closed), New | Open) if !in_documentation(conn, workspace_id, deal_id).await? => {
+            Ok(())
+        }
         (Some(Documentation | Closed), New | Open) => {
             let reason = Some(DOCUMENTATION);
             end(conn, workspace_id, &[deal_id], reason, Some(member_id), now).await
@@ -40,6 +44,22 @@ pub async fn stage_reached(
         (_, Lost) => end(conn, workspace_id, &[deal_id], None, Some(member_id), now).await,
         _ => Ok(()),
     }
+}
+
+async fn in_documentation(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    deal_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.hold_facts \
+         WHERE workspace_id = $1 AND deal_id = $2 AND reason = $3 AND ended_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(deal_id)
+    .bind(DOCUMENTATION)
+    .fetch_one(conn)
+    .await?)
 }
 
 pub async fn end_all(
@@ -65,6 +85,7 @@ pub async fn activity_changed(
         return Ok(());
     };
     let now = clock::now();
+    // Someone else may have changed the kind of this record in between, which leaves the fact live.
     match (
         before.is_some_and(is_proposal),
         after.is_some_and(is_proposal),
@@ -77,7 +98,7 @@ pub async fn activity_changed(
             };
             record(conn, activity.workspace_id(), member_id, fact, now).await
         }
-        (true, false) => {
+        (_, false) => {
             sqlx::query(
                 "UPDATE customers.hold_facts SET ended_at = $5, ended_by_member_id = $4 \
                  WHERE workspace_id = $1 AND deal_id = $2 AND activity_id = $3 AND member_id = $4 \
@@ -92,7 +113,7 @@ pub async fn activity_changed(
             .await?;
             Ok(())
         }
-        _ => Ok(()),
+        (true, true) => Ok(()),
     }
 }
 
@@ -122,7 +143,10 @@ async fn record(
     sqlx::query(
         "INSERT INTO customers.hold_facts \
          (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+         SELECT $1, $2, $3, $4, $5, $6, $7 WHERE $6 IS NULL OR NOT EXISTS ( \
+             SELECT FROM customers.hold_facts \
+             WHERE workspace_id = $2 AND deal_id = $3 AND member_id = $4 AND activity_id = $6 \
+             AND ended_at IS NULL)",
     )
     .bind(Uuid::now_v7())
     .bind(workspace_id)
