@@ -352,6 +352,29 @@ for (const isHidden of [false, true]) {
   });
 }
 
+for (const [place, path, minutes] of [
+  ["the record", record, 0],
+  ["the record, long after its data was dropped", record, 6],
+  ["commissions", "/financeiro/comissoes", 0],
+] as const) {
+  test(`${place} hidden in the document of another tab goes away with an erasure`, async ({ page, context }) => {
+    await serve(context);
+    const answers = await serveCommissions(context);
+    const tab = await context.newPage();
+    await tab.clock.install();
+    await open(tab, path, 1280);
+    await expect(tab.getByText(longName).first()).toBeVisible();
+    await tab.getByRole("link", { name: "Configurações" }).click();
+    await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
+    await tab.clock.runFor(minutes * 60_000);
+    expect(await tab.content()).toContain(longName);
+    answers.buyer = "Pessoa removida";
+    await anonymize(page);
+    await expectForgotten(tab);
+    await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
+  });
+}
+
 test("going back to commissions after an erasure in the same tab does not show the old name", async ({ page, context }) => {
   await serve(context);
   const answers = await serveCommissions(context);
