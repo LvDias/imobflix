@@ -224,6 +224,74 @@ describe("invite", () => {
   });
 });
 
+describe("closing a sheet", () => {
+  const typed: [string, () => Promise<HTMLElement>][] = [
+    [
+      "a typed e-mail",
+      async () => {
+        const sheet = await invite();
+        await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+        return sheet;
+      },
+    ],
+    [
+      "a changed role",
+      async () => {
+        const sheet = await manage("Bia Exemplo");
+        await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+        return sheet;
+      },
+    ],
+  ];
+
+  it.each(typed)("asks before discarding %s", async (_, change) => {
+    renderPage(<MembersPage />);
+    const sheet = await change();
+    await userEvent.keyboard("{Escape}");
+    const question = await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Continuar editando" }));
+    expect(sheet).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["Convidar pessoa", invite],
+    ["Gerenciar", () => manage("Bia Exemplo")],
+  ])("closes %s at once when nothing changed", async (_, open) => {
+    renderPage(<MembersPage />);
+    const sheet = await open();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("forgets the question when the invitation is sent behind it", async () => {
+    let answer = () => {};
+    const sent = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.post("*/api/invitations", async () => {
+        await sent;
+        return HttpResponse.json({ data: pending }, { status: 201 });
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog");
+    answer();
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    await invite();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
 describe("pending invitations", () => {
   it("resends, and says when the old link died without a new e-mail", async () => {
     invitations = [pending];

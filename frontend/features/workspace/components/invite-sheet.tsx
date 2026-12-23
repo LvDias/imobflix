@@ -6,9 +6,8 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
-import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -95,9 +94,9 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
           />
         )}
       />
-      <SubmitButton pending={isPending || isSuccess} pendingLabel="Enviando…">
+      <FormSheetFooter dirty={formState.isDirty} pending={isPending || isSuccess} pendingLabel="Enviando…">
         Enviar convite
-      </SubmitButton>
+      </FormSheetFooter>
     </form>
   );
 }
