@@ -323,6 +323,10 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A removed card stays, with its name, in the debt that already used it.
 - Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
 
+### Writing many entries at once (finance base and kernel). backend-dev.
+
+- Approved by the Maestro on 2026-12-23. `shared_kernel::outbox::publish_all` and `write_entries` insert many rows in one statement, instead of one per row: 5.000 lines of a statement kept the bank account locked during 10.000 statements. Same transaction, events, order and errors. Only when two rows break different rules at once may the other error be the one shown.
+
 ### Finance results screens (3W3), all reversible. frontend-dev.
 
 - In the statement of the year, "Saldo do mês" reads "Saldo do ano" and "Saldo acumulado" is the last line, "Saldo no fim do ano": in a whole year the two are the same number.

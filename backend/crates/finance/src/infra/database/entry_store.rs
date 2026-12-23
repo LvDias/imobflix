@@ -142,9 +142,7 @@ pub async fn write_entries(
 ) -> Result<(), UseCaseError> {
     lock_references(conn, batch).await?;
     lock_entries(conn, batch).await?;
-    for entry in batch.created() {
-        insert(conn, batch.workspace_id(), entry).await?;
-    }
+    insert_all(conn, batch.workspace_id(), batch.created()).await?;
     for (before, after) in batch.updated() {
         if before != after {
             update(conn, batch.workspace_id(), before, after).await?;
@@ -153,10 +151,7 @@ pub async fn write_entries(
     for entry in batch.removed() {
         remove(conn, batch.workspace_id(), entry).await?;
     }
-    for event in batch.events()? {
-        outbox::publish(conn, &event).await?;
-    }
-    Ok(())
+    outbox::publish_all(conn, &batch.events()?).await
 }
 
 async fn lock_references(conn: &mut PgConnection, batch: &EntryBatch) -> Result<(), UseCaseError> {
@@ -252,43 +247,69 @@ fn group_changed_meanwhile(error: sqlx::Error) -> UseCaseError {
     error.into()
 }
 
-async fn insert(
+fn column<'a, T>(entries: &'a [Entry], value: impl Fn(&'a Entry) -> T) -> Vec<T> {
+    entries.iter().map(value).collect()
+}
+
+async fn insert_all(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    entry: &Entry,
+    entries: &[Entry],
 ) -> Result<(), UseCaseError> {
-    let data = entry.data();
-    let installment = entry.installment();
+    if entries.is_empty() {
+        return Ok(());
+    }
     sqlx::query(concat!(
         "INSERT INTO finance.entries (",
         entry_columns!(),
-        ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-         $18, $19, $20, $21, $22, $23, $24)"
+        ") SELECT id, $1, book_id, entry_date, description, category_id, entry_group, \
+         subcategory_id, payment_method, account_id, card_id, amount_cents, status, frequency, \
+         note, external_reference, origin, origin_id, transfer_id, invoice_payment_id, \
+         installment_series_id, installment_number, installment_count, version \
+         FROM unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::uuid[], $7::text[], \
+         $8::uuid[], $9::text[], $10::uuid[], $11::uuid[], $12::bigint[], $13::text[], \
+         $14::text[], $15::text[], $16::text[], $17::text[], $18::uuid[], $19::uuid[], \
+         $20::uuid[], $21::uuid[], $22::smallint[], $23::smallint[], $24::integer[]) \
+         WITH ORDINALITY AS entry (id, book_id, entry_date, description, category_id, \
+         entry_group, subcategory_id, payment_method, account_id, card_id, amount_cents, status, \
+         frequency, note, external_reference, origin, origin_id, transfer_id, \
+         invoice_payment_id, installment_series_id, installment_number, installment_count, \
+         version, position) ORDER BY position"
     ))
-    .bind(entry.id())
     .bind(workspace_id)
-    .bind(entry.book_id())
-    .bind(data.date)
-    .bind(&data.description)
-    .bind(data.category_id)
-    .bind(entry.group().as_str())
-    .bind(data.subcategory_id)
-    .bind(data.payment_method.as_str())
-    .bind(data.account_id)
-    .bind(data.card_id)
-    .bind(data.amount.cents())
-    .bind(data.status.as_str())
-    .bind(data.frequency.as_str())
-    .bind(&data.note)
-    .bind(&data.external_reference)
-    .bind(data.origin.kind().as_str())
-    .bind(data.origin.id())
-    .bind(data.transfer_id)
-    .bind(data.invoice_payment_id)
-    .bind(installment.map(|installment| installment.series_id))
-    .bind(installment.map(|installment| installment.number.cast_signed()))
-    .bind(installment.map(|installment| installment.count.cast_signed()))
-    .bind(entry.version())
+    .bind(column(entries, |entry| entry.id()))
+    .bind(column(entries, |entry| entry.book_id()))
+    .bind(column(entries, |entry| entry.data().date))
+    .bind(column(entries, |entry| entry.data().description.as_str()))
+    .bind(column(entries, |entry| entry.data().category_id))
+    .bind(column(entries, |entry| entry.group().as_str()))
+    .bind(column(entries, |entry| entry.data().subcategory_id))
+    .bind(column(entries, |entry| {
+        entry.data().payment_method.as_str()
+    }))
+    .bind(column(entries, |entry| entry.data().account_id))
+    .bind(column(entries, |entry| entry.data().card_id))
+    .bind(column(entries, |entry| entry.data().amount.cents()))
+    .bind(column(entries, |entry| entry.data().status.as_str()))
+    .bind(column(entries, |entry| entry.data().frequency.as_str()))
+    .bind(column(entries, |entry| entry.data().note.as_deref()))
+    .bind(column(entries, |entry| {
+        entry.data().external_reference.as_deref()
+    }))
+    .bind(column(entries, |entry| entry.data().origin.kind().as_str()))
+    .bind(column(entries, |entry| entry.data().origin.id()))
+    .bind(column(entries, |entry| entry.data().transfer_id))
+    .bind(column(entries, |entry| entry.data().invoice_payment_id))
+    .bind(column(entries, |entry| {
+        entry.installment().map(|part| part.series_id)
+    }))
+    .bind(column(entries, |entry| {
+        entry.installment().map(|part| part.number.cast_signed())
+    }))
+    .bind(column(entries, |entry| {
+        entry.installment().map(|part| part.count.cast_signed())
+    }))
+    .bind(column(entries, |entry| entry.version()))
     .execute(conn)
     .await
     .map_err(group_changed_meanwhile)?;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::Actor;
 
 use super::*;
-use crate::enterprise::entities::{EntryData, InstallmentPart};
+use crate::enterprise::entities::{EntryData, EntryRecord, Installment, InstallmentPart};
 use crate::enterprise::value_objects::{BookKind, EntryOrigin, EntryStatus};
 use crate::test_support::{
     Catalog, cents, insert_book, insert_catalog, insert_invoice_payment, insert_transfer, migrated,
@@ -682,4 +682,77 @@ async fn names_are_unique_among_the_active_ones_ignoring_case(pool: PgPool) {
         .await
         .unwrap();
     insert_catalog(&pool, &copy.book).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_refused_entry_in_the_middle_leaves_no_entry_and_no_event(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let broken = |change: fn(&mut EntryRecord)| {
+        let entry = scene.income();
+        let mut record = EntryRecord {
+            id: entry.id(),
+            workspace_id: entry.workspace_id(),
+            book_id: entry.book_id(),
+            group: entry.group(),
+            installment: None,
+            version: 1,
+            data: entry.data().clone(),
+        };
+        change(&mut record);
+        Entry::restore(record)
+    };
+    let wrong_group = broken(|record| record.group = EntryGroup::Expense);
+    let wrong_part = broken(|record| {
+        record.installment = Some(Installment {
+            series_id: Uuid::now_v7(),
+            number: 3,
+            count: 2,
+        });
+    });
+    for (refused, expected) in [
+        (wrong_group, "conflict: entry category"),
+        (wrong_part, "entries_installment_rule"),
+    ] {
+        let batch = EntryBatch::new(&scene.actor).create([scene.income(), refused, scene.income()]);
+        let error = scene.save(batch).await.unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(scene.counts().await, (0, 0));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_events_of_a_batch_are_stored_in_its_order(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let [before, removed] = [scene.income(), scene.income()];
+    let stored = [before.clone(), removed.clone()];
+    scene
+        .save(EntryBatch::new(&scene.actor).create(stored))
+        .await
+        .unwrap();
+    let data = EntryData {
+        amount: cents(77),
+        ..before.data().clone()
+    };
+    let after = before.changed(&scene.catalog.book, 1, data).unwrap();
+    let created = [scene.income(), scene.income()];
+    let expected = [
+        ("created", created[0].id()),
+        ("created", created[1].id()),
+        ("updated", before.id()),
+        ("deleted", removed.id()),
+    ]
+    .map(|(action, id)| (action.to_string(), id.to_string()));
+    let batch = EntryBatch::new(&scene.actor)
+        .create(created)
+        .update(before, after)
+        .remove(removed);
+    scene.save(batch).await.unwrap();
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT payload ->> 'action', payload ->> 'entity_id' FROM kernel.outbox \
+         ORDER BY ctid OFFSET 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, expected);
 }
