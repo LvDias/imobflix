@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useIsMutating } from "@tanstack/react-query";
 import { useLayoutEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
+import { Card } from "@/components/ui/card";
 import { securityFormKey } from "../api/use-security";
 import { ContactCard } from "./contact-card";
 import { MarketingCard } from "./marketing-card";
@@ -39,6 +41,18 @@ function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: st
       <TwoFactorCard forms={forms} codes={codes} onCodes={onCodes} />
       <MarketingCard />
       <SessionsCard locked={forms.locked} />
+      <Card className="gap-2 p-4">
+        <h2 className="text-base font-semibold">Atividade de segurança</h2>
+        <p className="text-sm text-muted-foreground">
+          Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.
+        </p>
+        <Link
+          href="/configuracoes/seguranca/atividade"
+          className="inline-flex min-h-11 items-center self-start text-sm text-primary underline md:min-h-0"
+        >
+          Ver atividade
+        </Link>
+      </Card>
     </>
   );
 }

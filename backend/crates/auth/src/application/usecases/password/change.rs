@@ -2,13 +2,10 @@ use std::sync::Arc;
 
 use shared_kernel::{SignedInUser, UseCaseError, clock};
 
-use super::password_event;
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::ports::PasswordHasher;
-use crate::application::repositories::traits::{
-    MembershipRepository, NewPassword, PasswordRepository, UserRepository,
-};
-use crate::enterprise::entities::{Notice, NoticeKind};
+use crate::application::repositories::traits::{NewPassword, PasswordRepository, UserRepository};
+use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::Password;
 
 pub struct ChangePasswordRequest {
@@ -19,7 +16,6 @@ pub struct ChangePasswordRequest {
 
 pub struct ChangePasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
-    pub membership_repository: Arc<dyn MembershipRepository>,
     pub password_repository: Arc<dyn PasswordRepository>,
     pub password_hasher: Arc<dyn PasswordHasher>,
     pub current_password: CurrentPasswordCheck,
@@ -41,16 +37,15 @@ impl ChangePasswordUseCase {
             .check(&user, &request.current_password, &request.ip_subject)
             .await?;
         let password_hash = self.password_hasher.hash(&password).await?;
-        let event =
-            password_event(self.membership_repository.as_ref(), user.id(), "change").await?;
         let now = clock::now();
+        let event = PersonEvent::by(signed_in, PersonEventKind::PasswordChanged, now);
         let changed = self
             .password_repository
             .change(
                 &NewPassword {
                     user_id: user.id(),
                     password_hash: &password_hash,
-                    event: event.as_ref(),
+                    event: &event,
                     notice: &Notice::new(&user, NoticeKind::PasswordChanged, now),
                     now,
                 },
@@ -74,8 +69,8 @@ mod tests {
     use crate::application::ports::fakes::FakePasswordHasher;
     use crate::application::rate_limiter::RateLimiter;
     use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemoryPasswordRepository, InMemoryRateLimitRepository,
-        InMemoryUserRepository, ReplacedPassword,
+        InMemoryPasswordRepository, InMemoryRateLimitRepository, InMemoryUserRepository,
+        ReplacedPassword,
     };
     use crate::test_support::{secrets, verified_user};
 
@@ -100,9 +95,6 @@ mod tests {
         let passwords = Arc::new(InMemoryPasswordRepository::default());
         let use_case = ChangePasswordUseCase {
             user_repository: Arc::new(InMemoryUserRepository { users: vec![user] }),
-            membership_repository: Arc::new(InMemoryMembershipRepository {
-                members: Vec::new(),
-            }),
             password_repository: passwords.clone(),
             password_hasher: Arc::new(FakePasswordHasher),
             current_password: CurrentPasswordCheck::new(
@@ -134,10 +126,14 @@ mod tests {
                 kept_session_id: Some(signed_in.session_id),
             }]
         );
-        let notices = &passwords.stored().notices;
+        let notices = passwords.stored().notices.clone();
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].kind, NoticeKind::PasswordChanged);
         assert_eq!(notices[0].recipient, "ana@example.com");
+        let events = &passwords.stored().events;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, PersonEventKind::PasswordChanged);
+        assert_eq!(events[0].session_id, Some(signed_in.session_id));
     }
 
     #[tokio::test]

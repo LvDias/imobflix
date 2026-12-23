@@ -1,15 +1,16 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError, outbox};
+use shared_kernel::UseCaseError;
 use sqlx::{Acquire, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres_notice_repository::insert_notice;
+use super::postgres_person_event_repository::insert_person_event;
 use super::postgres_sign_up_repository::{
     consume_code, release_phone_of_unfinished_sign_ups, store_code,
 };
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
-use crate::enterprise::entities::{ContactChange, Notice, VerificationCode};
+use crate::enterprise::entities::{ContactChange, Notice, PersonEvent, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 pub struct PostgresContactChangeRepository {
@@ -97,7 +98,7 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
         &self,
         change: &ContactChange,
         code: &VerificationCode,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
         now: OffsetDateTime,
     ) -> Result<ContactChangeOutcome, UseCaseError> {
@@ -143,9 +144,7 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
         let updated = update.execute(&mut *savepoint).await;
         match updated {
             Ok(result) if result.rows_affected() == 1 => {
-                if let Some(event) = event {
-                    outbox::publish(&mut savepoint, event).await?;
-                }
+                insert_person_event(&mut savepoint, event).await?;
                 insert_notice(&mut savepoint, notice).await?;
                 savepoint.commit().await?;
                 tx.commit().await?;
@@ -173,7 +172,7 @@ mod tests {
     use crate::application::repositories::traits::{SignUpRepository, UserRepository};
     use crate::enterprise::entities::NoticeKind;
     use crate::infra::database::{PostgresSignUpRepository, PostgresUserRepository};
-    use crate::test_support::{insert_unverified_user, insert_user};
+    use crate::test_support::{insert_unverified_user, insert_user, person_event, person_events};
 
     const PASSWORD_HASH: &str = "fake:senhalonga1!";
 
@@ -265,7 +264,13 @@ mod tests {
 
         for expected in [ContactChangeOutcome::Changed, ContactChangeOutcome::Refused] {
             let applied = repository
-                .apply(&stored, &code, None, &notice(&stored), clock::now())
+                .apply(
+                    &stored,
+                    &code,
+                    &person_event(ana.user_id),
+                    &notice(&stored),
+                    clock::now(),
+                )
                 .await;
             assert_eq!(applied.unwrap(), expected);
         }
@@ -280,6 +285,7 @@ mod tests {
                 .unwrap();
         assert_eq!(normalized, "novaana@gmail.com");
         assert_eq!(notices(&pool).await, 1);
+        assert_eq!(person_events(&pool, ana.user_id).await.len(), 1);
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -298,7 +304,13 @@ mod tests {
                 .await
                 .unwrap();
             let applied = repository
-                .apply(&change, &code, None, &notice(&change), clock::now())
+                .apply(
+                    &change,
+                    &code,
+                    &person_event(ana.user_id),
+                    &notice(&change),
+                    clock::now(),
+                )
                 .await;
             assert_eq!(applied.unwrap(), ContactChangeOutcome::Refused);
         }
@@ -307,6 +319,7 @@ mod tests {
             ("ana@example.com".into(), "+5562900000001".into())
         );
         assert_eq!(notices(&pool).await, 0);
+        assert!(person_events(&pool, ana.user_id).await.is_empty());
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -345,7 +358,13 @@ mod tests {
                 .await
                 .unwrap();
             let applied = repository
-                .apply(&change, &code, None, &notice(&change), clock::now())
+                .apply(
+                    &change,
+                    &code,
+                    &person_event(ana.user_id),
+                    &notice(&change),
+                    clock::now(),
+                )
                 .await;
             assert_eq!(applied.unwrap(), expected);
         }

@@ -18,15 +18,15 @@ use crate::application::ports::Secrets;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::fakes::{
-    InMemoryMembershipRepository, InMemoryNoticeRepository, InMemoryRateLimitRepository,
-    InMemorySessionRepository, InMemoryTwoFactorRepository, InMemoryUserRepository,
+    InMemoryNoticeRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
+    InMemoryTwoFactorRepository, InMemoryUserRepository,
 };
 use crate::application::repositories::traits::TwoFactorRepository;
 use crate::application::second_step;
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
-use crate::enterprise::entities::{Member, MemberData, TwoFactor, User, UserData};
-use crate::enterprise::value_objects::{Email, Phone, Role, WorkspaceKind};
+use crate::enterprise::entities::{TwoFactor, User, UserData};
+use crate::enterprise::value_objects::{Email, Phone};
 use crate::infra::crypto::AwsLcTotp;
 use crate::test_support::secrets;
 
@@ -114,17 +114,12 @@ impl Fixture {
     }
 
     pub async fn try_confirm(&self, code: &str) -> Result<ConfirmTwoFactorResponse, UseCaseError> {
-        ConfirmTwoFactorUseCase::new(
-            self.users(),
-            self.two_factors.clone(),
-            self.members(),
-            self.codes(),
-        )
-        .handle(
-            &self.signed_in(),
-            ConfirmTwoFactorRequest { code: code.into() },
-        )
-        .await
+        ConfirmTwoFactorUseCase::new(self.users(), self.two_factors.clone(), self.codes())
+            .handle(
+                &self.signed_in(),
+                ConfirmTwoFactorRequest { code: code.into() },
+            )
+            .await
     }
 
     pub async fn try_disable(
@@ -135,7 +130,6 @@ impl Fixture {
         DisableTwoFactorUseCase::new(
             self.users(),
             self.two_factors.clone(),
-            self.members(),
             self.current_password(),
             self.codes(),
         )
@@ -158,10 +152,9 @@ impl Fixture {
         VerifySecondStepUseCase::new(
             self.users(),
             self.two_factors.clone(),
-            self.members(),
             self.secrets.clone(),
             self.codes(),
-            SessionStarter::new(self.sessions.clone(), self.members(), self.secrets.clone()),
+            SessionStarter::new(self.sessions.clone(), self.secrets.clone()),
         )
         .handle(VerifySecondStepRequest {
             token: token.into(),
@@ -174,21 +167,6 @@ impl Fixture {
     fn users(&self) -> Arc<InMemoryUserRepository> {
         Arc::new(InMemoryUserRepository {
             users: vec![self.user.clone()],
-        })
-    }
-
-    fn members(&self) -> Arc<InMemoryMembershipRepository> {
-        Arc::new(InMemoryMembershipRepository {
-            members: vec![Member::restore(
-                Uuid::now_v7(),
-                MemberData {
-                    workspace_id: Uuid::now_v7(),
-                    workspace_kind: WorkspaceKind::Individual,
-                    user_id: self.user.id(),
-                    role: Role::Owner,
-                    finance_granted: false,
-                },
-            )],
         })
     }
 

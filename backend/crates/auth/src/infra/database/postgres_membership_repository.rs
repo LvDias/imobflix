@@ -85,19 +85,22 @@ mod tests {
         insert_member(&pool, workspace_a, ana, Role::Owner).await;
         insert_member(&pool, workspace_b, bia, Role::Owner).await;
 
-        let found = repository.find_only(ana).await.unwrap().unwrap();
-        assert_eq!(found.workspace_id(), workspace_a);
-        assert_eq!(found.role(), Role::Owner);
-        let found = repository.find_only(bia).await.unwrap().unwrap();
-        assert_eq!(found.workspace_id(), workspace_b);
-        assert!(repository.find_only(nobody).await.unwrap().is_none());
+        let found = async |user_id| repository.list(user_id).await.unwrap();
+        let of_ana = found(ana).await;
+        assert_eq!(of_ana.len(), 1);
+        assert_eq!(of_ana[0].member.workspace_id(), workspace_a);
+        assert_eq!(of_ana[0].member.role(), Role::Owner);
+        let of_bia = found(bia).await;
+        assert_eq!(of_bia.len(), 1);
+        assert_eq!(of_bia[0].member.workspace_id(), workspace_b);
+        assert!(found(nobody).await.is_empty());
 
         sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
             .bind(ana)
             .execute(&pool)
             .await
             .unwrap();
-        assert!(repository.find_only(ana).await.unwrap().is_none());
+        assert!(found(ana).await.is_empty());
     }
 
     #[sqlx::test(migrations = "./migrations")]

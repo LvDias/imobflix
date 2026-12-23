@@ -2,14 +2,14 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Confirmation, SignUpRepository, UserRepository};
 use crate::enterprise::entities::{
-    ContactChange, MARKETING_CONSENT_VERSION, MarketingConsent, Notice, ResendBlock, SignUp, User,
-    UserData, VerificationCode, VerificationCodeData,
+    ContactChange, MARKETING_CONSENT_VERSION, MarketingConsent, Notice, PersonEvent, ResendBlock,
+    SignUp, User, UserData, VerificationCode, VerificationCodeData,
 };
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
@@ -18,7 +18,7 @@ pub(super) struct Stored {
     pub(super) users: HashMap<Uuid, UserData>,
     pub(super) codes: HashMap<(Uuid, ContactChannel), (Uuid, VerificationCodeData)>,
     consents: HashMap<Uuid, MarketingConsent>,
-    pub(super) audits: Vec<OutboxEvent>,
+    pub(super) events: Vec<PersonEvent>,
     pub(super) notices: Vec<Notice>,
     pub(super) contact_changes: HashMap<(Uuid, ContactChannel), ContactChange>,
 }
@@ -57,8 +57,8 @@ pub struct InMemorySignUpRepository {
 }
 
 impl InMemorySignUpRepository {
-    pub fn audits(&self) -> Vec<OutboxEvent> {
-        self.stored.lock().unwrap().audits.clone()
+    pub fn events(&self) -> Vec<PersonEvent> {
+        self.stored.lock().unwrap().events.clone()
     }
 
     pub fn notices(&self) -> Vec<Notice> {
@@ -278,7 +278,7 @@ impl SignUpRepository for InMemorySignUpRepository {
         user_id: Uuid,
         granted: bool,
         now: OffsetDateTime,
-        audit: Option<OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         if stored.consents.contains_key(&user_id) == granted {
@@ -295,7 +295,7 @@ impl SignUpRepository for InMemorySignUpRepository {
         } else {
             stored.consents.remove(&user_id);
         }
-        stored.audits.extend(audit);
+        stored.events.push(event.clone());
         Ok(())
     }
 }

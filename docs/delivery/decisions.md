@@ -25,6 +25,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
 - **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.
 - The other recommendations (3 to 7) and the order of the tasks.
+- **Segurança opens without an active account,** with everything below it and nothing else: who sees a sign-in they do not recognise must be able to change the password. Profile and the rest stay closed.
 - **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side.
 
 **Criteria that change,** corrected in the phase files:
@@ -39,6 +40,23 @@ Spec: `docs/product/accounts-and-team.md`.
 The table "What changes in approved criteria" of the spec has the others, which apply when the task of each one is delivered.
 
 **Agencies stay off** (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. This is an exception to "Legal confirmations do not block the deploy" (2026-12-22): the code can be deployed, turned off.
+
+## 2026-12-23 — Record of the person (T3.1)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The entries already in the audit stay visible to the owner and admins,** neither copied nor erased. From this version on, the events of the person stay only with them, and the screen says so.
+- **The marketing consent enters the record too.** Its proof stays where it was, in `auth.users`.
+
+**For whoever writes the legal texts; the answer is a condition of the deploy of T4, not of T3.1:**
+
+- **For how long the record is kept.** The period is a setting, `PERSON_EVENT_RETENTION_DAYS`, empty for now: nothing is erased. A value under 180 days is refused, so that a typing mistake erases nothing: 180 is our reading of article 15 of the Marco Civil. [confirmar]
+- **Whether the record is enough without the IP address,** which is not stored now. An IP not stored cannot be recovered later. [confirmar]
+
+Taken by the developer of the task; all reversible.
+
+- **The record holds no values and no names of fields:** "Perfil alterado", not which part of it. The bank data and the Pix key have an event of their own, because that is the change a person most needs to notice. The audit used to keep the names and masked values.
+- **Turning off the two-step verification through support** (`docs/ops/two-factor-reset.md`) writes in the record of the person, not in the audit.
 
 ## 2026-12-23 — Phase 3, commissions screen (3W9)
 

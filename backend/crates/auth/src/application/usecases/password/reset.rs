@@ -2,12 +2,10 @@ use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
 
-use super::{RECOVERY_TOKEN, password_event};
+use super::RECOVERY_TOKEN;
 use crate::application::ports::{PasswordHasher, Secrets};
-use crate::application::repositories::traits::{
-    MembershipRepository, NewPassword, PasswordRepository, UserRepository,
-};
-use crate::enterprise::entities::{Notice, NoticeKind};
+use crate::application::repositories::traits::{NewPassword, PasswordRepository, UserRepository};
+use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::Password;
 
 const INVALID_LINK: UseCaseError = UseCaseError::NotFound("password recovery");
@@ -19,7 +17,6 @@ pub struct ResetPasswordRequest {
 
 pub struct ResetPasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
-    pub membership_repository: Arc<dyn MembershipRepository>,
     pub password_repository: Arc<dyn PasswordRepository>,
     pub password_hasher: Arc<dyn PasswordHasher>,
     pub secrets: Arc<dyn Secrets>,
@@ -44,16 +41,15 @@ impl ResetPasswordUseCase {
             .ok_or(INVALID_LINK)?;
         let password = Password::new(request.password)?;
         let password_hash = self.password_hasher.hash(&password).await?;
-        let event =
-            password_event(self.membership_repository.as_ref(), user_id, "recovery").await?;
         let now = clock::now();
+        let event = PersonEvent::new(PersonEventKind::PasswordRecovered, user_id, None, now);
         let was_reset = self
             .password_repository
             .reset(
                 &NewPassword {
                     user_id,
                     password_hash: &password_hash,
-                    event: event.as_ref(),
+                    event: &event,
                     notice: &Notice::new(&user, NoticeKind::PasswordChanged, now),
                     now,
                 },
@@ -74,8 +70,7 @@ mod tests {
     use super::*;
     use crate::application::ports::fakes::FakePasswordHasher;
     use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemoryPasswordRepository, InMemoryUserRepository,
-        ReplacedPassword,
+        InMemoryPasswordRepository, InMemoryUserRepository, ReplacedPassword,
     };
     use crate::enterprise::entities::PasswordRecovery;
     use crate::test_support::{secrets, verified_user};
@@ -87,9 +82,6 @@ mod tests {
         let use_case = ResetPasswordUseCase {
             user_repository: Arc::new(InMemoryUserRepository {
                 users: vec![user.clone()],
-            }),
-            membership_repository: Arc::new(InMemoryMembershipRepository {
-                members: Vec::new(),
             }),
             password_repository: passwords.clone(),
             password_hasher: Arc::new(FakePasswordHasher),
@@ -133,5 +125,9 @@ mod tests {
             }]
         );
         assert_eq!(passwords.stored().notices.len(), 1);
+        let events = &passwords.stored().events;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, PersonEventKind::PasswordRecovered);
+        assert_eq!(events[0].session_id, None);
     }
 }

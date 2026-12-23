@@ -1,11 +1,11 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::InMemorySignUpRepository;
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
-use crate::enterprise::entities::{ContactChange, Notice, VerificationCode};
+use crate::enterprise::entities::{ContactChange, Notice, PersonEvent, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel};
 
 #[async_trait]
@@ -44,7 +44,7 @@ impl ContactChangeRepository for InMemorySignUpRepository {
         &self,
         change: &ContactChange,
         code: &VerificationCode,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
         now: OffsetDateTime,
     ) -> Result<ContactChangeOutcome, UseCaseError> {
@@ -90,7 +90,7 @@ impl ContactChangeRepository for InMemorySignUpRepository {
                 user.phone_verified_at = Some(now);
             }
         }
-        stored.audits.extend(event.cloned());
+        stored.events.push(event.clone());
         stored.notices.push(notice.clone());
         Ok(ContactChangeOutcome::Changed)
     }

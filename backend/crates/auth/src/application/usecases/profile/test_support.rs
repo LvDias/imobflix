@@ -1,15 +1,16 @@
-use shared_kernel::{Actor, Channel, InMemoryStorage};
+use shared_kernel::{Actor, Channel, InMemoryStorage, SignedInUser};
 use uuid::Uuid;
 
 use super::*;
 use crate::application::repositories::fakes::InMemoryProfileRepository;
-use crate::enterprise::entities::Registration;
+use crate::enterprise::entities::{PersonEventKind, Registration};
 use crate::enterprise::value_objects::{Document, DocumentType};
 
 pub const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 
 pub struct Fixture {
     pub actor: Actor,
+    pub signed_in: SignedInUser,
     pub repository: Arc<InMemoryProfileRepository>,
     pub storage: Arc<InMemoryStorage>,
 }
@@ -26,6 +27,10 @@ pub fn fixture() -> Fixture {
             registration,
         )),
         storage: Arc::new(InMemoryStorage::default()),
+        signed_in: SignedInUser {
+            user_id: actor.user_id(),
+            session_id: Uuid::now_v7(),
+        },
         actor,
     }
 }
@@ -39,19 +44,9 @@ impl Fixture {
             .unwrap()
     }
 
-    pub fn last_audit(&self) -> serde_json::Value {
-        self.repository
-            .audit
-            .lock()
-            .unwrap()
-            .last()
-            .unwrap()
-            .payload
-            .clone()
-    }
-
-    pub fn audit_count(&self) -> usize {
-        self.repository.audit.lock().unwrap().len()
+    pub fn events(&self) -> Vec<PersonEventKind> {
+        let events = self.repository.events.lock().unwrap();
+        events.iter().map(|event| event.kind).collect()
     }
 }
 

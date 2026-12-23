@@ -17,7 +17,7 @@ use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::infra::jobs::notices;
 use crate::test_support::{
-    context, insert_member, insert_unverified_user, insert_user, insert_workspace,
+    context, insert_member, insert_unverified_user, insert_user, insert_workspace, person_events,
 };
 
 const OLD: &str = "senhalonga1!";
@@ -331,7 +331,7 @@ async fn writes_need_the_same_origin_and_changing_needs_a_session(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn changes_inside_a_workspace_are_audited_without_secrets(pool: PgPool) {
+async fn changes_enter_the_record_of_the_person_and_no_account(pool: PgPool) {
     let ana = database(&pool).await;
     let workspace = insert_workspace(&pool, "52998224725").await;
     insert_member(&pool, workspace, ana, Role::Owner).await;
@@ -342,25 +342,15 @@ async fn changes_inside_a_workspace_are_audited_without_secrets(pool: PgPool) {
     let token = client.recovery_token().await;
     client.reset(&token, "terceirasenha3#").await;
 
-    let events: Vec<(Uuid, Value)> = sqlx::query_as(
-        "SELECT workspace_id, payload FROM kernel.outbox \
-         WHERE payload->>'entity' = 'user' ORDER BY occurred_at, id",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-
-    assert_eq!(events.len(), 2);
-    for ((event_workspace, event), reason) in events.iter().zip(["change", "recovery"]) {
-        assert_eq!(*event_workspace, workspace);
-        assert_eq!(event["actor_id"], json!(ana));
-        assert_eq!(event["entity_id"], json!(ana));
-        assert_eq!(event["action"], "updated");
-        assert_eq!(
-            event["changes"],
-            json!({ "password": { "changed": true }, "reason": reason })
-        );
-    }
+    assert_eq!(
+        person_events(&pool, ana).await,
+        ["session_started", "password_changed", "password_recovered"]
+    );
+    let published: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

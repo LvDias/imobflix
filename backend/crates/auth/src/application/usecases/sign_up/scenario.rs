@@ -20,8 +20,7 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::fakes::{
-    InMemoryMembershipRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
-    InMemorySignUpRepository,
+    InMemoryRateLimitRepository, InMemorySessionRepository, InMemorySignUpRepository,
 };
 use crate::application::session_starter::SessionStarter;
 use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
@@ -144,13 +143,7 @@ impl Scenario {
     ) -> Result<Verification, UseCaseError> {
         ConfirmChannelUseCase::new(
             self.delivery.clone(),
-            SessionStarter::new(
-                self.sessions.clone(),
-                Arc::new(InMemoryMembershipRepository {
-                    members: Vec::new(),
-                }),
-                secrets(),
-            ),
+            SessionStarter::new(self.sessions.clone(), secrets()),
         )
         .handle(ConfirmChannelRequest {
             user_id,

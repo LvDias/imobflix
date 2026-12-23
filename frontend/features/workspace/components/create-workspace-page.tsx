@@ -12,6 +12,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { RadioField } from "@/components/shared/radio-field";
+import { SecurityLink } from "@/components/shared/security-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportContact } from "@/components/shared/support-contact";
@@ -98,7 +99,10 @@ export function CreateWorkspacePage() {
         <p className="text-sm">
           Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
         </p>
-        <SignOutButton onSignOut={signOut} />
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <SecurityLink />
+          <SignOutButton onSignOut={signOut} />
+        </div>
       </div>
     </div>
   );

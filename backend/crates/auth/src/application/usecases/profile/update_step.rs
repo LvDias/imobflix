@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, SignedInUser, Storage, UseCaseError, clock};
 
-use super::{ProfileView, audit, find, view};
+use super::{ProfileView, find, view};
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{
-    BankDetails, Contact, Creci, Identification, Presentation, Profile, ServiceArea, StepData,
+    BankDetails, Contact, Creci, Identification, PersonEvent, PersonEventKind, Presentation,
+    Profile, ServiceArea, StepData,
 };
 use crate::enterprise::value_objects::{AccountType, Document, PixKey};
 
@@ -92,6 +93,7 @@ impl UpdateProfileStepUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
+        signed_in: &SignedInUser,
         request: UpdateProfileStepRequest,
     ) -> Result<UpdateProfileStepResponse, UseCaseError> {
         let profile = find(&self.profile_repository, actor).await?;
@@ -101,14 +103,14 @@ impl UpdateProfileStepUseCase {
             return Err(UseCaseError::Conflict("profile".into()));
         }
 
-        let changes = changes(&profile.step_data(step), &data);
-        let event = if changes == AuditChanges::new() {
-            None
-        } else {
-            Some(audit(actor, AuditAction::Updated, changes)?)
+        let kind = match data {
+            StepData::BankDetails(_) => PersonEventKind::BankDetailsChanged,
+            _ => PersonEventKind::ProfileChanged,
         };
+        let event = (profile.step_data(step) != data)
+            .then(|| PersonEvent::by(signed_in, kind, clock::now()));
         self.profile_repository
-            .save_step(actor.user_id(), &data, request.version, event)
+            .save_step(actor.user_id(), &data, request.version, event.as_ref())
             .await?;
 
         let data = view(&self.profile_repository, &self.storage, actor).await?;
@@ -116,109 +118,8 @@ impl UpdateProfileStepUseCase {
     }
 }
 
-struct Diff(AuditChanges);
-
-impl Diff {
-    fn public<T: PartialEq + Clone + Into<serde_json::Value>>(
-        self,
-        field: &str,
-        old: &T,
-        new: &T,
-    ) -> Self {
-        if old == new {
-            return self;
-        }
-        let values: Vec<serde_json::Value> = vec![old.clone().into(), new.clone().into()];
-        Self(self.0.value(field, values))
-    }
-
-    fn masked(self, field: &str, old: Option<&str>, new: Option<&str>) -> Self {
-        match new {
-            _ if old == new => self,
-            Some(new) => Self(self.0.masked(field, new)),
-            None => Self(self.0.value(field, None::<String>)),
-        }
-    }
-
-    fn private<T: PartialEq>(self, field: &str, old: &T, new: &T) -> Self {
-        if old == new {
-            return self;
-        }
-        Self(self.0.changed(field))
-    }
-}
-
-fn changes(old: &StepData, new: &StepData) -> AuditChanges {
-    let diff = Diff(AuditChanges::new());
-    match (old, new) {
-        (StepData::Identification(old), StepData::Identification(new)) => diff
-            .private("full_name", &old.full_name, &new.full_name)
-            .public(
-                "professional_name",
-                &old.professional_name,
-                &new.professional_name,
-            )
-            .masked(
-                "document",
-                old.document.as_ref().map(Document::number),
-                new.document.as_ref().map(Document::number),
-            ),
-        (StepData::Creci(old), StepData::Creci(new)) => {
-            let creci_type = |creci: &Creci| creci.creci_type.map(|value| value.as_str());
-            let status = |creci: &Creci| creci.status.map(|value| value.as_str());
-            diff.public("creci_number", &old.number, &new.number)
-                .public("creci_state", &old.state, &new.state)
-                .public("creci_type", &creci_type(old), &creci_type(new))
-                .public("creci_status", &status(old), &status(new))
-                .private("agency", &old.agency, &new.agency)
-                .private("position", &old.position, &new.position)
-        }
-        (StepData::Contact(old), StepData::Contact(new)) => diff
-            .private("zip_code", &old.zip_code, &new.zip_code)
-            .private("street", &old.street, &new.street)
-            .private("number", &old.number, &new.number)
-            .private("complement", &old.complement, &new.complement)
-            .private("district", &old.district, &new.district)
-            .private("city", &old.city, &new.city)
-            .private("state", &old.state, &new.state)
-            .private("phones", &old.phones, &new.phones)
-            .private("website", &old.website, &new.website)
-            .private("social_links", &old.social_links, &new.social_links),
-        (StepData::ServiceArea(old), StepData::ServiceArea(new)) => diff
-            .public("cities", &old.cities, &new.cities)
-            .public("neighborhoods", &old.neighborhoods, &new.neighborhoods)
-            .public("specialties", &old.specialties, &new.specialties),
-        (StepData::Presentation(old), StepData::Presentation(new)) => diff
-            .public("presentation", &old.presentation, &new.presentation)
-            .public("languages", &old.languages, &new.languages)
-            .private("experience", &old.experience, &new.experience),
-        (StepData::BankDetails(old), StepData::BankDetails(new)) => {
-            let account_type = |bank: &BankDetails| bank.account_type.map(AccountType::as_str);
-            let pix_key =
-                |bank: &BankDetails| bank.pix_key.as_ref().map(|key| key.value().to_string());
-            diff.masked(
-                "bank_name",
-                old.bank_name.as_deref(),
-                new.bank_name.as_deref(),
-            )
-            .masked("bank_branch", old.branch.as_deref(), new.branch.as_deref())
-            .masked(
-                "bank_account",
-                old.account.as_deref(),
-                new.account.as_deref(),
-            )
-            .private("bank_account_type", &account_type(old), &account_type(new))
-            .masked("pix_key", pix_key(old).as_deref(), pix_key(new).as_deref())
-        }
-        _ => diff,
-    }
-    .0
-}
-
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::super::test_support::{Fixture, fixture, stranger};
     use super::*;
     use crate::enterprise::value_objects::ProfileStep;
@@ -233,7 +134,11 @@ mod tests {
         change: StepChange,
     ) -> Result<Profile, UseCaseError> {
         UpdateProfileStepUseCase::new(fixture.repository.clone(), fixture.storage.clone())
-            .handle(&fixture.actor, UpdateProfileStepRequest { version, change })
+            .handle(
+                &fixture.actor,
+                &fixture.signed_in,
+                UpdateProfileStepRequest { version, change },
+            )
             .await
             .map(|response| response.data.profile)
     }
@@ -264,57 +169,30 @@ mod tests {
         assert_eq!(saved.identification().professional_name, text("Ana"));
         assert!(saved.identification().document.is_some());
         assert_eq!(saved.version(ProfileStep::Identification), 1);
-        assert_eq!(
-            fixture.last_audit()["changes"],
-            json!({ "professional_name": [null, "Ana"] })
-        );
 
         let saved = save(&fixture, 1, identification(Some(None))).await.unwrap();
         assert!(saved.identification().document.is_none());
-        assert_eq!(fixture.last_audit()["changes"], json!({ "document": null }));
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileChanged; 2]);
     }
 
     #[tokio::test]
-    async fn bank_data_and_the_pix_key_are_kept_masked_in_the_audit_and_cleared() {
+    async fn bank_data_is_kept_and_cleared_and_saving_the_same_leaves_no_event() {
         let fixture = fixture();
         let pix = PixKey::parse("email", "ana@example.com").unwrap();
         save(&fixture, 0, bank(Some(text("12345678-9")), Some(Some(pix))))
             .await
             .unwrap();
-        assert_eq!(
-            fixture.last_audit()["changes"],
-            json!({ "bank_account": "•••••••8-9", "pix_key": "•••@•••••••.•om" })
-        );
 
         let kept = save(&fixture, 1, bank(None, None)).await.unwrap();
         assert_eq!(kept.bank_details().account, text("12345678-9"));
         assert!(kept.bank_details().pix_key.is_some());
-        assert_eq!(fixture.audit_count(), 1);
+        assert_eq!(fixture.events(), [PersonEventKind::BankDetailsChanged]);
 
         let cleared = save(&fixture, 2, bank(Some(text("")), Some(None)))
             .await
             .unwrap();
         assert!(cleared.bank_details().account.is_none());
         assert!(cleared.bank_details().pix_key.is_none());
-    }
-
-    #[tokio::test]
-    async fn private_fields_record_only_that_they_changed() {
-        let fixture = fixture();
-        let contact = Contact {
-            street: text("Rua Inventada"),
-            phones: vec!["62 3200-0000".into()],
-            ..Contact::default()
-        };
-
-        save(&fixture, 0, StepChange::Contact(contact))
-            .await
-            .unwrap();
-
-        assert_eq!(
-            fixture.last_audit()["changes"],
-            json!({ "street": { "changed": true }, "phones": { "changed": true } })
-        );
     }
 
     #[tokio::test]
@@ -332,7 +210,7 @@ mod tests {
 
         assert_eq!(error.status().as_u16(), 409);
         assert_eq!(fixture.profile().await.service_area().cities, ["Goiânia"]);
-        assert_eq!(fixture.audit_count(), 1);
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileChanged]);
         assert!(save(&fixture, 0, identification(None)).await.is_ok());
     }
 
@@ -358,6 +236,7 @@ mod tests {
             UpdateProfileStepUseCase::new(fixture.repository.clone(), fixture.storage.clone())
                 .handle(
                     &stranger(),
+                    &fixture.signed_in,
                     UpdateProfileStepRequest {
                         version: 0,
                         change: identification(None),

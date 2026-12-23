@@ -1,38 +1,24 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, Channel, SignedInUser, UseCaseError, clock};
+use shared_kernel::{SignedInUser, UseCaseError, clock};
 
-use crate::application::repositories::traits::{MembershipRepository, SessionRepository};
-use crate::application::session_audit::session_event;
+use crate::application::repositories::traits::SessionRepository;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind};
 
 pub struct EndAllSessionsUseCase {
     session_repository: Arc<dyn SessionRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
 }
 
 impl EndAllSessionsUseCase {
-    pub fn new(
-        session_repository: Arc<dyn SessionRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
-    ) -> Self {
-        Self {
-            session_repository,
-            membership_repository,
-        }
+    pub fn new(session_repository: Arc<dyn SessionRepository>) -> Self {
+        Self { session_repository }
     }
 
     pub async fn handle(&self, user: &SignedInUser) -> Result<(), UseCaseError> {
-        let event = session_event(
-            self.membership_repository.as_ref(),
-            Channel::Web,
-            AuditAction::Deleted,
-            user.user_id,
-            user.session_id,
-            AuditChanges::new().value("scope", "all"),
-        )
-        .await?;
+        let now = clock::now();
+        let event = PersonEvent::by(user, PersonEventKind::AllSessionsEnded, now);
         self.session_repository
-            .end_all(user.user_id, clock::now(), event.as_ref())
+            .end_all(user.user_id, now, &event)
             .await
     }
 }
@@ -42,16 +28,18 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemorySessionRepository,
-    };
+    use crate::application::repositories::fakes::InMemorySessionRepository;
     use crate::enterprise::entities::Session;
     use crate::enterprise::value_objects::Device;
+    use crate::test_support::person_event;
 
     async fn start(sessions: &InMemorySessionRepository, user_id: Uuid) -> SignedInUser {
         let session = Session::new(user_id, Device::default(), clock::now());
         let hash = session.id().to_string();
-        sessions.start(&session, &hash, "", None).await.unwrap();
+        sessions
+            .start(&session, &hash, "", &person_event(session.user_id()))
+            .await
+            .unwrap();
         SignedInUser {
             user_id,
             session_id: session.id(),
@@ -65,15 +53,10 @@ mod tests {
         start(&sessions, ana.user_id).await;
         let bia = start(&sessions, Uuid::now_v7()).await;
 
-        EndAllSessionsUseCase::new(
-            sessions.clone(),
-            Arc::new(InMemoryMembershipRepository {
-                members: Vec::new(),
-            }),
-        )
-        .handle(&ana)
-        .await
-        .unwrap();
+        EndAllSessionsUseCase::new(sessions.clone())
+            .handle(&ana)
+            .await
+            .unwrap();
 
         let left: Vec<Uuid> = sessions.active().iter().map(Session::id).collect();
         assert_eq!(left, [bia.session_id]);

@@ -1,13 +1,10 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, SignedInUser, UseCaseError, clock};
+use shared_kernel::{SignedInUser, UseCaseError, clock};
 
-use super::two_factor_event;
-use crate::application::repositories::traits::{
-    MembershipRepository, TwoFactorRepository, UserRepository,
-};
+use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
 use crate::application::two_factor_codes::TwoFactorCodes;
-use crate::enterprise::entities::{Notice, NoticeKind};
+use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 
 pub struct ConfirmTwoFactorRequest {
     pub code: String,
@@ -20,7 +17,6 @@ pub struct ConfirmTwoFactorResponse {
 pub struct ConfirmTwoFactorUseCase {
     user_repository: Arc<dyn UserRepository>,
     two_factor_repository: Arc<dyn TwoFactorRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     codes: TwoFactorCodes,
 }
 
@@ -28,26 +24,24 @@ impl ConfirmTwoFactorUseCase {
     pub fn new(
         user_repository: Arc<dyn UserRepository>,
         two_factor_repository: Arc<dyn TwoFactorRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
         codes: TwoFactorCodes,
     ) -> Self {
         Self {
             user_repository,
             two_factor_repository,
-            membership_repository,
             codes,
         }
     }
 
     pub async fn handle(
         &self,
-        user: &SignedInUser,
+        signed_in: &SignedInUser,
         request: ConfirmTwoFactorRequest,
     ) -> Result<ConfirmTwoFactorResponse, UseCaseError> {
         let not_pending = || UseCaseError::Conflict("no two_factor setup in progress".into());
         let user = self
             .user_repository
-            .find_by_id(user.user_id)
+            .find_by_id(signed_in.user_id)
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
         let pending = self
@@ -65,14 +59,7 @@ impl ConfirmTwoFactorUseCase {
         self.codes.release_attempt(reservation).await?;
 
         let (shown, stored) = self.codes.generate_recovery_codes()?;
-        let event = two_factor_event(
-            self.membership_repository.as_ref(),
-            AuditAction::Created,
-            user.id(),
-            pending.id(),
-            AuditChanges::new(),
-        )
-        .await?;
+        let event = PersonEvent::by(signed_in, PersonEventKind::TwoFactorEnabled, now);
         if !self
             .two_factor_repository
             .enable(
@@ -80,7 +67,7 @@ impl ConfirmTwoFactorUseCase {
                 step,
                 &stored,
                 now,
-                event.as_ref(),
+                &event,
                 &Notice::new(&user, NoticeKind::TwoFactorEnabled, now),
             )
             .await?
@@ -120,9 +107,8 @@ mod tests {
         assert!(fixture.stored().await.unwrap().is_enabled());
         let events = fixture.two_factors.events();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].payload["action"], "created");
-        assert_eq!(events[0].payload["entity"], "two_factor");
-        assert_eq!(events[0].payload["changes"], serde_json::json!({}));
+        assert_eq!(events[0].kind, PersonEventKind::TwoFactorEnabled);
+        assert_eq!(events[0].user_id, fixture.user.id());
         let notices = fixture.two_factors.notices();
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].kind, NoticeKind::TwoFactorEnabled);

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, SignedInUser, UseCaseError};
+use shared_kernel::{SignedInUser, UseCaseError};
 use uuid::Uuid;
 
 use super::PendingContactChange;
@@ -24,7 +24,6 @@ pub struct ChangeScenario {
     pub sign_up: Scenario,
     pub delivery: Arc<CodeDelivery>,
     pub signed_in: SignedInUser,
-    pub actor: Option<Actor>,
 }
 
 impl ChangeScenario {
@@ -52,7 +51,6 @@ impl ChangeScenario {
                 user_id,
                 session_id: Uuid::now_v7(),
             },
-            actor: None,
         }
     }
 
@@ -128,7 +126,6 @@ impl ChangeScenario {
         }
         .handle(
             &self.signed_in,
-            self.actor.as_ref(),
             ConfirmContactChangeRequest {
                 channel: ContactChannel::parse(channel)?,
                 code: code.into(),

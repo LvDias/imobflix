@@ -51,3 +51,23 @@ describe("loading and errors", () => {
     expect(await button("Ativar")).toBeInTheDocument();
   });
 });
+
+describe("ways in and out", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("puts the focus on Senha when the address asks for it", async () => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca#senha");
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Senha" })).toHaveFocus();
+  });
+
+  it("without an active account goes back to the choice, never to Configurações", async () => {
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Voltar" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: "Configurações" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver atividade" })).toHaveAttribute(
+      "href",
+      "/configuracoes/seguranca/atividade",
+    );
+  });
+});

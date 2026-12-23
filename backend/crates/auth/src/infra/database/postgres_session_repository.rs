@@ -1,11 +1,14 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError, outbox};
+use shared_kernel::{PageRequest, SignedInUser, UseCaseError};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_person_event_repository::insert_person_event;
 use crate::application::repositories::traits::{Rotation, SessionRepository};
-use crate::enterprise::entities::{ActiveAccount, Member, MemberData, RefreshTokenState, Session};
+use crate::enterprise::entities::{
+    ActiveAccount, Member, MemberData, PersonEvent, RefreshTokenState, Session,
+};
 use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::workspace_kind;
 
@@ -76,7 +79,7 @@ impl SessionRepository for PostgresSessionRepository {
         session: &Session,
         refresh_token_hash: &str,
         checked_password_hash: &str,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let user = sqlx::query(
@@ -109,9 +112,7 @@ impl SessionRepository for PostgresSessionRepository {
         .bind(session.last_used_at())
         .execute(&mut *tx)
         .await?;
-        if let Some(event) = event {
-            outbox::publish(&mut tx, event).await?;
-        }
+        insert_person_event(&mut tx, event).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -292,7 +293,7 @@ impl SessionRepository for PostgresSessionRepository {
         user_id: Uuid,
         id: Uuid,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<Option<Session>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let ended = sqlx::query_as::<_, SessionRow>(
@@ -307,8 +308,8 @@ impl SessionRepository for PostgresSessionRepository {
         .bind(Session::start_cutoff(now))
         .fetch_optional(&mut *tx)
         .await?;
-        if let (Some(_), Some(event)) = (&ended, event) {
-            outbox::publish(&mut tx, event).await?;
+        if ended.is_some() {
+            insert_person_event(&mut tx, event).await?;
         }
         tx.commit().await?;
         Ok(ended.map(Session::from))
@@ -318,7 +319,7 @@ impl SessionRepository for PostgresSessionRepository {
         &self,
         user_id: Uuid,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let ended = sqlx::query(
@@ -328,8 +329,8 @@ impl SessionRepository for PostgresSessionRepository {
         .bind(now)
         .execute(&mut *tx)
         .await?;
-        if let (true, Some(event)) = (ended.rows_affected() > 0, event) {
-            outbox::publish(&mut tx, event).await?;
+        if ended.rows_affected() > 0 {
+            insert_person_event(&mut tx, event).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -341,13 +342,13 @@ mod tests {
     use shared_kernel::clock;
 
     use super::*;
-    use crate::test_support::{insert_unverified_user, insert_user};
+    use crate::test_support::{insert_unverified_user, insert_user, person_event};
 
     async fn started(repository: &PostgresSessionRepository, user_id: Uuid, token: &str) -> Uuid {
         let session = Session::new(user_id, Device::default(), clock::now());
         assert!(
             repository
-                .start(&session, token, "fake:senhalonga1!", None)
+                .start(&session, token, "fake:senhalonga1!", &person_event(user_id))
                 .await
                 .unwrap()
         );
@@ -363,7 +364,7 @@ mod tests {
         for (user_id, password_hash) in [(ana, "fake:old"), (bia, "fake:senhalonga1!")] {
             let session = Session::new(user_id, Device::default(), clock::now());
             let started = repository
-                .start(&session, "token", password_hash, None)
+                .start(&session, "token", password_hash, &person_event(user_id))
                 .await;
             assert!(!started.unwrap());
         }
@@ -398,12 +399,15 @@ mod tests {
         assert!(!is_active(ana, session_b).await);
         assert!(
             repository
-                .end(ana, session_b, now, None)
+                .end(ana, session_b, now, &person_event(ana))
                 .await
                 .unwrap()
                 .is_none()
         );
-        repository.end_all(ana, now, None).await.unwrap();
+        repository
+            .end_all(ana, now, &person_event(ana))
+            .await
+            .unwrap();
         assert!(!is_active(ana, session_a).await);
         assert!(is_active(bia, session_b).await);
     }

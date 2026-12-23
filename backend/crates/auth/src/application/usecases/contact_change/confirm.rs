@@ -1,13 +1,11 @@
 use std::sync::Arc;
 
-use shared_kernel::{
-    Actor, AuditAction, AuditChanges, AuditEntry, SignedInUser, UseCaseError, clock,
-};
+use shared_kernel::{SignedInUser, UseCaseError, clock};
 
 use super::open_change;
 use crate::application::repositories::traits::{ContactChangeOutcome, ContactChangeRepository};
 use crate::application::usecases::sign_up::code_delivery::{CheckedCode, CodeDelivery};
-use crate::enterprise::entities::{Notice, NoticeKind};
+use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone};
 
 pub struct ConfirmContactChangeRequest {
@@ -33,7 +31,6 @@ impl ConfirmContactChangeUseCase {
     pub async fn handle(
         &self,
         signed_in: &SignedInUser,
-        actor: Option<&Actor>,
         request: ConfirmContactChangeRequest,
     ) -> Result<ConfirmContactChangeResponse, UseCaseError> {
         let channel = request.channel;
@@ -55,26 +52,15 @@ impl ConfirmContactChangeUseCase {
             .delivery
             .check(change.user_id(), change.address(), &request.code, now)
             .await?;
-        let event = actor
-            .map(|actor| {
-                AuditEntry::new(
-                    actor,
-                    AuditAction::Updated,
-                    "user",
-                    change.user_id(),
-                    AuditChanges::new().masked(channel.as_str(), change.address().as_typed()),
-                )
-                .into_event(actor.workspace_id())
-            })
-            .transpose()?;
-        let kind = match channel {
-            ContactChannel::Email => NoticeKind::EmailChanged,
-            ContactChannel::Phone => NoticeKind::PhoneChanged,
+        let (event, notice) = match channel {
+            ContactChannel::Email => (PersonEventKind::EmailChanged, NoticeKind::EmailChanged),
+            ContactChannel::Phone => (PersonEventKind::PhoneChanged, NoticeKind::PhoneChanged),
         };
-        let notice = Notice::new(&previous, kind, now);
+        let event = PersonEvent::by(signed_in, event, now);
+        let notice = Notice::new(&previous, notice, now);
         match self
             .contact_change_repository
-            .apply(&change, &code, event.as_ref(), &notice, now)
+            .apply(&change, &code, &event, &notice, now)
             .await?
         {
             ContactChangeOutcome::Changed => {}
@@ -100,7 +86,6 @@ impl ConfirmContactChangeUseCase {
 
 #[cfg(test)]
 mod tests {
-    use shared_kernel::Channel;
     use uuid::Uuid;
 
     use super::*;
@@ -109,9 +94,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_current_address_stays_until_the_right_code_and_is_the_one_notified() {
-        let mut scenario = ChangeScenario::new().await;
-        let user_id = scenario.signed_in.user_id;
-        scenario.actor = Some(Actor::new(user_id, Uuid::now_v7(), vec![], Channel::Web));
+        let scenario = ChangeScenario::new().await;
         for (channel, address, notified, kind) in [
             (
                 "email",
@@ -142,16 +125,13 @@ mod tests {
         let user = scenario.user().await;
         assert_eq!(user.email().address(), "nova@example.com");
         assert_eq!(user.phone().as_e164(), "+5562900000009");
-        let audits = scenario.sign_up.repository.audits();
-        assert_eq!(audits.len(), 2);
+        let events = scenario.sign_up.repository.events();
+        let kinds: Vec<PersonEventKind> = events.iter().map(|event| event.kind).collect();
+        assert_eq!(
+            kinds,
+            [PersonEventKind::EmailChanged, PersonEventKind::PhoneChanged]
+        );
         assert_eq!(scenario.sign_up.repository.notices().len(), 2);
-        for (audit, channel, masked) in [
-            (&audits[0], "email", "••••@•••••••.•om"),
-            (&audits[1], "phone", "+•••••••••••09"),
-        ] {
-            assert_eq!(audit.payload["action"], "updated");
-            assert_eq!(audit.payload["changes"][channel], masked);
-        }
     }
 
     #[tokio::test]

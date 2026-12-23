@@ -15,7 +15,7 @@ use crate::infra::database::PostgresUserRepository;
 use crate::infra::http::protect;
 use crate::infra::http::session_cookies::session_cookies;
 use crate::test_support::{
-    context, insert_agency, insert_member, insert_user, insert_workspace,
+    context, insert_agency, insert_member, insert_user, insert_workspace, person_events,
     showing_the_active_account,
 };
 
@@ -318,14 +318,10 @@ async fn bank_data_is_encrypted_and_bound_to_its_person_and_column(pool: PgPool)
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool: PgPool) {
+async fn revealing_returns_the_value_and_enters_only_the_record_of_the_person(pool: PgPool) {
     let (ana, _) = ana_and_bia(&pool).await;
     ana.put("/profile/bank-details", bank_details(0)).await;
     ana.send("PUT", "/profile/creci-card", JPG).await;
-    sqlx::query("DELETE FROM kernel.outbox")
-        .execute(&pool)
-        .await
-        .unwrap();
 
     for (field, value) in [
         ("document", "52998224725"),
@@ -343,61 +339,15 @@ async fn revealing_returns_the_value_and_writes_one_audit_record_without_it(pool
     let url = body["data"]["value"].as_str().unwrap();
     assert!(url.contains("creci_card-") && url.contains("expires_in=120"));
 
-    let ana_workspace_id = workspace_of(&pool, &ana).await;
-    let audits: Vec<(Uuid, Value)> =
-        sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY id")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
-    assert_eq!(audits.len(), 7);
-    for (workspace_id, payload) in &audits {
-        assert_eq!(*workspace_id, ana_workspace_id);
-        assert_eq!(payload["action"], "revealed");
-        assert_eq!(payload["actor_id"], json!(ana.user_id));
-    }
-    assert_eq!(audits[0].1["changes"], json!({ "field": "document" }));
+    let mut expected = vec!["session_started", "bank_details_changed", "profile_changed"];
+    expected.extend(["profile_revealed"; 7]);
+    assert_eq!(person_events(&pool, ana.user_id).await, expected);
+    let published: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
     assert_eq!(ana.reveal("full_name").await.0, 422);
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn the_outbox_never_holds_the_original_private_values(pool: PgPool) {
-    let (ana, _) = ana_and_bia(&pool).await;
-    ana.put(
-        "/profile/identification",
-        json!({ "version": 0, "full_name": "Nome Reservado",
-                "document": { "type": "cnpj", "value": "12.ABC.345/01DE-35" } }),
-    )
-    .await;
-    ana.put(
-        "/profile/contact",
-        json!({ "version": 0, "street": "Rua Reservada", "phones": ["62 3211-2233"],
-                "website": "reservado.example.com" }),
-    )
-    .await;
-    ana.put("/profile/bank-details", bank_details(0)).await;
-    ana.reveal("pix_key").await;
-
-    let payloads: String =
-        sqlx::query_scalar("SELECT string_agg(payload->>'changes', ' ') FROM kernel.outbox")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-
-    for original in [
-        "Nome Reservado",
-        "12ABC34501DE35",
-        "Rua Reservada",
-        "3211",
-        "reservado.example",
-        "Banco Inventado",
-        "4321",
-        "98765432",
-        "savings",
-        "62988887766",
-    ] {
-        assert!(!payloads.contains(original), "{original}");
-    }
-    assert!(payloads.contains("••••••••••••35"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

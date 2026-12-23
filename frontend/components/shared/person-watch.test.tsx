@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
@@ -8,7 +9,7 @@ const ana = { id: "ana", name: "Ana Exemplo", workspace: { id: "conta-ana", role
 const bia = { id: "bia", name: "Bia Exemplo", workspace: { id: "conta-bia", role: "owner", permissions: [] } };
 const replaceDocument = vi.fn();
 
-let current: typeof ana | null;
+let current: (Omit<typeof ana, "workspace"> & { workspace: typeof ana.workspace | null }) | null;
 let writes: number;
 
 beforeEach(() => {
@@ -34,7 +35,12 @@ async function openPage() {
   const { PersonWatch } = await import("./person-watch");
   const { api } = await import("@/lib/api/client");
   function Page() {
-    return <p>{useCurrentUser().data?.name ?? "Sem sessão"}</p>;
+    return (
+      <>
+        <p>{useCurrentUser().data?.name ?? "Sem sessão"}</p>
+        <input aria-label="Senha atual" />
+      </>
+    );
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -47,11 +53,12 @@ async function openPage() {
   return { api, client };
 }
 
-const announce = () => {
+const announce = (message = "changed") => {
   const otherTab = new BroadcastChannel("session");
-  otherTab.postMessage("changed");
+  otherTab.postMessage(message);
   setTimeout(() => otherTab.close(), 100);
 };
+const field = () => screen.queryByLabelText("Senha atual");
 
 async function expectDropped() {
   await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
@@ -154,3 +161,42 @@ it("tells the other tabs only when the session really changed", async () => {
   expect(heard).toHaveBeenCalledOnce();
   otherTab.close();
 });
+
+it.each(["read", "write"] as const)(
+  "without an active account, a %s after the session ended elsewhere drops the page and comes back to it",
+  async (kind) => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca?pagina=2");
+    current = { ...ana, workspace: null };
+    server.use(
+      http.get("*/api/sessions", () => new HttpResponse(null, { status: 401 })),
+      http.post("*/api/sessions/refresh", () => new HttpResponse(null, { status: 401 })),
+    );
+    const { api } = await openPage();
+    await screen.findByText("Ana Exemplo");
+    current = null;
+    await (kind === "read" ? api.GET("/api/sessions") : api.DELETE("/api/sessions")).catch(() => {});
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith(
+        "/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fseguranca%3Fpagina%3D2",
+      ),
+    );
+    expect(field()).not.toBeInTheDocument();
+    expect(writes).toBe(0);
+  },
+);
+
+it.each([true, false])(
+  "without an active account, another tab that opens one drops what was typed and sends nothing (heard: %s)",
+  async (heard) => {
+    current = { ...ana, workspace: null };
+    const { api } = await openPage();
+    await screen.findByText("Ana Exemplo");
+    await userEvent.type(field()!, "senha digitada");
+    current = ana;
+    if (heard) announce("account");
+    else await expect(api.DELETE("/api/sessions")).rejects.toThrow();
+    await expectDropped();
+    expect(field()).not.toBeInTheDocument();
+    expect(writes).toBe(0);
+  },
+);

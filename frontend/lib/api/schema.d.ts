@@ -1831,6 +1831,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/security-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSecurityEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -4819,6 +4835,21 @@ export interface components {
         };
         SecondStepResponseBody: {
             data: components["schemas"]["SecondStepDto"];
+        };
+        SecurityEventDto: {
+            channel: string;
+            event: components["schemas"]["SecurityEventKindDto"];
+            /** Format: uuid */
+            id: string;
+            is_current_session: boolean;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        /** @enum {string} */
+        SecurityEventKindDto: "session_started" | "session_ended" | "all_sessions_ended" | "session_ended_token_reused" | "password_changed" | "password_recovered" | "two_factor_enabled" | "two_factor_disabled" | "recovery_code_used" | "email_changed" | "phone_changed" | "profile_changed" | "bank_details_changed" | "profile_revealed" | "marketing_consent_granted" | "marketing_consent_withdrawn";
+        SecurityEventListResponseBody: {
+            data: components["schemas"]["SecurityEventDto"][];
+            meta: components["schemas"]["PageMeta"];
         };
         ServiceAreaBody: {
             cities?: string[];
@@ -15155,6 +15186,47 @@ export interface operations {
             };
         };
     };
+    listSecurityEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What happened to the login of the caller, newest first: only the caller sees it, whatever the active account, and it holds no values. channel is web, or system when nobody asked for it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityEventListResponseBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listMembers: {
         parameters: {
             query?: {
@@ -16193,7 +16265,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Plain value, or a signed URL valid for 2 minutes for creci_card; writes an audit record */
+            /** @description Plain value, or a signed URL valid for 2 minutes for creci_card; enters the record of the person */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -1,8 +1,8 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Profile, StepData, StoredFile};
+use crate::enterprise::entities::{PersonEvent, Profile, StepData, StoredFile};
 use crate::enterprise::value_objects::ProfileFile;
 
 #[async_trait]
@@ -14,7 +14,7 @@ pub trait ProfileRepository: Send + Sync {
         user_id: Uuid,
         data: &StepData,
         expected_version: i32,
-        audit: Option<OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<(), UseCaseError>;
 
     async fn replace_file(
@@ -22,8 +22,8 @@ pub trait ProfileRepository: Send + Sync {
         user_id: Uuid,
         file: ProfileFile,
         stored: Option<StoredFile>,
-        audit: OutboxEvent,
+        event: &PersonEvent,
     ) -> Result<Option<StoredFile>, UseCaseError>;
 
-    async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn record_reveal(&self, event: &PersonEvent) -> Result<(), UseCaseError>;
 }

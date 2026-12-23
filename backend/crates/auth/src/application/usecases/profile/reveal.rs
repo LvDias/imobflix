@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, Channel, Storage, UseCaseError, clock};
+use shared_kernel::{Actor, Channel, SignedInUser, Storage, UseCaseError, clock};
 
-use super::{audit, find, signed_url};
+use super::{find, signed_url};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::ProfileRepository;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::{ProfileFile, RateLimit, SensitiveField};
 
 const CARD_URL_LIFETIME: Duration = Duration::from_secs(2 * 60);
@@ -43,6 +44,7 @@ impl RevealProfileFieldUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
+        signed_in: &SignedInUser,
         request: RevealProfileFieldRequest,
     ) -> Result<RevealProfileFieldResponse, UseCaseError> {
         if actor.channel() != Channel::Web {
@@ -77,10 +79,8 @@ impl RevealProfileFieldUseCase {
         }
         .ok_or(UseCaseError::NotFound("profile field"))?;
 
-        let changes = AuditChanges::new().value("field", request.field.as_str());
-        self.profile_repository
-            .record_reveal(audit(actor, AuditAction::Revealed, changes)?)
-            .await?;
+        let event = PersonEvent::by(signed_in, PersonEventKind::ProfileRevealed, clock::now());
+        self.profile_repository.record_reveal(&event).await?;
 
         Ok(RevealProfileFieldResponse { data: value })
     }
@@ -113,7 +113,11 @@ mod tests {
         let reveal = async |actor: &Actor| {
             let field = SensitiveField::Document;
             use_case
-                .handle(actor, RevealProfileFieldRequest { field })
+                .handle(
+                    actor,
+                    &fixture.signed_in,
+                    RevealProfileFieldRequest { field },
+                )
                 .await
                 .map(|_| ())
                 .map_err(|error| error.status().as_u16())
@@ -123,18 +127,19 @@ mod tests {
             assert_eq!(reveal(&fixture.actor).await, Ok(()));
         }
         assert_eq!(reveal(&fixture.actor).await, Err(429));
-        assert_eq!(fixture.audit_count(), 30);
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileRevealed; 30]);
         assert_eq!(reveal(&stranger()).await, Err(404));
     }
 
     #[tokio::test]
-    async fn returns_the_value_and_audits_only_the_name_of_the_field() {
+    async fn returns_the_value_and_records_that_it_was_revealed() {
         let fixture = fixture();
         let use_case = use_case(&fixture);
 
         let revealed = use_case
             .handle(
                 &fixture.actor,
+                &fixture.signed_in,
                 RevealProfileFieldRequest {
                     field: SensitiveField::Document,
                 },
@@ -143,13 +148,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(revealed.data, "52998224725");
-        let audit = fixture.last_audit();
-        assert_eq!(audit["action"], "revealed");
-        assert_eq!(audit["changes"], serde_json::json!({ "field": "document" }));
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileRevealed]);
     }
 
     #[tokio::test]
-    async fn nothing_is_revealed_when_the_audit_cannot_be_written() {
+    async fn nothing_is_revealed_when_the_event_cannot_be_written() {
         let mut fixture = fixture();
         Arc::get_mut(&mut fixture.repository)
             .unwrap()
@@ -158,6 +161,7 @@ mod tests {
         let error = use_case(&fixture)
             .handle(
                 &fixture.actor,
+                &fixture.signed_in,
                 RevealProfileFieldRequest {
                     field: SensitiveField::Document,
                 },
@@ -182,6 +186,7 @@ mod tests {
         let error = use_case(&fixture)
             .handle(
                 &actor,
+                &fixture.signed_in,
                 RevealProfileFieldRequest {
                     field: SensitiveField::Document,
                 },
@@ -191,11 +196,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(error.status().as_u16(), 403);
-        assert_eq!(fixture.audit_count(), 0);
+        assert!(fixture.events().is_empty());
     }
 
     #[tokio::test]
-    async fn an_empty_field_or_another_person_is_404_without_audit() {
+    async fn an_empty_field_or_another_person_is_404_without_an_event() {
         let fixture = fixture();
         let use_case = use_case(&fixture);
         for (actor, field) in [
@@ -204,12 +209,16 @@ mod tests {
             (stranger(), SensitiveField::Document),
         ] {
             let error = use_case
-                .handle(&actor, RevealProfileFieldRequest { field })
+                .handle(
+                    &actor,
+                    &fixture.signed_in,
+                    RevealProfileFieldRequest { field },
+                )
                 .await
                 .err()
                 .unwrap();
             assert_eq!(error.status().as_u16(), 404);
         }
-        assert_eq!(fixture.audit_count(), 0);
+        assert!(fixture.events().is_empty());
     }
 }

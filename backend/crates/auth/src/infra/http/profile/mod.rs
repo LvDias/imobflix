@@ -8,7 +8,7 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, ErrorBody, SignedInUser, UseCaseError};
 use utoipa::OpenApi;
 
 use self::dto::{
@@ -139,6 +139,7 @@ macro_rules! step_handler {
         async fn $name(
             State(state): State<ProfileState>,
             actor: Actor,
+            signed_in: SignedInUser,
             body: Result<Json<$body>, JsonRejection>,
         ) -> ProfileResult {
             let Json(body) = body?;
@@ -146,7 +147,7 @@ macro_rules! step_handler {
                 version: body.version,
                 change: body.try_into()?,
             };
-            let response = state.update_step.handle(&actor, request).await?;
+            let response = state.update_step.handle(&actor, &signed_in, request).await?;
             Ok(Json(response.data.into()))
         }
     };
@@ -196,7 +197,7 @@ step_handler!(
     operation_id = "revealProfileField",
     request_body = RevealBody,
     responses(
-        (status = 200, description = "Plain value, or a signed URL valid for 2 minutes for creci_card; writes an audit record", body = RevealResponse),
+        (status = 200, description = "Plain value, or a signed URL valid for 2 minutes for creci_card; enters the record of the person", body = RevealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "The field is empty", body = ErrorBody),
@@ -207,13 +208,14 @@ step_handler!(
 async fn reveal_field(
     State(state): State<ProfileState>,
     actor: Actor,
+    signed_in: SignedInUser,
     body: Result<Json<RevealBody>, JsonRejection>,
 ) -> Result<Json<RevealResponse>, UseCaseError> {
     let Json(body) = body?;
     let field = SensitiveField::parse("field", &body.field)?;
     let response = state
         .reveal
-        .handle(&actor, RevealProfileFieldRequest { field })
+        .handle(&actor, &signed_in, RevealProfileFieldRequest { field })
         .await?;
     Ok(Json(RevealResponse {
         data: RevealedDto {
@@ -249,6 +251,7 @@ macro_rules! file_handlers {
         async fn $upload(
             State(state): State<ProfileState>,
             actor: Actor,
+            signed_in: SignedInUser,
             bytes: Result<Bytes, BytesRejection>,
         ) -> ProfileResult {
             let bytes = bytes.map_err(|rejection| unreadable_file($file, &rejection))?;
@@ -256,7 +259,7 @@ macro_rules! file_handlers {
                 file: $file,
                 bytes: bytes.into(),
             };
-            let response = state.upload_file.handle(&actor, request).await?;
+            let response = state.upload_file.handle(&actor, &signed_in, request).await?;
             Ok(Json(response.data.into()))
         }
 
@@ -272,9 +275,13 @@ macro_rules! file_handlers {
                 (status = 502, description = "Storage unavailable", body = ErrorBody),
             )
         )]
-        async fn $remove(State(state): State<ProfileState>, actor: Actor) -> ProfileResult {
+        async fn $remove(
+            State(state): State<ProfileState>,
+            actor: Actor,
+            signed_in: SignedInUser,
+        ) -> ProfileResult {
             let request = RemoveProfileFileRequest { file: $file };
-            let response = state.remove_file.handle(&actor, request).await?;
+            let response = state.remove_file.handle(&actor, &signed_in, request).await?;
             Ok(Json(response.data.into()))
         }
     };

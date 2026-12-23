@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, SignedInUser, Storage, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::{ProfileView, audit, discard, view};
+use super::{ProfileView, discard, view};
 use crate::application::repositories::traits::ProfileRepository;
-use crate::enterprise::entities::StoredFile;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind, StoredFile};
 use crate::enterprise::value_objects::{ImageFile, ProfileFile};
 
 pub struct UploadProfileFileRequest {
@@ -33,14 +33,11 @@ impl UploadProfileFileUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
+        signed_in: &SignedInUser,
         request: UploadProfileFileRequest,
     ) -> Result<UploadProfileFileResponse, UseCaseError> {
         let image = ImageFile::parse(request.file, request.bytes)?;
-        let event = audit(
-            actor,
-            AuditAction::Updated,
-            AuditChanges::new().changed(request.file.as_str()),
-        )?;
+        let event = PersonEvent::by(signed_in, PersonEventKind::ProfileChanged, clock::now());
         let stored = StoredFile {
             workspace_id: actor.workspace_id(),
             key: format!(
@@ -63,7 +60,7 @@ impl UploadProfileFileUseCase {
             .await?;
         let replaced = self
             .profile_repository
-            .replace_file(actor.user_id(), request.file, Some(stored.clone()), event)
+            .replace_file(actor.user_id(), request.file, Some(stored.clone()), &event)
             .await;
         match replaced {
             Ok(previous) => discard(&self.storage, previous).await,
@@ -133,7 +130,10 @@ mod tests {
             profile.file(ProfileFile::Photo).cloned().unwrap()
         };
 
-        let response = use_case.handle(&fixture.actor, request(JPG)).await.unwrap();
+        let response = use_case
+            .handle(&fixture.actor, &fixture.signed_in, request(JPG))
+            .await
+            .unwrap();
         let first = stored(&fixture).await;
         assert_eq!(first.workspace_id, fixture.actor.workspace_id());
         assert!(response.data.photo_url.unwrap().contains(&first.key));
@@ -148,12 +148,12 @@ mod tests {
                 .as_deref(),
             Some("image/jpeg")
         );
-        assert_eq!(
-            fixture.last_audit()["changes"],
-            serde_json::json!({ "photo": { "changed": true } })
-        );
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileChanged]);
 
-        use_case.handle(&fixture.actor, request(JPG)).await.unwrap();
+        use_case
+            .handle(&fixture.actor, &fixture.signed_in, request(JPG))
+            .await
+            .unwrap();
         let second = stored(&fixture).await;
         assert_ne!(first, second);
         assert_eq!(fixture.storage.get(first.workspace_id, &first.key), None);
@@ -170,13 +170,13 @@ mod tests {
         let fixture = fixture();
         let error =
             UploadProfileFileUseCase::new(fixture.repository.clone(), fixture.storage.clone())
-                .handle(&fixture.actor, request(b"%PDF-1.7"))
+                .handle(&fixture.actor, &fixture.signed_in, request(b"%PDF-1.7"))
                 .await
                 .err()
                 .unwrap();
 
         assert_eq!(error.status().as_u16(), 422);
-        assert_eq!(fixture.audit_count(), 0);
+        assert!(fixture.events().is_empty());
         assert!(fixture.profile().await.file(ProfileFile::Photo).is_none());
     }
 
@@ -189,7 +189,7 @@ mod tests {
         let storage = Arc::new(KeysStorage::default());
 
         let error = UploadProfileFileUseCase::new(fixture.repository.clone(), storage.clone())
-            .handle(&fixture.actor, request(JPG))
+            .handle(&fixture.actor, &fixture.signed_in, request(JPG))
             .await
             .err()
             .unwrap();

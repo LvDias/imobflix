@@ -1,10 +1,11 @@
 use std::net::SocketAddr;
 
+use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::Request;
 use serde_json::{Value, json};
-use shared_kernel::Channel;
+use shared_kernel::{Actor, Channel};
 use sqlx::PgPool;
 use tokio::task::JoinSet;
 use tower::ServiceExt;
@@ -13,7 +14,7 @@ use super::*;
 use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
 use crate::enterprise::value_objects::{Email, RateLimit};
 use crate::infra::http::{protect, router as auth_router};
-use crate::test_support::{code_in, context, insert_user};
+use crate::test_support::{code_in, context, insert_user, person_events};
 
 struct Api {
     router: Router,
@@ -535,7 +536,7 @@ async fn marketing_consent_is_optional_dated_and_revocable(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn revoking_inside_a_workspace_is_audited_only_in_that_workspace(pool: PgPool) {
+async fn consent_enters_the_record_of_the_person_and_no_account(pool: PgPool) {
     shared_kernel::migrate(&pool).await.unwrap();
     let user_id = insert_user(&pool, "ana@example.com", "62900000000").await;
     let workspace_id = Uuid::now_v7();
@@ -559,16 +560,15 @@ async fn revoking_inside_a_workspace_is_audited_only_in_that_workspace(pool: PgP
         assert_eq!(reply.status, 200);
     }
 
-    let audited: Vec<(Uuid, Value)> = sqlx::query_as(
-        "SELECT workspace_id, payload->'changes'->'marketing_consent' FROM kernel.outbox ORDER BY occurred_at, id",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
     assert_eq!(
-        audited,
-        [(workspace_id, json!(true)), (workspace_id, json!(false))]
+        person_events(&pool, user_id).await,
+        ["marketing_consent_granted", "marketing_consent_withdrawn"]
     );
+    let published: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -1,16 +1,13 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, UseCaseError, clock};
+use shared_kernel::{UseCaseError, clock};
 
-use super::two_factor_event;
 use crate::application::ports::Secrets;
-use crate::application::repositories::traits::{
-    MembershipRepository, TwoFactorRepository, UserRepository,
-};
+use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
 use crate::application::second_step;
 use crate::application::session_starter::{SessionStarter, StartedSession};
 use crate::application::two_factor_codes::TwoFactorCodes;
-use crate::enterprise::entities::SecondFactor;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind, SecondFactor};
 use crate::enterprise::value_objects::Device;
 
 pub struct VerifySecondStepRequest {
@@ -27,7 +24,6 @@ pub struct VerifySecondStepResponse {
 pub struct VerifySecondStepUseCase {
     user_repository: Arc<dyn UserRepository>,
     two_factor_repository: Arc<dyn TwoFactorRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     secrets: Arc<dyn Secrets>,
     codes: TwoFactorCodes,
     session_starter: SessionStarter,
@@ -37,7 +33,6 @@ impl VerifySecondStepUseCase {
     pub fn new(
         user_repository: Arc<dyn UserRepository>,
         two_factor_repository: Arc<dyn TwoFactorRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
         secrets: Arc<dyn Secrets>,
         codes: TwoFactorCodes,
         session_starter: SessionStarter,
@@ -45,7 +40,6 @@ impl VerifySecondStepUseCase {
         Self {
             user_repository,
             two_factor_repository,
-            membership_repository,
             secrets,
             codes,
             session_starter,
@@ -79,18 +73,8 @@ impl VerifySecondStepUseCase {
             return Err(refusal().await);
         };
         let is_recovery_code = matches!(factor, SecondFactor::RecoveryCode { .. });
-        let event = if is_recovery_code {
-            two_factor_event(
-                self.membership_repository.as_ref(),
-                AuditAction::Updated,
-                user_id,
-                two_factor.id(),
-                AuditChanges::new().value("recovery_code", "used"),
-            )
-            .await?
-        } else {
-            None
-        };
+        let event = is_recovery_code
+            .then(|| PersonEvent::new(PersonEventKind::RecoveryCodeUsed, user_id, None, now));
         let Some(left) = self
             .two_factor_repository
             .consume(two_factor.id(), factor, now, event.as_ref())
@@ -138,7 +122,7 @@ mod tests {
         assert_eq!(fixture.sessions.active().len(), 2);
         let events = fixture.two_factors.events();
         assert_eq!(events.len(), 2);
-        assert_eq!(events[1].payload["changes"]["recovery_code"], "used");
+        assert_eq!(events[1].kind, PersonEventKind::RecoveryCodeUsed);
     }
 
     #[tokio::test]

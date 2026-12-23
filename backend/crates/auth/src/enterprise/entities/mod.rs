@@ -5,6 +5,7 @@ mod marketing_consent;
 mod member;
 mod notice;
 mod password_recovery;
+mod person_event;
 mod profile;
 mod profile_steps;
 mod session;
@@ -22,6 +23,7 @@ pub use invitation::{INVITATION_LIFETIME, Invitation, InvitationData};
 pub use member::{Member, MemberData};
 pub use notice::{Notice, NoticeKind};
 pub use password_recovery::PasswordRecovery;
+pub use person_event::{PersonEvent, PersonEventKind};
 pub use profile::{Profile, ProfileData, Registration, StoredFile};
 pub use profile_steps::{
     BankDetails, Contact, Creci, Identification, Presentation, ServiceArea, SocialLink, StepData,

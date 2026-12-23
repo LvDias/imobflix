@@ -7,7 +7,6 @@ pub mod ports;
 pub mod rate_limiter;
 pub mod repositories;
 pub mod second_step;
-pub mod session_audit;
 pub mod session_starter;
 pub mod two_factor_codes;
 pub mod usecases;

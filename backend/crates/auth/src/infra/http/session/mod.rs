@@ -88,25 +88,17 @@ pub fn router(context: &AuthContext) -> Router {
         )),
         refresh: Arc::new(RefreshSessionUseCase::new(
             sessions.clone(),
-            memberships.clone(),
             context.secrets.clone(),
         )),
         get_current_user: Arc::new(GetCurrentUserUseCase::new(users, memberships.clone())),
-        switch_workspace: Arc::new(SwitchWorkspaceUseCase::new(
-            sessions.clone(),
-            memberships.clone(),
-        )),
+        switch_workspace: Arc::new(SwitchWorkspaceUseCase::new(sessions.clone(), memberships)),
         list: Arc::new(ListSessionsUseCase::new(sessions.clone())),
-        end: Arc::new(EndSessionUseCase::new(
-            sessions.clone(),
-            memberships.clone(),
-        )),
+        end: Arc::new(EndSessionUseCase::new(sessions.clone())),
         sign_out: Arc::new(SignOutUseCase::new(
             sessions.clone(),
-            memberships.clone(),
             context.secrets.clone(),
         )),
-        end_all: Arc::new(EndAllSessionsUseCase::new(sessions, memberships)),
+        end_all: Arc::new(EndAllSessionsUseCase::new(sessions)),
         secrets: context.secrets.clone(),
         keys: context.config.access_token_keys.clone(),
         agency_creation_enabled: context.config.agency_creation_enabled,

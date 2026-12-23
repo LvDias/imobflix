@@ -1,9 +1,9 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError};
+use shared_kernel::{PageRequest, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{ActiveAccount, Session};
+use crate::enterprise::entities::{ActiveAccount, PersonEvent, Session};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rotation {
@@ -20,7 +20,7 @@ pub trait SessionRepository: Send + Sync {
         session: &Session,
         refresh_token_hash: &str,
         checked_password_hash: &str,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<bool, UseCaseError>;
 
     async fn rotate(
@@ -61,13 +61,13 @@ pub trait SessionRepository: Send + Sync {
         user_id: Uuid,
         id: Uuid,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<Option<Session>, UseCaseError>;
 
     async fn end_all(
         &self,
         user_id: Uuid,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError>;
 }

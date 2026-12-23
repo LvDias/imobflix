@@ -3,6 +3,7 @@ use std::sync::Arc;
 use ipnet::IpNet;
 use shared_kernel::{Channel, PageRequest, Storage, UseCaseError};
 use sqlx::PgPool;
+use time::Duration;
 use uuid::Uuid;
 
 use crate::application::current_password::CurrentPasswordCheck;
@@ -20,9 +21,8 @@ use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    PostgresMemberRepository, PostgresMembershipRepository, PostgresNoticeRepository,
-    PostgresRateLimitRepository, PostgresSessionRepository, PostgresSignUpRepository,
-    PostgresUserRepository,
+    PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
+    PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -36,6 +36,7 @@ pub struct AuthConfig {
     pub web_url: String,
     pub support_email: Option<Email>,
     pub agency_creation_enabled: bool,
+    pub person_event_retention: Option<Duration>,
 }
 
 pub struct MemberSummary {
@@ -147,7 +148,6 @@ impl AuthContext {
     pub(crate) fn session_starter(&self) -> SessionStarter {
         SessionStarter::new(
             Arc::new(PostgresSessionRepository::new(self.pool.clone())),
-            Arc::new(PostgresMembershipRepository::new(self.pool.clone())),
             self.secrets.clone(),
         )
     }

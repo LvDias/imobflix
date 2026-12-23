@@ -1,12 +1,12 @@
 use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{NewPassword, PasswordRepository};
-use crate::enterprise::entities::{Notice, PasswordRecovery};
+use crate::enterprise::entities::{Notice, PasswordRecovery, PersonEvent};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReplacedPassword {
@@ -19,7 +19,7 @@ pub struct ReplacedPassword {
 pub struct StoredPasswords {
     pub recoveries: Vec<PasswordRecovery>,
     pub replaced: Vec<ReplacedPassword>,
-    pub events: Vec<OutboxEvent>,
+    pub events: Vec<PersonEvent>,
     pub notices: Vec<Notice>,
 }
 
@@ -43,7 +43,7 @@ impl StoredPasswords {
             password_hash: new.password_hash.to_string(),
             kept_session_id,
         });
-        self.events.extend(new.event.cloned());
+        self.events.push(new.event.clone());
         self.notices.push(new.notice.clone());
     }
 }

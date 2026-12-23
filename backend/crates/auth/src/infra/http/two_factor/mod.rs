@@ -27,9 +27,7 @@ use crate::application::usecases::two_factor::verify_second_step::{
 };
 use crate::context::AuthContext;
 use crate::infra::crypto::AccessTokenKeys;
-use crate::infra::database::{
-    PostgresMembershipRepository, PostgresTwoFactorRepository, PostgresUserRepository,
-};
+use crate::infra::database::{PostgresTwoFactorRepository, PostgresUserRepository};
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
 use crate::infra::http::finish_even_if_disconnected;
@@ -61,7 +59,6 @@ struct TwoFactorState {
 pub fn router(context: &AuthContext) -> Router {
     let users = Arc::new(PostgresUserRepository::new(context.pool.clone()));
     let two_factors = Arc::new(PostgresTwoFactorRepository::new(context.pool.clone()));
-    let memberships = Arc::new(PostgresMembershipRepository::new(context.pool.clone()));
     let codes = context.two_factor_codes();
     let state = TwoFactorState {
         get: Arc::new(GetTwoFactorUseCase::new(two_factors.clone())),
@@ -74,20 +71,17 @@ pub fn router(context: &AuthContext) -> Router {
         confirm: Arc::new(ConfirmTwoFactorUseCase::new(
             users.clone(),
             two_factors.clone(),
-            memberships.clone(),
             codes.clone(),
         )),
         disable: Arc::new(DisableTwoFactorUseCase::new(
             users.clone(),
             two_factors.clone(),
-            memberships.clone(),
             context.current_password_check(),
             codes.clone(),
         )),
         verify_second_step: Arc::new(VerifySecondStepUseCase::new(
             users,
             two_factors,
-            memberships,
             context.secrets.clone(),
             codes,
             context.session_starter(),

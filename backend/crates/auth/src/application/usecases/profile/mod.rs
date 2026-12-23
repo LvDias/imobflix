@@ -7,9 +7,7 @@ pub mod upload_file;
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{
-    Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, Storage, UseCaseError,
-};
+use shared_kernel::{Actor, Storage, UseCaseError};
 
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{Profile, StoredFile};
@@ -60,15 +58,6 @@ async fn discard(storage: &Arc<dyn Storage>, file: Option<StoredFile>) {
     if storage.delete(file.workspace_id, &file.key).await.is_err() {
         tracing::warn!(workspace_id = %file.workspace_id, key = %file.key, "unused profile file was not deleted");
     }
-}
-
-fn audit(
-    actor: &Actor,
-    action: AuditAction,
-    changes: AuditChanges,
-) -> Result<OutboxEvent, UseCaseError> {
-    AuditEntry::new(actor, action, "profile", actor.user_id(), changes)
-        .into_event(actor.workspace_id())
 }
 
 #[cfg(test)]

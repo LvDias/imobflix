@@ -2,18 +2,18 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, SignedInUser, UseCaseError};
+use shared_kernel::{PageRequest, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Rotation, SessionRepository};
-use crate::enterprise::entities::{ActiveAccount, Member, RefreshTokenState, Session};
+use crate::enterprise::entities::{ActiveAccount, Member, PersonEvent, RefreshTokenState, Session};
 
 #[derive(Default)]
 struct Stored {
     active: Vec<Session>,
     tokens: HashMap<String, (Uuid, Option<OffsetDateTime>)>,
-    events: Vec<OutboxEvent>,
+    events: Vec<PersonEvent>,
     members: Vec<Member>,
     workspaces: HashMap<Uuid, Uuid>,
 }
@@ -28,7 +28,7 @@ impl InMemorySessionRepository {
         self.stored.lock().unwrap().active.clone()
     }
 
-    pub fn events(&self) -> Vec<OutboxEvent> {
+    pub fn events(&self) -> Vec<PersonEvent> {
         self.stored.lock().unwrap().events.clone()
     }
 
@@ -72,14 +72,14 @@ impl SessionRepository for InMemorySessionRepository {
         session: &Session,
         refresh_token_hash: &str,
         _checked_password_hash: &str,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         stored.active.push(session.clone());
         stored
             .tokens
             .insert(refresh_token_hash.to_string(), (session.id(), None));
-        stored.events.extend(event.cloned());
+        stored.events.push(event.clone());
         Ok(true)
     }
 
@@ -185,7 +185,7 @@ impl SessionRepository for InMemorySessionRepository {
         user_id: Uuid,
         id: Uuid,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<Option<Session>, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         let position = stored.active.iter().position(|session| {
@@ -193,7 +193,7 @@ impl SessionRepository for InMemorySessionRepository {
         });
         let ended = position.map(|position| stored.active.remove(position));
         if ended.is_some() {
-            stored.events.extend(event.cloned());
+            stored.events.push(event.clone());
         }
         Ok(ended)
     }
@@ -202,11 +202,11 @@ impl SessionRepository for InMemorySessionRepository {
         &self,
         user_id: Uuid,
         _now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         stored.active.retain(|session| session.user_id() != user_id);
-        stored.events.extend(event.cloned());
+        stored.events.push(event.clone());
         Ok(())
     }
 }

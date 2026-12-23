@@ -1,17 +1,17 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::TwoFactorRepository;
-use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, PersonEvent, RecoveryCode, SecondFactor, TwoFactor};
 
 #[derive(Default)]
 struct Stored {
     rows: Vec<(TwoFactor, Option<i64>)>,
-    events: Vec<OutboxEvent>,
+    events: Vec<PersonEvent>,
     notices: Vec<Notice>,
 }
 
@@ -54,7 +54,7 @@ pub struct InMemoryTwoFactorRepository {
 }
 
 impl InMemoryTwoFactorRepository {
-    pub fn events(&self) -> Vec<OutboxEvent> {
+    pub fn events(&self) -> Vec<PersonEvent> {
         self.stored.lock().unwrap().events.clone()
     }
 
@@ -93,7 +93,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         used_step: i64,
         recovery_codes: &[RecoveryCode],
         _now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
@@ -106,7 +106,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         };
         *row = with_codes(row, recovery_codes.to_vec());
         *last_step = Some(used_step);
-        stored.events.extend(event.cloned());
+        stored.events.push(event.clone());
         stored.notices.push(notice.clone());
         Ok(true)
     }
@@ -116,7 +116,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         id: Uuid,
         factor: SecondFactor,
         _now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
         let left = stored.consume(id, factor);
@@ -131,7 +131,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         id: Uuid,
         factor: SecondFactor,
         _now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
@@ -139,7 +139,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
             return Ok(false);
         }
         stored.rows.retain(|(row, _)| row.id() != id);
-        stored.events.extend(event.cloned());
+        stored.events.push(event.clone());
         stored.notices.push(notice.clone());
         Ok(true)
     }

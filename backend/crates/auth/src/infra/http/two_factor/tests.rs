@@ -7,7 +7,7 @@ use super::*;
 use crate::enterprise::value_objects::Role;
 use crate::infra::crypto::AwsLcTotp;
 use crate::infra::http::session::tests::{Browser, Reply};
-use crate::test_support::{insert_member, insert_user, insert_workspace};
+use crate::test_support::{insert_member, insert_user, insert_workspace, person_events};
 
 const EMAIL: &str = "ana@example.com";
 const PASSWORD: &str = "senhalonga1!";
@@ -320,7 +320,7 @@ async fn signed_out_or_cross_site_requests_change_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn secret_and_codes_are_in_no_table_and_changes_are_audited(pool: PgPool) {
+async fn secret_and_codes_are_in_no_table_and_changes_enter_the_record_of_the_person(pool: PgPool) {
     let mut enabled = enable(&pool).await;
     let mut browser = at_second_step(&pool).await;
     verify(&mut browser, &enabled.recovery_codes[0]).await;
@@ -329,7 +329,7 @@ async fn secret_and_codes_are_in_no_table_and_changes_are_audited(pool: PgPool) 
     for query in [
         "SELECT t::text || encode(encrypted_secret, 'escape') FROM auth.two_factors t",
         "SELECT t::text FROM auth.recovery_codes t",
-        "SELECT t::text FROM kernel.outbox t",
+        "SELECT t::text FROM auth.person_events t",
     ] {
         dump.extend(
             sqlx::query_scalar::<_, String>(query)
@@ -348,28 +348,15 @@ async fn secret_and_codes_are_in_no_table_and_changes_are_audited(pool: PgPool) 
     let body = json!({ "current_password": PASSWORD, "code": enabled.next_code() });
     let disabled = post(&mut enabled.browser, "/two-factor/disable", body).await;
     assert_eq!(disabled.status, 200);
-    let audited: Vec<Value> = sqlx::query_scalar(
-        "SELECT payload FROM kernel.outbox WHERE payload->>'entity' = 'two_factor' ORDER BY occurred_at, id",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    let summary: Vec<(&Value, &Value)> = audited
-        .iter()
-        .map(|entry| (&entry["action"], &entry["changes"]))
-        .collect();
+    let mut events = person_events(&pool, enabled.user_id).await;
+    events.retain(|event| event != "session_started");
     assert_eq!(
-        summary,
+        events,
         [
-            (&json!("created"), &json!({})),
-            (&json!("updated"), &json!({ "recovery_code": "used" })),
-            (&json!("deleted"), &json!({})),
+            "two_factor_enabled",
+            "recovery_code_used",
+            "two_factor_disabled"
         ]
-    );
-    assert!(
-        audited
-            .iter()
-            .all(|entry| entry["actor_id"] == enabled.user_id.to_string())
     );
 }
 

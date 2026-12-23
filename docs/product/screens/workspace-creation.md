@@ -22,7 +22,7 @@ Open the workspace of a verified person. It is where they land until they have o
 - The type is a choice, not guessed, so CPF users get the numeric keypad.
 - Why we ask, right under the field: "Usamos o documento para identificar o titular e evitar contas repetidas. Ele é privado e não aparece nos anúncios."
 - Button: "Criar conta" / "Criando…"
-- Below, separated by a border: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você." and the button "Sair".
+- Below, separated by a border: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.", the link "Segurança do seu acesso" (`security-activity.md`) and the button "Sair".
 
 ## Kind of account
 

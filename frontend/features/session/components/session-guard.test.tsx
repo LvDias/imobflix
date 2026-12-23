@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,6 +10,8 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey, replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { SessionGuard } from "./session-guard";
+
+vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -34,12 +37,12 @@ const me = (respond: () => Response | Promise<Response>) => http.get("*/api/me",
 function renderGuard(children: React.ReactNode = <p>Página protegida</p>) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <SessionGuard>{children}</SessionGuard>
     </QueryClientProvider>,
   );
-  return client;
+  return Object.assign(client, { leave: unmount });
 }
 
 beforeEach(() => window.history.replaceState(null, "", "/configuracoes/auditoria?pagina=2"));
@@ -107,6 +110,48 @@ describe("SessionGuard", () => {
     );
     renderGuard();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
+    expect(screen.queryByText("Página protegida")).not.toBeInTheDocument();
+  });
+
+  const routes = readdirSync("app/(app)", { recursive: true, encoding: "utf8" })
+    .filter((file) => /(^|\/)page\.tsx$/.test(file))
+    .map((file) => `/${file.replace(/\/?page\.tsx$/, "")}`);
+
+  it("opens only the security pages to who has no active account", async () => {
+    const workspaces = [{ id: "0193e0a0-0000-7000-8000-000000000003", name: "Conta Exemplo", kind: "individual" as const, role: "owner" as const }];
+    const security = ["/configuracoes/seguranca", "/configuracoes/seguranca/atividade"];
+    const open: string[] = [];
+    for (const accounts of [[], workspaces]) {
+      server.use(
+        me(() => HttpResponse.json({ data: { ...user, workspace: null, workspaces: accounts } })),
+        http.get("*/api/opened-invitation", () => fail(404)),
+      );
+      for (const route of [...routes, "/configuracoes/segurancax"].sort()) {
+        vi.mocked(replaceDocument).mockClear();
+        window.history.replaceState(null, "", route);
+        const page = renderGuard();
+        await waitFor(() => {
+          const shown = screen.queryByText("Página protegida");
+          const closed = accounts.length
+            ? screen.queryByRole("heading", { name: "Escolha uma conta" })
+            : vi.mocked(replaceDocument).mock.calls.length > 0;
+          expect(Boolean(shown) !== Boolean(closed)).toBe(true);
+        });
+        if (screen.queryByText("Página protegida")) open.push(route);
+        page.leave();
+      }
+    }
+    expect(routes.length).toBeGreaterThan(20);
+    expect(open).toEqual([...security, ...security]);
+  });
+
+  it("sends who has no session to /entrar from the security page, to come back to it", async () => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca?pagina=2");
+    server.use(me(() => fail(401)));
+    renderGuard();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith("/entrar?voltar=%2Fconfiguracoes%2Fseguranca%3Fpagina%3D2"),
+    );
     expect(screen.queryByText("Página protegida")).not.toBeInTheDocument();
   });
 

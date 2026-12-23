@@ -29,7 +29,8 @@ use crate::application::usecases::invitation::register::{
 use crate::application::usecases::invitation::resend::ResendInvitationUseCase;
 use crate::context::{AuthConfig, AuthContext};
 use crate::enterprise::entities::{
-    Invitation, InvitationData, Member, MemberData, User, UserData, Workspace,
+    Invitation, InvitationData, Member, MemberData, PersonEvent, PersonEventKind, User, UserData,
+    Workspace,
 };
 use crate::enterprise::value_objects::{
     Document, DocumentType, Email, Password, Phone, Role, WorkspaceKind,
@@ -58,6 +59,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         web_url: WEB_URL.into(),
         support_email: None,
         agency_creation_enabled: false,
+        person_event_retention: None,
     };
     let mut context = AuthContext::new(
         pool,
@@ -91,6 +93,20 @@ pub fn verified_user(email: &str) -> User {
             phone_verified_at: Some(now),
         },
     )
+}
+
+pub fn person_event(user_id: Uuid) -> PersonEvent {
+    PersonEvent::new(PersonEventKind::SessionStarted, user_id, None, clock::now())
+}
+
+pub async fn person_events(pool: &PgPool, user_id: Uuid) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT event FROM auth.person_events WHERE user_id = $1 ORDER BY occurred_at, id",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
 }
 
 pub async fn insert_user(pool: &PgPool, email: &str, phone: &str) -> Uuid {
