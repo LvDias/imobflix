@@ -185,7 +185,7 @@ for (const width of [360, 1280]) {
       await button(page, "Transferência entre livros").click();
       const transfer = sheet(page, "Transferência entre livros");
       await transfer.getByLabel("Valor em reais").fill("999.999.999,99");
-      await expect(transfer.getByText(/^Sai R\$ 999\.999\.999,99 de Empresa Exemplo/)).toBeVisible();
+      await expect(transfer.getByText(/^Sai R\$\s999\.999\.999,99 de Empresa Exemplo/)).toBeVisible();
       await check(page);
       await transfer.getByRole("button", { name: "Cancelar" }).click();
       await button(page, "Descartar").click();
