@@ -207,11 +207,12 @@ for (const [width, height] of [
 }
 
 test("Conferir brings the repeated lines to the top of the screen", async ({ page }) => {
-  await visit(page, { search: inPreview, width: 360, height: 640 });
-  await page.getByRole("checkbox", { name: /Parece repetida$/ }).click();
+  const shown = Array.from({ length: 30 }, (_, index) => line(index + 1, index > 9 ? { situation: "similar" } : {}));
+  await visit(page, { search: inPreview, width: 360, height: 640, shown });
+  await page.getByRole("checkbox", { name: /Parece repetida$/ }).first().click();
   await button(page, "Conferir").click();
-  const box = page.getByRole("checkbox", { name: /Parece repetida$/ });
-  await expect.poll(async () => (await box.boundingBox())?.y).toBeLessThan(200);
+  const list = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: /Parece repetida$/ }) }).first();
+  await expect.poll(async () => Math.round((await list.boundingBox())?.y ?? 0)).toBeLessThanOrEqual(80);
   await expect(page.getByRole("heading", { name: "Linhas do arquivo" })).toBeFocused();
 });
 
