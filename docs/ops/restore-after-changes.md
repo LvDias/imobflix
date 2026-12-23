@@ -37,6 +37,7 @@ Work from one empty folder on the server until the end of step 6. Copy into it `
 Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. Write today's date in the name:
 
 ```
+umask 077
 docker exec <postgres> pg_dump -U imobflix -Fc imobflix > current-<date>.dump
 ```
 
@@ -132,7 +133,7 @@ It ends with a list of what needs a person:
 1. Deploy the previous version. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, and never before the site was checked, Luan deletes by hand the copy of step 4 and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
+4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
 ## When the current database cannot be read
 
@@ -155,6 +156,8 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 ```
 
 Then follow from step 6. What happened after the newest backup is lost.
+
+If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. Keep the site closed and ask for help.
 
 **With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
