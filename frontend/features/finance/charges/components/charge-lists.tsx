@@ -95,7 +95,7 @@ function ChargeTable({ title, charges, show }: RowsProps) {
           <TableRow>
             <TableHead className="w-[18%] pl-4">Cobrança</TableHead>
             <TableHead>Situação</TableHead>
-            <TableHead className="w-[7rem] whitespace-normal">Próximo vencimento</TableHead>
+            <TableHead className="w-[7rem] py-2 whitespace-normal">Próximo vencimento</TableHead>
             <TableHead className="w-[9.75rem] text-right">Em atraso</TableHead>
             <TableHead className="w-[9.75rem] text-right">Valor</TableHead>
             <TableHead className="w-[13rem]">
