@@ -159,6 +159,16 @@ DO $$ BEGIN
         INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
     END IF;
 END $$;
+-- Requests of a person to be erased, with their terms: an answer given after the backup stays given.
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        DELETE FROM customers.erasure_requests;
+        INSERT INTO customers.erasure_requests
+        SELECT w.* FROM was_customers.erasure_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+        DELETE FROM customers.erasure_request_emails;
+        INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
@@ -197,6 +207,9 @@ SELECT 'rule accepted by a membership that was lost', w.id FROM was_auth.rule_ac
 UNION ALL
 SELECT 'form created after the backup', w.id FROM was_customers.lead_forms w
  WHERE NOT EXISTS (SELECT 1 FROM customers.lead_forms t WHERE t.id = w.id)
+UNION ALL
+SELECT 'written request to erase a person, check that the file is there', w.id FROM was_customers.erasure_requests w
+ WHERE w.attachment_key IS NOT NULL
 UNION ALL
 SELECT 'customer edited after the backup', id FROM edited_contacts
 UNION ALL

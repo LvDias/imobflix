@@ -1,0 +1,89 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::Erased;
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{ErasureStatus, ErasureTarget};
+
+/// The written request of the person concerned, already in the bucket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErasureAttachment {
+    pub storage_key: String,
+    pub sha256: [u8; 32],
+}
+
+pub struct NewErasureRequest<'a> {
+    pub author_id: Uuid,
+    pub contact_id: Uuid,
+    pub target: ErasureTarget,
+    pub reason: &'a str,
+    pub attachment: Option<ErasureAttachment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenErasure {
+    Opened(Uuid),
+    Retained { closed_on: Date },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErasureAnswer {
+    Contest { reason: String },
+    Attach(ErasureAttachment),
+    Cancel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErasureChange {
+    pub request_id: Uuid,
+    pub contact_id: Uuid,
+    pub target: ErasureTarget,
+}
+
+pub type ErasureRequestAudit<'a> =
+    &'a (dyn Fn(ErasureChange) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+/// What the routine did to one request, for the audit and the bucket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettledErasure {
+    pub workspace_id: Uuid,
+    pub asked_by: Uuid,
+    pub change: ErasureChange,
+    pub status: ErasureStatus,
+    pub erased: Erased,
+}
+
+pub type SettledAudit<'a> =
+    &'a (dyn Fn(&SettledErasure) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+#[async_trait]
+pub trait ErasureRequestRepository: Send + Sync {
+    async fn open(
+        &self,
+        scope: Scope,
+        request: NewErasureRequest<'_>,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<OpenErasure, UseCaseError>;
+
+    async fn answer(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        answer: ErasureAnswer,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<(), UseCaseError>;
+
+    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<Uuid>, UseCaseError>;
+
+    /// None when there was nothing to do: another process did it, or it is not time any more.
+    async fn settle(
+        &self,
+        id: Uuid,
+        now: OffsetDateTime,
+        audit: SettledAudit<'_>,
+    ) -> Result<Option<SettledErasure>, UseCaseError>;
+}

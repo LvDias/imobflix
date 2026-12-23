@@ -1,13 +1,16 @@
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use shared_kernel::{
+    Actor, AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError,
+};
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{ErasureChange, SettledErasure};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm,
-    RequestStatus, Stage,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
+    Label, Lead, LeadForm, RequestStatus, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
@@ -98,6 +101,43 @@ pub fn contact_merged(
         event(AuditAction::Updated, after.id(), kept)?,
         event(AuditAction::Deleted, removed.id(), gone)?,
     ])
+}
+
+/// Never the reasons: they may say who the person is.
+pub fn erasure_request_event(
+    actor: &Actor,
+    step: &'static str,
+    change: ErasureChange,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("erasure_request", step)
+        .value("erasure_request_id", change.request_id.to_string())
+        .value("erasure_target", change.target.as_str());
+    let action = AuditAction::Updated;
+    AuditEntry::new(actor, action, "contact", change.contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// In the name of who asked, through the system: the request says when and why.
+pub fn erasure_settled(settled: &SettledErasure) -> Result<OutboxEvent, UseCaseError> {
+    let SettledErasure {
+        workspace_id,
+        asked_by,
+        change,
+        status,
+        erased,
+    } = settled;
+    let actor = Actor::new(*asked_by, *workspace_id, Vec::new(), Channel::System);
+    let is_applied = *status == ErasureStatus::Applied;
+    let mut event = match (is_applied, change.target) {
+        (true, ErasureTarget::Contact) => contact_anonymized(&actor, change.contact_id, erased)?,
+        _ => return erasure_request_event(&actor, status.as_str(), *change),
+    };
+    let changes = &mut event.payload["changes"];
+    changes["erasure_request"] = status.as_str().into();
+    changes["erasure_request_id"] = change.request_id.to_string().into();
+    changes["erasure_target"] = change.target.as_str().into();
+    Ok(event)
 }
 
 pub fn contact_anonymized(

@@ -80,16 +80,37 @@ pub async fn tell_broker(
     else {
         return Ok(());
     };
+    let about = (kind, (!is_automatic).then_some(actor));
+    tell_member(
+        conn,
+        scope.workspace_id(),
+        contact_id,
+        broker_member_id,
+        about,
+        now,
+    )
+    .await
+}
+
+/// The caller never tells somebody about what they did themselves.
+pub async fn tell_member(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    member_id: Uuid,
+    (kind, actor): (OwnerNoticeKind, Option<Uuid>),
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, \
          actor_member_id, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(Uuid::now_v7())
-    .bind(scope.workspace_id())
-    .bind(broker_member_id)
+    .bind(workspace_id)
+    .bind(member_id)
     .bind(contact_id)
     .bind(kind.as_str())
-    .bind((!is_automatic).then_some(actor))
+    .bind(actor)
     .bind(now)
     .execute(conn)
     .await?;

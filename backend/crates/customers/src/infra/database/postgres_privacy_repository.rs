@@ -5,7 +5,7 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
-use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals};
+use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -13,7 +13,9 @@ use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, data_facts, deals, leads, ownership_requests};
+use super::{
+    contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
+};
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
 };
@@ -112,6 +114,8 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.owner_notices SET contact_id = $2 \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.erasure_requests SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
@@ -153,6 +157,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let mut tx = self.pool.begin().await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
+        refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id]).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =
@@ -353,6 +358,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
         let export = ContactExport {
             ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
+            erasure_requests: postgres_erasure_request_repository::list_of(
+                &mut tx,
+                workspace_id,
+                id,
+            )
+            .await?,
             previous_contacts: owner_notices::list_previous(
                 &mut tx,
                 &self.encryption,

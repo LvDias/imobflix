@@ -6,6 +6,7 @@ use sqlx::{PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
 
+use super::erasure::refuse_open_erasure;
 use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
@@ -229,6 +230,7 @@ impl ContactRepository for PostgresContactRepository {
                 "Este cliente foi trazido por outra pessoa. Só ela pode remover.".into(),
             ));
         }
+        refuse_open_erasure(&mut tx, workspace_id, &[id]).await?;
         let in_use: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM customers.deal_parties p \
                  JOIN customers.deals d ON d.workspace_id = p.workspace_id AND d.id = p.deal_id \

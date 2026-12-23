@@ -69,6 +69,14 @@ const TREATED: &[(&str, &str)] = &[
         "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
+        "erasure_request_emails",
+        "attempts contact_id day id member_id next_attempt_at sent_at workspace_id",
+    ),
+    (
+        "erasure_requests",
+        "attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+    ),
+    (
         "follow_ups",
         "action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
     ),

@@ -6,19 +6,20 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp,
-    ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, SharedDeal,
+    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
+    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, SharedDeal,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
-use crate::enterprise::entities::{Contact, DealEnding};
+use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
 use crate::infra::http::activity::dto::DealLinkDto;
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto};
 use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
 use crate::infra::http::options::{
-    ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
-    MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto, RequestStatusDto, iso_date,
+    ContactProfileDto, ContactTypeDto, DataBlockDto, ErasureStatusDto, LeadSourceDto,
+    LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto,
+    RequestStatusDto, iso_date,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -384,6 +385,9 @@ pub struct ContactExportDto {
     ownership_requests: Vec<ExportedOwnershipRequestDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
+    erasure_requests: Vec<ExportedErasureRequestDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
     previous_contacts: Vec<ExportedPreviousContactDto>,
 }
 
@@ -430,6 +434,34 @@ impl From<ExportedOwnershipRequest> for ExportedOwnershipRequestDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(description = "A request to erase data of this person")]
+struct ExportedErasureRequestDto {
+    target: &'static str,
+    block: Option<DataBlockDto>,
+    status: ErasureStatusDto,
+    reason: Option<String>,
+    contest_reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+}
+
+impl From<ExportedErasureRequest> for ExportedErasureRequestDto {
+    fn from(request: ExportedErasureRequest) -> Self {
+        Self {
+            target: request.target.as_str(),
+            block: match request.target {
+                ErasureTarget::Block(block) => Some(block.into()),
+                _ => None,
+            },
+            status: request.status.into(),
+            reason: request.reason,
+            contest_reason: request.contest_reason,
+            created_at: request.created_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(description = "A value that another person of the agency changed and is still kept")]
 struct KeptValueDto {
     block: DataBlockDto,
@@ -470,6 +502,11 @@ impl From<ContactExport> for ContactExportResponse {
                 files_of_removed_deals: export.files_of_removed_deals,
                 previous_contacts: export
                     .previous_contacts
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                erasure_requests: export
+                    .erasure_requests
                     .into_iter()
                     .map(Into::into)
                     .collect(),

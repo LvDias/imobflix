@@ -7,7 +7,8 @@ use uuid::Uuid;
 use super::{ContactConsent, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
-    Contact, ContactDocument, DataBlock, Deal, Lead, PreviousContact, RequestStatus,
+    Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
+    RequestStatus,
 };
 use crate::enterprise::value_objects::Ownership;
 
@@ -97,6 +98,15 @@ pub struct ExportedOwnershipRequest {
     pub created_at: OffsetDateTime,
 }
 
+/// Without who asked or contested.
+pub struct ExportedErasureRequest {
+    pub target: ErasureTarget,
+    pub status: ErasureStatus,
+    pub reason: Option<String>,
+    pub contest_reason: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
 pub struct ExportedPreviousContact {
     pub previous: PreviousContact,
     pub replaced_at: OffsetDateTime,
@@ -105,6 +115,7 @@ pub struct ExportedPreviousContact {
 pub struct ContactExport {
     pub previous_contacts: Vec<ExportedPreviousContact>,
     pub ownership_requests: Vec<ExportedOwnershipRequest>,
+    pub erasure_requests: Vec<ExportedErasureRequest>,
     pub kept_values: Vec<KeptValue>,
     pub contact: Contact,
     pub merged_contacts: Vec<Contact>,

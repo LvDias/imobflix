@@ -5,6 +5,10 @@ use uuid::Uuid;
 
 use super::hold_facts;
 use crate::application::repositories::traits::Erased;
+use crate::enterprise::entities::DataBlock;
+
+const OPEN_ERASURE: &str =
+    "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele.";
 
 pub const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
      JOIN customers.contacts c ON c.workspace_id = o.workspace_id AND c.id = o.contact_id \
@@ -134,6 +138,8 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.erasure_requests SET reason = NULL, contest_reason = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
@@ -171,4 +177,88 @@ async fn erase_deals(
             .await?;
     }
     hold_facts::end_all(conn, workspace_id, ids, None, now).await
+}
+
+/// Also in the records merged into this one, and with what the broker kept of it.
+pub async fn erase_block(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    block: DataBlock,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let emptied = match block {
+        DataBlock::Document => "document_type = NULL, document = NULL",
+        DataBlock::Rg => "rg = NULL, rg_issuer = NULL",
+        DataBlock::Address => {
+            "zip_code = NULL, street = NULL, street_number = NULL, complement = NULL, \
+             district = NULL, city = NULL, state = NULL"
+        }
+        DataBlock::BirthDate => "birth_date = NULL",
+        DataBlock::MaritalStatus => "marital_status = NULL",
+        DataBlock::Profession => "profession = NULL",
+    };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE customers.contacts SET {emptied}, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND (id = $2 OR merged_into_id = $2)"
+    )))
+    .bind(workspace_id)
+    .bind(id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
+         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id AND f.block = $3 \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(block.as_str())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn erase_file(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    document_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Erased, UseCaseError> {
+    let storage_keys: Vec<String> = sqlx::query_scalar(
+        "UPDATE customers.contact_documents SET file_name = '', deleted_at = $3, updated_at = $3 \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING storage_key",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .bind(now)
+    .fetch_all(conn)
+    .await?;
+    let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
+    Ok(Erased {
+        contact_document_ids,
+        storage_keys,
+        ..Erased::default()
+    })
+}
+
+/// What the person asked for is still waiting: the record stays where the request finds it.
+pub async fn refuse_open_erasure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.erasure_requests \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open')",
+    )
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?;
+    if is_open {
+        return Err(UseCaseError::Refused(OPEN_ERASURE.into()));
+    }
+    Ok(())
 }

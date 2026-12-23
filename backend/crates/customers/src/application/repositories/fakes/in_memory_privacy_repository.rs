@@ -77,6 +77,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(ContactExport {
             kept_values: Vec::new(),
             ownership_requests: Vec::new(),
+            erasure_requests: Vec::new(),
             previous_contacts: Vec::new(),
             contact,
             merged_contacts: Vec::new(),

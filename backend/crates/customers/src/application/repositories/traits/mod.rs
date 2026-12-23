@@ -3,6 +3,7 @@ mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
 mod deal_repository;
+mod erasure_request_repository;
 mod follow_up_repository;
 mod label_repository;
 mod lead_form_repository;
@@ -23,6 +24,10 @@ pub use contact_repository::{
     RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard};
+pub use erasure_request_repository::{
+    ErasureAnswer, ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestRepository,
+    NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+};
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
@@ -37,8 +42,7 @@ pub use ownership_request_repository::{
 };
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue,
-    MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

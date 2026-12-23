@@ -36,6 +36,13 @@ notice_kinds! {
     RequestAccepted = "request_accepted",
     RequestRefused = "request_refused",
     RequestCancelled = "request_cancelled",
+    ErasureRequested = "erasure_requested",
+    ErasureContested = "erasure_contested",
+    ErasureAttached = "erasure_attached",
+    ErasureCancelled = "erasure_cancelled",
+    ErasureApplied = "erasure_applied",
+    ErasureFallen = "erasure_fallen",
+    ErasureTermEnding = "erasure_term_ending",
 }
 
 /// What the customer was called and where they answered before the change. Without it the broker
