@@ -348,6 +348,32 @@ for (const width of [360, 768, 1280]) {
   }
 }
 
+for (const width of [360, 1280]) {
+  test(`the notice of a late key closes by pointer and keeps the open sheet at ${width}px`, async ({ page }) => {
+    await serve(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/lead-forms/*/key", async (route) => {
+      await held;
+      await route.fulfill({ json: { data: { ...siteForm, key: id("f9"), version: 2 } } });
+    });
+    await open(page, "formularios", width);
+    await button(page, `Trocar chave ${siteForm.name}`).click();
+    await button(page, "Trocar chave").click();
+    await button(page, "Novo formulário").click();
+    const name = page.getByRole("textbox", { name: "Nome", exact: true });
+    await name.fill("Digitado");
+    release();
+    const notice = page.getByText(/^A chave de .* foi trocada/);
+    await expect(notice).toBeVisible();
+    for (const covered of ["Salvar", "Cancelar"]) await button(page, covered).click({ trial: true, timeout: 5_000 });
+    await button(page, "Entendi").click({ timeout: 5_000 });
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(name).toHaveValue("Digitado");
+  });
+}
+
 test("closing a changed form asks first", async ({ page }) => {
   await serve(page);
   await open(page, "formularios", 360);

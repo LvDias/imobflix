@@ -266,6 +266,41 @@ describe("closing", () => {
     await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "close", body: { version: 5 } }));
   });
 
+  it("waits for the changed deal before it says what is missing", async () => {
+    contacts.push(contact("duda", "Duda Exemplo"));
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };
+    answers.contact = () => refuse(422, "validation", "document", "Este documento já está em outro cadastro.");
+    open("close");
+    await screen.findByLabelText("CPF");
+    await fill("Honorários em reais", "0");
+    await fill("CPF", cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    await screen.findByText("Este CPF já está em outro cadastro: Duda Exemplo.");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.get("*/api/deals/:id", () => held.then(() => HttpResponse.json({ data: deal }))));
+    await press("Usar Duda Exemplo neste negócio");
+    await waitFor(() => expect(sent.at(-1)?.path).toBe("parties"));
+    await press(/^(Verificando…|Fechar negócio)$/);
+    expect(screen.queryByText(/para fechar\.$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Salve os dados/)).not.toBeInTheDocument();
+    release();
+    await confirm();
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "close", body: { version: 5 } }));
+  });
+
+  it("counts again what is missing when the deal is read again", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };
+    const { client } = open("close");
+    await screen.findByLabelText("CPF");
+    await fill("Honorários em reais", "0");
+    await confirm();
+    expect(await screen.findByText("Falta 1 item para fechar.")).toBeInTheDocument();
+    deal = { ...deal, missing: { deal: [], contacts: [] } };
+    await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+    await waitFor(() => expect(screen.queryByText("Falta 1 item para fechar.")).not.toBeInTheDocument());
+  });
+
   it("leaves the focus where the person went while the swap was finishing", async () => {
     contacts.push(contact("duda", "Duda Exemplo"));
     deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };

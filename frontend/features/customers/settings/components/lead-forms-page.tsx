@@ -93,7 +93,8 @@ function LeadForms() {
   }
 
   function showCode(button: HTMLElement | null, form: LeadForm, notice?: string) {
-    if (button && !shown.current) open(button, { kind: "code", form, notice });
+    const confirming = document.querySelector("[role=alertdialog][data-state=open]");
+    if (button && !shown.current && !confirming) open(button, { kind: "code", form, notice });
     else if (notice) {
       toast.warning(
         `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,

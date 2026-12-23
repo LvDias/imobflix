@@ -60,6 +60,9 @@ export function FormSheet({
           titleRef.current?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
+        onInteractOutside={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
+        }}
         {...(!description && { "aria-describedby": undefined })}
       >
         <SheetHeader className="pr-14">

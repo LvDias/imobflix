@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -289,6 +289,40 @@ describe("closing a sheet", () => {
     await waitFor(() => expect(sheet).not.toBeInTheDocument());
     await invite();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["an invitation", "Convite enviado para davi@exemplo.com.", "Enviar convite", async () => {
+      const sheet = await invite();
+      await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+      return sheet;
+    }],
+    ["a changed role", "Papel alterado.", "Salvar", () => manage("Bia Exemplo")],
+  ])("keeps the sheet opened after %s that was left behind", async (_, notice, send, open) => {
+    let answer = () => {};
+    const sent = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const late = async () => {
+      await sent;
+      return HttpResponse.json({ data: pending });
+    };
+    server.use(http.post("*/api/invitations", late), http.patch("*/api/members/:id", late));
+    const success = vi.spyOn(toast, "success");
+    renderPage(<MembersPage />);
+    const first = await open();
+    await userEvent.click(within(first).getByRole("radio", { name: /^Assistente/ }));
+    await userEvent.click(within(first).getByRole("button", { name: send }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    const second = await open();
+    await userEvent.click(within(second).getByRole("radio", { name: /^Administrador/ }));
+    answer();
+    await waitFor(() => expect(success).toHaveBeenCalledWith(notice));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(second).toBeInTheDocument();
+    expect(within(second).getByRole("radio", { name: /^Administrador/ })).toBeChecked();
   });
 });
 

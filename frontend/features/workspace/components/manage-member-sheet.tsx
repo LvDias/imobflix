@@ -44,7 +44,6 @@ export function ManageMemberSheet({ member, isOwner, listHeadingRef }: ManagePro
         onClose={() => setOpen(false)}
         onGone={() => {
           memberGone.current = true;
-          setOpen(false);
         }}
       />
     </FormSheet>
@@ -59,6 +58,7 @@ function ManageForm({
   onGone,
 }: ManageProps & { onClose: () => void; onGone: () => void }) {
   const checkboxId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
@@ -70,19 +70,24 @@ function ManageForm({
   const busy = update.isPending || update.isSuccess || remove.isPending || remove.isSuccess;
   const error = update.error ?? remove.error;
 
+  // A late answer must not close a sheet opened after this one was discarded.
+  const close = () => {
+    if (formRef.current) onClose();
+  };
   const fail = (failure: unknown) => {
     if (!(failure instanceof ApiError)) return;
     if (failure.status === 404) {
       toast.error("Esta pessoa já não faz parte da conta.");
       onGone();
+      close();
     }
     if (failure.status === 403) {
       toast.error(failureText(failure));
-      onClose();
+      close();
     }
   };
 
-  const save = handleSubmit(async (values) => {
+  const save = (event: React.FormEvent) => handleSubmit(async (values) => {
     if (busy) return;
     remove.reset();
     try {
@@ -94,8 +99,8 @@ function ManageForm({
       return fail(failure);
     }
     toast.success("Papel alterado.");
-    onClose();
-  });
+    close();
+  })(event);
 
   const removeMember = async () => {
     if (busy) return;
@@ -107,6 +112,7 @@ function ManageForm({
     }
     toast.success(`${member.name} não faz mais parte da conta.`);
     onGone();
+    close();
   };
 
   return (
@@ -120,7 +126,7 @@ function ManageForm({
           }}
         />
       )}
-      <form noValidate method="post" onSubmit={save} className="space-y-6">
+      <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
         <Controller
           control={control}
           name="role"

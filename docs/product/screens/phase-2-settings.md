@@ -56,7 +56,7 @@ Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [s
 
 After creating, the code opens. Editing the text or the intent of an existing form shows: "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando." When the intent changes, because the API uses the current one even for the old code: "A partir de agora, quem enviar entra como quem quer {comprar|vender}, mesmo pelo código antigo. Copie e cole o novo agora." When the form is off: "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber." When it is off and the intent changes: "O formulário está desligado. Quando você ligar, quem enviar entra como quem quer {comprar|vender}, mesmo pelo código antigo. Copie e cole o novo antes de ligar."
 
-An answer that arrives late never replaces a sheet opened after the request. A late new key shows a warning that stays until closed: "A chave de {nome} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site."
+An answer that arrives late never replaces a sheet, or covers a confirmation, opened after the request. A late new key shows a warning that stays until closed: "A chave de {nome} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site."
 
 - **Desligar:** `ConfirmDialog` "Desligar este formulário?", "Quem tentar enviar verá uma mensagem de erro no seu site.".
 - **Trocar chave:** `ConfirmDialog` "Trocar a chave deste formulário?", "O código que está no site para de funcionar agora. Você precisará colar o novo.". Then the new code opens.

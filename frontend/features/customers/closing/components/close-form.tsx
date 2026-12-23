@@ -54,7 +54,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const loaded = query.data;
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
-  const [lacking, setLacking] = useState({ count: 0, turn: 0 });
+  const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
+  const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -85,7 +86,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     }
   }, [dirtyFields, getValues, loaded, reset, setValue]);
 
-  const sayLacking = (count: number) => setLacking(({ turn }) => ({ count, turn: turn + 1 }));
+  const lackingCount = lacking.fields === undefined ? 0 : lacking.fields + countPeople(loaded?.missing ?? nothing);
+  const sayLacking = (fields?: number) => setLacking(({ turn }) => ({ fields, turn: turn + 1 }));
 
   function showMissing(answer: Missing) {
     keepMissing(answer);
@@ -103,7 +105,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     }
     if (answer.deal.includes("closed_on")) fields.push({ name: "closed_on", message: requiredToClose.closed_on });
     for (const { name, message } of fields) setError(name, { message });
-    sayLacking(fields.length + countPeople(answer));
+    sayLacking(fields.length);
     const [first] = fields;
     if (first) setFocus(first.name);
     else requestAnimationFrame(() => missingRef.current?.focusFirst());
@@ -111,14 +113,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const submit = () => form.handleSubmit(
     async (values) => {
-      sayLacking(0);
+      sayLacking();
       if (!loaded || version.current === undefined) {
         missingRef.current?.focusFirst();
         return;
       }
-      const people = countPeople(loaded.missing ?? nothing);
-      if (people > 0) {
-        sayLacking(people);
+      if (countPeople(loaded.missing ?? nothing) > 0) {
+        sayLacking(0);
         missingRef.current?.focusFirst();
         return;
       }
@@ -137,27 +138,33 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       if (answer?.missing) showMissing(answer.missing);
       else if (answer) await finish("Negócio fechado.");
     },
-    (invalid) => sayLacking(Object.keys(invalid).length + countPeople(loaded?.missing ?? nothing)),
+    (invalid) => sayLacking(Object.keys(invalid).length),
   )();
 
   async function onParties(parties: Parties) {
     const sent = version.current;
     if (sent === undefined) return false;
-    const saved = await attempt(() => changeParties(sent, parties));
-    if (!saved) return false;
-    version.current = saved.version;
-    sayLacking(0);
-    await refresh();
-    return true;
+    setChanging(true);
+    try {
+      const saved = await attempt(() => changeParties(sent, parties));
+      if (!saved) return false;
+      version.current = saved.version;
+      sayLacking();
+      await refresh();
+      return true;
+    } finally {
+      setChanging(false);
+    }
   }
 
-  const checking = !loaded && !query.isError;
+  // What the page knows about who is missing is out of date until the changed deal is read again.
+  const checking = changing || (!loaded && !query.isError);
   return (
     <div ref={rootRef} className="space-y-6">
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
-      {lacking.count > 0 && (
+      {lackingCount > 0 && (
         <FormAlert key={lacking.turn}>
-          {lacking.count === 1 ? "Falta 1 item para fechar." : `Faltam ${lacking.count} itens para fechar.`}
+          {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
         </FormAlert>
       )}
       <FormProvider {...form}>
@@ -196,7 +203,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         onRetry={() => void query.refetch()}
         readMissing={missing}
         onParties={onParties}
-        onSaved={() => sayLacking(0)}
+        onSaved={() => sayLacking()}
         onTyping={setTypingPeople}
         focusConfirm={() => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus()}
       />
