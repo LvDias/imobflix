@@ -227,7 +227,7 @@ In "Editar" of the deal's people (`PeopleForm`), a `role="status"` region below 
 
 - Text, wherever what is missing appears (deal, participants, "Fechar negócio"): "Falta dado do cliente. Fale com quem o atende."
 - The name is text, not a link, in the participants and in every follow-up (`contact.access`): the record answers 404 to this person.
-- "Fechar negócio" shows a block with the name and the text, without fields, and does not read the record. It counts as one item, and pressing the button takes the focus to it.
+- "Fechar negócio" shows a block with the name and the text, without fields, and does not read the record. It counts as one item. Pressing the button takes the focus to it and reads the deal again: if a colleague already filled in the data, the block leaves, the focus goes to the button and what was typed stays.
 - With `access: "full"`, or in an individual account, nothing changes.
 
 **Follow-up without anyone in charge.** "Editar" shows "Sem responsável" already chosen and saves `assignee_id: null`, so the text or the date can change alone. A new follow-up always asks for the person.

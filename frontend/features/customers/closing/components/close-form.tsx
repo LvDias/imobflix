@@ -202,7 +202,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         deal={loaded}
         failed={query.isError}
         retrying={query.isFetching}
-        onRetry={() => void query.refetch()}
+        onRetry={() => query.refetch()}
         readMissing={missing}
         onParties={onParties}
         onSaved={() => sayLacking()}

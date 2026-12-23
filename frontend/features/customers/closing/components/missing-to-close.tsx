@@ -30,7 +30,7 @@ export function MissingToClose({
   deal: Deal | undefined;
   failed: boolean;
   retrying: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   readMissing: () => Missing | null | undefined;
   onParties: (parties: Parties) => Promise<boolean>;
   onSaved: () => void;
@@ -109,6 +109,12 @@ export function MissingToClose({
     goOn(contactId);
   }
 
+  // Someone else fills in the data, so only a new read tells that it is there.
+  async function checkAgain(contactId: string) {
+    await onRetry();
+    if (!readMissing()?.contacts.some(({ contact_id }) => contact_id === contactId)) goOn(contactId);
+  }
+
   async function changeParties(next: Parties, { id: contactId, name }: Person) {
     if (changing.current) return;
     changing.current = true;
@@ -145,7 +151,7 @@ export function MissingToClose({
               retrying={retrying}
               onRetry={() => {
                 headingRef.current?.focus();
-                onRetry();
+                void onRetry();
               }}
             >
               Não foi possível verificar o que falta.
@@ -200,7 +206,11 @@ export function MissingToClose({
               if (handle) blocks.current.set(contact_id, handle);
               else blocks.current.delete(contact_id);
             };
-            if (isRestricted(fields)) return <RestrictedBuyer key={contact_id} ref={ref} name={name} />;
+            if (isRestricted(fields)) {
+              return (
+                <RestrictedBuyer key={contact_id} ref={ref} name={name} onCheck={() => checkAgain(contact_id)} />
+              );
+            }
             return (
               <BuyerBlock
                 key={contact_id}
@@ -229,12 +239,23 @@ export function MissingToClose({
   );
 }
 
-function RestrictedBuyer({ name, ref }: { name: string; ref: React.Ref<BuyerHandle> }) {
+function RestrictedBuyer({
+  name,
+  onCheck,
+  ref,
+}: {
+  name: string;
+  onCheck: () => Promise<void>;
+  ref: React.Ref<BuyerHandle>;
+}) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useImperativeHandle(ref, () => ({
     focus: () => headingRef.current?.focus(),
-    check: async () => headingRef.current?.focus(),
+    async check() {
+      headingRef.current?.focus();
+      await onCheck();
+    },
   }));
   return (
     <section aria-labelledby={id} className="space-y-1 rounded-lg border p-4">
