@@ -32,7 +32,7 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
         {inInvoice && (
           <Link
             href={href("/financeiro/cartoes", { livro: charge.book_id, cartao: charge.card?.id ?? null })}
-            className="inline-flex min-h-11 items-center text-sm text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-4"
           >
             Ver as faturas
           </Link>

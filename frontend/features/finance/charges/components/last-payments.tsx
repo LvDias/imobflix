@@ -67,7 +67,7 @@ export function LastPayments({
                 </div>
                 <Link
                   href={entriesOf(payment)}
-                  className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+                  className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
                 >
                   Ver lançamento<span className="sr-only"> do vencimento de {shownDate(payment.due_date)}</span>
                 </Link>

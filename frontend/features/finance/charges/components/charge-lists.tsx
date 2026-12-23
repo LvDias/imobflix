@@ -93,12 +93,12 @@ function ChargeTable({ title, charges, show }: RowsProps) {
         <TableCaption className="sr-only">Cobranças: {title}</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[19%] pl-4">Cobrança</TableHead>
+            <TableHead className="w-[18%] pl-4">Cobrança</TableHead>
             <TableHead>Situação</TableHead>
-            <TableHead className="w-[16%]">Próximo vencimento</TableHead>
-            <TableHead className="w-[14%] text-right">Em atraso</TableHead>
-            <TableHead className="w-[14%] text-right">Valor</TableHead>
-            <TableHead className="w-[12.5rem]">
+            <TableHead className="w-[7rem] whitespace-normal">Próximo vencimento</TableHead>
+            <TableHead className="w-[9.75rem] text-right">Em atraso</TableHead>
+            <TableHead className="w-[9.75rem] text-right">Valor</TableHead>
+            <TableHead className="w-[13rem]">
               <span className="sr-only">Ações</span>
             </TableHead>
           </TableRow>
