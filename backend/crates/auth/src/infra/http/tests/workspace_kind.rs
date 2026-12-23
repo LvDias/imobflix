@@ -165,12 +165,18 @@ async fn simultaneous_creations_with_other_documents_leave_one_account(pool: PgP
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
     api.create_workspace(bia, CPF_B).await;
 
-    let replies = all(
-        [CPF_A, CPF_C, "12345678909", "98765432100"].map(|document| {
-            let api = api.clone();
-            async move { api.create_workspace(ana, document).await }
-        }),
-    )
+    let documents = [
+        ("cpf", CPF_A),
+        ("cnpj", CNPJ),
+        ("cpf", CPF_C),
+        ("cnpj", "12ABC34501DE35"),
+    ];
+    let replies = all(documents.map(|(document_type, document)| {
+        let api = api.clone();
+        let body =
+            json!({ "name": "Ana Imóveis", "document_type": document_type, "document": document });
+        async move { api.post("/workspaces", ana, body).await }
+    }))
     .await;
 
     let created = replies.iter().filter(|r| r.status == StatusCode::CREATED);
@@ -267,4 +273,37 @@ async fn an_agency_invites_only_brokers_and_admins_and_removes_nobody_yet(pool: 
     assert_eq!(invited.status, StatusCode::CREATED);
     let (_, opened) = api.open_last_invitation(None).await;
     assert_eq!(opened.body["data"]["workspace_kind"], "agency");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool) {
+    let mut context = context(pool.clone());
+    context.config.agency_creation_enabled = true;
+    let api = Api::with(context).await;
+    let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000002").await;
+    let body = json!({ "kind": "agency", "name": "Imobiliária Inventada", "document_type": "cnpj", "document": CNPJ });
+
+    let created = api.post("/workspaces", ana, body.clone()).await;
+    let repeated = api.post("/workspaces", ana, body).await;
+
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(repeated.body, created.body);
+    assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 1);
+    let invited = api.invite(ana, "nova@example.com", "broker").await;
+    assert_eq!(invited.status, StatusCode::CREATED);
+    let (token, _) = api.open_last_invitation(None).await;
+    let cookie = format!("__Host-invitation={token}");
+    let path = "/opened-invitation/accept";
+    let joined = api
+        .call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+        .await;
+    assert_eq!(joined.status, StatusCode::OK);
+    for (user, role) in [(ana, "owner"), (nova, "broker")] {
+        let me = api.get("/me", user).await.body;
+        assert_eq!(me["data"]["workspaces"][0]["kind"], "agency");
+        assert_eq!(me["data"]["workspaces"][0]["role"], role);
+    }
+    let kinds = "SELECT count(*) FROM auth.members WHERE kind = 'agency'";
+    assert_eq!(api.count(kinds).await, 2);
 }

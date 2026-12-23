@@ -58,16 +58,20 @@ struct Api {
 
 impl Api {
     async fn new(pool: PgPool) -> Self {
-        shared_kernel::migrate(&pool).await.unwrap();
+        Self::with(context(pool)).await
+    }
+
+    async fn with(context: AuthContext) -> Self {
+        shared_kernel::migrate(&context.pool).await.unwrap();
         let email_gateway = Arc::new(InMemoryEmailGateway::default());
         let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
         let context = AuthContext {
             email_gateway: email_gateway.clone(),
             whatsapp_gateway: whatsapp_gateway.clone(),
-            ..context(pool.clone())
+            ..context
         };
         Self {
-            pool,
+            pool: context.pool.clone(),
             router: showing_the_active_account(protect(router(context.clone()), &context)),
             context,
             email_gateway,
