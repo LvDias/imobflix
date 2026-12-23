@@ -70,6 +70,12 @@ function FrozenPage({ frozen }: { frozen: Frozen & { accountName?: string } }) {
     void queryClient.cancelQueries();
     queryClient.clear();
   }, [frozen, queryClient]);
+  // ErasureWatch is gone with the live page, and the copy may show the customer that was just erased.
+  useEffect(() => {
+    const erasures = new BroadcastChannel("customer-erasure");
+    erasures.onmessage = () => leavePage();
+    return () => erasures.close();
+  }, []);
   return (
     <>
       <div ref={ref} data-account-changed className="**:animate-none!" onSubmit={(event) => event.preventDefault()} />

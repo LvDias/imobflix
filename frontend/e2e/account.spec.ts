@@ -231,6 +231,28 @@ test("a lost account leads to the choice, and the link of the e-mail waits for i
   await expect(page).toHaveURL(/\/financeiro\/avisos(\?livro=empresa)?$/);
 });
 
+test("a slow server only delays the choice: it arrives, sends one switch and opens the account", async ({ page, context }) => {
+  const session = await serve(context, { active: null });
+  const switches: string[] = [];
+  for (const path of ["me", "active-workspace"]) {
+    await context.route(`**/api/${path}`, async (route) => {
+      if (path !== "me") switches.push(route.request().method());
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.fallback();
+    });
+  }
+  await open(page, "/");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const choice = account(page, third.name);
+  await expect(choice).toBeVisible();
+  await choice.dblclick();
+  await expect(choice).toContainText("Trocando…");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(switcher(page)).toHaveAccessibleName(`Conta ativa: ${third.name}. Trocar de conta`, { timeout: 15_000 });
+  expect(switches).toEqual(["PUT"]);
+  expect(session.active).toBe(third.id);
+});
+
 test("the profile asks once, before switching", async ({ page, context }) => {
   const session = await serve(context);
   let native = 0;

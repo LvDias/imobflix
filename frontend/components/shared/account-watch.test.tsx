@@ -190,6 +190,17 @@ it("stops at once when another tab switches", async () => {
   expect(asked).toHaveLength(before);
 });
 
+it("drops a stopped page when a customer is erased in another tab", async () => {
+  await openPage();
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+  const tab = new BroadcastChannel("customer-erasure");
+  tab.postMessage({ id: "cliente", reason: "anonymized" });
+  await expectDropped();
+  tab.close();
+});
+
 it("drops the page when another tab switches to an account of who left this one", async () => {
   await openPage();
   current = at("conta-b", [accounts[1]]);
