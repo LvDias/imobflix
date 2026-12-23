@@ -1,9 +1,10 @@
-use shared_kernel::{UseCaseError, clock};
+use shared_kernel::{OutboxEvent, UseCaseError, clock};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{activities, stored};
+use crate::application::audit::with_cancelled_request;
 use crate::application::repositories::traits::ExportedOwnershipRequest;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, HistoryChange, RequestStatus,
@@ -42,7 +43,8 @@ pub async fn cancel_open(
     workspace_id: Uuid,
     contact_id: Uuid,
     which: Cancelled,
-) -> Result<(), UseCaseError> {
+    audit: OutboxEvent,
+) -> Result<OutboxEvent, UseCaseError> {
     let cancelled: Option<bool> = sqlx::query_scalar(
         "UPDATE customers.ownership_requests SET status = 'cancelled', answered_at = now() \
          WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
@@ -54,14 +56,15 @@ pub async fn cancel_open(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(is_to_broker) = cancelled else {
-        return Ok(());
+        return Ok(audit);
     };
     let change = HistoryChange::OwnershipAnswered {
         contact_id,
         to: destination(is_to_broker),
         status: RequestStatus::Cancelled,
     };
-    add_history(conn, workspace_id, None, change).await
+    add_history(conn, workspace_id, None, change).await?;
+    Ok(with_cancelled_request(audit))
 }
 
 pub async fn refuse_open(

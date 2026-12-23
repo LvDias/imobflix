@@ -69,8 +69,8 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 - One rule, in `entities/ownership_request.rs`. Only who asked cancels. A request nobody could answer is not opened (409), and nobody answers their own, also by a CHECK in the table.
 - Accepting to the agency keeps the person in charge and erases the values kept for the broker (`kept_value`). When someone else is in charge, the broker loses the customer at once; the screen has to say so before.
 - **Repeated document.** It is checked where the customer would go. Who sees both contacts is told; who does not is told nothing: a broker opens the request as usual and the manager gets the reason on accepting. If it is the broker who accepts, the request is cancelled by the system and answers the same "Este pedido não vale mais." as any closed one; the audit of the agency says `repeated_document`.
-- `reason` is a free text for the two sides only: never in the audit, the log or the history of the customer.
-- An open request refuses a merge of either contact. Removing or anonymizing the customer cancels it, and changing the person in charge cancels one that would give the customer to the one before. Then nobody is in `answered_by_member_id`.
+- `reason` is a free text for the two sides only: never in the audit, the log or the history of the customer. Who no longer sees the customer reads neither the name nor the reason in the list.
+- An open request refuses a merge of either contact. Removing or anonymizing the customer cancels it, and changing the person in charge cancels one that would give the customer to the one before. Then nobody is in `answered_by_member_id`, and the audit of that change says `ownership_request: cancelled`.
 - Locks: the contact first, then the request.
 - `ownership_reviewed_at` does not change when a customer goes to a broker by request.
 

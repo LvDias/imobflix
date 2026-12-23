@@ -21,6 +21,14 @@ Taken by the developer of the task (T5a); reversible:
 - **A merge that would make a deal follow a customer of another owner is refused,** like the same change made by hand.
 - **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure. It must also look at the deal itself: a proposal recorded in a deal already lost creates a live fact, and only a deal in progress is held.
 
+Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
+
+- **The export of a customer brings the requests about them:** destination, state, reason and date, without who asked. The reason may name someone else, so it goes to the legal review **[confirmar]**.
+- **When the main customer of a deal is being changed by someone else at that moment, the change answers 409** instead of waiting, which could deadlock with a merge.
+- **A customer that goes to a broker by request is not marked for review again,** because both sides agreed.
+- **Every owner and admin reads the reason of a request,** not only who asked.
+- **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

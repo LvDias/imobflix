@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm, Stage,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm,
+    RequestStatus, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
@@ -42,6 +43,12 @@ pub fn contact_assigned(
         .value("assignee_member_id", after);
     AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
+}
+
+/// The change that made an open request lose its sense says so in its own record.
+pub fn with_cancelled_request(mut event: OutboxEvent) -> OutboxEvent {
+    event.payload["changes"]["ownership_request"] = RequestStatus::Cancelled.as_str().into();
+    event
 }
 
 /// The reason is a free text of one side, so it stays out.

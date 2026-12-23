@@ -78,8 +78,9 @@ impl OwnershipRepository for PostgresOwnershipRepository {
             return Ok(contact.version());
         }
         let workspace_id = scope.workspace_id();
-        cancel_open(&mut tx, workspace_id, contact.id(), Cancelled::OnlyToBroker).await?;
-        outbox::publish(&mut tx, &audit(before)?).await?;
+        let which = Cancelled::OnlyToBroker;
+        let audit = cancel_open(&mut tx, workspace_id, contact.id(), which, audit(before)?).await?;
+        outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(contact.version() + 1)
     }

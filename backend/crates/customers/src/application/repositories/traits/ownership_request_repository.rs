@@ -25,7 +25,7 @@ pub struct NewOwnershipRequest<'a> {
 #[derive(Clone, PartialEq, Eq)]
 pub struct ListedOwnershipRequest {
     pub request: OwnershipRequest,
-    /// None when the reader no longer sees the customer.
+    /// None when the reader no longer sees the customer, and then the reason is None too.
     pub contact_name: Option<String>,
 }
 

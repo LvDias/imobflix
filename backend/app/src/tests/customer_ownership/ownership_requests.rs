@@ -231,7 +231,11 @@ async fn what_makes_a_request_lose_its_sense_closes_it(pool: PgPool) {
     assert_eq!(status, 200, "{deleted}");
     assert_eq!(status_of(&pool, request).await, "cancelled alone");
     let (_, listed) = get_as(&router, &of_ana, "/api/ownership-requests").await;
-    assert_eq!(listed["data"][0]["contact_name"], Value::Null);
+    let listed = &listed["data"][0];
+    assert_eq!(
+        (&listed["contact_name"], &listed["reason"]),
+        (&Value::Null, &Value::Null)
+    );
 
     let attended = register("Atendido", "agency").await;
     let request = id_of(&ask(&router, &of_bia, attended).await.1);
@@ -243,6 +247,10 @@ async fn what_makes_a_request_lose_its_sense_closes_it(pool: PgPool) {
         (&listed["id"], &listed["contact_name"]),
         (&json!(request), &Value::Null)
     );
+
+    assert_eq!(listed["reason"], Value::Null);
+    let (_, of_owner) = get_as(&router, &of_ana, "/api/ownership-requests").await;
+    assert_eq!(of_owner["data"][0]["reason"], "Conheci numa visita");
 
     let erased = register("Apagado", "agency").await;
     let request = id_of(&ask(&router, &of_bia, erased).await.1);
@@ -257,6 +265,14 @@ async fn what_makes_a_request_lose_its_sense_closes_it(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(reason, None);
+    let audited: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'action' FROM kernel.outbox \
+         WHERE payload->'changes'->>'ownership_request' = 'cancelled' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, ["updated", "deleted", "updated", "deleted"]);
 }
 
 #[sqlx::test(migrations = false)]

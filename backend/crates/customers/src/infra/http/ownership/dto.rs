@@ -134,7 +134,7 @@ pub struct OwnershipRequestListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "The ids are of members. broker_id is the broker on one of the sides; to is who the contact would be of. contact_name is null when the reader no longer sees the contact. answered_by_id is null in a cancelled request when it lost its sense by itself"
+    description = "The ids are of members. broker_id is the broker on one of the sides; to is who the contact would be of. contact_name and reason are null when the reader no longer sees the contact. answered_by_id is null in a cancelled request when it lost its sense by itself"
 )]
 struct OwnershipRequestDto {
     id: Uuid,

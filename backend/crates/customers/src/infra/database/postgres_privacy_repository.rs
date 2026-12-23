@@ -631,7 +631,6 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .bind(&deal_ids)
         .fetch_all(&mut *tx)
         .await?;
-        ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any).await?;
         erase_contact(&mut tx, workspace_id, id, now).await?;
         erase_deals(&mut tx, workspace_id, &erased_deals, now).await?;
         let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
@@ -653,7 +652,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             contact_document_ids,
             storage_keys,
         };
-        outbox::publish(&mut tx, &audit(&erased)?).await?;
+        let audit = audit(&erased)?;
+        let audit =
+            ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any, audit)
+                .await?;
+        outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(AnonymizeResult::Anonymized(erased))
     }

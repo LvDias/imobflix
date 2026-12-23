@@ -251,7 +251,9 @@ impl ContactRepository for PostgresContactRepository {
         .bind(id)
         .execute(&mut *tx)
         .await?;
-        ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any).await?;
+        let audit =
+            ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any, audit)
+                .await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

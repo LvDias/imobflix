@@ -346,11 +346,12 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         struct Listed {
             #[sqlx(flatten)]
             request: RequestRow,
-            contact_name: Option<String>,
+            sees: Option<bool>,
+            contact_name: String,
         }
         let sees = sees_contact("c", 2);
         let rows: Vec<Listed> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS}, CASE WHEN c.deleted_at IS NULL AND {sees} THEN c.name END AS contact_name \
+            "SELECT {COLUMNS}, c.deleted_at IS NULL AND {sees} AS sees, c.name AS contact_name \
              {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $4 OFFSET $5"
         )))
         .bind(scope.workspace_id())
@@ -363,9 +364,13 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let listed = rows
             .into_iter()
             .map(|row| {
+                let sees = row.sees == Some(true);
+                let mut request = OwnershipRequest::try_from(row.request)?;
+                // The reason may say who the customer is.
+                request.reason = request.reason.filter(|_| sees);
                 Ok(ListedOwnershipRequest {
-                    request: row.request.try_into()?,
-                    contact_name: row.contact_name,
+                    request,
+                    contact_name: sees.then_some(row.contact_name),
                 })
             })
             .collect::<Result<_, UseCaseError>>()?;
