@@ -1,0 +1,271 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const path = "/financeiro/lancamentos";
+const december = "?livro=empresa&ano=2026&mes=12";
+const most = 99_999_999_999;
+const id = (number: number) => `0193e0a0-0000-7000-8000-${String(number).padStart(12, "0")}`;
+const [marketing, partners, contributions, income, company, account, card] = [1, 2, 3, 4, 5, 6, 7].map(id);
+const longName = "Banco com um nome bastante comprido para caber";
+
+const category = (categoryId: string, name: string, group: Schemas["EntryGroupDto"]) => ({
+  id: categoryId,
+  name,
+  group,
+  version: 1,
+});
+
+const catalogs: Record<string, Schemas["CatalogDto"]> = {
+  empresa: {
+    accounts: [{ id: account, name: longName, version: 1 }],
+    cards: [{ id: card, name: "Cartão Azul", limit: 800_000, closing_day: 5, due_day: 12, version: 1 }],
+    categories: [
+      category(marketing, "Marketing", "expense"),
+      category(partners, "Retiradas dos sócios", "withdrawal"),
+      category(contributions, "Aportes dos sócios", "contribution"),
+    ],
+    subcategories: [{ id: id(20), name: "Anúncios em portais", category: marketing, version: 1 }],
+    ids_with_entries: [],
+  },
+  pessoal: {
+    accounts: [],
+    cards: [],
+    categories: [category(income, "Outras receitas", "income"), category(company, "Empresa", "expense")],
+    subcategories: [],
+    ids_with_entries: [],
+  },
+};
+
+const entry = (entryId: string, more: Partial<Schemas["EntryDto"]> = {}): Schemas["EntryDto"] => ({
+  id: entryId,
+  version: 1,
+  date: "2026-12-10",
+  description: `Lançamento ${entryId}`,
+  group: "expense",
+  category: { id: marketing, name: "Marketing" },
+  payment_method: "pix",
+  amount: 50_000,
+  status: "settled",
+  frequency: "once",
+  origin: "manual",
+  is_linked: false,
+  has_hidden_side: false,
+  ...more,
+});
+
+const transferred = { origin: "transfer", payment_method: "transfer", transfer_id: "t", is_linked: true } as const;
+const sender = entry("saida", {
+  ...transferred,
+  description: "Retirada para Pessoal",
+  group: "withdrawal",
+  category: { id: partners, name: "Retiradas dos sócios" },
+});
+const receiver = entry("entrada", { ...transferred, group: "income", category: { id: income, name: "Outras receitas" } });
+
+const entries = [
+  entry("um", {
+    description: "Anúncio com uma descrição bastante comprida, que passa de duas linhas na tela do celular (2/12)",
+    installment: { number: 2, count: 12 },
+    subcategory: { id: id(20), name: "Anúncios em portais" },
+    account: { id: account, name: longName },
+    amount: most,
+    status: "pending",
+  }),
+  entry("dois", { card: { id: card, name: "Cartão Azul" }, payment_method: "credit_card", status: "pending" }),
+  entry("cancelado", { status: "cancelled" }),
+  sender,
+  ...Array.from({ length: 16 }, (_, index) => entry(`n${index}`, { status: index % 3 ? "settled" : "pending" })),
+];
+
+async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.route("**/api/finance/books/*/catalog", (route) => {
+    const book = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+    return route.fulfill({ json: { data: catalogs[book] } });
+  });
+  await page.route(/\/api\/finance\/books\/[^/]+\/entries(\/.*)?(\?.*)?$/, (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname.endsWith("/invoice")) {
+      return route.fulfill({
+        json: {
+          data: {
+            current: { closing_on: "2027-01-05", due_on: "2027-01-12" },
+            next: { closing_on: "2027-02-05", due_on: "2027-02-12" },
+          },
+        },
+      });
+    }
+    if (request.method() === "POST" && pathname.endsWith("/entries")) {
+      return route.fulfill({ status: 201, json: { data: [entry("novo", { date: request.postDataJSON().date })] } });
+    }
+    if (request.method() !== "GET") return route.fulfill({ json: { data: entry("mudado") } });
+    const found = searchParams.has("text") ? [] : entries;
+    const totals = { income: most * 9, expense: most * 9, investment: most, redemption: most, contribution: most, withdrawal: most };
+    return route.fulfill({
+      json: { data: found, meta: { page: 1, per_page: 20, total: found.length && 45 }, totals },
+    });
+  });
+  await page.route("**/api/finance/transfers/t", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          id: "t",
+          version: "v1",
+          sender: { book: { id: "empresa", name: "Empresa Exemplo" }, entry: sender },
+          receiver: { book: { id: "pessoal", name: "Pessoal" }, entry: receiver },
+        },
+      },
+    }),
+  );
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(`${path}${search}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Lançamentos" })).toBeVisible();
+  await expect(page).toHaveTitle(`Lançamentos · Financeiro · ${brandName}`);
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const at = `${width}px ${colorScheme}`;
+    const check = (page: Page) => expectAccessible(page, width);
+
+    test(`list, filters and settlement have no axe violations at ${at}`, async ({ page }) => {
+      await visit(page, december, width, colorScheme);
+      await expect(button(page, "Lançamento dois")).toBeVisible();
+      await check(page);
+
+      await button(page, width === 360 ? "Filtros" : "Mais filtros").click();
+      await expect(page.getByLabel("Forma")).toBeVisible();
+      await check(page);
+      if (width === 360) await button(page, "Aplicar").click();
+
+      await button(page, "Marcar como efetivado: Lançamento n0").click();
+      await expect(sheet(page, "Marcar como efetivado")).toBeVisible();
+      await check(page);
+    });
+
+    test(`new and saved entries have no axe violations at ${at}`, async ({ page }) => {
+      await visit(page, `${december}&novo=1`, width, colorScheme);
+      const form = sheet(page, "Novo lançamento");
+      await expect(form.getByLabel("Valor em reais")).toBeFocused();
+      if (width === 360) await form.getByRole("button", { name: /Mudar/ }).click();
+      await form.getByRole("checkbox", { name: "Parcelar" }).click();
+      await form.getByRole("button", { name: "Salvar", exact: true }).click();
+      await expect(form.getByText("Escolha uma categoria.")).toBeVisible();
+      await check(page);
+      await form.getByRole("button", { name: "Cancelar" }).click();
+      await button(page, "Descartar").click();
+      await expect(form).toBeHidden();
+
+      await button(page, "Lançamento dois").click();
+      await expect(button(page, "Mover para a próxima fatura")).toBeVisible();
+      await check(page);
+      await page.keyboard.press("Escape");
+      await expect(sheet(page, "Editar lançamento")).toBeHidden();
+
+      await page.getByRole("button", { name: /^Anúncio com uma descrição/ }).click();
+      await button(page, "Excluir").click();
+      await expect(page.getByRole("alertdialog", { name: "Excluir este lançamento?" })).toBeVisible();
+      await check(page);
+    });
+
+    test(`transfers and personal money have no axe violations at ${at}`, async ({ page }) => {
+      await visit(page, december, width, colorScheme);
+      await button(page, "Mais ações").click();
+      await expect(button(page, "Transferência entre livros")).toBeVisible();
+      await check(page);
+      await button(page, "Transferência entre livros").click();
+      const transfer = sheet(page, "Transferência entre livros");
+      await transfer.getByLabel("Valor em reais").fill("999.999.999,99");
+      await expect(transfer.getByText(/^Sai R\$ 999\.999\.999,99 de Empresa Exemplo/)).toBeVisible();
+      await check(page);
+      await transfer.getByRole("button", { name: "Cancelar" }).click();
+      await button(page, "Descartar").click();
+      await expect(transfer).toBeHidden();
+
+      await button(page, "Mais ações").click();
+      await button(page, "Gasto pago com dinheiro pessoal").click();
+      await page.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("pessoal");
+      await expect(page.getByText("O gasto também aparece em Pessoal, na categoria Empresa.")).toBeVisible();
+      await check(page);
+      await sheet(page, "Gasto pago com dinheiro pessoal").getByRole("button", { name: "Cancelar" }).click();
+      await button(page, "Descartar").click();
+
+      await button(page, "Retirada para Pessoal").click();
+      await button(page, "abra a transferência").click();
+      await expect(page.getByLabel("Categoria em Pessoal")).toBeVisible();
+      await check(page);
+    });
+  }
+}
+
+for (const width of [360, 768, 1024, 1280]) {
+  test(`the largest amounts fit at ${width}px`, async ({ page }) => {
+    await visit(page, december, width);
+    await expect(button(page, "Lançamento dois")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-slot=table-container], dl")].map((box) => box.scrollWidth - box.clientWidth),
+    );
+    expect(Math.max(...hidden)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("quick entry on the phone fits above the keyboard and is saved without moving sideways", async ({ page }) => {
+  await visit(page, "?livro=empresa&novo=1", 360);
+  const form = sheet(page, "Novo lançamento");
+  await expect(form.getByLabel("Valor em reais")).toBeFocused();
+  await expect(form.getByLabel("Valor em reais")).toHaveAttribute("inputmode", "decimal");
+  const [title, last] = await Promise.all([
+    form.getByRole("heading", { name: "Novo lançamento" }).boundingBox(),
+    form.getByLabel("Categoria").boundingBox(),
+  ]);
+  expect((last?.y ?? 0) + (last?.height ?? 0) - (title?.y ?? 0)).toBeLessThanOrEqual(480);
+  await page.keyboard.type("1234,5");
+  await form.getByLabel("Descrição").fill("Anúncio");
+  await form.getByLabel("Categoria").selectOption("Marketing");
+  await button(page, "Salvar").click();
+  await expect(page.getByText("Lançamento salvo.")).toBeVisible();
+  await expect(form).toBeHidden();
+  await expect(page).not.toHaveURL(/novo=1/);
+});
+
+test("the fixed button covers neither the last row nor the focus", async ({ page }) => {
+  await visit(page, december, 360);
+  const add = button(page, "Novo lançamento");
+  await button(page, "Lançamento n15").focus();
+  const covers = async (name: string) => {
+    const [fixed, target] = await Promise.all([add.boundingBox(), button(page, name).boundingBox()]);
+    return (target?.y ?? 0) + (target?.height ?? 0) > (fixed?.y ?? 0);
+  };
+  expect(await covers("Lançamento n15")).toBe(false);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  expect(await covers("Próxima")).toBe(false);
+});
+
+test("the search of a notice opens filtered, and the keyboard clears it", async ({ page }) => {
+  await visit(page, "?livro=empresa&ano=2026&mes=9&busca=Aluguel", 1280);
+  await expect(page.getByLabel("Buscar")).toHaveValue("Aluguel");
+  await expect(page.getByText("Nenhum lançamento com esses filtros")).toBeVisible();
+  await button(page, "Limpar filtros").press("Enter");
+  await expect(page.getByLabel("Buscar")).toBeFocused();
+  await expect(button(page, "Lançamento dois")).toBeVisible();
+  await expect(page).not.toHaveURL(/busca/);
+});
+
+test("the sheet gives the focus back to what opened it", async ({ page }) => {
+  await visit(page, december, 1280);
+  const row = button(page, "Lançamento dois");
+  await row.press("Enter");
+  await expect(page.getByRole("heading", { name: "Editar lançamento" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+});

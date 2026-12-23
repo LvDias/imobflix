@@ -1,0 +1,322 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "@/components/shared/business-date";
+import type { components } from "@/lib/api/schema";
+import {
+  account,
+  atWidth,
+  card,
+  choose,
+  company,
+  contributions,
+  entryOf,
+  marketing,
+  openEntries,
+  otherIncome,
+  partners,
+  people,
+  personalAccount,
+  press,
+  resetScene,
+  scene,
+  type,
+} from "../test-scene";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/financeiro/lancamentos",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  atWidth(false);
+  resetScene();
+});
+
+const today = businessDate();
+const openAction = async (name: string) => {
+  openEntries();
+  await press("Mais ações");
+  await press(name);
+};
+const openTransfer = () => openAction("Transferência entre livros");
+const openPersonal = () => openAction("Gasto pago com dinheiro pessoal");
+
+const side = (id: string, name: string, more: Partial<components["schemas"]["EntryDto"]>) => ({
+  book: { id, name },
+  entry: entryOf(`lado-${id}`, { description: "Retirada", origin: "transfer", transfer_id: "t", is_linked: true, payment_method: "transfer", ...more }),
+});
+const sender = (more = {}) =>
+  side("empresa", "Imobiliária Exemplo", { group: "withdrawal", category: { id: partners, name: "Retiradas dos sócios" }, note: "Nota de saída", ...more });
+const receiver = (more = {}) =>
+  side("pessoal", "Pessoal Exemplo", { group: "income", category: { id: otherIncome, name: "Outras receitas" }, ...more });
+
+const openSaved = async (transfer: NonNullable<typeof scene.transfer>, link = "abra a transferência") => {
+  scene.transfer = transfer;
+  scene.entries = [transfer.expense?.entry ?? transfer.receiver.entry];
+  openEntries();
+  await press(scene.entries[0].description);
+  await press(link);
+};
+
+describe("new transfer", () => {
+  it("suggests categories and description, sums it up and sends both sides", async () => {
+    await openTransfer();
+    expect(await screen.findByLabelText("Categoria em Imobiliária Exemplo")).toHaveValue(partners);
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(otherIncome);
+    expect(screen.getByText("É pró-labore? Escolha Pessoas aqui e Trabalho no livro pessoal.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Retirada para Pessoal Exemplo");
+    await type("Valor em reais", "5000");
+    await choose("Conta bancária em Pessoal Exemplo (opcional)", "Banco Pessoal");
+    expect(
+      screen.getByText("Sai R$ 5.000,00 de Imobiliária Exemplo (Retirada) e entra em Pessoal Exemplo (Receita)."),
+    ).toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Transferência registrada.")).toBeInTheDocument();
+    expect(scene.sent).toEqual([
+      {
+        method: "POST",
+        path: "transfers",
+        query: "",
+        body: {
+          action_id: expect.any(String),
+          amount: 500_000,
+          date: today,
+          description: "Retirada para Pessoal Exemplo",
+          status: "settled",
+          sender: { book: "empresa", category: partners, subcategory: null, account: null },
+          receiver: { book: "pessoal", category: otherIncome, subcategory: null, account: personalAccount },
+        },
+      },
+    ]);
+  });
+
+  it("inverts the books with new suggestions, keeping each account and a description of the person", async () => {
+    await openTransfer();
+    await screen.findByLabelText("Categoria em Imobiliária Exemplo");
+    await choose("Conta bancária em Imobiliária Exemplo (opcional)", "Banco Exemplo");
+    await press("Inverter");
+    expect(screen.getByLabelText("De")).toHaveValue("pessoal");
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(company);
+    expect(screen.getByLabelText("Categoria em Imobiliária Exemplo")).toHaveValue(contributions);
+    expect(screen.getByLabelText("Conta bancária em Imobiliária Exemplo (opcional)")).toHaveValue(account);
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Aporte de Pessoal Exemplo");
+    await type("Descrição", "Reforço");
+    await press("Inverter");
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Reforço");
+  });
+
+  it("refuses the same book twice, saying why", async () => {
+    await openTransfer();
+    await choose("Para", "Imobiliária Exemplo · Empresa (PJ)");
+    await press("Salvar");
+    expect(await screen.findByText(/^Escolha dois livros diferentes\. Mover dinheiro entre contas/)).toBeInTheDocument();
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("leaves the category empty when the suggested one is gone", async () => {
+    scene.catalogs.pessoal.categories = scene.catalogs.pessoal.categories.filter(({ id }) => id !== otherIncome);
+    await openTransfer();
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue("");
+    await type("Valor em reais", "1");
+    await press("Salvar");
+    expect(await screen.findByText("Escolha uma categoria.")).toBeInTheDocument();
+  });
+
+  it("puts a refusal of one side in the field of that side", async () => {
+    scene.refusal = { status: 422, code: "validation", message: "Escolha uma opção deste livro.", field: "receiver.account" };
+    await openTransfer();
+    await screen.findByLabelText("Categoria em Pessoal Exemplo");
+    await type("Valor em reais", "1");
+    await press("Salvar");
+    await screen.findByText("Escolha uma opção deste livro.");
+    expect(screen.getByLabelText("Conta bancária em Pessoal Exemplo (opcional)")).toBeInvalid();
+  });
+
+  it("explains what is needed to whoever has one book", async () => {
+    scene.books = scene.books.slice(0, 1);
+    await openTransfer();
+    expect(await screen.findByText("Para transferir, você precisa ter acesso a dois livros.")).toBeInTheDocument();
+  });
+
+  it("keeps what was typed in a new entry", async () => {
+    openEntries("?livro=empresa&ano=2026&mes=12&novo=1");
+    await type("Valor em reais", "300");
+    await type("Descrição", "Reforço");
+    await userEvent.click(screen.getByRole("radio", { name: "Aporte" }));
+    await press("Registre como transferência");
+    const sheet = await screen.findByRole("dialog", { name: "Transferência entre livros" });
+    expect(within(sheet).getByLabelText("De")).toHaveValue("pessoal");
+    expect(within(sheet).getByLabelText("Para")).toHaveValue("empresa");
+    expect(within(sheet).getByLabelText("Valor em reais")).toHaveValue("300,00");
+    expect(within(sheet).getByLabelText("Descrição")).toHaveValue("Reforço");
+  });
+});
+
+describe("saved transfer", () => {
+  it("changes both sides, keeping the note of each one", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await type("Valor em reais", "700");
+    await type("Descrição", "Retirada de dezembro");
+    await press("Salvar");
+    expect(await screen.findByText("Transferência salva.")).toBeInTheDocument();
+    const shared = { description: "Retirada de dezembro", subcategory: null, account: null };
+    expect(scene.sent[0]).toMatchObject({
+      method: "PUT",
+      path: "transfers/t",
+      body: {
+        version: "v1",
+        amount: 70_000,
+        date: "2026-12-10",
+        status: "settled",
+        sender: { ...shared, category: partners, note: "Nota de saída" },
+        receiver: { ...shared, category: otherIncome, note: null },
+        expense: null,
+      },
+    });
+  });
+
+  it("with one description, shows its refusal in the field", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    scene.refusal = { status: 422, code: "validation", message: "Este texto tem caracteres que não são aceitos.", field: "description" };
+    await type("Descrição", "Outra");
+    await press("Salvar");
+    await screen.findByText("Este texto tem caracteres que não são aceitos.");
+    expect(screen.getByLabelText("Descrição")).toBeInvalid();
+  });
+
+  it("with two descriptions, says in which books the refused one may be", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender({ description: "Saída" }), receiver: receiver({ description: "Entrada", date: "2026-12-12" }) });
+    expect(await screen.findByLabelText("Descrição em Imobiliária Exemplo")).toHaveValue("Saída");
+    expect(screen.getByLabelText("Descrição em Pessoal Exemplo")).toHaveValue("Entrada");
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-12");
+    expect(screen.getByText(/Ao salvar, todos ficam com a data e a situação daqui/)).toBeInTheDocument();
+    scene.refusal = { status: 422, code: "validation", message: "Este texto tem caracteres que não são aceitos.", field: "description" };
+    await press("Salvar");
+    expect(
+      await screen.findByText(
+        "A descrição foi recusada em Imobiliária Exemplo ou em Pessoal Exemplo: Este texto tem caracteres que não são aceitos. Confira cada uma.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says where to correct a refused note, which is not in this form", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    scene.refusal = { status: 422, code: "validation", message: "Use até 2000 caracteres.", field: "note" };
+    await press("Salvar");
+    expect(await screen.findByText(/^A observação foi recusada em Imobiliária Exemplo ou em Pessoal Exemplo/)).toBeInTheDocument();
+  });
+
+  it("does not offer an account to a side paid with a card", async () => {
+    const onCard = { card: { id: card, name: "Cartão Azul" }, payment_method: "credit_card", origin: "manual", status: "pending", group: "expense", category: { id: marketing, name: "Marketing" } };
+    await openSaved({ id: "t", version: "v1", sender: sender(onCard), receiver: receiver() });
+    expect(await screen.findByText(/^Pago com o cartão Cartão Azul/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Conta bancária em Imobiliária Exemplo (opcional)")).not.toBeInTheDocument();
+    expect(screen.queryByText(/data ou situação diferentes/)).not.toBeInTheDocument();
+  });
+
+  it("removes both sides after confirming", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await press("Excluir transferência");
+    const dialog = await screen.findByRole("alertdialog", { name: "Excluir a transferência?" });
+    expect(dialog).toHaveTextContent("Os dois lados serão excluídos.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Excluir transferência" }));
+    expect(await screen.findByText("Transferência excluída.")).toBeInTheDocument();
+    expect(scene.sent[0]).toMatchObject({ method: "DELETE", path: "transfers/t", query: "?version=v1" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("expense paid with personal money", () => {
+  const fill = async () => {
+    await type("Valor em reais", "187,45");
+    await type("Descrição", "Placa");
+    await choose("Categoria do gasto", "Marketing");
+  };
+
+  it("creates expense and contribution, without a personal book", async () => {
+    await openPersonal();
+    await fill();
+    expect(screen.queryByLabelText("Categoria do aporte")).not.toBeInTheDocument();
+    expect(screen.getByText(/O aporte aparece em Conciliação/)).toBeInTheDocument();
+    await type("Observação (opcional)", "Nota 12");
+    await press("Salvar");
+    expect(await screen.findByText("Gasto e aporte registrados.")).toBeInTheDocument();
+    expect(scene.sent[0]).toMatchObject({
+      path: "personal-money-expenses",
+      body: {
+        book: "empresa",
+        amount: 18_745,
+        date: today,
+        description: "Placa",
+        status: "settled",
+        note: "Nota 12",
+        expense: { category: marketing, subcategory: null },
+        receiver: { category: contributions, subcategory: null },
+        sender: null,
+      },
+    });
+  });
+
+  it("says where it also appears when the personal book is chosen", async () => {
+    await openPersonal();
+    await fill();
+    await choose("Livro pessoal de onde saiu (opcional)", "Pessoal Exemplo");
+    expect(await screen.findByText("O gasto também aparece em Pessoal Exemplo, na categoria Empresa.")).toBeInTheDocument();
+    await press("Salvar");
+    await waitFor(() =>
+      expect(scene.sent[0]?.body).toMatchObject({
+        sender: { book: "pessoal", category: company, subcategory: null, account: null },
+      }),
+    );
+  });
+
+  it("asks for the contribution category when the suggested one is gone", async () => {
+    scene.catalogs.empresa.categories = scene.catalogs.empresa.categories.map((category) =>
+      category.id === contributions ? { ...category, name: "Aportes" } : category,
+    );
+    await openPersonal();
+    await fill();
+    await press("Salvar");
+    expect(await screen.findByText("Escolha uma categoria.")).toBeInTheDocument();
+    await choose("Categoria do aporte", "Aportes");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+  });
+
+  it("is not offered in a personal book", async () => {
+    openEntries("?livro=pessoal&ano=2026&mes=12");
+    await press("Mais ações");
+    expect(await screen.findByRole("button", { name: "Transferência entre livros" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gasto pago com dinheiro pessoal" })).not.toBeInTheDocument();
+  });
+
+  it("changes and removes everything created together", async () => {
+    const personal = { payment_method: "other", description: "Placa" } as const;
+    await openSaved(
+      {
+        id: "t",
+        version: "v1",
+        sender: side("pessoal", "Pessoal Exemplo", { ...personal, category: { id: company, name: "Empresa" } }),
+        receiver: side("empresa", "Imobiliária Exemplo", { ...personal, group: "contribution", category: { id: contributions, name: "Aportes dos sócios" } }),
+        expense: side("empresa", "Imobiliária Exemplo", { ...personal, note: "Nota 12" }),
+      },
+      "abra o gasto",
+    );
+    await choose("Categoria em Imobiliária Exemplo (gasto)", "Pessoas");
+    await press("Excluir gasto e aporte");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "O gasto, o aporte e o lançamento em Pessoal Exemplo serão excluídos.",
+    );
+    await press("Cancelar");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0].body).toMatchObject({
+      sender: { category: company },
+      receiver: { category: contributions, note: null },
+      expense: { category: people, note: "Nota 12" },
+    });
+  });
+});

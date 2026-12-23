@@ -1,0 +1,131 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { account, atWidth, card, entryOf, marketing, openEntries, people, press, proLabore, resetScene, scene } from "../test-scene";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/financeiro/lancamentos",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+const lastSearch = () => Object.fromEntries(scene.searches.at(-1) ?? []);
+const base = { year: "2026", month: "12", page: "1", per_page: "20" };
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  atWidth(false);
+  resetScene();
+});
+
+describe("filters in the address", () => {
+  it("opens the search that the notices link to", async () => {
+    openEntries("?livro=empresa&ano=2026&mes=9&busca=Aluguel");
+    expect(await screen.findByRole("button", { name: "Lançamento a" })).toBeInTheDocument();
+    expect(lastSearch()).toEqual({ ...base, month: "9", text: "Aluguel" });
+    expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveValue("Aluguel");
+  });
+
+  it("reads every filter the summary links to", async () => {
+    openEntries("?livro=empresa&ano=2026&mes=todos&grupo=receita,gasto&situacao=contados");
+    await screen.findByRole("button", { name: "Lançamento a" });
+    expect(lastSearch()).toEqual({ year: "2026", page: "1", per_page: "20", group: "income,expense", status: "counted" });
+  });
+
+  it("reads category, subcategory, method and card, and ignores what it does not know", async () => {
+    openEntries(
+      `?livro=empresa&ano=2026&mes=12&categoria=${people}&subcategoria=${proLabore}&forma=cartao-de-credito&origem=cartao-${card}&grupo=nada&situacao=x&pagina=-3`,
+    );
+    await screen.findByRole("button", { name: "Lançamento a" });
+    expect(lastSearch()).toEqual({ ...base, category: people, subcategory: proLabore, payment_method: "credit_card", card });
+  });
+
+  it("applies the search after typing, back on page 1, and announces the count", async () => {
+    scene.total = 45;
+    openEntries("?livro=empresa&ano=2026&mes=12&pagina=2");
+    await screen.findByText(/Página 2 de 3/);
+    await userEvent.type(screen.getByRole("searchbox", { name: "Buscar" }), "luz");
+    await waitFor(() => expect(lastSearch()).toEqual({ ...base, text: "luz" }));
+    expect(await screen.findByText("45 lançamentos.")).toBeInTheDocument();
+  });
+
+  it("on the phone applies the draft only with Aplicar", async () => {
+    openEntries();
+    await press("Filtros");
+    const sheet = await screen.findByRole("dialog", { name: "Filtros" });
+    await userEvent.selectOptions(await within(sheet).findByLabelText("Categoria"), "Pessoas");
+    await userEvent.selectOptions(within(sheet).getByLabelText("Subcategoria"), "Pró-labore");
+    await userEvent.selectOptions(within(sheet).getByLabelText("Conta ou cartão"), "Banco Exemplo");
+    expect(scene.searches.every((search) => !search.has("category"))).toBe(true);
+    await press("Aplicar");
+    await waitFor(() => expect(lastSearch()).toEqual({ ...base, category: people, subcategory: proLabore, account }));
+    await press("Filtros (3)");
+    await press("Limpar filtros");
+    await waitFor(() => expect(lastSearch()).toEqual(base));
+  });
+
+  it("from 768 px applies on change and drops a category of another group", async () => {
+    atWidth(true);
+    openEntries(`?livro=empresa&ano=2026&mes=12&categoria=${marketing}`);
+    await screen.findByRole("option", { name: "Marketing" });
+    await userEvent.selectOptions(screen.getByLabelText("Grupo"), "Receita");
+    await waitFor(() => expect(lastSearch()).toEqual({ ...base, group: "income" }));
+    const more = screen.getByRole("button", { name: "Mais filtros" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    await userEvent.selectOptions(screen.getByLabelText("Forma"), "Boleto");
+    await waitFor(() => expect(lastSearch()).toEqual({ ...base, group: "income", payment_method: "boleto" }));
+  });
+});
+
+describe("list", () => {
+  it("shows the totals of the whole filter and leaves out the groups with nothing", async () => {
+    scene.totals = { income: 99_999_999_999, expense: 1 };
+    openEntries();
+    const term = await screen.findByText("Receitas");
+    const totals = term.closest("dl");
+    expect(totals).toHaveTextContent("mais R$ 999.999.999,99");
+    expect(totals).toHaveTextContent("menos R$ 0,01");
+    expect(totals).not.toHaveTextContent("Aportes");
+    expect(screen.getByText("Cancelados aparecem na lista, mas não somam.")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("offers to settle only what may be settled here (wide: %s)", async (wide) => {
+    atWidth(wide);
+    scene.entries = [
+      entryOf("livre", { status: "pending" }),
+      entryOf("cartao", { status: "pending", card: { id: card, name: "Cartão Azul" } }),
+      entryOf("ligado", { status: "pending", is_linked: true }),
+      entryOf("oculto", { status: "pending", has_hidden_side: true }),
+      entryOf("feito"),
+    ];
+    openEntries();
+    expect(await screen.findAllByRole("button", { name: /^Marcar como efetivado/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Marcar como efetivado: Lançamento livre" })).toBeInTheDocument();
+  });
+
+  it("settles with another date and the version on the screen", async () => {
+    scene.entries = [entryOf("livre", { status: "pending", date: "2026-01-10" })];
+    openEntries();
+    await press("Marcar como efetivado: Lançamento livre");
+    const sheet = await screen.findByRole("dialog", { name: "Marcar como efetivado" });
+    expect(within(sheet).getByLabelText("Data")).toHaveValue("2026-01-10");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Marcar como efetivado" }));
+    expect(await screen.findByText("Lançamento efetivado.")).toBeInTheDocument();
+    expect(scene.sent).toEqual([
+      { method: "POST", path: "books/empresa/entries/livre/settlement", body: { version: 3, date: "2026-01-10" }, query: "" },
+    ]);
+  });
+
+  it("tells an empty month from a filter with nothing", async () => {
+    scene.entries = [];
+    scene.totals = {};
+    openEntries();
+    expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Buscar" }), "x{Enter}");
+    expect(await screen.findByText("Nenhum lançamento com esses filtros")).toBeInTheDocument();
+    await press("Limpar filtros");
+    expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveFocus();
+  });
+});

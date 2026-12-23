@@ -1,0 +1,184 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Plus, ReceiptText, SearchX } from "lucide-react";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Book } from "../../shared/api/use-books";
+import { FinanceBlock } from "../../shared/components/finance-block";
+import { FinancePage } from "../../shared/components/finance-page";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { periodLabel, type Period } from "../../shared/periods";
+import { entriesPerPage, useEntries } from "../api/entries";
+import { EntryFiltersBar } from "./entry-filters";
+import { EntryList, EntryTotals } from "./entry-list";
+import { EntrySheets, useEntrySheets, type ShowFrom } from "./entry-sheets";
+import { countOf, filterNames, noFilters, toEntryQuery, useEntryFilters } from "./use-entry-filters";
+
+export function EntriesPage() {
+  const sheets = useEntrySheets();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <FinancePage
+      title="Lançamentos"
+      period="month-or-year"
+      actions={
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="h-11 max-md:w-full md:h-9"
+            onClick={(event) => sheets.showFrom(event.currentTarget, { kind: "more" })}
+          >
+            Mais ações
+          </Button>
+          <Button
+            className="max-md:fixed max-md:right-4 max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:h-12 max-md:shadow-lg"
+            onClick={(event) => sheets.showFrom(event.currentTarget, { kind: "new" })}
+          >
+            <Plus aria-hidden />
+            Novo lançamento
+          </Button>
+        </div>
+      }
+      skeleton={<EntriesSkeleton />}
+    >
+      {({ book, period }) => (
+        <div className="space-y-6 max-md:pb-14 max-md:[&_:is(a,button,input,select)]:scroll-mb-20">
+          <Entries key={book.id} book={book} period={period} showFrom={sheets.showFrom} headingRef={headingRef} />
+          <EntrySheets key={`${book.id}-sheets`} sheets={sheets} book={book} period={period} headingRef={headingRef} />
+        </div>
+      )}
+    </FinancePage>
+  );
+}
+
+function Entries({
+  book,
+  period,
+  showFrom,
+  headingRef,
+}: {
+  book: Book;
+  period: Period;
+  showFrom: ShowFrom;
+  headingRef: HeadingRef;
+}) {
+  const { filters, page, change, goTo } = useEntryFilters();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const query = useEntries(book.id, toEntryQuery(filters, period, page));
+  const filtered = countOf(filters, filterNames) > 0;
+  const total = query.isPlaceholderData || query.isError ? undefined : query.data?.meta.total;
+  const openPage = (next: number) => {
+    goTo(next);
+    headingRef.current?.focus();
+  };
+
+  return (
+    <>
+      <EntryFiltersBar bookId={book.id} filters={filters} onChange={change} searchRef={searchRef} />
+      <FilterResult scope={JSON.stringify(filters)} total={total} />
+      <section>
+        <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+          Lista de lançamentos
+        </h2>
+        <FinanceBlock
+          query={query}
+          errorText="Não foi possível carregar os lançamentos."
+          skeleton={<EntriesSkeleton />}
+        >
+          {({ data, meta, totals }) => {
+            const pages = Math.max(1, Math.ceil(meta.total / entriesPerPage));
+            if (meta.total === 0) {
+              return filtered ? (
+                <EmptyState
+                  icon={SearchX}
+                  title="Nenhum lançamento com esses filtros"
+                  description="Confira a busca, o período ou tire algum filtro."
+                  action={
+                    <Button
+                      variant="outline"
+                      className="h-11 md:h-9"
+                      onClick={() => {
+                        change(noFilters);
+                        searchRef.current?.focus();
+                      }}
+                    >
+                      Limpar filtros
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={ReceiptText}
+                  title={`Nenhum lançamento em ${periodLabel(period)}`}
+                  description="Registre o que entrou e o que saiu."
+                  action={
+                    <Button
+                      variant="outline"
+                      className="h-11 md:h-9"
+                      onClick={(event) => showFrom(event.currentTarget, { kind: "new" })}
+                    >
+                      Novo lançamento
+                    </Button>
+                  }
+                />
+              );
+            }
+            if (data.length === 0) {
+              return (
+                <EmptyState
+                  icon={ReceiptText}
+                  title="Esta página não existe"
+                  description="A lista tem menos páginas do que o endereço pede."
+                  action={
+                    <Button variant="outline" className="h-11 md:h-9" onClick={() => openPage(1)}>
+                      Ir para a primeira página
+                    </Button>
+                  }
+                />
+              );
+            }
+            return (
+              <div className="space-y-6">
+                <EntryTotals totals={totals} />
+                <EntryList
+                  entries={data}
+                  showFrom={showFrom}
+                  caption={`Lançamentos de ${periodLabel(period)}, página ${meta.page} de ${pages}`}
+                />
+                {pages > 1 && (
+                  <Pagination page={meta.page} totalPages={pages} total={meta.total} onPageChange={openPage} />
+                )}
+              </div>
+            );
+          }}
+        </FinanceBlock>
+      </section>
+    </>
+  );
+}
+
+function FilterResult({ scope, total }: { scope: string; total?: number }) {
+  const [message, setMessage] = useState({ scope, text: "" });
+  const current = message.scope === scope;
+  if (!current && total !== undefined) {
+    setMessage({ scope, text: `${total} ${total === 1 ? "lançamento" : "lançamentos"}.` });
+  }
+  return (
+    <p role="status" className="sr-only">
+      {current && message.text}
+    </p>
+  );
+}
+
+function EntriesSkeleton() {
+  return (
+    <div className="space-y-2">
+      {Array.from({ length: 8 }, (_, index) => (
+        <Skeleton key={index} className="h-14 w-full" />
+      ))}
+    </div>
+  );
+}
