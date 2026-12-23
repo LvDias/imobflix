@@ -23,7 +23,7 @@ A notice informs; a request asks for an answer. The two never share a list or a 
 
 ## 2. Page "Avisos sobre os seus clientes" (`/clientes/avisos`)
 
-"← Clientes"; `h1`; description "O que outras pessoas fizeram em clientes que você trouxe e em pedidos sobre quem trouxe."; the tabs; the list. API order, newest first, 20 per page, shared `Pagination`. No filter: what is new comes first and is marked.
+"← Clientes"; `h1`; description "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."; the tabs; the list. API order, newest first, 20 per page, shared `Pagination`. No filter: what is new comes first and is marked.
 
 One `<ul>` in a `Card` with `divide-y`, in every width. Not a table: the kinds have different data.
 

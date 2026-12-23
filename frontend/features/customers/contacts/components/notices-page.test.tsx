@@ -108,6 +108,23 @@ describe("notices", () => {
     expect(Boolean(one.queryByText("Negócio que você não acompanha mais"))).toBe(kind.startsWith("deal_") && !deal);
   });
 
+  it.each<[Schemas["OwnerNoticeKindDto"], string, string]>([
+    ["erasure_requested", "Pedido para apagar dados do cliente", ""],
+    ["erasure_contested", "Pedido para apagar dados do cliente: contestado", ""],
+    ["erasure_attached", "Pedido escrito anexado ao pedido para apagar dados", ""],
+    ["erasure_term_ending", "O prazo para anexar o pedido escrito está acabando", ""],
+    ["erasure_cancelled", "Pedido para apagar dados do cliente: cancelado", "?situacao=cancelados"],
+    ["erasure_fallen", "Pedido para apagar dados do cliente: encerrado sem o documento", "?situacao=encerrados-sem-documento"],
+    ["erasure_applied", "Dados do cliente apagados", "?situacao=dados-apagados"],
+  ])("takes %s to the list where its request is", async (kind, title, situation) => {
+    notices = [notice("1", { kind, about: null })];
+    open();
+    const one = await item(title);
+    expect(one.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", `/clientes/apagamentos${situation}`);
+    // Nothing is left of who was erased.
+    expect(Boolean(one.queryByText("Cliente que você não atende mais"))).toBe(kind !== "erasure_applied");
+  });
+
   it("says Sistema without an author, and names who left the account", async () => {
     notices = [
       notice("1", { kind: "request_cancelled", actor_id: null }),

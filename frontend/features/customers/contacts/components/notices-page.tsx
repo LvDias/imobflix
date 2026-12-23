@@ -54,7 +54,7 @@ export function NoticesPage() {
       <PageHeader
         title="Avisos sobre os seus clientes"
         description={
-          forbidden ? undefined : "O que outras pessoas fizeram em clientes que você trouxe e em pedidos sobre quem trouxe."
+          forbidden ? undefined : "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."
         }
         before={<BackToCustomers />}
       />
@@ -164,6 +164,13 @@ function Notices({ notices }: { notices: OwnerNotice[] }) {
   );
 }
 
+// Where the page of requests lists the one of each notice.
+const endings: Partial<Record<OwnerNotice["kind"], string>> = {
+  erasure_applied: "?situacao=dados-apagados",
+  erasure_cancelled: "?situacao=cancelados",
+  erasure_fallen: "?situacao=encerrados-sem-documento",
+};
+
 type Previous = NonNullable<OwnerNotice["about"]>["previous"];
 const previousLabels = { name: "Nome", whatsapp: "WhatsApp", email: "E-mail" };
 
@@ -191,6 +198,14 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
           ) : (
             <span className="text-muted-foreground">Negócio que você não acompanha mais</span>
           )
+        )}
+        {kind.startsWith("erasure_") && (
+          <Link
+            href={`/clientes/apagamentos${endings[kind] ?? ""}`}
+            className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+          >
+            Ver pedido
+          </Link>
         )}
       </div>
       {left_deal && <p>Você não é mais responsável por este negócio.</p>}

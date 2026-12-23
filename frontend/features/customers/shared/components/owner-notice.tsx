@@ -4,6 +4,7 @@ import { contactAssigned, contactEdited, contactMerged, dealEdited } from "./cha
 import { formatDay, localDateTime } from "./dates";
 
 const request = "Pedido para mudar quem trouxe o cliente";
+const erasure = "Pedido para apagar dados do cliente";
 const sentences: Record<OwnerNotice["kind"], string | ((fields: string[]) => string)> = {
   contact_edited: contactEdited,
   contact_merged: contactMerged,
@@ -18,6 +19,13 @@ const sentences: Record<OwnerNotice["kind"], string | ((fields: string[]) => str
   request_accepted: `${request}: aceito`,
   request_refused: `${request}: recusado`,
   request_cancelled: `${request}: cancelado`,
+  erasure_requested: erasure,
+  erasure_contested: `${erasure}: contestado`,
+  erasure_attached: "Pedido escrito anexado ao pedido para apagar dados",
+  erasure_cancelled: `${erasure}: cancelado`,
+  erasure_applied: "Dados do cliente apagados",
+  erasure_fallen: `${erasure}: encerrado sem o documento`,
+  erasure_term_ending: "O prazo para anexar o pedido escrito está acabando",
 };
 
 export function noticeTitle({ kind, about }: OwnerNotice) {
@@ -32,6 +40,8 @@ export function noticeMoment({ occurred_at }: OwnerNotice) {
 }
 
 export function NoticeCustomer({ notice: { kind, about } }: { notice: OwnerNotice }) {
+  // The record may no longer exist.
+  if (!about && kind === "erasure_applied") return null;
   if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;
   const isAboutWho = kind === "contact_assigned" || kind.startsWith("request_");
   return (
