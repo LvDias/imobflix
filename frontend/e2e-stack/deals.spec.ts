@@ -249,8 +249,6 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     await button(page, "Novo follow-up").first().click();
     await dialog.getByLabel("O que fazer?").fill("Ligar para a Bia");
     await dialog.getByRole("button", { name: "Amanhã" }).click();
-    // Works around a defect of follow-up-form.tsx: saved before the members arrive, it stays open and says nothing.
-    await expect(dialog.getByRole("radio", { name: /\(você\)$/ })).toBeChecked();
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Follow-up salvo.")).toBeVisible();
     await page.goto("/agenda");
@@ -411,4 +409,27 @@ test("Mover opens before the stages arrive, and stays closed for who gave up", a
   await stage.click();
   await sheet.getByRole("button", { name: "Mover" }).click();
   await expect(region(page, "Visita").getByRole("link", { name })).toBeVisible();
+});
+
+test("one click saves a follow-up before the members arrive", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const { id } = await send<{ id: string }>(context, "POST", "/deals", { name: "Bia Inventada", whatsapp: newPhone(), intent: "buy" });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // The real answer, only late.
+  await page.route("**/api/members?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/negocios/${id}`);
+  await button(page, "Novo follow-up").first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("O que fazer?").fill("Ligar para a Bia");
+  await sheet.getByRole("button", { name: "Amanhã" }).click();
+  await sheet.getByRole("button", { name: "Salvar" }).click();
+  await expect(sheet.getByRole("button", { name: "Salvando…" })).toBeVisible();
+  release();
+  await expect(page.getByText("Follow-up salvo.")).toBeVisible();
+  const saved = await get<Schemas["FollowUpDto"][]>(context, `/follow-ups?deal_id=${id}`);
+  expect(saved.map(({ action }) => action)).toEqual(["Ligar para a Bia"]);
 });

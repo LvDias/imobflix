@@ -62,6 +62,28 @@ async function expectRecordOfOthersKept(owner: BrowserContext, context: BrowserC
   expect(JSON.stringify(await get(owner, `/deals/${dealId}/timeline`))).toContain("Da Ana");
 }
 
+/** Merging, exporting and anonymizing are of customer:manage too. */
+async function expectPrivacyClosed(owner: BrowserContext, page: Page, contactId: string) {
+  const context = page.context();
+  const [contact, other] = [
+    await get<Contact>(owner, `/contacts/${contactId}`),
+    await send<Contact>(owner, "POST", "/contacts", { name: "Caio Inventado", whatsapp: newPhone() }),
+  ];
+  const merge = { version: contact.version, other_id: other.id, other_version: other.version };
+  const refused: [string, string, unknown?][] = [
+    ["POST", "merge", merge],
+    ["POST", "exports"],
+    ["GET", "anonymize"],
+    ["POST", "anonymize", { name: contact.name }],
+  ];
+  for (const [method, action, body] of refused) {
+    expect((await call(context, method, `/contacts/${contactId}/${action}`, body)).status, `${method} ${action}`).toBe(403);
+  }
+  for (const record of [contact, other]) expect(await get<Contact>(owner, `/contacts/${record.id}`)).toEqual(record);
+  await page.goto(`/clientes/${contactId}`);
+  await expect(region(page, "Dados e privacidade").getByRole("button")).toHaveText(["Remover cliente"]);
+}
+
 async function expectSettingsClosed(page: Page, context: BrowserContext) {
   await page.goto("/configuracoes/formularios");
   await expect(heading(page, "Formulários do site")).toBeVisible();
@@ -102,6 +124,7 @@ test("a broker sees every deal with its fee and documents, closes and reopens, a
   expect((await get<Deal>(broker, `/deals/${id}`)).closed_on).toBeNull();
   await send(broker, "POST", "/contacts", { name: "Davi Inventado", whatsapp: newPhone() });
   await expectRecordOfOthersKept(context, broker, id);
+  await expectPrivacyClosed(context, page, contactId);
 
   await expectSettingsClosed(page, broker);
 });
@@ -234,5 +257,6 @@ test("an assistant works every deal on the screens without the fee, the document
     await expect(page.getByText(/honorários|9\.000,00/i)).toHaveCount(0);
   });
 
+  await expectPrivacyClosed(context, page, contactId);
   await expectSettingsClosed(page, assistant);
 });
