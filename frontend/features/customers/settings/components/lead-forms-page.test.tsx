@@ -224,6 +224,26 @@ it("keeps what is being typed when the code asked before arrives late", async ()
   expectTyped();
 });
 
+it("does not cover the confirmation of another form when the code asked before arrives late", async () => {
+  forms = [site, { ...site, id: "outro", name: "Vendas" }];
+  open();
+  const show = await button("Ver código Página inicial");
+  const { opened, release } = gate();
+  server.use(
+    http.get("*/api/lead-forms", async () => {
+      await opened;
+      return HttpResponse.json({ data: forms, meta: { page: 1, per_page: 20, total: 2 } });
+    }),
+  );
+  await userEvent.click(show);
+  await userEvent.click(await button("Trocar chave Vendas"));
+  const confirmation = await screen.findByRole("alertdialog");
+  release();
+  await waitFor(() => expect(show).toHaveAttribute("aria-disabled", "false"));
+  expect(screen.queryByText("Código de Página inicial")).not.toBeInTheDocument();
+  expect(confirmation).toBeInTheDocument();
+});
+
 it("keeps what is being typed and warns when a new key arrives late", async () => {
   const warning = vi.spyOn(toast, "warning");
   const { opened, release } = gate();

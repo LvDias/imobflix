@@ -16,7 +16,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
-      className="toaster group"
+      // An open sheet turns the pointer off for the page. Only the button of a notice gets it back: the rest may cover the sheet.
+      className="toaster group [&_[data-visible=true]_[data-button]]:pointer-events-auto"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
