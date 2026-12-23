@@ -14,7 +14,9 @@ use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::PostgresUserRepository;
 use crate::infra::http::protect;
 use crate::infra::http::session_cookies::session_cookies;
-use crate::test_support::{context, insert_member, insert_user, insert_workspace};
+use crate::test_support::{
+    context, insert_member, insert_user, insert_workspace, showing_the_active_account,
+};
 
 const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 const HEIC: &[u8] = b"\0\0\0\x18ftypheic\0\0\0\0";
@@ -103,7 +105,8 @@ async fn owner(pool: &PgPool, router: &Router, email: &str, phone: &str, cpf: &s
 
 fn protected_router(pool: &PgPool) -> Router {
     let context = context(pool.clone());
-    protect(router(&context), &context)
+    let router = crate::infra::http::router(context.clone());
+    showing_the_active_account(protect(router, &context))
 }
 
 async fn workspace_of(pool: &PgPool, client: &Client) -> Uuid {

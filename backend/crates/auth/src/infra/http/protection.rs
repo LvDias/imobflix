@@ -53,32 +53,40 @@ async fn authenticate(
             .active_account(&user, now)
             .await?
     {
-        let changed = matches!(&account, ActiveAccount::Chosen(member)
-            if shows_another_workspace(request.headers(), member.workspace_id()));
+        let is_read = request.method().is_safe();
+        let refusal = match &account {
+            ActiveAccount::Chosen(member) => {
+                shown_account_refusal(request.headers(), is_read, member.workspace_id())
+            }
+            ActiveAccount::ChoiceRequired => Some(ActorRefusal::WorkspaceChoiceRequired),
+            ActiveAccount::Missing => None,
+        };
         let extensions = request.extensions_mut();
         extensions.insert(user);
         extensions.remove::<Actor>();
-        match account {
-            ActiveAccount::Chosen(member) => {
-                extensions.insert(member.actor(Channel::Web));
-            }
-            ActiveAccount::ChoiceRequired => {
-                extensions.insert(ActorRefusal::WorkspaceChoiceRequired);
-            }
-            ActiveAccount::Missing => {}
+        if let ActiveAccount::Chosen(member) = account {
+            extensions.insert(member.actor(Channel::Web));
         }
-        if changed {
-            extensions.insert(ActorRefusal::WorkspaceChanged);
+        if let Some(refusal) = refusal {
+            extensions.insert(refusal);
         }
     }
     Ok(next.run(request).await)
 }
 
-fn shows_another_workspace(headers: &HeaderMap, active_id: Uuid) -> bool {
+fn shown_account_refusal(
+    headers: &HeaderMap,
+    is_read: bool,
+    active_id: Uuid,
+) -> Option<ActorRefusal> {
+    if !headers.contains_key(SHOWN_WORKSPACE) {
+        return (!is_read).then_some(ActorRefusal::PageOutdated);
+    }
     headers
         .get_all(SHOWN_WORKSPACE)
         .iter()
         .any(|shown| shown.to_str().ok().and_then(|shown| shown.parse().ok()) != Some(active_id))
+        .then_some(ActorRefusal::WorkspaceChanged)
 }
 
 async fn refuse_cross_site_writes(

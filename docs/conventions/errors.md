@@ -14,6 +14,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Closing a deal with missing data (`closing_incomplete`): the list comes in `error.missing` | 422 |
 | Merging a buyer with a seller of the same deal (`opposite_sides`): the deal comes in `error.deal` | 422 |
 | Verification code that cannot be used, `field: "code"` (`code_invalid`, `code_expired`, `code_blocked`) | 422 |
+| Write from a page that does not say which account it shows (`page_outdated`), `field` always null: nothing was written | 422 |
 | Not logged in | 401 |
 | No permission | 403 |
 | Signed in, but without a workspace yet (`workspace_required`) | 403 |

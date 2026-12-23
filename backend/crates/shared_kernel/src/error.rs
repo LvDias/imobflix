@@ -31,6 +31,8 @@ pub enum UseCaseError {
     WorkspaceChoiceRequired,
     #[error("workspace changed")]
     WorkspaceChanged,
+    #[error("page outdated")]
+    PageOutdated,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("method not allowed")]
@@ -74,6 +76,7 @@ impl UseCaseError {
     pub fn status(&self) -> StatusCode {
         match self {
             UseCaseError::Validation { .. }
+            | UseCaseError::PageOutdated
             | UseCaseError::CodeInvalid
             | UseCaseError::CodeExpired
             | UseCaseError::CodeBlocked => StatusCode::UNPROCESSABLE_ENTITY,
@@ -147,6 +150,11 @@ impl UseCaseError {
             UseCaseError::WorkspaceChanged => (
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
+                None,
+            ),
+            UseCaseError::PageOutdated => (
+                "page_outdated",
+                "Atualize a página para continuar.".into(),
                 None,
             ),
             UseCaseError::NotFound(_) => ("not_found", "Registro não encontrado.".into(), None),
@@ -282,6 +290,12 @@ mod tests {
                 409,
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::PageOutdated,
+                422,
+                "page_outdated",
+                "Atualize a página para continuar.",
             ),
             (
                 UseCaseError::NotFound("audit_record"),

@@ -272,17 +272,36 @@ async fn an_old_tab_showing_another_account_neither_reads_nor_writes(pool: PgPoo
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn provisional_until_the_frontend_sends_the_header_a_write_without_it_is_accepted(
+async fn a_write_without_the_header_is_refused_and_reads_and_routes_of_the_person_go_on(
     pool: PgPool,
 ) {
-    one_account(&pool, Role::Owner).await;
+    let (_, workspace) = one_account(&pool, Role::Owner).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;
+    let context = context(pool.clone());
+    browser.router = protect(auth_router(context.clone()), &context);
 
     let body = json!({ "email": "nova@example.com", "role": "broker" });
-    let written = browser.write("POST", "/invitations", Some(body)).await;
+    let refused = browser.write("POST", "/invitations", Some(body)).await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(
+        refused.body,
+        json!({ "error": {
+            "code": "page_outdated",
+            "message": "Atualize a página para continuar.",
+            "field": null
+        } })
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM auth.invitations").await,
+        0
+    );
 
-    assert_eq!(written.status, 201);
-    assert_eq!(browser.get("/members").await.status, 200);
+    for read in ["/members", "/me", "/sessions"] {
+        assert_eq!(browser.get(read).await.status, 200);
+    }
+    assert_eq!(browser.switch(workspace).await.status, 200);
+    assert_eq!(browser.refresh().await.status, 204);
+    assert_eq!(browser.write("POST", "/sign-out", None).await.status, 204);
 }
 
 #[sqlx::test(migrations = "./migrations")]

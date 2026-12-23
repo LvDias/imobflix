@@ -11,6 +11,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
+use axum::middleware::{self, Next};
 use customers::{CustomersContext, Member, MemberDirectory, SiteFormLimits};
 use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
@@ -36,6 +37,7 @@ mod customer_privacy;
 mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";
+const SHOWN_WORKSPACE: &str = "x-workspace-id";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
 
 struct Person {
@@ -128,6 +130,39 @@ fn router(pool: PgPool) -> Router {
 }
 
 fn router_with(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+) -> Router {
+    showing_the_active_account(bare_router(pool, email_gateway, whatsapp_gateway))
+}
+
+fn showing_the_active_account(router: Router) -> Router {
+    let api = router.clone();
+    router.layer(middleware::from_fn(
+        move |mut request: axum::extract::Request, next: Next| {
+            let api = api.clone();
+            async move {
+                if !request.method().is_safe() && !request.headers().contains_key(SHOWN_WORKSPACE) {
+                    let mut me = Request::get("/api/me").body(Body::empty()).unwrap();
+                    if let Some(cookies) = request.headers().get(header::COOKIE) {
+                        me.headers_mut().insert(header::COOKIE, cookies.clone());
+                    }
+                    let me = api.oneshot(me).await.unwrap().into_body();
+                    let me = to_bytes(me, usize::MAX).await.unwrap();
+                    let me: Value = serde_json::from_slice(&me).unwrap_or_default();
+                    if let Some(id) = me["data"]["workspace"]["id"].as_str() {
+                        let id = id.parse().unwrap();
+                        request.headers_mut().insert(SHOWN_WORKSPACE, id);
+                    }
+                }
+                next.run(request).await
+            }
+        },
+    ))
+}
+
+fn bare_router(
     pool: PgPool,
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
@@ -306,14 +341,13 @@ const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 11] = [
     "/api/public/lead-forms",
 ];
 
-#[sqlx::test(migrations = false)]
-async fn every_route_of_an_account_refuses_a_tab_that_shows_another(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let router = router(pool.clone());
-    let ana = Person::ana(&pool).await;
-    let session = ana.sign_in(&router).await;
+async fn answers_of_every_account_route(
+    router: &Router,
+    session: &str,
+    shown: Option<Uuid>,
+) -> Vec<(String, u16, Value)> {
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
-    let mut checked = 0;
+    let mut answers = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
         if path == "/api/me"
             || ROUTES_WITHOUT_AN_ACCOUNT
@@ -331,30 +365,65 @@ async fn every_route_of_an_account_refuses_a_tab_that_shows_another(pool: PgPool
             .collect::<Vec<_>>()
             .join("/");
         for method in operations.as_object().unwrap().keys() {
-            let request = Request::builder()
+            let mut request = Request::builder()
                 .method(method.to_uppercase().as_str())
                 .uri(&uri)
-                .header(header::COOKIE, &session)
+                .header(header::COOKIE, session)
                 .header(header::CONTENT_TYPE, "application/json")
-                .header("sec-fetch-site", "same-origin")
-                .header("x-workspace-id", Uuid::now_v7().to_string());
-            let response = router
-                .clone()
-                .oneshot(request.body(Body::from("{}")).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
+                .header("sec-fetch-site", "same-origin");
+            if let Some(shown) = shown {
+                request = request.header(SHOWN_WORKSPACE, shown.to_string());
+            }
+            let request = request.body(Body::from("{}")).unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
             let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            assert_eq!(
-                (status.as_u16(), &body["error"]["code"]),
-                (409, &json!("workspace_changed")),
-                "{method} {path}"
-            );
-            checked += 1;
+            let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            answers.push((format!("{method} {path}"), status, body));
         }
     }
-    assert!(checked > 100, "{checked}");
+    assert!(answers.len() > 100, "{}", answers.len());
+    answers
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_route_of_an_account_refuses_a_tab_that_shows_another(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+
+    let another = Some(Uuid::now_v7());
+    for (route, status, body) in answers_of_every_account_route(&router, &session, another).await {
+        let answer = (status, &body["error"]["code"]);
+        assert_eq!(answer, (409, &json!("workspace_changed")), "{route}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_write_of_an_account_refuses_a_page_that_does_not_say_which_it_shows(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = bare_router(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let outdated = json!({ "error": {
+        "code": "page_outdated",
+        "message": "Atualize a página para continuar.",
+        "field": null
+    } });
+
+    let mut writes = 0;
+    for (route, status, body) in answers_of_every_account_route(&router, &session, None).await {
+        if route.starts_with("get ") {
+            assert_ne!(body, outdated, "{route}");
+        } else {
+            assert_eq!((status, &body), (422, &outdated), "{route}");
+            writes += 1;
+        }
+    }
+    assert!(writes > 60, "{writes}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -365,48 +434,15 @@ async fn every_route_of_an_account_asks_who_has_several_and_chose_none(pool: PgP
     let bia = Person::bia(&pool, "owner").await;
     join_too(&pool, &ana, bia.workspace_id).await;
     let session = ana.sign_in(&router).await;
-    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
-    let mut checked = 0;
-    for (path, operations) in doc["paths"].as_object().unwrap() {
-        if path == "/api/me"
-            || ROUTES_WITHOUT_AN_ACCOUNT
-                .iter()
-                .any(|prefix| path.starts_with(prefix))
-        {
-            continue;
-        }
-        let uri = path
-            .split('/')
-            .map(|part| match part.starts_with('{') {
-                true => Uuid::now_v7().to_string(),
-                false => part.to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join("/");
-        for method in operations.as_object().unwrap().keys() {
-            let request = Request::builder()
-                .method(method.to_uppercase().as_str())
-                .uri(&uri)
-                .header(header::COOKIE, &session)
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("sec-fetch-site", "same-origin");
-            let response = router
-                .clone()
-                .oneshot(request.body(Body::from("{}")).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            assert_eq!(
-                (status.as_u16(), &body["error"]["code"]),
-                (403, &json!("workspace_choice_required")),
-                "{method} {path}"
-            );
-            checked += 1;
-        }
+
+    for (route, status, body) in answers_of_every_account_route(&router, &session, None).await {
+        let answer = (status, &body["error"]["code"]);
+        assert_eq!(
+            answer,
+            (403, &json!("workspace_choice_required")),
+            "{route}"
+        );
     }
-    assert!(checked > 100, "{checked}");
 }
 
 async fn join_too(pool: &PgPool, person: &Person, workspace_id: Uuid) {

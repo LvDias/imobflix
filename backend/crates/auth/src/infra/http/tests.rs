@@ -20,8 +20,8 @@ use crate::enterprise::entities::Session;
 use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::{PostgresSessionRepository, PostgresUserRepository};
 use crate::test_support::{
-    code_in, context, insert_member, insert_user, insert_workspace, token_in,
-    wait_for_a_blocked_query,
+    code_in, context, insert_member, insert_user, insert_workspace, showing_the_active_account,
+    token_in, wait_for_a_blocked_query,
 };
 
 const CPF_A: &str = "52998224725";
@@ -66,7 +66,7 @@ impl Api {
         };
         Self {
             pool,
-            router: protect(router(context.clone()), &context),
+            router: showing_the_active_account(protect(router(context.clone()), &context)),
             context,
             email_gateway,
             whatsapp_gateway,

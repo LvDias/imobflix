@@ -1,8 +1,15 @@
 use std::sync::Arc;
 
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::header;
+use axum::middleware::{self, Next};
+use serde_json::Value;
 use shared_kernel::{Channel, InMemoryStorage, UseCaseError, clock};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
@@ -28,6 +35,7 @@ use crate::enterprise::value_objects::{Document, DocumentType, Email, Password, 
 use crate::infra::crypto::{AccessTokenKeys, AuthKeys, AwsLcSecrets};
 
 pub const WEB_URL: &str = "https://imobflix.example";
+const SHOWN_WORKSPACE: &str = "x-workspace-id";
 
 fn keys() -> AuthKeys {
     AuthKeys::from_hex(&"01".repeat(32), &"02".repeat(32)).unwrap()
@@ -141,6 +149,31 @@ pub async fn insert_member(pool: &PgPool, workspace_id: Uuid, user_id: Uuid, rol
     .await
     .unwrap();
     id
+}
+
+pub fn showing_the_active_account(router: Router) -> Router {
+    let api = router.clone();
+    router.layer(middleware::from_fn(
+        move |mut request: Request, next: Next| {
+            let api = api.clone();
+            async move {
+                if !request.method().is_safe() && !request.headers().contains_key(SHOWN_WORKSPACE) {
+                    let mut me = axum::http::Request::get("/me").body(Body::empty()).unwrap();
+                    if let Some(cookies) = request.headers().get(header::COOKIE) {
+                        me.headers_mut().insert(header::COOKIE, cookies.clone());
+                    }
+                    let me = api.oneshot(me).await.unwrap().into_body();
+                    let me = to_bytes(me, usize::MAX).await.unwrap();
+                    let me: Value = serde_json::from_slice(&me).unwrap_or_default();
+                    if let Some(id) = me["data"]["workspace"]["id"].as_str() {
+                        let id = id.parse().unwrap();
+                        request.headers_mut().insert(SHOWN_WORKSPACE, id);
+                    }
+                }
+                next.run(request).await
+            }
+        },
+    ))
 }
 
 pub async fn wait_for_a_blocked_query(pool: &PgPool) {

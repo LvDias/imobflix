@@ -58,6 +58,7 @@ pub struct SignedInUser {
 pub enum ActorRefusal {
     WorkspaceChoiceRequired,
     WorkspaceChanged,
+    PageOutdated,
 }
 
 impl From<ActorRefusal> for UseCaseError {
@@ -65,6 +66,7 @@ impl From<ActorRefusal> for UseCaseError {
         match refusal {
             ActorRefusal::WorkspaceChoiceRequired => UseCaseError::WorkspaceChoiceRequired,
             ActorRefusal::WorkspaceChanged => UseCaseError::WorkspaceChanged,
+            ActorRefusal::PageOutdated => UseCaseError::PageOutdated,
         }
     }
 }
@@ -161,6 +163,7 @@ mod tests {
                 "workspace_choice_required",
             ),
             (ActorRefusal::WorkspaceChanged, "workspace_changed"),
+            (ActorRefusal::PageOutdated, "page_outdated"),
         ] {
             parts.extensions.insert(refusal);
             let refused = Actor::from_request_parts(&mut parts, &()).await;

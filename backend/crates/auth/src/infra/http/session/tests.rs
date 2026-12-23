@@ -15,6 +15,7 @@ use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{
     context, insert_member, insert_unverified_user, insert_user, insert_workspace, secrets,
+    showing_the_active_account,
 };
 
 mod active_account;
@@ -44,7 +45,10 @@ impl Browser {
             get(async |actor: Actor| actor.require("audit:read").map(|()| "ok")),
         );
         Self {
-            router: protect(auth_router(context.clone()).merge(business), &context),
+            router: showing_the_active_account(protect(
+                auth_router(context.clone()).merge(business),
+                &context,
+            )),
             cookies: Vec::new(),
             ip: [192, 0, 2, 1],
         }
