@@ -2,6 +2,17 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Phase 3, commissions screen (3W9)
+
+All reversible. frontend-dev.
+
+- **"Ver lançamentos" opens Lançamentos with `comissao` in the address,** in every date and without the period, because the installments may cover years. "Ver todos os lançamentos" goes back to the period.
+- **An amount or date the person edited stays** when the total or the date of the first installment changes. Another number of installments, or "Dividir igualmente", starts over. The date of "Parcela 1" and "Data da 1ª parcela" are always the same.
+- **The amount of an installment gets more width than its date,** instead of 164 px each, so that R$ 999.999.999,99 fits at 360 px.
+- **The fee percentage shows up to 4 decimals,** as in Negócios: it is what was agreed, not a calculated share.
+- **The sheet starts on the book of the address when it is a company one,** otherwise on the first.
+- **A confirmation answered as reopened or with a pending matter gets a warning,** not "Comissão confirmada." The same when the answer has another amount or book than the ones sent: the API keeps the first confirmation.
+
 ## 2026-12-23 — Phase 3, commissions (3B10)
 
 - **A reopened deal with an installment linked to a transfer changes nothing and opens a pending matter,** even with nothing received. Cancelling one side would leave the other book counting it alone, and cancelling both would change a book the commission does not control. It is all or nothing: with one installment linked, none is cancelled. The pending matter has its own reason and does not reveal the other book. Assumed by the Maestro; Luan may review it.

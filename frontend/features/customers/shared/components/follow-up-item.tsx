@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentMember } from "../api/use-members";
 import { DealLink } from "./deal-link";
 import { dueText, isLate } from "./dates";
-import { rowAfter, useRemovalLanding } from "./focus-next";
+import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
 
 export function FollowUpItem({

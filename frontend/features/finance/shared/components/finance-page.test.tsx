@@ -8,7 +8,6 @@ import { createQueryClient } from "@/components/shared/providers";
 import { ApiError } from "@/lib/api/client";
 import { server } from "@/test/server";
 import { booksKey, financeKey, type Book } from "../api/use-books";
-import { commissionCountKey } from "../api/use-counts";
 import { FinanceBlock, keepWithinBook } from "./finance-block";
 import { FinancePage } from "./finance-page";
 
@@ -233,7 +232,6 @@ describe("FinanceNav", () => {
         }),
       ),
     );
-    client.setQueryData(commissionCountKey, 0);
     open([company], "?livro=empresa&ano=2025&mes=2&categoria=c1");
     await screen.findByText("Resultado empresa 2");
     expect(await screen.findByRole("link", { name: "Avisos, 3 para ver" })).toHaveAttribute(

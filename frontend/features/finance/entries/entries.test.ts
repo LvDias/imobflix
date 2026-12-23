@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
-import { dateOfInstallment, installmentsText, readInstallments } from "./installments";
+import { dateOfInstallment, installmentsText, readInstallments } from "../shared/installments";
 import { marksOf, statusFor } from "./options";
 import { entrySchema, type EntryInput } from "./schemas/entry";
 import { suggestedCategories, suggestedDescription } from "../shared/suggestions";
@@ -43,7 +43,7 @@ describe("installments", () => {
   });
 
   it("accepts from 2 to 120", () => {
-    expect(["1", "2", "120", "121", "2,5", ""].map(readInstallments)).toEqual([undefined, 2, 120, undefined, undefined, undefined]);
+    expect(["1", "2", "120", "121", "2,5", ""].map((text) => readInstallments(text))).toEqual([undefined, 2, 120, undefined, undefined, undefined]);
   });
 
   it("points the field that is wrong, even with another error in the form", () => {

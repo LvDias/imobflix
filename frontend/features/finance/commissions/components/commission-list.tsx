@@ -1,0 +1,280 @@
+"use client";
+
+import Link from "next/link";
+import { Ban, CircleAlert, Undo2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Money } from "@/components/shared/money-text";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCurrentUser } from "@/lib/session";
+import { useMediaQuery } from "@/lib/use-media-query";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { shownDate } from "../../shared/periods";
+import { discardCommission, resolveCommission, restoreCommission, type Commission } from "../api/commissions";
+import { closedOnText, dealName, receivedText, shownPercentage } from "../texts";
+import type { ShowFrom } from "./review-sheet";
+import { useReviewStep } from "./use-review-step";
+
+type RowProps = { commission: Commission; headingRef: HeadingRef; onReview?: ShowFrom };
+type Take = ReturnType<typeof useReviewStep>["take"];
+
+const actionClass = "h-11 max-md:w-full md:h-9 aria-disabled:opacity-50";
+
+export function CommissionList({
+  commissions,
+  caption,
+  ...props
+}: Omit<RowProps, "commission"> & { commissions: Commission[]; caption: string }) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  if (!wide) {
+    return (
+      <ul className="space-y-3">
+        {commissions.map((commission) => (
+          <CommissionCard key={commission.id} {...props} commission={commission} />
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <div className="rounded-xl border bg-card">
+      <Table>
+        <TableCaption className="sr-only">{caption}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-4">Negócio</TableHead>
+            <TableHead className="text-right">Valor</TableHead>
+            <TableHead className="pr-4">
+              <span className="sr-only">Ações</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {commissions.map((commission) => (
+            <CommissionRow key={commission.id} {...props} commission={commission} />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function CommissionCard({ commission, headingRef, onReview }: RowProps) {
+  const { rowRef, take, pending } = useReviewStep<HTMLLIElement>(headingRef);
+  return (
+    <li ref={rowRef} tabIndex={-1} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+      <div className="space-y-1">
+        <DealName commission={commission} />
+        <Details commission={commission} />
+      </div>
+      <Amounts commission={commission} />
+      <div className="flex flex-col gap-2 empty:hidden">
+        <Actions commission={commission} headingRef={headingRef} onReview={onReview} take={take} pending={pending} />
+      </div>
+    </li>
+  );
+}
+
+function CommissionRow({ commission, headingRef, onReview }: RowProps) {
+  const { rowRef, take, pending } = useReviewStep<HTMLTableRowElement>(headingRef);
+  return (
+    <TableRow ref={rowRef} tabIndex={-1}>
+      <TableCell className="space-y-1 py-3 pl-4 align-top whitespace-normal">
+        <DealName commission={commission} />
+        <Details commission={commission} />
+      </TableCell>
+      <TableCell className="py-3 text-right align-top">
+        <Amounts commission={commission} />
+      </TableCell>
+      <TableCell className="w-px py-3 pr-4 align-top">
+        <div className="flex flex-col items-stretch gap-2 empty:hidden xl:flex-row xl:justify-end">
+          <Actions commission={commission} headingRef={headingRef} onReview={onReview} take={take} pending={pending} />
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function DealName({ commission }: { commission: Commission }) {
+  const { data: user } = useCurrentUser();
+  const name = dealName(commission);
+  if (!user?.workspace?.permissions.includes("customer:read")) {
+    return <p className="font-semibold wrap-anywhere">{name}</p>;
+  }
+  return (
+    <Link
+      href={`/negocios/${commission.deal.id}`}
+      className="inline-flex min-h-11 items-center font-semibold wrap-anywhere text-primary underline md:min-h-6"
+    >
+      {name}
+    </Link>
+  );
+}
+
+function Details({ commission }: { commission: Commission }) {
+  const { status, issue_reason, has_other_issue, book, amount, reviewed_on, reopened_on, resolved_on } = commission;
+  const closedOn = closedOnText(commission);
+  const muted = "text-muted-foreground tabular-nums";
+  switch (status) {
+    case "to_review":
+      return (
+        <>
+          {closedOn && <p className={muted}>{closedOn}</p>}
+          {has_other_issue && <p>Este negócio tem outra comissão com pendência.</p>}
+        </>
+      );
+    case "issue": {
+      const linked = issue_reason === "transfer";
+      return (
+        <>
+          <p className="flex items-start gap-1.5 font-semibold">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            {linked ? "Negócio reaberto com parcela ligada a uma transferência" : "Negócio reaberto depois do recebimento"}
+          </p>
+          <p className="text-muted-foreground">
+            {linked
+              ? "Nada foi alterado, porque uma parcela está ligada a uma transferência. Desfaça a ligação, decida o que fazer com os lançamentos e marque como resolvida."
+              : "Nada foi alterado. Decida o que fazer com os lançamentos e marque como resolvida."}
+          </p>
+        </>
+      );
+    }
+    case "confirmed":
+    case "resolved":
+      return (
+        <>
+          {book && <p className="wrap-anywhere">Livro: {book.name}</p>}
+          <p className={muted}>{receivedText(commission)}</p>
+          {resolved_on && <p className={muted}>Negócio reaberto. Pendência resolvida em {shownDate(resolved_on)}.</p>}
+        </>
+      );
+    case "discarded":
+      return (
+        <>
+          <StatusBadge status={{ label: "Descartada", icon: Ban, tone: "muted" }} />
+          {reviewed_on && <p className={muted}>Descartada em {shownDate(reviewed_on)}.</p>}
+        </>
+      );
+    case "reopened":
+      return (
+        <>
+          <StatusBadge status={{ label: "Negócio reaberto", icon: Undo2, tone: "muted" }} />
+          <p className={muted}>
+            {reopened_on && `O negócio foi reaberto em ${shownDate(reopened_on)}.`}
+            {typeof amount === "number" && " Os lançamentos passaram para Cancelado."}
+          </p>
+        </>
+      );
+  }
+}
+
+function Amounts({ commission }: { commission: Commission }) {
+  const { status, issue_reason, fee, fee_percentage, sale_value, amount, entries } = commission;
+  if (status === "issue") {
+    return (
+      <div className="space-y-1">
+        {issue_reason !== "transfer" && (
+          <p>
+            Já recebido: <Money cents={entries.received} className="font-semibold md:block" />
+          </p>
+        )}
+        <p>
+          Ainda aguardando: <Money cents={entries.pending} className="font-semibold md:block" />
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <p className="text-base font-semibold md:text-sm">
+        <Money cents={amount ?? fee} />
+      </p>
+      {status === "to_review" && (
+        <p className="text-muted-foreground tabular-nums">
+          {shownPercentage(fee_percentage)} de <Money cents={sale_value} />
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Actions({ commission, headingRef, onReview, take, pending }: RowProps & { take: Take; pending: boolean }) {
+  const { href } = useFinanceAddress();
+  const { id, status, book } = commission;
+  const name = dealName(commission);
+  const entriesLink = book && (
+    <Button asChild variant="outline" className={actionClass}>
+      <Link
+        href={href("/financeiro/lancamentos", { livro: book.id, comissao: id })}
+        aria-label={`Ver lançamentos de ${name}`}
+      >
+        Ver lançamentos
+      </Link>
+    </Button>
+  );
+  switch (status) {
+    case "to_review":
+      return (
+        <>
+          {onReview && (
+            <Button
+              className={actionClass}
+              aria-label={`Revisar ${name}`}
+              onClick={(event) => onReview(event.currentTarget, commission)}
+            >
+              Revisar
+            </Button>
+          )}
+          <ConfirmDialog
+            trigger={
+              <Button variant="outline" className={actionClass} aria-label={`Descartar ${name}`} aria-disabled={pending}>
+                Descartar
+              </Button>
+            }
+            title="Descartar a comissão?"
+            description="Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas."
+            confirmLabel="Descartar comissão"
+            onConfirm={() => void take(() => discardCommission(id), "Comissão descartada.")}
+            headingRef={headingRef}
+          />
+        </>
+      );
+    case "issue":
+      return (
+        <>
+          {entriesLink}
+          <ConfirmDialog
+            trigger={
+              <Button className={actionClass} aria-label={`Marcar como resolvida: ${name}`} aria-disabled={pending}>
+                Marcar como resolvida
+              </Button>
+            }
+            title="Marcar como resolvida?"
+            description="Os lançamentos ficam como estão agora."
+            confirmLabel="Marcar como resolvida"
+            destructive={false}
+            onConfirm={() => void take(() => resolveCommission(id), "Pendência resolvida.")}
+            headingRef={headingRef}
+          />
+        </>
+      );
+    case "confirmed":
+    case "resolved":
+      return entriesLink;
+    case "discarded":
+      return (
+        <Button
+          variant="outline"
+          className={actionClass}
+          aria-label={`Restaurar ${name}`}
+          aria-disabled={pending}
+          onClick={() => void take(() => restoreCommission(id), "Comissão de volta em A revisar.")}
+        >
+          Restaurar
+        </Button>
+      );
+    case "reopened":
+      return null;
+  }
+}

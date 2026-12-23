@@ -22,7 +22,7 @@ import { recordKindLabels, type RecordKind } from "../schemas/activity";
 import { ActivitySheet, type ActivityRecord, type SaveActivity } from "./activity-sheet";
 import { localDateTime, nearDay } from "./dates";
 import { DealLink, type DealRef } from "./deal-link";
-import { useRemovalLanding } from "./focus-next";
+import { useRemovalLanding } from "@/components/shared/focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";

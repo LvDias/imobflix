@@ -19,11 +19,12 @@ import { countOf, filterNames, noFilters, toEntryQuery, useEntryFilters } from "
 
 export function EntriesPage() {
   const sheets = useEntrySheets();
+  const { filters } = useEntryFilters();
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
     <FinancePage
       title="Lançamentos"
-      period="month-or-year"
+      period={filters.comissao ? undefined : "month-or-year"}
       actions={
         <div className="flex gap-2">
           <Button
@@ -78,6 +79,21 @@ function Entries({
   return (
     <>
       <EntryFiltersBar bookId={book.id} filters={filters} onChange={change} searchRef={searchRef} />
+      {filters.comissao && (
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <p className="text-sm">Só os lançamentos de uma comissão, de todas as datas.</p>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              change({ comissao: "" });
+              headingRef.current?.focus();
+            }}
+          >
+            Ver todos os lançamentos
+          </Button>
+        </div>
+      )}
       <FilterResult scope={JSON.stringify(filters)} total={total} />
       <section>
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
@@ -146,7 +162,7 @@ function Entries({
                 <EntryList
                   entries={data}
                   showFrom={showFrom}
-                  caption={`Lançamentos de ${periodLabel(period)}, página ${meta.page} de ${pages}`}
+                  caption={`Lançamentos ${filters.comissao ? "da comissão" : `de ${periodLabel(period)}`}, página ${meta.page} de ${pages}`}
                 />
                 {pages > 1 && (
                   <Pagination page={meta.page} totalPages={pages} total={meta.total} onPageChange={openPage} />

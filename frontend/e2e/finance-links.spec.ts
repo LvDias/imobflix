@@ -132,6 +132,26 @@ const answers: Record<string, unknown> = {
   },
 };
 
+const commissions: Schemas["CommissionListResponse"] = {
+  data: [
+    {
+      id: marketing,
+      status: "confirmed",
+      deal: { id: marketing, property_title: "Casa Exemplo", buyer_name: null },
+      closed_on: "2026-12-20",
+      sale_value: 35_000_000,
+      fee: 910_000,
+      fee_percentage: "2.6000",
+      amount: 910_000,
+      book: { id: "empresa", name: "Empresa Exemplo" },
+      entries: { settled_count: 0, pending_count: 3, received: 0, pending: 910_000 },
+      has_other_issue: false,
+    },
+  ],
+  meta: { page: 1, per_page: 20, total: 1 },
+  counts: { to_review: 0, issues: 0 },
+};
+
 const open = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 const links: {
@@ -185,6 +205,12 @@ const links: {
     link: "Investimentos acumulados",
     asked: { year: "2026", group: "investment,redemption", status: "settled" },
   },
+  {
+    from: "a commission of Comissões",
+    address: "/financeiro/comissoes?ver=confirmadas&livro=pessoal&ano=2026&mes=9",
+    link: "Ver lançamentos de Casa Exemplo",
+    asked: { commission: marketing },
+  },
 ];
 
 for (const { from, address, link, before, asked } of links) {
@@ -201,6 +227,7 @@ for (const { from, address, link, before, asked } of links) {
       const totals = { income: 0, expense: 15_000, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
       return route.fulfill({ json: { data: [entry], meta: { page: 1, per_page: 20, total: 1 }, totals } });
     });
+    await page.route("**/api/finance/commissions?*", (route) => route.fulfill({ json: commissions }));
     await page.goto(address);
     await before?.(page);
     await page.getByRole("link", { name: link }).first().click();

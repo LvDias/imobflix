@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown } from "lucide-react";
@@ -15,22 +14,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { entryGroups, type EntryGroup } from "../../shared/amounts";
+import type { EntryGroup } from "../../shared/amounts";
 import type { Entry } from "../../shared/api/entry-invoice";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import type { Catalog } from "../../shared/api/use-catalog";
 import { ExternalReference } from "../../shared/components/external-reference";
 import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
+import { NoCategories } from "../../shared/components/no-categories";
 import { RecordForm, type Removal } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { optionsOf, SelectField } from "../../shared/components/select-field";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { installmentsText, readInstallments } from "../../shared/installments";
 import { periodLabel, shownDate, type Period } from "../../shared/periods";
 import { entryStatuses } from "../../shared/statuses";
 import { registerEntry, removeEntry, updateEntry, type RemovalScope } from "../api/entries";
-import { installmentsText, readInstallments } from "../installments";
 import { lastSource, rememberAccount } from "../last-account";
 import {
   cardIn,
@@ -274,18 +274,6 @@ export function EntryForm({
 function withCurrentCategory({ categories }: Catalog, entry: Entry | undefined) {
   if (!entry || categories.some(({ id }) => id === entry.category.id)) return categories;
   return [...categories, { ...entry.category, group: entry.group, version: 0 }];
-}
-
-function NoCategories({ group }: { group: EntryGroup }) {
-  const { href } = useFinanceAddress();
-  return (
-    <p className="text-sm">
-      Este livro ainda não tem categorias de {entryGroups[group].label}.{" "}
-      <Link href={href("/financeiro/ajustes", { secao: "categorias" })} className="text-primary underline">
-        Cadastrar em Ajustes
-      </Link>
-    </p>
-  );
 }
 
 function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entry[]> | undefined {

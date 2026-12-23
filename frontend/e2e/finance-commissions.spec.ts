@@ -1,0 +1,215 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+type Commission = Schemas["CommissionDto"];
+
+const path = "/financeiro/comissoes";
+const most = 99_999_999_999;
+const longBook = "Imobiliária com um nome bastante comprido para caber";
+const id = (number: number) => `0193e0a0-0000-7000-8000-${String(number).padStart(12, "0")}`;
+
+const commission = (number: number, more: Partial<Commission> = {}): Commission => ({
+  id: id(number),
+  status: "to_review",
+  deal: {
+    id: id(number + 100),
+    property_title: `Apartamento ${number} com vista para o parque e três vagas`,
+    buyer_name: "Cliente Exemplo de Nome Bastante Comprido",
+  },
+  closed_on: "2026-12-20",
+  sale_value: most,
+  fee: most,
+  fee_percentage: "2.5714",
+  entries: { settled_count: 1, pending_count: 2, received: most, pending: most },
+  has_other_issue: false,
+  ...more,
+});
+const inBook = { amount: most, book: { id: "empresa", name: longBook } };
+
+const lists: Record<string, Commission[]> = {
+  to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102) } })],
+  issues: [
+    commission(3, { ...inBook, status: "issue", issue_reason: "received" }),
+    commission(4, { ...inBook, status: "issue", issue_reason: "transfer" }),
+  ],
+  confirmed: [
+    commission(5, { ...inBook, status: "confirmed" }),
+    commission(6, { ...inBook, status: "resolved", resolved_on: "2026-12-21" }),
+  ],
+  closed: [
+    commission(7, { status: "discarded", reviewed_on: "2026-12-21" }),
+    commission(8, { ...inBook, status: "reopened", reopened_on: "2026-12-21" }),
+  ],
+};
+
+async function visit(
+  page: Page,
+  { search = "", width = 1280, height = 800, colorScheme = "light" as "light" | "dark", empty = false } = {},
+) {
+  await page.route("**/api/finance/books/*/catalog", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          accounts: [],
+          cards: [],
+          categories: [{ id: id(90), name: "Vendas diretas", group: "income", version: 1 }],
+          subcategories: [],
+          ids_with_entries: [],
+        } satisfies Schemas["CatalogDto"],
+      },
+    }),
+  );
+  await page.route("**/api/finance/commissions?*", (route) => {
+    const data = empty ? [] : lists[new URL(route.request().url()).searchParams.get("view") ?? ""];
+    return route.fulfill({
+      json: {
+        data,
+        meta: { page: 1, per_page: 20, total: data.length },
+        counts: empty ? { to_review: 0, issues: 0 } : { to_review: 2, issues: 2 },
+      } satisfies Schemas["CommissionListResponse"],
+    });
+  });
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(`${path}${search}`);
+  await expect(page.locator("h1", { hasText: "Comissões" })).toBeVisible();
+  await expect(page).toHaveTitle(`Comissões · Financeiro · ${brandName}`);
+}
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Revisar comissão" });
+
+async function openReview(page: Page, times: string) {
+  await button(page, /^Revisar Apartamento 1/).click();
+  await expect(sheetOf(page).getByLabel("Categoria")).toHaveValue(id(90));
+  await sheetOf(page).getByLabel("Receber em").fill(times);
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the lists have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      for (const [slug, text] of [
+        ["a-revisar", "Este negócio tem outra comissão com pendência."],
+        ["pendencias", "Negócio reaberto com parcela ligada a uma transferência"],
+        ["confirmadas", "Negócio reaberto. Pendência resolvida em 21/12/2026."],
+        ["encerradas", "Descartada em 21/12/2026."],
+      ]) {
+        await visit(page, { search: `?ver=${slug}`, width, colorScheme });
+        await expect(page.getByText(text)).toBeVisible();
+        await expectAccessible(page, width);
+      }
+      await visit(page, { width, colorScheme, empty: true });
+      await expect(page.getByText("Nenhuma comissão para revisar")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the review has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await visit(page, { width, colorScheme });
+      await openReview(page, "3");
+      await expect(sheetOf(page).getByRole("group", { name: "Parcela 3" })).toBeVisible();
+      await expectAccessible(page, width);
+      const second = sheetOf(page).getByRole("group", { name: "Parcela 2" });
+      await second.getByLabel("Valor em reais").fill("");
+      await button(page, "Confirmar comissão").click();
+      await expect(second.getByText("Preencha este campo.")).toBeVisible();
+      await expectAccessible(page, width);
+      await second.getByLabel("Valor em reais").fill("1,00");
+      await button(page, "Confirmar comissão").click();
+      await expect(page.getByRole("alertdialog", { name: "Confirmar com diferença?" })).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+for (const width of [320, 360, 768, 1024, 1280]) {
+  test(`the largest amounts fit with room at ${width}px`, async ({ page }) => {
+    for (const slug of ["a-revisar", "pendencias", "confirmadas", "encerradas"]) {
+      await visit(page, { search: `?ver=${slug}`, width });
+      await expect(page.getByText(/999\.999\.999,99/).first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const hidden = await page.evaluate(() =>
+        [...document.querySelectorAll("main [data-slot=table-container], main li")].map((box) => box.scrollWidth - box.clientWidth),
+      );
+      expect(Math.max(...hidden)).toBeLessThanOrEqual(0);
+    }
+
+    await visit(page, { width });
+    await openReview(page, "2");
+    const amount = sheetOf(page).getByRole("group", { name: "Parcela 2" }).getByLabel("Valor em reais");
+    await amount.fill("999.999.999,99");
+    const room = await amount.evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input);
+      const context = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      context.font = `${style.fontSize} ${style.fontFamily}`;
+      const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth];
+      const inside = edges.reduce((width, edge) => width - parseFloat(edge), input.offsetWidth);
+      return inside / context.measureText(input.value).width;
+    });
+    expect(room).toBeGreaterThan(1.1);
+    const sideways = await sheetOf(page).evaluate((sheet) =>
+      [sheet, ...sheet.querySelectorAll("*")]
+        .filter((box) => ["auto", "scroll"].includes(getComputedStyle(box).overflowX))
+        .map((box) => box.scrollWidth - box.clientWidth),
+    );
+    expect(Math.max(...sideways)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("confirms in parts with the keyboard and gives the focus back to the list", async ({ page }) => {
+  await visit(page);
+  const bodies: Schemas["ConfirmCommissionBody"][] = [];
+  let confirmed = false;
+  await page.route("**/api/finance/commissions?*", (route) => {
+    const data = confirmed ? lists.to_review.slice(1) : lists.to_review;
+    return route.fulfill({
+      json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: { to_review: data.length, issues: 0 } },
+    });
+  });
+  await page.route("**/api/finance/commissions/*/confirmation", (route) => {
+    bodies.push(route.request().postDataJSON());
+    confirmed = true;
+    return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+  });
+  await openReview(page, "2");
+  await sheetOf(page).getByLabel("Receber em").press("Enter");
+  await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+  await expect(sheetOf(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "A revisar" })).toBeFocused();
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].parts?.map(({ amount }) => amount)).toEqual([50_000_000_000, 49_999_999_999]);
+  await page.getByRole("button", { name: "Ver lançamentos" }).click();
+  await expect(page).toHaveURL(new RegExp(`/financeiro/lancamentos\\?livro=empresa&comissao=${id(1)}`));
+});
+
+test("the back button of the browser returns to the last list", async ({ page }) => {
+  await visit(page);
+  await page.getByRole("navigation", { name: "Comissões" }).getByRole("link", { name: "Encerradas" }).click();
+  await expect(page.getByText("Descartada em 21/12/2026.")).toBeVisible();
+  await expect(page).toHaveURL(/ver=encerradas/);
+  await page.goBack();
+  await expect(page.getByText("Ficam fora de todos os totais até você confirmar.")).toBeVisible();
+});
+
+test("without a company book the owner creates one, and the others ask for access", async ({ page }) => {
+  await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: [] } }));
+  await visit(page, { width: 360 });
+  await expect(page.getByText("Crie um livro da empresa para confirmar as comissões.")).toBeVisible();
+  await expect(button(page, /^Revisar/)).toHaveCount(0);
+  await expectAccessible(page, 360);
+
+  await page.route("**/api/finance/books", (route) =>
+    route.fulfill({ json: { data: [{ id: "pessoal", name: "Pessoal", kind: "personal", version: 1, member_ids: null }] } }),
+  );
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { data: { ...owner, workspace: { id: "conta", role: "financial", permissions: ["finance:access"] } } },
+    }),
+  );
+  await visit(page, { width: 360 });
+  await expect(page.getByText("Fale com o titular da conta.")).toBeVisible();
+  await expectAccessible(page, 360);
+});

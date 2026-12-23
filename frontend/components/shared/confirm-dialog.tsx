@@ -19,6 +19,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   cancelLabel = "Cancelar",
+  destructive = true,
   onConfirm,
   onClosed,
   headingRef,
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   description: string;
   confirmLabel: string;
   cancelLabel?: string;
+  destructive?: boolean;
   onConfirm: () => void;
   onClosed?: () => void;
   headingRef: React.RefObject<HTMLElement | null>;
@@ -55,7 +57,7 @@ export function ConfirmDialog({
         {children}
         <AlertDialogFooter>
           <AlertDialogCancel className="h-11 md:h-9">{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" className="h-11 md:h-9" onClick={onConfirm}>
+          <AlertDialogAction variant={destructive ? "destructive" : "default"} className="h-11 md:h-9" onClick={onConfirm}>
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

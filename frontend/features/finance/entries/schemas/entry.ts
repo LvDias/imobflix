@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { requiredField } from "@/components/shared/messages";
 import type { EntryGroup } from "../../shared/amounts";
+import { isTooLow, maxInstallments, minInstallments, readInstallments, tooLowText } from "../../shared/installments";
 import { amountSchema, dateSchema, noteSchema, textSchema } from "../../shared/schemas/fields";
 import type { EntryStatus, Frequency, PaymentMethod } from "../api/entries";
-import { isTooLow, maxInstallments, minInstallments, readInstallments, tooLowText } from "../installments";
 import { accountIn, cardIn, statusFor } from "../options";
 
 const descriptionMax = 200;

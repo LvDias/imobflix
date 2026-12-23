@@ -5,12 +5,12 @@ import type { EntryQuery } from "../api/entries";
 import { accountIn, cardIn, groupFilters, methods, statusFilters } from "../options";
 
 const text = parseAsString.withDefault("");
-const parsers = { busca: text, grupo: text, categoria: text, subcategoria: text, forma: text, situacao: text, origem: text };
+const parsers = { busca: text, grupo: text, categoria: text, subcategoria: text, forma: text, situacao: text, origem: text, comissao: text };
 
 export type EntryFilters = Record<keyof typeof parsers, string>;
 export type FilterName = keyof EntryFilters;
 
-export const filterNames: FilterName[] = ["busca", "grupo", "categoria", "subcategoria", "forma", "situacao", "origem"];
+export const filterNames: FilterName[] = ["busca", "grupo", "categoria", "subcategoria", "forma", "situacao", "origem", "comissao"];
 export const noFilters = Object.fromEntries(filterNames.map((name) => [name, ""])) as EntryFilters;
 
 const idOrNothing = (id: string | null) => (z.guid().safeParse(id).success ? (id ?? "") : "");
@@ -28,6 +28,7 @@ export function useEntryFilters() {
     forma: known(methods, address.forma),
     situacao: known(statusFilters, address.situacao),
     origem: idOrNothing(accountIn(address.origem) ?? cardIn(address.origem)) && address.origem,
+    comissao: idOrNothing(address.comissao),
   };
   const page = /^[1-9]\d{0,5}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1;
 
@@ -45,8 +46,7 @@ export const countOf = (filters: EntryFilters, names: FilterName[]) => names.fil
 export function toEntryQuery(filters: EntryFilters, { year, month, wholeYear }: Period, page: number): EntryQuery {
   const groups = groupFilters.find(({ value }) => value === filters.grupo)?.groups;
   return {
-    year,
-    month: wholeYear ? undefined : month,
+    ...(filters.comissao ? { commission: filters.comissao } : { year, month: wholeYear ? undefined : month }),
     text: filters.busca || undefined,
     group: groups?.join(","),
     category: filters.categoria || undefined,
