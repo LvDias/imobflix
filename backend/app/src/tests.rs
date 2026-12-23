@@ -36,6 +36,7 @@ mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
 mod person_record;
+mod restore;
 mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";

@@ -1,0 +1,171 @@
+-- Used only by restore-after-changes.md. Runs in the database just restored; the previous one is imobflix_before.
+-- One transaction: if anything fails, nothing is applied. Checked by backend/app/src/tests/restore.rs.
+SET client_min_messages = warning;
+BEGIN;
+
+CREATE EXTENSION postgres_fdw;
+CREATE SERVER was FOREIGN DATA WRAPPER postgres_fdw OPTIONS (dbname 'imobflix_before');
+CREATE USER MAPPING FOR CURRENT_USER SERVER was;
+CREATE SCHEMA was_auth;
+CREATE SCHEMA was_audit;
+CREATE SCHEMA was_customers;
+CREATE SCHEMA was_finance;
+CREATE SCHEMA was_kernel;
+IMPORT FOREIGN SCHEMA auth FROM SERVER was INTO was_auth;
+IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
+IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
+IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
+IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
+
+-- Copies every column of the rows that exist on both sides, except the ones listed.
+CREATE PROCEDURE pg_temp.copy_rows(target regclass, except_columns text[], condition text DEFAULT 'true', key text DEFAULT 'id')
+LANGUAGE plpgsql AS $$
+DECLARE
+    names text;
+BEGIN
+    SELECT string_agg(format('%1$I = w.%1$I', attname), ', ') INTO names
+      FROM pg_attribute
+     WHERE attrelid = target AND attnum > 0 AND NOT attisdropped AND attgenerated = '' AND attname <> key
+       AND attname <> ALL (except_columns);
+    EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I AND (%s)', target, names, target, key, key, condition);
+END $$;
+
+-- Empties what was emptied since the backup. A value that was corrected keeps the one of the backup.
+CREATE PROCEDURE pg_temp.keep_empty(target regclass, columns text[], key text DEFAULT 'id')
+LANGUAGE plpgsql AS $$
+DECLARE
+    names text;
+BEGIN
+    SELECT string_agg(format('%1$I = CASE WHEN w.%1$I IS NULL THEN NULL ELSE t.%1$I END', name), ', ') INTO names
+      FROM unnest(columns) name;
+    EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
+END $$;
+
+CREATE TEMP TABLE edited_contacts ON COMMIT DROP AS
+SELECT t.id FROM customers.contacts t JOIN was_customers.contacts w ON w.id = t.id
+ WHERE w.version <> t.version AND w.deleted_at IS NULL;
+
+-- People: e-mail, phone, password, consent and removal as they were. Bank data and Pix key too.
+-- The first update frees the unique indexes, so that the order of the rows does not matter.
+UPDATE auth.users SET email_verified_at = NULL, phone_verified_at = NULL;
+CALL pg_temp.copy_rows('auth.users', '{}');
+CALL pg_temp.copy_rows('auth.broker_profiles',
+    '{photo_workspace_id,photo_key,creci_card_workspace_id,creci_card_key}', 'true', 'user_id');
+DELETE FROM auth.two_factors;
+INSERT INTO auth.two_factors SELECT w.* FROM was_auth.two_factors w JOIN auth.users u ON u.id = w.user_id;
+INSERT INTO auth.recovery_codes SELECT w.* FROM was_auth.recovery_codes w JOIN auth.two_factors t ON t.id = w.two_factor_id;
+INSERT INTO auth.person_events
+SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+
+-- Nothing opened by a link, a code or a session of the backup works again.
+DELETE FROM auth.password_recoveries;
+DELETE FROM auth.contact_changes;
+DELETE FROM auth.verification_codes;
+UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
+
+-- Team: roles, finance access, who left, invitations used or cancelled, deadline and acceptances.
+UPDATE auth.members SET deleted_at = now() WHERE deleted_at IS NULL;
+CALL pg_temp.copy_rows('auth.members', '{workspace_id,user_id,kind}');
+UPDATE auth.invitations SET deleted_at = now() WHERE deleted_at IS NULL;
+CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
+UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
+INSERT INTO auth.rule_acceptances
+SELECT w.* FROM was_auth.rule_acceptances w JOIN auth.members m ON m.id = w.member_id ON CONFLICT DO NOTHING;
+DELETE FROM finance.book_access t WHERE NOT EXISTS (
+    SELECT 1 FROM was_finance.book_access w WHERE w.book_id = t.book_id AND w.member_id = t.member_id);
+
+-- Forms, with every text already shown, so that a version never means two texts.
+INSERT INTO customers.lead_form_consents
+SELECT w.* FROM was_customers.lead_form_consents w JOIN customers.lead_forms f ON f.id = w.form_id ON CONFLICT DO NOTHING;
+CALL pg_temp.copy_rows('customers.lead_forms', '{workspace_id}');
+
+-- Customers: first the removed and the erased ones, which frees their document for another record.
+CALL pg_temp.copy_rows('customers.contacts', '{workspace_id,merged_into_id}',
+    'w.anonymized_at IS NOT NULL OR (w.deleted_at IS NOT NULL AND w.merged_into_id IS NULL)');
+CALL pg_temp.keep_empty('customers.contacts',
+    '{email,rg,rg_issuer,birth_date,marital_status,profession,zip_code,street,street_number,complement,district,city,state,notes,source,external_reference}');
+
+-- Then the document and who sees each one. A merge made after the backup is undone, so the record that
+-- received it keeps its own document and does not inherit the person in charge of the other.
+CREATE TEMP TABLE final_contacts ON COMMIT DROP AS
+SELECT t.id, w.ownership, w.owner_member_id,
+       CASE WHEN m.received AND t.assignee_member_id IS NULL THEN NULL ELSE w.assignee_member_id END AS assignee_member_id,
+       CASE WHEN m.received AND w.document IS NOT NULL THEN t.document_type ELSE w.document_type END AS document_type,
+       CASE WHEN m.received AND w.document IS NOT NULL THEN t.document ELSE w.document END AS document
+  FROM customers.contacts t
+  JOIN was_customers.contacts w ON w.id = t.id
+ CROSS JOIN LATERAL (SELECT EXISTS (
+       SELECT 1 FROM was_customers.contacts o JOIN customers.contacts r ON r.id = o.id
+        WHERE o.merged_into_id = t.id AND r.merged_into_id IS NULL) AS received) m;
+UPDATE customers.contacts SET document_type = NULL, document = NULL, assignee_member_id = NULL
+ WHERE id IN (SELECT id FROM final_contacts);
+UPDATE customers.contacts t
+   SET ownership = f.ownership, owner_member_id = f.owner_member_id, assignee_member_id = f.assignee_member_id,
+       document_type = f.document_type, document = f.document
+  FROM final_contacts f WHERE f.id = t.id;
+
+-- What was removed or erased around them.
+UPDATE customers.deals t SET deleted_at = w.deleted_at
+  FROM was_customers.deals w WHERE w.id = t.id AND w.deleted_at IS NOT NULL;
+CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference}');
+DELETE FROM customers.deal_parties t USING customers.contacts c
+ WHERE c.id = t.contact_id AND c.deleted_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id);
+DELETE FROM customers.deal_assignees t USING was_customers.deals w WHERE w.id = t.deal_id;
+INSERT INTO customers.deal_assignees
+SELECT w.* FROM was_customers.deal_assignees w
+  JOIN customers.deals d ON d.id = w.deal_id JOIN auth.users u ON u.id = w.user_id;
+CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,deal_id}', 'w.deleted_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
+    'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
+CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
+CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
+CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
+DELETE FROM customers.contact_labels t USING customers.contacts c
+ WHERE c.id = t.contact_id AND c.anonymized_at IS NOT NULL;
+DELETE FROM customers.contact_data_facts t USING was_customers.contacts c
+ WHERE c.id = t.contact_id AND c.merged_into_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM was_customers.contact_data_facts w
+     WHERE w.contact_id = t.contact_id AND w.block = t.block AND w.member_id = t.member_id);
+UPDATE customers.contact_data_facts t SET kept_value = NULL
+  FROM was_customers.contact_data_facts w
+ WHERE w.contact_id = t.contact_id AND w.block = t.block AND w.member_id = t.member_id AND w.kept_value IS NULL;
+
+-- History, and nothing already sent goes out again.
+INSERT INTO audit.records
+SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
+CALL pg_temp.copy_rows('kernel.outbox', '{workspace_id,event_type,payload}');
+DELETE FROM auth.notices t WHERE NOT EXISTS (SELECT 1 FROM was_auth.notices w WHERE w.id = t.id);
+CALL pg_temp.copy_rows('finance.charge_emails', '{workspace_id,user_id,day}');
+INSERT INTO finance.charge_emails
+SELECT w.* FROM was_finance.charge_emails w
+  JOIN auth.workspaces a ON a.id = w.workspace_id JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+
+-- What could not be brought back, to be handled by hand.
+SELECT 'person signed up after the backup' AS lost, w.id FROM was_auth.users w
+ WHERE w.email_verified_at IS NOT NULL AND w.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM auth.users t WHERE t.id = w.id)
+UNION ALL
+SELECT 'account created after the backup', w.id FROM was_auth.workspaces w
+ WHERE NOT EXISTS (SELECT 1 FROM auth.workspaces t WHERE t.id = w.id)
+UNION ALL
+SELECT 'membership to invite again', w.id FROM was_auth.members w
+ WHERE w.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM auth.members t WHERE t.id = w.id)
+UNION ALL
+SELECT 'rule accepted by a membership that was lost', w.id FROM was_auth.rule_acceptances w
+ WHERE NOT EXISTS (SELECT 1 FROM auth.rule_acceptances t WHERE t.id = w.id)
+UNION ALL
+SELECT 'form created after the backup', w.id FROM was_customers.lead_forms w
+ WHERE NOT EXISTS (SELECT 1 FROM customers.lead_forms t WHERE t.id = w.id)
+UNION ALL
+SELECT 'customer edited after the backup', id FROM edited_contacts
+UNION ALL
+SELECT 'customer of a membership that was lost', t.id FROM customers.contacts t
+ WHERE t.deleted_at IS NULL AND EXISTS (
+    SELECT 1 FROM unnest(ARRAY[t.owner_member_id, t.assignee_member_id]) member
+     WHERE member IS NOT NULL AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = member));
+
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
+DROP SERVER was CASCADE;
+DROP EXTENSION postgres_fdw;
+COMMIT;

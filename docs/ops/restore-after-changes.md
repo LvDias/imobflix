@@ -1,0 +1,135 @@
+# Go back after people already used the new version
+
+For Luan, with help. Use it when a deploy has to be undone and people changed things since the backup. A plain restore (`backup.md`) would bring back old e-mails and passwords, cancelled invitations, people who left, erased customers and messages already sent.
+
+`<postgres>`, `<api>` and `<caddy>` are the container names in `docker ps`.
+
+> **Between steps 5 and 6, never press Deploy.** The site would open with the old passwords and invitations.
+
+## 1. Close the site
+
+```
+docker stop <caddy> <api>
+```
+
+Keep it closed until step 7. A check made with the site open is only true for the moment it ran.
+
+## 2. Is a restore needed?
+
+Only for the version that lets a person belong to more than one account:
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
+```
+
+**Zero: no restore.** With the site still closed, deploy a new version whose migration creates `members_user_key` again. Nothing is lost. Stop here.
+
+**More than zero:** prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
+
+## 3. Can the current database be read?
+
+Yes: continue. No: go to "When the current database cannot be read".
+
+## 4. Copy the current database
+
+Take a new backup (`backup.md`, "Back up"). It holds personal data: encrypt it, keep it off the repository and write down the day it will be deleted, **at most 30 days ahead** [confirm with legal]. The same day applies to `imobflix_before`, created in step 5.
+
+## 5. Restore next to the current one
+
+Only the database. **Do not restore the files**: that would bring back the files of erased customers.
+
+The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_before'
+docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
+```
+
+## 6. Keep what cannot go back
+
+```
+docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix < docs/ops/restore-keep.sql
+```
+
+It runs in one transaction. **It worked only if it ends with the list below and no `ERROR`.** Then close the old database to the API:
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
+```
+
+**If step 5 or 6 fails**, nothing was lost: put the current database back, with the site still closed, and ask for help.
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE IF EXISTS imobflix' -c 'ALTER DATABASE imobflix_before RENAME TO imobflix'
+```
+
+What the script copies from the current database:
+
+| What | Result |
+|---|---|
+| E-mail, phone, password, two-step verification, consent, bank data | as they are now |
+| Links and codes in progress, sessions | cancelled; everyone signs in again |
+| Roles, who left, invitations, deadline and rules accepted | as they are now |
+| Finance access | what was taken away stays away; what was given after the backup does not come |
+| Forms: key, on or off, and every consent text | as they are now |
+| Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
+| Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
+| Customer or deal data that was emptied | stays empty |
+| Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
+
+It ends with a list of what needs a person:
+
+| `lost` | What to do |
+|---|---|
+| person signed up, account or form created after the backup | tell them to do it again; the site of a lost form stops sending leads |
+| membership to invite again | invite again |
+| rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
+| customer edited after the backup | a corrected value went back to the old one: check it in the copy |
+| customer of a membership that was lost | only owner and admin see it: choose who attends it |
+
+**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. Merges made after the backup are undone.
+
+## 7. Open again
+
+1. Deploy the previous version. It starts the site.
+2. Do the checks of `deploy.md`, section 4.
+3. Work through the list, and tell the people affected what was lost.
+4. On the day written down, delete the copy of step 4 and the old database: `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'`.
+
+## When the current database cannot be read
+
+Someone may have changed a stolen password or address after the backup, so the backup alone is not safe to open.
+
+**With a newer backup that can be read**, use it as the current one: restore the older one first as in step 5, but restore the newest into `imobflix_before`:
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'CREATE DATABASE imobflix_before'
+docker exec -i <postgres> pg_restore -U imobflix -d imobflix_before --exit-on-error < newest.dump
+```
+
+Then follow from step 6. What happened after the newest backup is lost.
+
+**With none**, only if Luan decides to open. Run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+
+```sql
+BEGIN;
+UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
+DELETE FROM auth.password_recoveries;
+DELETE FROM auth.contact_changes;
+DELETE FROM auth.verification_codes;
+DELETE FROM auth.notices;
+UPDATE auth.invitations SET deleted_at = now() WHERE accepted_at IS NULL AND deleted_at IS NULL;
+UPDATE auth.users
+   SET email = 'locked-' || id || '@example.invalid', email_normalized = 'locked-' || id || '@example.invalid',
+       password_hash = '$argon2id$v=19$m=19456,t=2,p=1$' || translate(encode(uuid_send(gen_random_uuid()), 'base64'), '=', '')
+                       || '$' || translate(encode(sha256(uuid_send(gen_random_uuid())), 'base64'), '=', '');
+COMMIT;
+```
+
+For each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
+
+## Rehearse
+
+`backend/app/src/tests/restore.rs` runs the script on invented data in every CI run and checks the values. It also fails when a table or column appears that this guide does not know: decide what the script does with it, then update `restore/columns.txt`.
+
+Before the deploy that drops `members_user_key`, someone follows this whole page once, on a machine that is not the server.
