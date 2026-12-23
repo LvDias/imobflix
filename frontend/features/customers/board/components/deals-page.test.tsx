@@ -260,7 +260,7 @@ describe("DealsPage", () => {
     await userEvent.keyboard("{Enter}");
     expect(await region.findByText("Negócio de Bia Inventada criado em Visita.")).toBeInTheDocument();
     expect(body).toEqual({ name: "Bia Inventada", whatsapp: "+5562999990000", stage_id: "visita", intent: "buy" });
-    expect(region.getByLabelText("Nome")).toHaveFocus();
+    await waitFor(() => expect(region.getByLabelText("Nome")).toHaveFocus());
     expect(region.getByLabelText("Nome")).toHaveValue("");
     expect(region.getByLabelText("WhatsApp")).toHaveValue("");
     expect(names(await stageRegion("Visita"))[0]).toBe("Cliente n");
