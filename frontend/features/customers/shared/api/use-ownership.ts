@@ -12,7 +12,7 @@ export type Origin = Schemas["ContactOriginDto"];
 export type DataBlock = Schemas["DataBlockDto"];
 export type OwnershipReview = Schemas["OwnershipReviewDto"];
 type Contact = Schemas["ContactDto"];
-type Member = Schemas["MemberDto"];
+export type Member = Schemas["MemberDto"];
 
 export const reviewsPerPage = 20;
 const reviewsKey = ["customers", "ownership-reviews"];
@@ -23,7 +23,7 @@ export function useIsInAgency() {
   return Boolean(user && isInAgency(user));
 }
 
-const seesEverything = ({ role }: Member) => role === "owner" || role === "admin";
+export const seesEverything = ({ role }: Member) => role === "owner" || role === "admin";
 
 // Who stops seeing a customer when the person in charge changes from `before` to `after`.
 export function whoLosesAccess(

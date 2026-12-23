@@ -13,7 +13,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
-import { useCanMerge } from "@/features/customers/shared/api/use-ownership";
+import { useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
@@ -35,6 +35,7 @@ import { RepeatedNotice } from "./repeated-notice";
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
   const queryClient = useQueryClient();
   const query = useContact(id);
+  const inAgency = useIsInAgency();
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const anonymizedOn = (!gone && query.data?.anonymized_on) || undefined;
   const contact = gone || anonymizedOn ? undefined : query.data;
@@ -50,7 +51,9 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
         title={gone ? "Não encontramos este cliente" : (query.data?.name ?? "Cliente")}
         description={
           gone
-            ? "Ele pode ter sido removido ou unido a outro cadastro."
+            ? inAgency
+              ? "Ele pode ter sido removido, unido a outro cadastro ou passado para outra pessoa."
+              : "Ele pode ter sido removido ou unido a outro cadastro."
             : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
         }
         before={

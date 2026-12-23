@@ -183,6 +183,13 @@ export function ContactsPage() {
                 <Link href="/clientes/revisar">Revisar quem trouxe ({toReview})</Link>
               </Button>
             )}
+            {inAgency && (
+              <Button asChild variant="outline" className="h-11 md:h-9">
+                <Link href="/clientes/pedidos">
+                  Pedidos{" "}<span className="sr-only">sobre quem trouxe</span>
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />
