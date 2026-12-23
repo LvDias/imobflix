@@ -61,4 +61,6 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.
 - In a removed deal, the erasure may delete text that speaks of the other person.
 - A name typed in the search of Clientes is in the address (`?busca=`), so it stays in the history of the browser after the person is anonymized or merged.
+- The same person may have two records, one removed and one registered again. Anonymizing one does not touch the other: the confirmation tells to look in both lists.
+- The list of removed customers does not find a name or WhatsApp that was only in a record discarded by a merge. Look for the one that stayed.
 - Backups keep the data until they expire.
