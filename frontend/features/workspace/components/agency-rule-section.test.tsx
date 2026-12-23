@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -149,7 +149,7 @@ describe("the owner", () => {
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
     await click("Ler a regra");
     const sheet = await screen.findByRole("dialog", { name: "Regra da imobiliária" });
-    expect(within(sheet).getByRole("heading", { level: 3, name: "Negócios retidos: até 90 dias" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("heading", { level: 3, name: "Negócios retidos: até 90\u00a0dias" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.getByRole("button", { name: "Ler a regra" })).toHaveFocus());
@@ -204,6 +204,23 @@ describe("accepting a new rule", () => {
     await waitFor(() => expect(box()).not.toBeChecked());
   });
 
+  it("drops the tick when the deadline changed before the answer, on the way back to the page", async () => {
+    const sheet = await open();
+    await userEvent.click(box());
+    rule = { current: terms(60), accepted: accepted(90) };
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    await waitFor(() => expect(sheet).toHaveTextContent("Regra atual60 dias"));
+    expect(box()).not.toBeChecked();
+    expect(within(sheet).getByRole("alert")).toHaveTextContent("A regra mudou. Leia de novo antes de aceitar.");
+    await click("Aceitar regra");
+    expect(sent).toEqual([]);
+    server.use(save("post", ok));
+    await userEvent.click(box());
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    await click("Aceitar regra");
+    await waitFor(() => expect(sent).toEqual([{ accepted: true, text_version: 1, hold_days: 60 }]));
+  });
+
   it("takes a conflict as accepted when the other answer accepted this same rule", async () => {
     server.use(
       save("post", () => {
@@ -216,6 +233,28 @@ describe("accepting a new rule", () => {
     await click("Aceitar regra");
     expect(await screen.findByText("Você aceitou a nova regra, com prazo de 30 dias.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("answers once, and says nothing yet, while a conflict is being checked", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      save("post", () => {
+        rule = { current: terms(30), accepted: accepted(30) };
+        server.use(http.get(url, () => held.then(ok)));
+        return fail(409, null, "Erro", "conflict");
+      }),
+    );
+    const sheet = await open();
+    await userEvent.click(box());
+    await click("Aceitar regra");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    await click("Aceitando…");
+    release();
+    expect(await screen.findByText("Você aceitou a nova regra, com prazo de 30 dias.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
   });
 
   it("keeps the box ticked when only the connection failed", async () => {

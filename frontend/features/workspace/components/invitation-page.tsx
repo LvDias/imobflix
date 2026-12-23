@@ -157,7 +157,7 @@ function Recipient({ invitation, onChanged }: ContentProps) {
           continuam na conta.
         </p>
       )}
-      {ruleChanged(error) && (
+      {(consent.changed || ruleChanged(error)) && (
         <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{ruleChangedText}</FormAlert>
         </div>

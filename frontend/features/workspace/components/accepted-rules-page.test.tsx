@@ -28,7 +28,7 @@ it("opens the text with the deadline of that acceptance, and comes back to its b
   expect(screen.getAllByRole("listitem")[1]).toHaveTextContent("Prazo de 1 dia · Versão 1");
   await userEvent.click(button);
   const sheet = await screen.findByRole("dialog", { name: "Regra aceita em Imobiliária Exemplo 2" });
-  expect(within(sheet).getByRole("heading", { name: "Negócios retidos: até 1 dia" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("heading", { name: "Negócios retidos: até 1\u00a0dia" })).toBeInTheDocument();
   expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(button).toHaveFocus());

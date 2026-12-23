@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
-export const formatDays = (days: number) => (days === 1 ? "1 dia" : `${days} dias`);
+export const formatDays = (days: number) => (days === 1 ? "1\u00a0dia" : `${days}\u00a0dias`);
 
 type Heading = "h2" | "h3";
 

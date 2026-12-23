@@ -157,7 +157,7 @@ function RuleContent({
           </p>
         )}
       </div>
-      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
         {isOwner && <DeadlineSheet current={current} hasTeam={hasTeam} />}
         {change && (
           <Button
@@ -174,7 +174,7 @@ function RuleContent({
         {!change && shown && (
           <Button
             variant="link"
-            className={actionClass}
+            className={`${actionClass} md:px-0`}
             onClick={(event) => {
               remember(event);
               setReading(true);
@@ -184,7 +184,7 @@ function RuleContent({
           </Button>
         )}
         {!isOwner && accepted && (
-          <Button asChild variant="link" className={actionClass}>
+          <Button asChild variant="link" className={`${actionClass} md:px-0`}>
             <Link href="/configuracoes/seguranca/regras-aceitas">Regras que aceitei</Link>
           </Button>
         )}
@@ -231,7 +231,9 @@ function AcceptForm({
   const consent = useRuleConsent(current);
   // What was in force when the sheet opened: the new acceptance arrives before the sheet has closed.
   const [before] = useState(accepted);
-  const busy = accept.isPending || accept.isSuccess;
+  const [checking, setChecking] = useState(false);
+  const busy = accept.isPending || accept.isSuccess || checking;
+  const changed = consent.changed || ruleChanged(accept.error) || ruleConflict(accept.error);
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -241,10 +243,12 @@ function AcceptForm({
     try {
       await accept.mutateAsync(answer);
     } catch (failure) {
+      setChecking(true);
       const reread = ruleChanged(failure) || ruleConflict(failure) ? (await refetch()).data : undefined;
       // Two answers at once: the other one may have accepted this same rule.
       if (!ruleConflict(failure) || !reread?.accepted || changeOf(reread)) {
         if (ruleChanged(failure) || ruleConflict(failure)) consent.untick();
+        setChecking(false);
         saidLate(failure);
         return;
       }
@@ -255,13 +259,12 @@ function AcceptForm({
 
   return (
     <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
-      {ruleChanged(accept.error) || ruleConflict(accept.error) ? (
+      {!checking && changed && (
         <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{ruleChangedText}</FormAlert>
         </div>
-      ) : (
-        accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />
       )}
+      {!checking && !changed && accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />}
       <div className="space-y-2 text-sm">
         <dl className="space-y-2">
           {before && (

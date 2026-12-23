@@ -66,6 +66,7 @@ Title "Regra da imobiliária". The same sheet reads and accepts.
   - then the new text and, last, the unticked checkbox and the version line of the invitation.
 - Buttons "Aceitar regra" / "Aceitando…" and "Agora não". The checkbox scrolls with the text; only the buttons are fixed, so nobody ticks before the end of the text.
 - Not ticked: error on the checkbox, which takes the focus, "Marque a caixa para aceitar a regra."
+- **A tick holds only for the version and deadline it was given to.** If they change on the screen, for example when the person comes back to the window, the checkbox is unticked and the alert below appears; nothing is sent until they tick again.
 - 422 on version or deadline: alert on top, focused, "A regra mudou. Leia de novo antes de aceitar."; new numbers, new text, checkbox unticked. 409: the rule is read again; if what the person accepted is already the current rule, it counts as accepted, otherwise the same alert.
 - Success: toast "Você aceitou a nova regra, com prazo de {prazo}.", the sheet closes, focus on the `h2` of the section, whose button is gone.
 - A new deadline does not say whether it is better or worse for the person. That is for them to judge.

@@ -163,7 +163,7 @@ describe("InvitationPage", () => {
     const rule = { text_version: 1, hold_days: 90 };
     const agency = (terms: OpenedInvitation["rule"] = rule) =>
       http.get(url, () => invitation({ workspace_kind: "agency", role: "broker", rule: terms }));
-    const box = (days = "90 dias") =>
+    const box = (days = "90\u00a0dias") =>
       screen.findByRole("checkbox", { name: `Li e aceito esta regra. O prazo dos negócios retidos é de ${days}.` });
     const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
     const sent = () => {
@@ -182,7 +182,7 @@ describe("InvitationPage", () => {
       server.use(agency(), record(joined));
       renderPage(<InvitationPage />);
       expect(await box()).not.toBeChecked();
-      expect(screen.getByRole("heading", { level: 2, name: "Negócios retidos: até 90 dias" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Negócios retidos: até 90\u00a0dias" })).toBeInTheDocument();
       await click("Aceitar convite");
       expect(await box()).toHaveFocus();
       expect(await box()).toHaveAccessibleDescription("Marque a caixa para aceitar o convite.");
@@ -205,11 +205,11 @@ describe("InvitationPage", () => {
       renderPage(<InvitationPage />);
       await userEvent.click(await box());
       await click("Aceitar convite");
-      expect(await box("30 dias")).not.toBeChecked();
+      expect(await box("30\u00a0dias")).not.toBeChecked();
       const alert = screen.getByRole("alert");
       expect(alert).toHaveTextContent("A regra mudou. Leia de novo antes de aceitar.");
       expect(alert.parentElement).toHaveFocus();
-      await userEvent.click(await box("30 dias"));
+      await userEvent.click(await box("30\u00a0dias"));
       await click("Aceitar convite");
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
       expect(bodies.at(-1)).toEqual({ rule: { accepted: true, text_version: 1, hold_days: 30 } });

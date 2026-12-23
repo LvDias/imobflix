@@ -7,12 +7,18 @@ export const ruleChangedText = "A regra mudou. Leia de novo antes de aceitar.";
 
 // The answer carries what this page drew, never what the API asks for: that is what the person read.
 export function useRuleConsent(terms: RuleTerms | null | undefined) {
-  const [ticked, setTicked] = useState(false);
+  const shown = terms ? `${terms.text_version}/${terms.hold_days}` : "";
+  // A tick holds only for the terms it was given to: they may change on the screen when the person comes back to it.
+  const [seen, setSeen] = useState(shown);
+  const [marked, setMarked] = useState(false);
+  const changed = seen !== shown;
+  const ticked = marked && !changed;
   const [missing, setMissing] = useState(false);
   const boxRef = useRef<HTMLButtonElement>(null);
   const readable = !terms || terms.text_version === ruleTextVersion;
   return {
     readable,
+    changed,
     answer: () => {
       if (!terms || !readable) return undefined;
       if (ticked) return { accepted: true, text_version: ruleTextVersion, hold_days: terms.hold_days };
@@ -20,13 +26,14 @@ export function useRuleConsent(terms: RuleTerms | null | undefined) {
       boxRef.current?.focus();
       return null;
     },
-    untick: () => setTicked(false),
+    untick: () => setMarked(false),
     box: {
       ref: boxRef,
       checked: ticked,
       missing,
       onCheckedChange: (checked: boolean | "indeterminate") => {
-        setTicked(checked === true);
+        setMarked(checked === true);
+        setSeen(shown);
         setMissing(false);
       },
     },
