@@ -171,6 +171,11 @@ fn bare_router(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    // A failing test prints the reason behind each 500, which the answer hides.
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::ERROR)
+        .with_test_writer()
+        .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = CustomersContext {
         pool: pool.clone(),

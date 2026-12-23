@@ -76,6 +76,7 @@ pub fn router(context: &AuthContext) -> Router {
     let memberships = Arc::new(PostgresMembershipRepository::new(pool.clone()));
     let workspaces = Arc::new(PostgresWorkspaceRepository::new(pool.clone()));
     let emails_per_workspace = context.config.limits.invitation_emails_per_workspace;
+    let emails_per_user = context.config.limits.invitation_emails_per_user;
     let open = Arc::new(OpenInvitationUseCase {
         invitation_repository: invitations.clone(),
         workspace_repository: workspaces.clone(),
@@ -93,6 +94,7 @@ pub fn router(context: &AuthContext) -> Router {
             secrets: context.secrets.clone(),
             rate_limiter: context.rate_limiter.clone(),
             emails_per_workspace,
+            emails_per_user,
             web_url: context.config.web_url.clone(),
         }),
         resend: Arc::new(ResendInvitationUseCase {
@@ -103,6 +105,7 @@ pub fn router(context: &AuthContext) -> Router {
             secrets: context.secrets.clone(),
             rate_limiter: context.rate_limiter.clone(),
             emails_per_workspace,
+            emails_per_user,
             web_url: context.config.web_url.clone(),
         }),
         remove: Arc::new(RemoveInvitationUseCase::new(invitations.clone())),

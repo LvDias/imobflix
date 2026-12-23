@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::insert_agency;
+use crate::test_support::{insert_agency, wait_for_a_blocked_query};
 
 const CNPJS: [&str; 5] = [
     "11222333000181",
@@ -213,4 +213,46 @@ async fn an_open_session_and_a_pending_invitation_outlive_the_index(pool: PgPool
     let after = me().await.body;
     assert_eq!(after["data"]["workspace"], before["data"]["workspace"]);
     assert_eq!(after["data"]["workspaces"].as_array().unwrap().len(), 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_second_individual_account_at_once_never_learns_about_the_document(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    api.create_workspace(bia, CPF_B).await;
+
+    for (email, phone, first, document) in [
+        ("ana@example.com", "62900000001", CPF_A, CPF_C),
+        ("caio@example.com", "62900000003", "12345678909", CPF_B),
+    ] {
+        let person = insert_user(&pool, email, phone).await;
+        let session = api.session_cookie(person).await;
+        let mut creating_first = pool.begin().await.unwrap();
+        for sql in [
+            "SELECT 1 FROM auth.users WHERE id = $1 AND $2 <> '' FOR UPDATE",
+            "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
+             VALUES ($1, 'Primeira', 'cpf', $2, now(), now())",
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+             SELECT gen_random_uuid(), $1, $1, 'owner', now(), now() WHERE $2 <> ''",
+        ] {
+            sqlx::query(sql)
+                .bind(person)
+                .bind(first)
+                .execute(&mut *creating_first)
+                .await
+                .unwrap();
+        }
+        let creator = api.clone();
+        let body = json!({ "name": "Segunda", "document_type": "cpf", "document": document });
+        let creating_second = tokio::spawn(async move {
+            creator
+                .send(Method::POST, "/workspaces", &session, "same-origin", body)
+                .await
+        });
+        wait_for_a_blocked_query(&pool).await;
+        creating_first.commit().await.unwrap();
+
+        let refused = creating_second.await.unwrap();
+        assert_eq!(refused.error(), (409, "conflict", None), "{document}");
+    }
 }

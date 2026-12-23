@@ -70,7 +70,7 @@ Access layout. Opening the link accepts nothing.
 | Not signed in | `h1` "Convite para {conta}". "O convite é para o papel de {papel}. Entre ou faça seu cadastro com o e-mail que recebeu o convite." Buttons "Entrar" and "Fazer cadastro"; both lead back here |
 | Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. For an individual account, also: "Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar. Se você sair, todos continuam na conta." For an agency, the rule to accept: `agency-rule.md`. Buttons "Aceitar convite" and "Agora não" |
 | Signed in, other e-mail | "Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite." Button "Sair". It does not show which e-mail |
-| Already has a workspace, **only when accepting** | "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só." The inviter is not told |
+| Already in this account, **only when accepting** | "Você já participa desta conta." |
 | Expired, used, cancelled or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
 | Loading / error | skeleton / shared error state |
 

@@ -49,6 +49,11 @@ pub fn secrets() -> Arc<dyn Secrets> {
 }
 
 pub fn context(pool: PgPool) -> AuthContext {
+    // A failing test prints the reason behind each 500, which the answer hides.
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::ERROR)
+        .with_test_writer()
+        .try_init();
     let config = AuthConfig {
         keys: keys(),
         access_token_keys: AccessTokenKeys::from_hex(&"03".repeat(32), None).unwrap(),
@@ -322,6 +327,7 @@ impl InvitationFixture {
             secrets: self.secrets.clone(),
             rate_limiter: self.rate_limiter.clone(),
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
+            emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
         }
     }
@@ -335,6 +341,7 @@ impl InvitationFixture {
             secrets: self.secrets.clone(),
             rate_limiter: self.rate_limiter.clone(),
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
+            emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
         }
     }
@@ -356,6 +363,23 @@ impl InvitationFixture {
         self.open_use_case()
             .handle(OpenInvitationRequest { token, user_id })
             .await
+    }
+
+    pub fn add_workspace_of(&self, user_id: Uuid, document: &str) -> Member {
+        let document = Document::parse(DocumentType::Cnpj, document).unwrap();
+        let kind = WorkspaceKind::Agency;
+        let workspace = Workspace::new("Outra Conta", kind, document, clock::now()).unwrap();
+        let member = Member::new(MemberData {
+            workspace_id: workspace.id(),
+            workspace_kind: kind,
+            user_id,
+            role: Role::Owner,
+            finance_granted: false,
+        })
+        .unwrap();
+        self.store.state().workspaces.push(workspace);
+        self.store.state().members.push(member.clone());
+        member
     }
 
     pub async fn invite(&self, email: &str, role: &str) -> Invitation {

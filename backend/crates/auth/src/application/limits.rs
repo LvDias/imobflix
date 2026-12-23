@@ -19,6 +19,7 @@ pub struct AuthLimits {
     pub refused_documents_per_user: RateLimit,
     pub accounts: AccountLimits,
     pub invitation_emails_per_workspace: RateLimit,
+    pub invitation_emails_per_user: RateLimit,
     pub wrong_attempts_per_code: u16,
 }
 
@@ -75,6 +76,7 @@ impl Default for AuthLimits {
                 "invitation_emails_per_workspace",
                 20,
             ),
+            invitation_emails_per_user: RateLimit::daily("invitation_emails_per_user", 40),
             wrong_attempts_per_code: 5,
         }
     }
