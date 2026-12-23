@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
 import { currentUserKey, takeArrivalNotice } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { lastingNotice } from "./lasting-notice";
 import { PersonWatch } from "./person-watch";
 
 export function createQueryClient() {
@@ -56,11 +57,7 @@ function ArrivalNotice() {
       toast.success(notice);
       return;
     }
-    toast.warning(notice.warning, {
-      duration: Infinity,
-      action: { label: "Fechar", onClick: () => {} },
-      classNames: { actionButton: "h-11! md:h-9!" },
-    });
+    toast.warning(notice.warning, lastingNotice);
   }, []);
   return null;
 }

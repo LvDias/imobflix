@@ -123,12 +123,14 @@ export function FormSheet({
 
 export function FormSheetFooter({
   form,
+  destructive,
   dirty,
   pending,
   pendingLabel = "Salvando…",
   children = "Salvar",
 }: {
   form?: string;
+  destructive?: boolean;
   dirty: boolean;
   pending: boolean;
   pendingLabel?: string;
@@ -143,7 +145,7 @@ export function FormSheetFooter({
   }, [dirty, dirtyRef]);
   return (
     <div className="sticky -bottom-6 -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4">
-      <SubmitButton form={form} pending={pending} pendingLabel={pendingLabel}>
+      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel}>
         {children}
       </SubmitButton>
       <SheetClose asChild>

@@ -1,0 +1,64 @@
+import { useQuery } from "@tanstack/react-query";
+import { answer } from "@/features/customers/shared/api/answer";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type Contact = Schemas["ContactDto"];
+export type Compared = { contact: Contact; deals: number };
+export type DealLink = Schemas["DealLinkDto"];
+export type Retention = { closed_on: string; allowed_on: string };
+
+async function readCompared(id: string, signal: AbortSignal): Promise<Compared> {
+  const [contact, deals] = await Promise.all([
+    answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })),
+    api.GET("/api/deals", { params: { query: { contact_id: id, per_page: 1 } }, signal }),
+  ]);
+  if (!deals.data) throw new ApiError(deals.response, deals.error);
+  return { contact, deals: deals.data.meta.total };
+}
+
+export function useComparison(id: string, otherId: string) {
+  return useQuery({
+    queryKey: ["customers", "merge-comparison", id, otherId],
+    queryFn: ({ signal }) => Promise.all([readCompared(id, signal), readCompared(otherId, signal)]),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+  });
+}
+
+export async function mergeContacts(kept: Contact, discarded: Contact): Promise<{ oppositeIn?: DealLink }> {
+  const { data, error, response } = await api.POST("/api/contacts/{id}/merge", {
+    params: { path: { id: kept.id } },
+    body: { version: kept.version, other_id: discarded.id, other_version: discarded.version },
+  });
+  if (data) return {};
+  if (error && "deal" in error.error && error.error.deal) return { oppositeIn: error.error.deal };
+  throw new ApiError(response, error);
+}
+
+export const exportContact = (id: string, signal: AbortSignal) =>
+  answer(api.POST("/api/contacts/{id}/exports", { params: { path: { id } }, signal }));
+
+export function useAnonymizationPreview(id: string) {
+  return useQuery({
+    queryKey: ["customers", "anonymization-preview", id],
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/anonymize", { params: { path: { id } }, signal })),
+    gcTime: 0,
+  });
+}
+
+export async function anonymizeContact(id: string, name: string): Promise<{ retention?: Retention }> {
+  const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
+    params: { path: { id } },
+    body: { name },
+  });
+  if (response.ok) return {};
+  const detail = error?.error;
+  if (detail && "closed_on" in detail && detail.closed_on && detail.allowed_on) {
+    return { retention: { closed_on: detail.closed_on, allowed_on: detail.allowed_on } };
+  }
+  throw new ApiError(response, error);
+}

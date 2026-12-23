@@ -58,4 +58,5 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.
 - In a removed deal, the erasure may delete text that speaks of the other person.
 - A contact removed with "Remover" cannot be anonymized through the screen (pending, `delivery/decisions.md`).
+- A name typed in the search of Clientes is in the address (`?busca=`), so it stays in the history of the browser after the person is anonymized or merged.
 - Backups keep the data until they expire.

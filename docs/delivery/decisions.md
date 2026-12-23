@@ -86,6 +86,22 @@ Taken by the developer of the task; all reversible, except for what was already 
 - **Open follow-ups of the anonymized person are removed;** the done ones stay without text.
 - **"Pode ser repetido" stays on the card after a merge,** until someone dismisses it.
 
+## 2026-12-23 — Phase 2, privacy screens (W7)
+
+All reversible. frontend-dev.
+
+- **Merging or anonymizing opens the next page as a new document,** and the other tabs of the same browser are told. On another device, the old data leaves the screen when the page asks the server again (on focus, for example).
+- **The confirmation of a merge says "cadastro atual" and "outro cadastro",** with name, WhatsApp, e-mail and number of deals, because two records of one person often have the same name and WhatsApp.
+- **The comparison shows "Primeiro contato em",** not the registration date, which the API does not return.
+- **Two RGs with the same ending look the same in the comparison:** the screen only has the masked numbers. The one that stays is never changed. If only the other one has the issuer, the comparison says "Completado com o outro cadastro", but the API brings it only when the numbers are really the same.
+- **Anonymizing reloads every tab of the browser that shows the person,** and what was being typed there is lost. A merge reloads only a tab on the page of the discarded record; the others refresh and keep the text. If that refresh fails, they show the old data until the next one.
+- **Different CPF or CNPJ already show in the comparison** that the merge will be refused; the API decides.
+- **While a merge or an erasure is being sent, the sheet does not close:** it can no longer be cancelled.
+- **The address of the exported file is dropped 40 seconds after the download starts,** because Safari may read it only after asking the person.
+- **Who leaves the page while a merge or an erasure is sent is told what happened,** without the name of the customer: done, refused with the reason, or, when the answer is lost, that it could not be confirmed and where to check. In that last case the other tabs are not told: if it was done and nobody tries again, they keep the old data until they read it again.
+- **A cancelled export may still count in the limit of the hour and in the audit,** if the request had already arrived.
+- **The highlight "Pode ser repetido" on the board card is still missing** (`screens/phase-2-board.md`); the open card has the notice.
+
 ## 2026-12-23 — Phase 2, closing screens (W4)
 
 All reversible. frontend-dev.

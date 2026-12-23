@@ -1,0 +1,392 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
+import { useRef, useState } from "react";
+import { ErrorState } from "@/components/shared/error-state";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { RadioField } from "@/components/shared/radio-field";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { searchContacts } from "@/features/customers/shared/api/contacts";
+import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
+import { ApiError } from "@/lib/api/client";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { mergeContacts, useComparison, type Compared, type Contact, type DealLink } from "../api/use-privacy";
+import { DealTabLink } from "./deal-tab-link";
+import { mergeRows, type MergeRow } from "./merge-rows";
+import { useFinalWrite } from "./use-final-write";
+
+const oppositeSides = "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir.";
+const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
+const countDeals = (deals: number) => (deals === 1 ? "1 negócio" : `${deals} negócios`);
+
+type Choice = { kept: Compared; discarded: Compared; keepsCurrent: boolean };
+
+export const MergeSheet: MergeSheetType = ({ contact, other, sheet }) => {
+  const busyRef = useRef(false);
+  return (
+    <FormSheet
+      title="Unir cadastros"
+      {...sheet}
+      onOpenChange={(open) => {
+        if (!busyRef.current) sheet.onOpenChange(open);
+      }}
+    >
+      <Steps contact={contact} other={other} busyRef={busyRef} />
+    </FormSheet>
+  );
+};
+
+function StepTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
+      {children}
+    </h3>
+  );
+}
+
+function Steps({ contact, other, busyRef }: { contact: Person; other?: Person; busyRef: React.RefObject<boolean> }) {
+  const [picked, setPicked] = useState(other);
+  const [choosing, setChoosing] = useState(!other);
+  const [keptId, setKeptId] = useState(contact.id);
+
+  if (choosing || !picked) {
+    return (
+      <PersonStep
+        contact={contact}
+        picked={picked}
+        onPick={(person) => {
+          if (person.id !== picked?.id) setKeptId(contact.id);
+          setPicked(person);
+          setChoosing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <ResultStep
+      contactId={contact.id}
+      otherId={picked.id}
+      keptId={keptId}
+      onKeep={setKeptId}
+      onBack={() => setChoosing(true)}
+      busyRef={busyRef}
+    />
+  );
+}
+
+function PersonStep({
+  contact,
+  picked,
+  onPick,
+}: {
+  contact: Person;
+  picked: Person | undefined;
+  onPick: (person: Person) => void;
+}) {
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [missing, setMissing] = useState(false);
+  return (
+    <form
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (picked) return onPick(picked);
+        setMissing(true);
+        searchRef.current?.focus();
+      }}
+    >
+      <StepTitle>Quem é a mesma pessoa?</StepTitle>
+      <p className="text-sm wrap-anywhere">Escolha o outro cadastro de {contact.name}.</p>
+      {picked && (
+        <p className="text-sm wrap-anywhere">
+          Escolhido: <span className="font-semibold">{picked.name}</span>
+        </p>
+      )}
+      <ContactSearch
+        ref={searchRef}
+        search={async (query, signal) => (await searchContacts(query, signal)).filter(({ id }) => id !== contact.id)}
+        onPick={onPick}
+        error={missing ? "Escolha o outro cadastro." : undefined}
+      />
+      <FormSheetFooter dirty={false} pending={false}>
+        Continuar
+      </FormSheetFooter>
+    </form>
+  );
+}
+
+type Failure = { text: string; deal?: DealLink };
+
+function ResultStep({
+  contactId,
+  otherId,
+  keptId,
+  onKeep,
+  onBack,
+  busyRef,
+}: {
+  contactId: string;
+  otherId: string;
+  keptId: string;
+  onKeep: (id: string) => void;
+  onBack: () => void;
+  busyRef: React.RefObject<boolean>;
+}) {
+  const queryClient = useQueryClient();
+  const query = useComparison(contactId, otherId);
+  const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
+  const landingRef = useRef<HTMLElement>(null);
+  const [failure, setFailure] = useState<Failure>();
+  const [asked, setAsked] = useState<Choice>();
+  const [asking, setAsking] = useState(false);
+  const [changes, setChanges] = useState(0);
+
+  const back = (
+    <Button
+      type="button"
+      variant="outline"
+      className="h-11 w-fit aria-disabled:opacity-50 md:h-9"
+      aria-disabled={pending}
+      onClick={() => {
+        if (!pending) onBack();
+      }}
+    >
+      Voltar
+    </Button>
+  );
+
+  if (isMissing(query.error) || query.data?.some(({ contact }) => contact.anonymized_on)) {
+    return (
+      <div className="space-y-6">
+        <StepTitle>Não encontramos um dos cadastros</StepTitle>
+        <p className="text-sm">Ele pode ter sido removido ou unido a outro cadastro.</p>
+        {back}
+      </div>
+    );
+  }
+  const [current, other] = query.data ?? [];
+  const keepsCurrent = keptId === contactId;
+  const choice: Choice | undefined =
+    current &&
+    other &&
+    (keepsCurrent ? { kept: current, discarded: other, keepsCurrent } : { kept: other, discarded: current, keepsCurrent });
+
+  function fail(next: Failure) {
+    landingRef.current = null;
+    setFailure(next);
+  }
+
+  function merge(kept: Contact, discarded: Contact) {
+    setFailure(undefined);
+    void run(
+      { id: discarded.id, reason: "merged" },
+      async () => {
+        const { oppositeIn } = await mergeContacts(kept, discarded);
+        if (oppositeIn) return { text: oppositeSides, show: () => fail({ text: oppositeSides, deal: oppositeIn }) };
+        return { path: `/clientes/${kept.id}`, notice: "Cadastros unidos." };
+      },
+      async (error) => {
+        if (error instanceof ApiError && error.status === 409) {
+          const { isError } = await query.refetch();
+          void queryClient.invalidateQueries({
+            queryKey: ["customers"],
+            predicate: ({ queryKey: [, area] }) => area !== "merge-comparison",
+          });
+          if (!isError) return fail({ text: "Um dos cadastros mudou. Confira o resultado de novo." });
+        }
+        fail({ text: failureText(error) });
+      },
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!choice || pending || query.isFetching) return;
+        const { submitter } = event.nativeEvent as SubmitEvent;
+        landingRef.current = submitter;
+        setAsked(choice);
+        setAsking(true);
+      }}
+    >
+      <StepTitle>Qual cadastro fica?</StepTitle>
+      {failure && (
+        <div
+          key={failure.text}
+          ref={(node) => {
+            if (!node || landingRef.current) return;
+            landingRef.current = node;
+            node.focus();
+          }}
+          tabIndex={-1}
+        >
+          <FormAlert>
+            <p>{failure.text}</p>
+            {failure.deal && <DealTabLink deal={failure.deal} />}
+          </FormAlert>
+        </div>
+      )}
+      {choice && current && other ? (
+        <>
+          <RadioField
+            legend="Cadastro que fica"
+            value={choice.kept.contact.id}
+            disabled={pending}
+            onValueChange={(id) => {
+              onKeep(id);
+              setChanges(changes + 1);
+            }}
+            options={[option(current, "Cadastro atual"), option(other, "Outro cadastro")]}
+          />
+          <section aria-label="Resultado" className="space-y-3 text-sm">
+            <p className="wrap-anywhere">
+              <Verdict {...choice} /> será descartado.
+            </p>
+            <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact)} />
+            <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+          </section>
+        </>
+      ) : query.isError ? (
+        <ErrorState
+          description="Não foi possível comparar os cadastros."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <LoadingRows rows={6} />
+      )}
+      <p role="status" className="sr-only">
+        {changes > 0 && <span key={changes}>Resultado atualizado.</span>}
+      </p>
+      {back}
+      {choice && (
+        <FormSheetFooter dirty={false} pending={pending} pendingLabel="Unindo…">
+          Unir cadastros
+        </FormSheetFooter>
+      )}
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            landingRef.current?.focus();
+          }}
+        >
+          {asked && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="wrap-anywhere">
+                  {asked.kept.contact.name === asked.discarded.contact.name
+                    ? "Unir os dois cadastros?"
+                    : `Unir ${asked.kept.contact.name} e ${asked.discarded.contact.name}?`}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="wrap-anywhere">
+                  <Verdict {...asked} detailed /> deixa de existir como cadastro separado. Não dá para desfazer.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="h-11 md:h-9">Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  className="h-11 md:h-9"
+                  onClick={() => merge(asked.kept.contact, asked.discarded.contact)}
+                >
+                  Unir cadastros
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </form>
+  );
+}
+
+function Verdict({ kept, discarded, keepsCurrent, detailed = false }: Choice & { detailed?: boolean }) {
+  const identity = ({ contact, deals }: Compared) => (
+    <>
+      <strong className="font-semibold">{contact.name}</strong>,{" "}
+      <span className="whitespace-nowrap">{formatInternationalPhone(contact.whatsapp)}</span>
+      {detailed && [contact.email, countDeals(deals)].filter(Boolean).map((detail) => `, ${detail}`)}
+    </>
+  );
+  return (
+    <>
+      Fica {keepsCurrent ? "o cadastro atual" : "o outro cadastro"}, de {identity(kept)}.{" "}
+      {keepsCurrent ? "O outro cadastro" : "O cadastro atual"}, de {identity(discarded)},
+    </>
+  );
+}
+
+function option({ contact, deals }: Compared, origin: string) {
+  const description = [
+    origin,
+    formatInternationalPhone(contact.whatsapp),
+    contact.email,
+    `Primeiro contato em ${formatDay(contact.first_contact_on)}`,
+    countDeals(deals),
+  ];
+  return { value: contact.id, label: contact.name, description: description.filter(Boolean).join(" · ") };
+}
+
+function Result({ rows }: { rows: MergeRow[] }) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  if (!wide) {
+    return (
+      <ul className="divide-y rounded-md border px-3">
+        {rows.map(({ label, value, outcome, isLost }) => (
+          <li key={label} className="space-y-1 py-3">
+            <p className="font-semibold">{label}</p>
+            <p className="whitespace-pre-wrap wrap-anywhere tabular-nums">{value}</p>
+            <p className={cn("whitespace-pre-wrap wrap-anywhere", !isLost && "text-muted-foreground")}>{outcome}</p>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Dado</TableHead>
+          <TableHead scope="col">Resultado</TableHead>
+          <TableHead scope="col">O que acontece</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map(({ label, value, outcome, isLost }) => (
+          <TableRow key={label}>
+            <TableHead scope="row" className="h-auto py-2 align-top whitespace-normal">
+              {label}
+            </TableHead>
+            <TableCell className="align-top whitespace-pre-wrap wrap-anywhere tabular-nums">{value}</TableCell>
+            <TableCell className={cn("align-top whitespace-pre-wrap wrap-anywhere", !isLost && "text-muted-foreground")}>
+              {outcome}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

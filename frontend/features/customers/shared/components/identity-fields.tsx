@@ -19,9 +19,10 @@ export function tooManyReveals(retryAfterSeconds?: number) {
   return `Você consultou muitos documentos. Tente de novo em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
 }
 
-export function useCanSeeDocuments() {
-  return useCurrentUser().data?.workspace?.permissions.includes("customer:document") ?? false;
-}
+const useCan = (permission: string) => useCurrentUser().data?.workspace?.permissions.includes(permission) ?? false;
+
+export const useCanSeeDocuments = () => useCan("customer:document");
+export const useCanManagePrivacy = () => useCan("customer:manage");
 
 function PersonalNumberField({
   name,

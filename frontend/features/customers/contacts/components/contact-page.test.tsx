@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
+import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
@@ -21,10 +22,12 @@ const broker = [...assistant, "customer:document"];
 let contact: components["schemas"]["ContactDto"];
 let changes: unknown[];
 
+const PrivacyActions: PrivacyActionsType = ({ mergeWith }) => <p>Privacidade {mergeWith?.name}</p>;
+
 const open = (permissions = broker) =>
   renderSignedIn(
     <>
-      <ContactPage id={bia.id} />
+      <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
       <Toaster />
     </>,
     permissions,
@@ -470,5 +473,64 @@ describe("deals, timeline and removal", () => {
     server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
     await remove();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/clientes"));
+  });
+});
+
+describe("privacy", () => {
+  const owner = [...broker, "customer:manage"];
+
+  it("is offered only to owner and admin", async () => {
+    const { unmount } = open();
+    await section("Dados e privacidade");
+    expect(screen.queryByText("Privacidade")).not.toBeInTheDocument();
+    unmount();
+    open(owner);
+    expect(await screen.findByText("Privacidade")).toBeInTheDocument();
+  });
+
+  it("goes from a CPF of another record straight to the merge, only for who can merge", async () => {
+    server.use(
+      http.patch("*/api/contacts/:id", () => refuse(422, "Este documento já está em outro cadastro.", "document")),
+      http.post("*/api/contacts/searches", () => list([summary("caio", "Caio Exemplo")])),
+    );
+    const { unmount } = open();
+    const typeTaken = async () => {
+      await section("Documentos pessoais");
+      await press("Alterar CPF");
+      const dialog = await screen.findByRole("dialog", { name: "Editar Documentos pessoais" });
+      await userEvent.type(within(dialog).getByLabelText("CPF"), "52998224725");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await within(dialog).findByRole("link", { name: /Caio Exemplo/ });
+    };
+    await typeTaken();
+    expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
+    unmount();
+    open(owner);
+    await typeTaken();
+    await press("Unir cadastros");
+    expect(await screen.findByText("Privacidade Caio Exemplo")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows only the date and the deals of an anonymized person", async () => {
+    contact = {
+      ...bia,
+      name: "Pessoa removida",
+      whatsapp: "",
+      email: null,
+      document: null,
+      notes: null,
+      anonymized_on: "2026-12-22",
+    };
+    const { client } = open(owner);
+    client.setQueryData(["customers", "timeline", "contact", bia.id], "texto antigo");
+    expect(await screen.findByRole("heading", { level: 1, name: "Pessoa removida" })).toBeInTheDocument();
+    expect(screen.getByText("Os dados foram apagados a pedido, em 22/12/2026.")).toBeInTheDocument();
+    expect(await within(await section("Negócios")).findByText("Nenhum negócio ainda.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Linha do tempo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Dados e privacidade" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Novo negócio" })).not.toBeInTheDocument();
+    expect(client.getQueryData(["customers", "timeline", "contact", bia.id])).toBeUndefined();
   });
 });

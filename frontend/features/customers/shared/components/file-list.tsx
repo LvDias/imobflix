@@ -22,9 +22,9 @@ export function FileList({
   ...row
 }: {
   files: CustomerFile[];
-  details: (file: CustomerFile) => React.ReactNode;
+  details?: (file: CustomerFile) => React.ReactNode;
   headingRef: React.RefObject<HTMLElement | null>;
-  onRemove: (id: string) => Promise<unknown>;
+  onRemove?: (id: string) => Promise<unknown>;
   onGone: () => Promise<unknown>;
 }) {
   if (files.length === 0) return <p className="text-sm text-muted-foreground">Nenhum arquivo.</p>;
@@ -32,7 +32,7 @@ export function FileList({
     <>
       <ul className="divide-y">
         {files.map((file) => (
-          <FileRow key={file.id} {...row} file={file} details={details(file)} />
+          <FileRow key={file.id} {...row} file={file} details={details?.(file)} />
         ))}
       </ul>
       <p className="text-sm text-muted-foreground">Cada abertura fica registrada na auditoria.</p>
@@ -50,7 +50,7 @@ function FileRow({
   file: CustomerFile;
   details: React.ReactNode;
   headingRef: React.RefObject<HTMLElement | null>;
-  onRemove: (id: string) => Promise<unknown>;
+  onRemove?: (id: string) => Promise<unknown>;
   onGone: () => Promise<unknown>;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
@@ -80,7 +80,7 @@ function FileRow({
 
   async function confirmRemoval() {
     const row = rowRef.current;
-    if (!row) return;
+    if (!row || !onRemove) return;
     landingRef.current = rowAfter(row) ?? headingRef.current;
     try {
       await onRemove(id);
@@ -115,18 +115,20 @@ function FileRow({
           {opening ? "Abrindo…" : "Abrir"}{" "}
           <span className="sr-only">{file_name} (nova aba)</span>
         </Button>
-        <ConfirmDialog
-          trigger={
-            <Button variant="outline" className="h-11 md:h-9">
-              Remover{" "}<span className="sr-only">{file_name}</span>
-            </Button>
-          }
-          title="Remover este arquivo?"
-          description="Ele será apagado de vez."
-          confirmLabel="Remover"
-          onConfirm={() => void confirmRemoval()}
-          headingRef={landingRef}
-        />
+        {onRemove && (
+          <ConfirmDialog
+            trigger={
+              <Button variant="outline" className="h-11 md:h-9">
+                Remover{" "}<span className="sr-only">{file_name}</span>
+              </Button>
+            }
+            title="Remover este arquivo?"
+            description="Ele será apagado de vez."
+            confirmLabel="Remover"
+            onConfirm={() => void confirmRemoval()}
+            headingRef={landingRef}
+          />
+        )}
       </div>
     </li>
   );
