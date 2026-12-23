@@ -45,8 +45,7 @@ async fn a_merged_and_anonymized_person_leaves_nothing_in_the_database_nor_in_th
     let (_, shown) = api("GET", &format!("/api/contacts/{kept}"), json!({})).await;
     assert_eq!(shown["data"]["name"], "Pessoa removida");
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
     let actions: Vec<String> = sqlx::query_scalar(
         "SELECT action FROM audit.records WHERE entity = 'contact' ORDER BY action",
     )

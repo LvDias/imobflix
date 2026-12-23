@@ -1,10 +1,5 @@
 use super::*;
 
-async fn dispatch(pool: &PgPool) {
-    let consumers = dispatcher::Consumers::new(pool);
-    while dispatcher::dispatch_once(pool, &consumers).await.unwrap() > 0 {}
-}
-
 fn repeated(event: &OutboxEvent) -> OutboxEvent {
     OutboxEvent::new(event.workspace_id, &event.event_type, event.payload.clone())
 }
@@ -69,7 +64,7 @@ async fn events_alone_create_confirm_and_cancel_a_commission_in_any_order(pool: 
         vec![early_closed, closed, again.clone(), free],
     ] {
         publish(&app, &events).await;
-        dispatch(&app).await;
+        dispatch_all(&app).await;
     }
 
     let listed = list(&router, &session, "to_review").await;
@@ -85,7 +80,7 @@ async fn events_alone_create_confirm_and_cancel_a_commission_in_any_order(pool: 
     let (status, confirmed) = call(&router, &session, "POST", &uri, body).await;
     assert_eq!(status, 200, "{confirmed}");
     publish(&app, &[repeated(&again), repeated(&reopened), reopened]).await;
-    dispatch(&app).await;
+    dispatch_all(&app).await;
 
     let closed = list(&router, &session, "closed").await;
     assert_eq!(closed["meta"]["total"], 1);
@@ -143,7 +138,7 @@ async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(poo
     let [mut foreign, _] = closing(other.workspace_id, 500_000);
     foreign.payload["deal_id"] = json!(deal_id);
     publish(&app, &[foreign]).await;
-    dispatch(&app).await;
+    dispatch_all(&app).await;
 
     let member_id: Uuid = sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(ana.user_id)

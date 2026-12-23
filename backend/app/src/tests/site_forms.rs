@@ -164,8 +164,7 @@ async fn a_visitor_becomes_a_card_and_nothing_personal_reaches_outbox_audit_or_l
         format!("{SITE}/pagina-secreta")
     );
 
-    let consumers = dispatcher::Consumers::new(&app);
-    while dispatcher::dispatch_once(&app, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&app).await;
     let channel: String =
         sqlx::query_scalar("SELECT DISTINCT channel FROM audit.records WHERE entity = 'lead'")
             .fetch_one(&pool)

@@ -23,6 +23,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
+- **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.
 - The other recommendations (3 to 7) and the order of the tasks.
 - **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side.
 
