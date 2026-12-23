@@ -573,3 +573,15 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - **Transactional email starts as a fake gateway plus Mailpit in Compose.** Maestro. No paid provider until Luan's GO, before the first deploy.
 - **CI on GitHub Actions, pull requests only**, running lint and tests. Maestro. Keeps private-repo minutes low.
 - **Repository made private** before the first push. Luan.
+
+### Debts and net worth screens (3W7), all reversible. frontend-dev.
+
+- The list of card debts always shows the current plan. With an extra in the simulator, a sentence says so, because the numbers of each debt are not those of the simulation.
+- An extra of zero, or an address with an invalid `extra`, is the same as no extra. When only one of the two plans ends, or the extra changes nothing, the result has its own sentence.
+- Without one of the two lists, the total of debts is not shown: a partial sum would read as the whole.
+- The button that records an installment says its number, "Registrar parcela 13". When someone else has just recorded it, the sheet moves to the next one, and the label is what tells a retry from a new payment. It never moves without that refusal.
+- "Desfazer última parcela" is in the sheet of the loan, also for a paid-off one, and gives way to a sentence while there are changes to save, as in Avisos.
+- The next due date of a new loan starts empty, not today: today would almost always be wrong.
+- A removed card stays selectable in the debt that already uses it, because the API accepts it.
+- The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
+- The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."

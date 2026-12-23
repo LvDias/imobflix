@@ -15,7 +15,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { removeBook, saveBook, useFinanceMembers } from "../api/books";
 import { bookSchema } from "../schemas/settings";
-import { RowsSkeleton } from "./rows";
+import { RowsSkeleton } from "../../shared/components/rows";
 import { TextField } from "../../shared/components/text-field";
 
 type FinanceMember = NonNullable<ReturnType<typeof useFinanceMembers>["data"]>[number];

@@ -6,12 +6,14 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { ExternalReference } from "../../shared/components/external-reference";
-import { WriteFailure } from "../../shared/components/record-form";
+import { isConflict, isStale, WriteFailure } from "../../shared/components/record-form";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { useRecordAction } from "../../shared/components/use-record-action";
 import { endCharge, setChargeActive, undoPayment, type Charge } from "../api/charges";
-import { shownDate } from "../schedule";
+import { shownDate } from "../../shared/periods";
 import { LastPayments } from "./last-payments";
-import { useChargeAction } from "./use-charge-action";
+
+type ChargeAction = { run: () => Promise<unknown>; done: string; onCard?: boolean };
 
 const wideButton = "h-11 w-full";
 
@@ -21,7 +23,8 @@ function endingText({ late_total }: Charge) {
 }
 
 export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?: () => void; onClose: () => void }) {
-  const { element, act, error, inInvoice, pending, reloadAndClose } = useChargeAction(onClose);
+  const { element, act, error, last, pending, reloadAndClose } = useRecordAction<ChargeAction>(onClose);
+  const inInvoice = error && isConflict(error) && !isStale(error) && last?.onCard;
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
   const ended = charge.status === "ended";

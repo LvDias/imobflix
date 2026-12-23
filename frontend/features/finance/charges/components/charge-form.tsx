@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm, useFormState, useWatch, type FieldPath, type UseFormReturn } from "react-hook-form";
+import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
@@ -12,18 +12,18 @@ import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
+import { optionsOf, SelectField } from "../../shared/components/select-field";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
-import { capitalize, monthName } from "../../shared/periods";
+import { capitalize, monthName, shownDate } from "../../shared/periods";
 import { billingDaySchema } from "../../shared/schemas/fields";
 import { registerCharge, updateCharge, useCharges, type Charge, type ChargeFields, type ChargeList } from "../api/charges";
-import { countLate, firstDueAfter, firstDueFrom, noticeFor, shownDate } from "../schedule";
+import { countLate, firstDueAfter, firstDueFrom, noticeFor } from "../schedule";
 import { chargeSchema, paymentMethods } from "../schemas/charge";
 import { SavedCharge } from "./saved-charge";
 
@@ -36,7 +36,6 @@ type Props = {
 };
 type Input = z.input<typeof chargeSchema>;
 type Form = UseFormReturn<Input, unknown, ChargeFields>;
-type Option = { value: string; label: string };
 
 const months = Array.from({ length: 12 }, (_, index) => ({
   value: String(index + 1),
@@ -46,7 +45,6 @@ const frequencyOptions = [
   { value: "monthly", label: "Mensal" },
   { value: "yearly", label: "Anual" },
 ];
-const optionsOf = (records: { id: string; name: string }[]) => records.map(({ id, name }) => ({ value: id, label: name }));
 
 export function ChargeForm(props: Props) {
   const block = { errorText: "Não foi possível carregar o formulário.", skeleton: <FormSkeleton /> };
@@ -234,43 +232,6 @@ function Fields({
       )}
       {charge && !isDirty && <SavedCharge charge={charge} onPay={onPay} onClose={onClose} />}
     </RecordForm>
-  );
-}
-
-function SelectField({
-  form,
-  name,
-  label,
-  help,
-  options,
-  emptyLabel = "Escolha",
-  onChange,
-}: {
-  form: Form;
-  name: FieldPath<Input>;
-  label: string;
-  help?: string;
-  options: Option[];
-  emptyLabel?: string;
-  onChange?: (value: string) => void;
-}) {
-  const { error } = form.getFieldState(name, form.formState);
-  return (
-    <FormField label={label} help={help} error={error?.message}>
-      {(control) => (
-        <NativeSelect
-          {...control}
-          {...form.register(name, { onChange: (event: { target: { value: string } }) => onChange?.(event.target.value) })}
-        >
-          <NativeSelectOption value="">{emptyLabel}</NativeSelectOption>
-          {options.map((option) => (
-            <NativeSelectOption key={option.value} value={option.value}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      )}
-    </FormField>
   );
 }
 

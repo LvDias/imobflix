@@ -14,6 +14,8 @@ const monthNames = Array.from({ length: 12 }, (_, index) =>
 export const monthName = (month: number) => monthNames[month - 1];
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+export const shownDate = (date: string) => date.split("-").reverse().join("/");
+
 export function currentPeriod(kind: PeriodKind): Period {
   const [year, month] = businessDate().split("-").map(Number);
   return { year, month, wholeYear: kind === "year" };

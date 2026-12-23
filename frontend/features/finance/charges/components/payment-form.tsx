@@ -12,7 +12,7 @@ import { MoneyField } from "@/components/shared/money-field";
 import { isConflict, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { payCharge, type Charge } from "../api/charges";
-import { shownDate } from "../schedule";
+import { shownDate } from "../../shared/periods";
 import { paymentSchema } from "../schemas/charge";
 import { LastPayments } from "./last-payments";
 

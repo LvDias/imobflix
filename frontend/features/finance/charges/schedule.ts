@@ -1,7 +1,5 @@
 export type Schedule = { month: number | null; due_day: number; notice_day: number };
 
-export const shownDate = (date: string) => date.split("-").reverse().join("/");
-
 function dateIn(year: number, monthIndex: number, day: number) {
   const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay))).toISOString().slice(0, 10);

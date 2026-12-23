@@ -4,7 +4,7 @@ import { formatMoney } from "@/components/shared/money";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { chargeStatuses } from "../../shared/statuses";
 import type { Charge } from "../api/charges";
-import { shownDate } from "../schedule";
+import { shownDate } from "../../shared/periods";
 
 const withoutResponsible: Status = { label: "Sem responsável", icon: CircleAlert, tone: "destructive" };
 const withoutNotice: Status = { label: "Sem aviso", icon: BellOff, tone: "muted" };

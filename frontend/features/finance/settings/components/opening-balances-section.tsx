@@ -21,7 +21,7 @@ import {
   type OpeningBalance,
 } from "../api/opening-balances";
 import { openingBalanceSchema } from "../schemas/settings";
-import { NewButton, Rows, RowsSkeleton } from "./rows";
+import { NewButton, Rows, RowsSkeleton } from "../../shared/components/rows";
 import { TextField } from "../../shared/components/text-field";
 
 const signOptions = [

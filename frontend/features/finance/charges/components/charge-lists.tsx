@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { Charge } from "../api/charges";
-import { shownDate } from "../schedule";
+import { shownDate } from "../../shared/periods";
 import { ChargeBadges, dueText, endedText, frequencies, isDeactivated, lateText } from "./charge-facts";
 
 type Show = (trigger: HTMLElement, next: { mode: "edit" | "pay"; charge: Charge }) => void;
