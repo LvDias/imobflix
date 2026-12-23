@@ -243,7 +243,7 @@ describe("invoice", () => {
       screen.getAllByRole(role).find((row) => within(row).queryByRole("button", { name }));
     expect(rowOf("Compra a")).toHaveTextContent(text);
     expect(rowOf("Compra a")).toHaveTextContent("2 de 12");
-    expect(screen.getByRole("button", { name: "Compra c" })).toHaveClass("line-through");
+    expect(within(screen.getByRole("button", { name: "Compra c" })).getByText("Compra c")).toHaveClass("line-through");
     expect(rowOf("Compra c")).toHaveTextContent("Cancelado");
   });
 

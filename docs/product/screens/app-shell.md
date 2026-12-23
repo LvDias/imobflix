@@ -35,7 +35,7 @@ The list lives in one array in `components/shared` and feeds both the sidebar an
 
 - Active item: link has `aria-current="page"`; matches when the path equals the route or starts with `route + "/"` (`/` matches only itself).
 - Sidebar: `bg-sidebar-accent text-sidebar-accent-foreground font-semibold` plus a 3 px left bar in `sidebar-primary`. Shape and weight carry the state, not color alone.
-- Bottom bar: icon and label in `text-primary`, label `font-semibold`, 3 px bar on top of the item. "Mais" is active when the current route is one of its items.
+- Bottom bar: icon and label in `text-primary`, the icon on a `bg-sidebar-accent` pill, label `font-semibold`, 3 px bar on top of the item. "Mais" is active when the current route is one of its items.
 - Hover (desktop): `bg-sidebar-accent`.
 
 ## Keyboard and screen readers

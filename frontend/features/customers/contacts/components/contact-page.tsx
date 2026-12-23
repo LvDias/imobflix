@@ -53,7 +53,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
         before={
           <Link
             href="/clientes"
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary hover:underline md:h-auto"
+            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
           >
             <ArrowLeft className="size-4" aria-hidden />
             Clientes

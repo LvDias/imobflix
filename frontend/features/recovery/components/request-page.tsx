@@ -84,7 +84,7 @@ function RequestForm({ onSent }: { onSent: (email: string) => void }) {
       </form>
       <Link
         href="/entrar"
-        className="inline-flex h-11 items-center rounded-md text-sm text-primary underline-offset-4 hover:underline"
+        className="inline-flex h-11 items-center rounded-md text-sm text-primary underline underline-offset-4"
       >
         Voltar para Entrar
       </Link>

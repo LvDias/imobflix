@@ -26,7 +26,7 @@ const schema = z.object({
 
 const subscribeNever = () => () => {};
 
-const linkClass = "text-primary underline-offset-4 hover:underline";
+const linkClass = "text-primary underline underline-offset-4";
 
 export function SignInPage() {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
