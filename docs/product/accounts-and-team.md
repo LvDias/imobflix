@@ -1,0 +1,433 @@
+# Accounts and team
+
+**Status: approved to build.** Luan gave the direct OK on 2026-12-23 to publish and merge this request and to change the recorded rules. `security-qa` approved the text of every task; the code of each one has its own review. The open questions at the end follow our recommendation until he answers, and the **[confirmar]** points wait for the legal review. Track: Full (auth, isolation, migrations, personal data).
+
+Agencies stay off (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. The deploy is his.
+
+Goal: a person opens an account as an individual broker or as an agency; the agency invites brokers; each broker works only on their own customers and deals; and when a broker leaves, each customer goes to whoever brought them, by a rule the broker accepted before joining.
+
+Sources: Luan's request of 2026-12-22 and his answers of that day and of 2026-12-23, relayed; brief sections 4, 5, 6 and 13; `decisions.md` (2026-12-23, "Agencies, team and new look"); `phase-1.md`, `phase-2.md`, `phase-3.md`.
+
+Marks used in the criteria: **[L]** Luan said it. **[R]** our recommendation, not seen or not confirmed by him. **[Qn]** follows the recommendation of question n at the end: assumed by Maestro, Luan may revisit. **[M]** decided by the Maestro, reversible: assumed by Maestro, Luan may revisit.
+
+## What Luan said
+
+1. Besides the individual broker, a person can create the account as an agency.
+2. An agency has a team, for now only of brokers. They enter by invitation from the owner or from someone with permission.
+3. Both kinds of account have the same features: customers with editable stages, referrals and properties.
+4. **Ownership follows the origin of the customer**, marked at registration.
+   - *Of the broker:* someone they brought, by their own contact or a referral to them. Leaves with the broker, with the history, to the individual account.
+   - *Of the agency:* someone it delivered, by ad, site, duty shift or distributed lead. Stays.
+5. Changing the origin needs both sides to accept.
+6. A deal in progress when the broker leaves stays in the agency until it closes or until a deadline, with the broker's commission recorded. If it does not close, a customer who was the broker's goes back to the broker. The deadline is configurable. **90 days is provisional: he has not confirmed the number.**
+7. Properties stay with the agency when the sales authorization is the agency's. What the broker captured as a captor follows the captor rule.
+8. The agency never sees what is in the individual account, only what the broker brings in.
+9. The invitation shows this rule, and the broker accepts it before joining.
+
+Luan's answers of 2026-12-23, relayed:
+
+10. CPF, RG, address and files of the customer **go with the broker**: whoever already had this information and loses it delays the procedure, which can harm the customer.
+11. The agency erases its copy in 30 days, keeping only what a closed deal requires.
+
+He left two points for this spec and `security-qa`: what the broker may take under the LGPD, and what to do when both sides already have the same customer.
+
+This replaces "Target user is the individual broker, not agencies" (`decisions.md`, Phase 1 GO).
+
+## What is only our recommendation
+
+- The broker sees only their own customers and deals; owner and admin see all. He received this recommendation and did not comment on it.
+- The agency needs a CNPJ; one person owns at most one individual account.
+- "In progress" means a deal in which the broker personally recorded a proposal or moved the card to Documentação, not every open card.
+- A closed deal stays in the agency as its record; the customer still leaves with the broker.
+- What "already had" means: the data and files that the broker recorded (criterion 76), not what a colleague or the agency added. Birth date, marital status and profession were not in the question; they follow the same rule by assumption.
+- When both sides have the same customer, each keeps its own record and never learns about the other.
+- Everything marked [R] below.
+
+## Words used below
+
+| Word | Meaning |
+|---|---|
+| Individual account, agency | `Workspace` of kind `individual` or `agency` |
+| Ownership | who keeps the customer: the agency or one broker of it, by the **membership** and not the login. Exists only in an agency. In code `ownership`, on screen "Quem trouxe", because "Origem" is already the marketing `source` of Phase 2 (Anúncio, Site...) |
+| Broker's customer, agency's customer | a contact with that ownership |
+| Full access, access through the deal | the two levels of what a broker sees of a customer: criterion 21 |
+| Agency side | the owner or any admin, except the broker concerned |
+| Departure | the end of a membership in an agency, by the broker or by the agency |
+| Hold fact | the record that a broker proposed or reached Documentação in a deal (criterion 42) |
+| Data fact | the record that a broker filled in a protected block of a customer, or sent a file (criterion 76) |
+| Held deal | a deal in progress at the departure (criterion 42), which stays until it closes, the agency releases it or the deadline passes |
+| Departure page | what the person sees about a departure. Belongs to the login, not to any account: works without an individual account |
+| Transferred original | the agency's record of a customer who left, hidden from every screen |
+
+## User stories
+
+1. As a person, I choose between an individual account and an agency when I create the account.
+2. As a broker who already has an account, I accept an agency's invitation without losing or showing mine.
+3. As someone with several accounts, I always know which one I am in, and I switch.
+4. As an agency owner, I invite brokers and choose who else can invite.
+5. As an invited broker, I read what happens to my customers if I leave, and accept it before joining.
+6. As a broker in an agency, I say whether I brought the customer or received them from the agency.
+7. As a broker or an agency, I ask to correct who brought a customer, and the other side answers.
+8. As a broker in an agency, I see my customers and deals, and nobody else's.
+9. As an owner or admin, I see all the customers and deals of the agency.
+10. As a broker who leaves, I find my customers in my individual account, and I know which deals stayed, why and until when.
+11. As an agency, I keep my customers, the closed deals and the held deals after a departure.
+
+## Scope
+
+- **`auth`:** kind of account, several memberships per person, active account of the session, rule text and its acceptance, departure.
+- **`customers`:** ownership, person in charge of a contact, change requests, visibility, transfer at the departure, held deals.
+- **`shared_kernel`:** permission `customer:read_all`.
+- **Frontend:** `/criar-conta` (choice of kind), account switcher in the app shell, `/convite` (rule), `/configuracoes/membros` (departure), customer form and record ("Quem trouxe", requests), board and agenda (visibility), the departure page.
+
+## What changes in approved criteria
+
+| Where | Today | Becomes |
+|---|---|---|
+| Phase 1, criterion 59 | Sign-in, password, 2FA, profile and contact changes are audited in the workspace of the person's membership | From T3.1 on, in a record of the person, seen only by them (criterion 14). The sign-ins of an assistant leave the audit of the broker they work for |
+| Phase 1, criterion 45 | "Each person belongs to one workspace; someone who already has one is told so only when accepting." | A person may belong to several workspaces, once in each. The first half stays: the inviter never learns whether the e-mail has an account, **nor whether the person has other workspaces** (criterion 8). |
+| Phase 1, criterion 41 | Repeating the creation returns the workspace the person owns | Returns the one of the same kind and document; a second individual account is 409; an agency is another workspace (criterion 4) |
+| Phase 1, criteria 27, 29, 39 | The workspace comes from the only membership | It comes from the active account of the session (criteria 9 to 13) |
+| Phase 1, out of scope | "one person in several workspaces" | In scope |
+| Phase 2, criterion 75 | Everyone with `customer:read` sees all the deals | True in an individual account. In an agency, only with `customer:read_all` (criteria 21 to 28) |
+| Phase 2, criterion 4 | A CPF or CNPJ belongs to one contact per workspace | In an agency, one contact per broker who brought them and, among the agency's, per person in charge (criterion 29) |
+| Phase 2, criteria 5, 11, 63 | Matches, merge and site form look at the whole workspace | They respect ownership and visibility (criteria 27, 30, 31) |
+| Phase 2, criterion 50 | Any active member can be in charge of a follow-up | In an agency, only who can see that customer (criterion 69) |
+| Phase 2, criteria 70 and 71 | Export and anonymize act on one contact | Same, with limits, notices to the broker and requests that reach the other side (criteria 71 to 73) |
+| Phase 2, criterion 35 | A member who leaves stays only in the history | Also triggers the departure of an agency (criteria 37 to 52) |
+
+### The index `members_user_key`
+
+`auth.members` has `UNIQUE (user_id) WHERE deleted_at IS NULL`, which is what enforces one workspace per person. It becomes `UNIQUE (workspace_id, user_id) WHERE deleted_at IS NULL`.
+
+**The index cannot go first.** With it, the only membership of a person says which workspace a request is about. Without it, that has to come from the active account. Every use, all in `backend/crates/auth/src`:
+
+| Use | What it must do instead |
+|---|---|
+| `infra/http/protection.rs` | read session, active account and membership in one query |
+| `application/session_audit.rs`, `usecases/password/mod.rs`, `usecases/two_factor/mod.rs` | T1: the only membership, as today; before T4: the record of the person (criterion 14) |
+| `usecases/mod.rs` (`require_manager`) | use the membership of the active account; otherwise managers get 403 now and then |
+| `usecases/workspace/register.rs` | look for an owned account of the same kind (criterion 4) |
+| `usecases/invitation/accept.rs` | check membership in the inviting workspace only |
+| `usecases/session/get_current_user.rs` | return the active account and the list of accounts |
+| `infra/database/postgres_profile_repository.rs`, the join with the owner membership | use only the individual account, so that an agency's CNPJ is never shown as the person's own document |
+
+## Acceptance criteria
+
+### Kinds of account
+
+1. `/criar-conta` asks "Corretor individual" or "Imobiliária", with nothing preselected. [L; no preselection R]
+2. An agency requires a CNPJ; an individual account accepts CPF or CNPJ, as today. The rules and test cases of Phase 1, criterion 40, apply. [Q3]
+3. The kind does not change after creation. [Q4]
+4. A person owns at most one individual account, **guaranteed by the database**, also under two simultaneous creations, one with CPF and one with CNPJ. `auth.members` gets the kind of its workspace, with the constant default `individual`; a foreign key on `(workspace_id, kind)`, which needs `UNIQUE (id, kind)` in `auth.workspaces`; and `UNIQUE (user_id) WHERE role = 'owner' AND kind = 'individual' AND deleted_at IS NULL`, created before `members_user_key` goes. Repeating a creation with the same kind and document returns the existing workspace. Asking for a second individual account with another document is 409, creates nothing and does not say whether that document is in use. Whoever is already a member of an account gets the same answer, whether the CPF or CNPJ is free or already used (assumed by Maestro, Luan may revisit). The holder's document stays unique across all workspaces, with the same message as today. Tests: each violated index gives its own answer; the losing creation leaves no workspace without an owner. [R]
+5. Both kinds have the same modules and funnel. No feature is hidden because of the kind, except the team rules of this spec. [L]
+6. In an agency, owner and admin invite, only as Corretor or Administrador; a broker cannot invite (403). Individual accounts keep inviting as today; there, an invitation says that everyone with access to customers sees all of them and that no departure rule exists. [L: only brokers for now, and who invites; Administrador is how "someone with permission" exists, R]
+7. Merged into 6.
+
+### Several accounts for one person
+
+8. A person may belong to any number of agencies and to their own individual account, once in each, also under two simultaneous acceptances. Neither the agency's screens nor its API ever tell that a member has another account: not in members, invitations, audit, errors, e-mails or the departure. [L: the agency never sees the individual account; the rest R]
+9. The active account is kept on the server, only in `auth.sessions`. It never goes into the refresh token or the access token, and token rotation does not change. Every request checks that the person is still a member of it. [R]
+10. With one membership and nothing recorded, that account becomes the active one and is **recorded in the session on that first use**, so today's sessions keep working. With several and nothing recorded, as after a new sign-in, business routes return 403 with code `workspace_choice_required`, and the screen asks. [R]
+11. The recorded account is not cleared when its membership ends: the next request returns that same 403, even when only one other account is left. The system never moves a person to another account by itself. Accepting an invitation or creating an account keeps the current one active and offers "Ir para {conta}"; it becomes active alone only when the person had none. [R]
+12. Switching is an explicit action and holds for every tab of that session; other devices keep theirs. It runs under the same exclusive lock as sign-in and sign-out and warns the other tabs, which do what is described in "Stopped page". Every business request carries the account the page was opened with, in the header `X-Workspace-Id`, used **only to compare**; it never chooses the account. The value is set once, when the request is created, and a repetition after a 401 sends the same one. [R]
+
+| Header | Answer |
+|---|---|
+| Equal to the active account | goes on |
+| Different, empty or invalid | 409 `workspace_changed`: nothing is read or written |
+| Missing, in a write from the browser with an active account | 422 `page_outdated`: nothing is written. The page shows "Atualize a página para continuar." and keeps what was typed, so that it can be copied |
+| Missing, in a read | goes on |
+
+   With no account chosen, the 403 of criterion 10 comes first.
+
+   Neither refusal is repeated by itself, nor with the new account. Backend and screens go out in the same delivery (T1 and T1.1), before T4 and before any change to `members_user_key`.
+
+   **Stopped page.** When a tab gets the warning, or missed it and gets the 409, it reads `/api/me` first. If the person is no longer a member of the account on the page, or the read fails, it drops everything. If they still are, the page stops behind a fixed banner with a button to reload: it reads and sends nothing more, and serves only to copy what was typed (accepted by `security-qa`; assumed by Maestro, Luan may revisit).
+
+   - It cancels requests, retries and automatic refresh, clears the query cache, hides revealed CPF and RG, closes previews and revokes their addresses.
+   - Fields become read-only, so that the text can still be selected. What was typed is neither stored in the browser nor sent later.
+   - When the person comes back to the tab, it checks `/api/me` again and drops everything on the same two conditions.
+   - It always drops everything when the person signs out, when another person signs in, or when the answer is 403 because the account was lost.
+   - The banner names the account of the page and says to check there before typing again, because a request already sent may have been saved.
+
+   Tests: header equal, different, missing in a write and missing in a read; a switch between the check and the write; a switch between a 401 and its repetition; a half-filled form in a tab opened before the deploy; the 409 with the person still a member, no longer a member, and with `/api/me` failing; a stopped page whose person leaves the account and comes back to the tab.
+13. The app shell always shows the name and kind of the active account, and offers the switcher only to who has more than one. [R]
+14. Permissions, finance access, limits per workspace and business audit come from the active account. The broker profile, password, 2FA, contact data and sessions belong to the person. **Events of the person never enter the audit of an agency**, because even their absence would show who has an individual account: sign-in, second step, sign-out, sessions, password change and recovery, 2FA, e-mail and phone, profile, bank and Pix. In two steps: [R]
+
+   - **T1 changes no destination.** Each person still has one membership and no agency exists, so events stay where they are recorded today, including the sign-ins of an assistant.
+   - **Before T4,** they go to a record of the person: who, event, session, channel and date, without values. Only that person reads it, in Configurações → Segurança. It also covers events with no active account. The cleanup of sessions does not touch it. **[confirmar]** how long to keep it (Marco Civil, art. 15).
+
+   Tests: in T1, the audit of an assistant's sign-in is the same as before. After the second step, every event runs for an admin with an individual account and one without: nothing in the agency, the same rows in each person's record, 404 for anyone else, and turning 2FA off is still there after the cleanup.
+
+### Invitation and rule
+
+15. Before the accept button, `/convite` shows: who keeps each customer; that owner and admins see what the broker registers in the agency; that they never see the individual account; which deals are held, including the 30 days of criterion 42, and the deadline in days; which customer data goes along and which does not (criterion 39); that customers who arrive in the individual account are seen by everyone with access to customers there, and their CPF, RG and files by its owner, admins and brokers; and that a change of origin needs both sides. [L; visibility, data and team notices R]
+16. Joining an agency requires ticking an unticked checkbox. Without it, or with a text version or deadline that is no longer the current one, the answer is 422 and nobody joins. [L; versions R]
+17. The membership stores the text version, the deadline shown and the time of acceptance. The broker can read what they accepted, at any time, including after leaving. [R]
+18. The deadline is a number of whole days per agency, changed only by the owner, from 1 to 180, starting at **90 (provisional)**. A departure uses the number **that broker accepted**. A new number applies to new invitations, and to a current member only after they accept it. [L: configurable, 90 provisional; the rest R, Q2] The API gets `UPDATE` on that column only.
+19. An admin joins under the same rule. The owner accepts nothing and has no departure: transferring an agency is out of scope. [R]
+
+### Who brought the customer
+
+20. In an agency, whoever registers a customer says who brought them, on the form and in quick creation. For a broker there are two choices, "Eu trouxe" and "A imobiliária entregou", with nothing preselected; without a choice, 422 on `ownership`. An owner or admin may choose the agency or themselves, never another broker. Customers from a site form are always the agency's. [L: marked at registration; the rest R] Owner and admin have a review list of recent "Eu trouxe" registrations, marked when the agency already had an **older** customer of its own with the same CPF or WhatsApp. The mark is calculated again whenever either of them changes, and those not reviewed are shown to owner and admin before they confirm a departure, without blocking it. The broker never sees that mark. A test registers with another number and adds the CPF later. [R]
+
+   In an individual account the field does not exist, on screen or in the API.
+
+### What each one sees in an agency
+
+21. Without `customer:read_all`, a broker sees a customer at one of two levels. [R]
+
+| Level | Who | What |
+|---|---|---|
+| Full | who brought them, or the person in charge of the customer | the whole record, within criterion 22 and the role's permissions |
+| Through the deal | who is only in charge of a deal the customer takes part in | name, WhatsApp, role, and what belongs to that deal |
+
+   Through the deal, the customer appears only inside that deal and by name on the board. They are absent from the customer list, searches (by name, WhatsApp, e-mail or document), matches, birthdays and filters by data of the record, which would confirm a guessed CPF or give the birth date. The API returns no CPF, RG, birth date, address, marital status, profession, e-mail, notes, files that are not of that deal or history of the contact, and refuses to reveal, edit, export or remove the customer. The detail of a deal, which today returns the address of its participants, follows this too. What is missing to close appears only as "Falta dado do cliente. Fale com quem o atende.", and the closing works once it is complete.
+22. A broker without `customer:read_all` sees a deal only when among its people in charge. The record of a customer shows only those deals, and its timeline, files and follow-ups leave out what belongs to the others. Adding a customer to a deal requires full access to them. [R]
+23. An agency's customer has at most one person in charge, set by owner or admin. Whoever registers a customer starts as that person. Handing the customer to another broker does not change who brought them. Giving someone a deal does not make them the person in charge of the customer; the screen offers both. [R]
+24. What the broker cannot see behaves as nonexistent: 404 by id; absent from lists, board, search, matches, agenda, birthdays, Início and stopped deals; refused with 422 inside a body. **Counts too:** cards per column, totals of lists and the use of labels count only what the person sees. [R] A neighbouring card that is hidden gets the same 422 as one that does not exist.
+25. A broker adding a colleague to a deal gives them access **through the deal** (criterion 21), and nothing else. Leaving the deal ends it on the next request. The last person in charge cannot remove themselves from a deal of their own customer. [R]
+26. Stages, labels and site forms are of the whole agency. Renaming or removing a label requires `customer:read_all`, because it changes cards the broker cannot see. The order of the board stays shared; a card goes right after the visible one above it, as in Phase 2, criterion 28. [R]
+27. Nothing reveals a hidden customer: the 422 of a repeated CPF, possible matches, "Pode ser repetido", the 409 of removals, a 500, or work done only when the record exists. A test compares registering a CPF that a colleague has with one that nobody has: same status and body, ignoring ids and times. [R]
+28. A test covers each role against the new permission, in both kinds of account:
+
+| Permission | owner | admin | broker | assistant | finance |
+|---|---|---|---|---|---|
+| `customer:read_all`, individual account | yes | yes | yes | yes | no |
+| `customer:read_all`, agency | yes | yes | no | not offered | not offered |
+
+   The other permissions do not change. Existing individual accounts behave exactly as before, including those that already have members with the role Corretor. [R]
+
+### The same customer on both sides
+
+Initial proposal, for `security-qa` to review. "Each one keeps their own record, without seeing the other's."
+
+29. In an agency, the same CPF or CNPJ may exist once for each broker who brought the customer and, among the agency's customers, once for each person in charge. Otherwise a broker who types a customer "A imobiliária entregou" would learn from the 422 that a colleague already has them. In an individual account it stays unique, as today. Three separate partial unique indexes, all without removed and transferred records: [Q6]
+
+| Records | Unique by |
+|---|---|
+| without ownership (individual accounts, and every row that exists today) | workspace, document |
+| brought by a broker | workspace, membership of that broker, document |
+| of the agency, **with** a person in charge | workspace, person in charge, document |
+
+   - An agency's customer without a person in charge is in no index, so a departure never collides. Two of them may repeat; criterion 30 shows it.
+   - Handing a customer to a broker who already is in charge of the same document: 409 to owner or admin, with the way to merge.
+   - Accepting a change of who brought: checked when asked and again when accepted, under lock. If the broker concerned already has that document on the destination side, 409. That broker has full access to both records, so nothing is revealed.
+   - A violation of any of the three is the same 422 on `document`. A test proves it for each index and under simultaneous requests: an unmapped name would answer 500.
+30. Owner and admin, who see both records, get a "Cadastro repetido" notice with who brought each one. A broker gets no notice, not even that the other exists. Merging is allowed only between records of the same owner, checked under the same lock as a change request; otherwise 409 asks to change the origin first. [R]
+31. A site lead joins only a customer of the agency with that WhatsApp. If only a broker has them, the agency gets its own new record, and the broker's does not change. [R]
+32. Between an agency and an individual account there is no search, match or notice in either direction, not even for the person who belongs to both. [L]
+
+### Changing who brought
+
+33. The broker who owns, or wants to own, the customer and the agency side can each ask for the change, with an optional reason. Nothing changes until the other side accepts. [L]
+34. Nobody answers their own request, also when an admin is the broker concerned: another admin or the owner answers. There is one open request per customer, and two simultaneous answers have one winner (409 for the other). [R]
+35. A request can be accepted, refused or cancelled by who asked. It has no automatic answer: silence is not acceptance. Request and answer enter the customer's history and the audit. [L: both accept; the rest R]
+36. The agency side cannot get around the rule. For a broker's customer:
+
+   - **Refused (409)** to anyone but that broker: removing the customer or one of their deals, and merging with another owner's.
+   - **Refused (409) to everyone but that broker, colleagues included:** emptying a protected block, or removing a file, that has a data fact of theirs (criterion 76). Otherwise the agency could strip the customer just before the departure. When the person concerned asks, or the file is of someone else, owner or admin uses the procedure of the anonymization below for that item alone, with the same terms **[confirmar]**.
+   - **Refused (409) to the agency side:** a merge that would discard a block with a fact of that broker, or replace it with one without. Only the broker can do that merge.
+   - **Refused (409) to both sides:** any change of participants, roles or order that makes the main customer of a deal someone of another owner, because the deal follows that customer. The origin has to change first.
+   - **Allowed, in the history with who did it, and told to the broker** on screen and in at most one e-mail per day without customer names: editing, moving, marking Perdido, taking the broker out of the deal. A replaced WhatsApp or e-mail stays in the history, visible to that broker, until an anonymization erases it.
+   - **Anonymizing** at the request of the person concerned stays with owner and admin, but not at once: it asks for the reason and the current password, and the broker has 5 days to contest. Without a contest it is applied. A contest does not block the broker. The agency has 10 days to attach the written request of the person concerned or cancel. With the request attached, it is applied. Without it, the request falls, stays in the history, and a new one for the same customer is only accepted with the document already attached. The agency sees the term and gets a notice before it ends. **[confirmar]** the procedure, the document and the terms. [R, Q11]
+
+   Tests: each action by owner, admin, the broker and a colleague; adding a first buyer of another owner to a deal that had only a seller; an anonymization on day 5 and day 6, with and without a contest; after a contest, day 10 and day 11, with and without the written request, with the broker still working on the customer; a repeated request for the same customer, without the document (refused) and with it.
+
+### Departure
+
+37. A broker can leave by themselves, and owner or admin can remove them. It cannot be undone, so it asks for the current password and, with 2FA on, a code. Before confirming, both see how many customers and deals leave, stay and are held; the broker sees which ones, the reason of each hold, and that everyone with access to customers in their individual account will see who arrives. **For each customer, the broker also sees exactly what goes and what stays:** the names of the fields and the files, never the values, and for what stays the reason: "Preenchido pela imobiliária" or "Faz parte de um negócio fechado". A field the agency side changed shows the date. Of what stays, only what the broker could already see at that moment is listed, with no count of the rest; the names of the files leave the departure page when the customer arrives. Tests: this list against what arrives; a file of a colleague's deal is neither listed nor counted. It also lists what criterion 43 allows to contest. A broker who was removed gets this on the departure page and by e-mail, without customer names. [L: the rule; the rest R]
+38. Access to the agency ends on the next request, as in Phase 1, criterion 27. In the same transaction the departure **ends every assignment of that membership**: person in charge of customers, of deals and of follow-ups; the history keeps the name. In that transaction, too, each customer who goes is marked as **leaving**: they disappear from the agency, every write on them is refused, and the list of what goes (fields and ids of files) is recorded. The transfer follows that list. A held customer freezes the same way when the hold ends. Tests: a write, a file being sent and an export at the same instant as the departure. The transfer runs afterwards: the agency's screen neither waits for it nor shows its result or errors. The person's login and individual account are not touched. Whoever is invited again starts from zero, with a new membership and a new acceptance: they see nothing of before. Deals still held follow the old departure, with its deadline, and give access only if the agency puts the person in charge of them, through the deal. A test leaves, returns, and gets 404 for every old customer and deal. At the departure, every open request for anonymization becomes a request of criterion 72, with 10 new days, and appears on the departure page. The transfer does not wait for it. A test asks for the anonymization and removes the broker on the same day: nothing is applied on the sixth day. [L: the end of access; the rest R]
+39. **The broker's customers** leave for their individual account, with the deals that are not held or closed, and disappear from the agency, for owner and admin too, except as in criteria 42 and 45. **CPF, CNPJ, RG, address and files go too, when the broker recorded them** (criterion 76); birth date, marital status and profession follow the same rule, by assumption. What only a colleague or the agency recorded stays. The table "What the broker may take" says it field by field, and a test covers every column of the tables involved: one that is not in the table fails. [L: they leave with the history, CPF, RG, address and files (relayed, 2026-12-23); the limit to what the broker recorded R, Q9]
+40. **The agency's customers** stay, with everything. Their deals and follow-ups with nobody left appear under "Sem responsável". Nothing of them goes to the broker, not even a name; of a held deal, only what criterion 48 shows. [L]
+41. A deal follows its main customer (first `buyer`, or first `seller` when nobody buys). In a deal with people of both owners, only the broker's customers go; the others are left out of the copy, without a name, an id or a count, including in the history of participants. The free texts of such a deal do not go, because they may name who was left out. Of its files, only those that name the broker's customer and are identity, CPF, proof of address, proof of income or marital status go. These can mention a spouse who was left out: the screen warns the broker **[confirmar]**. In any deal, the contract, file or link, always stays. [R]
+42. **Held deals.** What holds a deal is a **hold fact**, recorded apart when that broker personally records a proposal in it, or creates it in, moves it to or reopens it into Documentação. It keeps deal, membership, reason and the time of recording, never the date typed. [L: held deals; what counts M; the 30 days R; Q1]
+
+   - **Nobody else creates it and no edit rewrites it.** An admin turning the broker's call into a proposal creates nothing. The broker turning a note into a proposal creates one, with today's date.
+   - It ends when the broker removes or changes the proposal, takes the card out of Documentação, marks the deal Perdido or removes it; but if that was **in the 30 days before the departure, it still counts**. The agency may then reopen or bring back that deal until the deadline.
+   - It ends at once when the agency side takes the card out of Documentação or releases the deal. Editing or removing the broker's proposal does not change it.
+   - Perdido marked by anyone other than the broker ends the fact at once. A colleague who marks Perdido or takes the card out of Documentação counts as the agency side, also in the list of criterion 43.
+   - A deal with a fact that counts stays in the agency, which chooses who continues it. The broker's customer in it stays too, for that deal only, until it ends.
+
+   Tests: call edited into proposal by an admin; proposal edited into note by the broker 29 and 31 days before; creation and reopening in Documentação; Perdido and removal by the broker 29 and 31 days before; a proposal typed with a past date; Perdido marked by an admin a year before, by an admin the day before and by a colleague in charge of the same deal; the card taken out of Documentação by that colleague: none of them holds.
+43. At the departure, the agency records the broker's commission for each deal in progress, of either owner: an amount, or a percentage of the fee. The broker accepts it or marks "Não concordo", and neither answer blocks the departure. A deal without it shows "Comissão não combinada" to both. The system records and never moves money. [L: the commission is recorded; how, Q7] The departure page also lists the broker's deals that the agency side marked Perdido, or took out of Documentação, in the last 30 days. The broker can contest each one and ask for a commission, which the agency accepts or refuses; the answer is recorded. Tests: a deal marked Perdido 29 and 31 days before; one marked Perdido, and one taken out of Documentação, by a colleague. [R]
+44. The deadline counts calendar days in `America/Sao_Paulo` from the day of the departure. On day 90 the deal can still be closed; on day 91 it cannot. Nobody can extend it alone. Test cases: 1, 90 and 180 days, across the turn of the year. [R]
+45. **If it closes in time,** the agency keeps the closed deal and `deal.closed` is published once, as today. The customer then goes to the broker as in criterion 39, and the agency keeps only the data of the closed deal, visible to owner and admin and usable for nothing else. The same holds for deals closed before the departure. The broker keeps, in the history, the property and the close date. Of the files of a closed deal, a copy goes only of those the broker sent that name their customer and are of the kinds in criterion 41; the rest stays, also a file with no customer named. [Q5]
+46. **If it is lost after the departure, released by the agency, or the deadline passes,** the customer who was the broker's goes to the broker with that deal, as in criterion 39. An agency's customer stays, and so does the deal. A customer with two held deals goes when the last one ends. [L; the release R]
+47. Closing and the deadline at the same instant have one result. A held deal that closed in time and is reopened after the deadline stays in the agency, and nothing is transferred again. [R]
+48. Until the end, the departure page shows each held deal with the customer's first name and last initial (for an agency's customer, only the property), reason of the hold, state (in progress, closed, returned), deadline and recorded commission. It does not show stage changes, notes, sale value or who continued it. The broker can contest a hold; the agency side releases it or keeps it, the answer is recorded, and the deadline runs all the same. [R] The page belongs to the person and has no active account, so it is outside the header of criterion 12: every route takes the person from the session, and a test proves 404 for anyone else, including the agency's owner.
+49. The transfer copies to the individual account and then marks the original in a column of its own, **not** `deleted_at`: the file cleanup deletes what has no live row, and would erase the files, including those of closed deals. It erases nothing by itself. Each customer goes whole or not at all, except for a file already missing at the origin (criterion 50); repeating after a failure duplicates nothing. A test interrupts it at every step and runs the cleanup after each. [R]
+50. On arrival: a stage with the same name is used, otherwise Novo; labels are matched by name and created up to the limit; the broker becomes the person in charge. The legal basis is **never copied**: a consent was given to the agency. The customer arrives as "Procedimentos para contrato", with a notice to review it **[confirmar]**. The RG is decrypted and encrypted again for the new record, because its encryption is tied to the id of the contact; the plain number never reaches a log, an event or an error. Each file is **copied** to a new key of the destination, never shared, because each account erases its own. All files are copied before the record is written, each with a hash calculated when the origin is read and checked at the destination, since the table keeps only the size. A passing failure is tried again. A file that no longer exists at the origin does not hold the customer: they go without it, the broker sees "Arquivo não encontrado: {nome}", and the operation of Imobflix is alerted; nothing in the agency changes. Leftovers of a failure are removed by the usual cleanup, which erases an unused file 12 hours after the time in its key, so a retry after that copies again with new keys. Tests: the RG opens in the new record and the old ciphertext does not; erasing either copy leaves the other; a failure in the middle of the files, and a retry 13 hours later; a file missing at the origin. No arrival publishes `deal.closed` or counts as a new lead. [R]
+51. If the individual account already has a customer with that WhatsApp or e-mail, the one who arrives enters separately, marked "Pode ser repetido", and the broker decides whether to merge. Nothing is joined by itself. The agency is told nothing in any case, not even an error or a delay. [R]
+
+   **A CPF or CNPJ that the individual account already has** cannot repeat there. The customer arrives with everything else and that field empty, with the notice "Este CPF já está no cadastro de {nome}, na sua conta." and the way to merge. Nothing is lost, because the number is the same. The notice names the other record only to who has `customer:document`; others see only "Pode ser repetido". The check and the write are in one transaction: if someone registers that CPF at the same instant, the transfer tries again with the field empty, and never fails for it. The collision enters neither the agency's audit nor its screens, counts or erasure date. Tests: collision with a live record; a removed or merged one does not hold the number, so the customer arrives **with** it; two arrivals with the same CPF; registration at the same instant; the agency's answers and audit equal with and without a collision.
+52. If the person owns no individual account, the customers wait, out of reach of the agency, until they create one, which is free. What waits, now with CPF, RG and files, is a copy of its own, with CPF, CNPJ and RG encrypted for it, and files in a folder of its own, outside the agency's, which neither the cleanup nor the erasure of the agency reaches; leftovers there have their own cleanup. Nobody opens it, not even the broker, until it arrives. On arrival it is erased in the same transaction, and its files right after. The agency only sees "Entregue ao corretor", the same text and at the same moment as in the normal case. Documents cannot wait without a term, so T6 is not turned on before Q8 is answered. Until then nothing expires. Pending change requests are cancelled and the marked ownership is the one that counts. Open requests for anonymization follow criterion 38. A test does it with a person without an individual account. [Q8]
+
+### Isolation
+
+Postgres tests, over every route and entity of `auth` and `customers`:
+
+53. **Between workspaces:** the tests of Phase 1 (57) and Phase 2 (73) pass unchanged, and run again with a user who belongs to both workspaces: with A active, nothing of B is listed, read, changed, referred to in a body or revealed, although the person is a member of B.
+54. **Agency against individual account:** the owner and an admin of the agency reach nothing of a member's individual account, before, during and after the membership. The inverse holds after the departure.
+55. **Between brokers of one agency:** for every route, broker X gets the same answer for a record of broker Y as for an id that does not exist. The test lists the routes from the OpenAPI file, so a new route without a case fails.
+56. **During the departure:** the transfer is the only code that writes in a workspace other than the active one: one module, documented in `multi-tenancy.md` as the single exception. Origin and person come from the membership that ended; the destination is the individual account that person **owns**, never one where they are only a member, and never comes from a request. A test proves that only what criterion 39 allows arrives, and that signed URLs of the agency stop being issued to the broker. Each account gets its own audit record; neither names the other. The one of the arrival uses the channel `system` and the nil actor (`Uuid::nil`), without the user or the name of who removed the broker. [R]
+
+### Migration of what exists
+
+57. **Separate deliveries, only forward**. First, the code that uses the active account, with `members_user_key` still in place; only then, in another deploy, the migration that replaces the index. Every delivery from T2 on has a migration, so the previous version does not start after it; code from before T3 would also show every customer to every broker. Each one requires a backup immediately before it, and problems are fixed with a new version. If a backup must be restored anyway, `docs/ops` has the script: save, from the current database, the ids of memberships ended, departures, acceptances, erasure requests and anonymizations since the backup; restore with the site closed; apply them again; **end every session**, because the backup revives old sessions and passwords, and ask who changed the password since then to reset it; check; only then open. If the current database is lost, the site stays closed until Luan decides, because the backup brings removed members back. The script is rehearsed once with invented data. [R]
+58. Before the index is replaced, every use in the table of "The index `members_user_key`" is changed, and no code resolves a workspace from the user alone. A test drops the index in its own database, creates a person with three memberships and runs the whole flow; with the index in place it could not be written. [R]
+59. The migrations only add columns, tables, constraints and indexes, and drop two unique indexes: `members_user_key` and `contacts_document_unique`. They contain no `DELETE`, no `UPDATE` of existing rows, no `DROP` of a table or column. The kind, in `workspaces` and `members`, has the constant default `individual`, so every existing account reads as individual; the other new columns are empty for existing rows. Replacements are created before the old index is dropped, and a test proves on migrated data that an individual account still refuses a repeated CPF and a person still cannot own two individual accounts. [L: no loss or change of existing data without his OK]
+60. Merged into 59.
+61. A test loads invented data on the previous schema, with members of all roles, contacts, closed and removed deals, files, finance and pending invitations. It runs the migrations and compares every old column of every row: identical. Then the Phase 1 to 3 flows pass on that database. [R]
+62. Nobody needs to sign in again, pending invitations still work, and `grants.sql` covers each new table (a table without permission fails the existing test). [R]
+
+### Quality
+
+63. Every change writes its audit record in the same transaction. The audit and logs never hold customer names, reasons or commission amounts in plain text. The departure writes one record per customer in the agency, with the names of the fields and the ids of the files that went, without values, written at the same moment and with the same content for who has an account and who waits. The arrival writes one in the individual account, with the same kind of content. [R]
+64. Screens have loading, empty and error states, work at 360 px and by keyboard, and have no axe violations at 360 and 1280 px. [R]
+65. A Playwright flow: an agency invites a broker who already has an individual account; the broker accepts the rule, registers one customer of each origin, switches accounts, and leaves with one held deal. The deadline passes on a test clock, and each customer is where the rule says. [R]
+66. `make check` passes and `security-qa` has no blocking finding.
+
+### Security, exports and requests of the person concerned
+
+67. **Creating an agency is refused by the server** while a configuration value, off by default, is not turned on: 403 with its own code, and `/criar-conta` does not offer the choice. It is turned on only after T6. A test calls the API directly with it off. Until T6 is delivered, removing a member of an agency is refused too, because it would transfer nothing; **after T6 the value blocks only the creation**, so that turning it off never keeps a hostile member inside. A test removes a member with it off. [M]
+68. **One scope for every read and write.** The repositories of `customers` take, as first argument, the account together with "everything" or "only what this person sees", instead of the workspace alone, so that the compiler finds each forgotten place. Without `customer:read_all` it restricts; if the kind of the account is unknown, it restricts. The kind comes with the membership, since the role alone does not know it. It covers contacts (list, search, total, matches, birthdays, removal), deals (board, totals, list, stopped, neighbouring card), activities and timeline, follow-ups, use of labels, ids sent in a body, and every write that looks a record up by id: deal, lead, checklist, label, file, closing. The review lists each place. [R]
+69. In an agency, a follow-up can only be given to someone who sees that customer, or that deal when it has one; otherwise 422 on `assignee_id`. When a person stops seeing them, their open follow-ups there appear under "Sem responsável". [R]
+70. No screen, count, search, match, export or index includes a transferred original, except criterion 72 and the closed deals of criterion 45. **The file cleanup does include them,** as records in use: otherwise it would erase their files, also those of closed deals. A test runs it with an original that has files. [R]
+71. Exports carry only that one record, never the repeated one or what is of another person. They are limited to 10 per person per hour, as today, and **50 per day**, reserved before the export, so that parallel requests never pass the limit. From T5 on, the broker is told when owner or admin exports a customer they brought. [R; the numbers are configuration values]
+72. **A request of the person concerned reaches both sides**. In the agency, owner and admin search customers who left by the whole CPF or WhatsApp, in the body of the request and audited. The answer says that the data went to {name of the broker} on {date}, and nothing about an account in Imobflix. From there they record a request for correction or erasure, and the broker gets it on the departure page and by e-mail, without the data. [R, Q11]
+
+   - **Erasure, the agency's own copy:** the same treatment at the same moment for a customer transferred or waiting. It is anonymized at once, within the 5 years of closed deals. What waits for the broker is stored apart from that copy and is not touched by this. If the copy is still being made, the request is recorded and answered the same way, and the agency's own copy is anonymized as soon as that copy is checked. Meanwhile no screen of the agency shows the customer. The data of a customer already transferred is up to the broker.
+   - **Of a customer held or waiting for an account:** on the departure page the broker can carry it out or contest it, with a reason. **[confirmar]** the term (art. 18, § 6).
+     - Waiting: the broker's decision holds, as for one already transferred. It is recorded, and the agency is not told.
+     - Held: follows criterion 36, with 10 days for the agency to attach the written request.
+     - Without an answer in 10 days, the system applies it.
+   - **The agency gets the same answer in every case:** "Pedido registrado. {corretor} foi avisado." The customer then leaves that search. For a customer transferred or waiting, when the broker acts, or does not, the agency is not told, since it would show whether there is an individual account. In a held deal, which the agency sees anyway, the person shows as removed once it is applied.
+
+   Tests: transferred and waiting customers, each also with a deal closed more than 5 years ago, give the same status, body, later search, audit and state of the agency's copy; a request while the files are being copied; day 10 and day 11 without an answer; a contest of a waiting customer keeps the data and tells the agency nothing; a contest of a held one, with and without the written request.
+73. The broker can record the same kind of request on the departure page, with or without an individual account, and owner and admin get the notice. Anonymizing in the individual account asks whether to pass it on, and never does so alone, because it would show that the account exists. Anonymizing one of two repeated records in an agency tells owner and admin that there is another, and does not anonymize it alone. [R]
+74. **The original is erased 30 days** after the date the screen showed "Entregue ao corretor" [L, relayed 2026-12-23; Q10], keeping only what a closed deal requires (criterion 45), as a list of fields and kinds of file closed before it is turned on **[confirmar]**. The erasure is built **turned off by configuration, and stays off until T6 passes its review**. Until then the originals stay hidden. [R, except the 30 days]
+
+   - **One clock** for everyone, with or without an individual account, also for the search of criterion 72. What waits is a separate copy, so the erasure does not touch it. No screen counts originals: the number would show who is waiting.
+   - An original whose copy, arrived or waiting, was not checked as complete is not erased. A file recorded as missing at the origin (criterion 50) does not make the copy incomplete. The search behaves the same, and the operation of Imobflix is alerted.
+   - It **includes** the records merged into the original, which keep CPF and RG since C8, the kept values and facts of criterion 76, and removed files whose object still exists. Merged records never go with the broker.
+
+   Tests: before and after the term, a customer who arrived and one who waits give the same answer in the search and the same state of the original; a customer with a chain of merges leaves no CPF, RG or file behind; a new column without a decision fails, as in C8; the copy not checked. [R]
+75. The daily e-mail of charges says which account it is about, and its link opens that account after asking to switch. [R]
+76. **Who recorded each protected data** (T3). Today a contact has no author per field and a file has no sender. The audit is not a source for this rule: it belongs to another module, is written later, and does not say which record a merged value came from. From T3 on, in agencies: [R]
+
+   - **Blocks:** CPF or CNPJ; RG with issuer; address, whole; birth date; marital status; profession. When a person fills in a block, or changes its value, a **data fact** is recorded in the same transaction: contact, block, membership and time, without the value. It is written where contacts are inserted and updated in the database, so that no screen escapes; the merge has code of its own. Saving the same value records nothing.
+   - **Files:** each one keeps the membership that sent it.
+   - A block goes with the broker when there is a fact of theirs; a file, when they sent it. The address is one block, so a line filled in by a colleague may go with it.
+   - **When someone else changes a block with a fact of the broker,** the last value the broker recorded is kept, encrypted, one per block, tied to the fact. No screen, search, log or audit shows it. The broker is told (criterion 36) and can go back to their value with a button that does not show it. If the departure happens within 30 days of the change, the broker's value goes, with "A imobiliária alterou este campo em {data}. Confira com o cliente." After 30 days without going back, the current value goes and the kept one is erased.
+   - During a hold, what goes is what was valid for the broker on the day of the departure. What the agency changes later to close the deal does not replace it, and the 30 days do not run. On the day of the departure the value that would go is kept, encrypted, for each block of a held customer, under the same rules, and it is what goes when the hold ends.
+   - The kept value is also erased when the broker records or empties the block, that item or the whole customer is erased at the request of the person concerned, the origin passes to the agency, or the departure ends. Erasing an item also erases its fact and takes it off the list of what goes (criterion 38). While it exists, it is in the export for the person concerned.
+   - Facts are recorded for every customer of the agency, also those "da imobiliária", because who brought them may change (criterion 33). By themselves they give no access and no right: for an agency's customer nothing goes.
+   - A merge keeps, for each block, the facts of the record its value came from, or of both when the values are equal; files keep their sender. Anonymizing erases the facts of that contact.
+   - What has no fact, such as data from a site form, counts as recorded by the agency and stays. In an individual account nothing is recorded, and existing rows and files do not change.
+   - Known limit: a broker who retypes a value that a colleague had filled in, after emptying it, gets a fact. It is their own customer and they could read that value; the history shows it.
+
+   Tests, for each block and for files: filled by the broker, by a colleague and by an admin; the broker's value changed by an admin 29 and 31 days before the departure, and twice in a row (the broker's value counts, not the first change); going back; a change during a hold; anonymizing with a kept value; an item erased with a kept value, before the departure and during a hold: nothing of it arrives; the same value saved again by another person; emptied by an admin (409); merge in both directions, with equal and different values, by the broker and by an admin (409); data from a site form.
+77. **Telling the customer** (T6). Imobflix sends no message to customers. On arrival, each customer shows "Avise o cliente" with a ready text, which the broker sends by WhatsApp and marks as done; the record keeps the date. The text says who now has the data and how to ask for correction or erasure. It does not block the arrival. The agency does not see whether it was sent. **[confirmar]** who must tell the customer, the text and the term. [R]
+
+## For `security-qa`
+
+Legal points are **[confirmar]** with whoever writes the legal texts. The articles are our reading, not legal advice.
+
+### What the broker may take (LGPD)
+
+The agency and the broker's individual account are treated here as two controllers, so a departure is a sharing of personal data between them. Luan's reason for the documents to go: without them the procedure of the customer stops, which harms the customer. The legal basis for it is **[confirmar]** (arts. 6, III, and 7, V). What is not in this table does not go.
+
+| Data of a broker's customer | Default | To confirm |
+|---|---|---|
+| Name, WhatsApp, e-mail, type, profiles (comprador...), first contact date, marketing source, labels | goes | Legal basis of the broker after leaving: pre-contract procedures or legitimate interest (art. 7, V and IX) |
+| CPF, CNPJ, RG and issuer, address | **goes** if the broker recorded it (criterion 76) [L, relayed] | Legal basis, written; whether the notice of criterion 77 is enough |
+| Birth date, marital status, profession | goes by the same rule; not in the question, assumed by Maestro, Luan may revisit | Same |
+| Files of the customer | **goes** if the broker sent it [L, relayed] | Same; proof of income and marital status can name a spouse |
+| Files of a deal that leaves, except the contract | goes if the broker sent it; with someone left out, only as in criterion 41 | |
+| Files of a closed deal | only as in criterion 45 | The 5 years |
+| Contract, file or link, of any deal | stays | |
+| Any of the above recorded only by a colleague, the agency or a site form | stays | |
+| Lead: intent, property of interest, down payment, installment, date | goes | |
+| Lead: message, campaign, UTM fields, page and consent | stays | A consent given to the agency does not cover the broker (art. 7, § 5) |
+| `legal_basis` | not copied: criterion 50 | Which one applies on arrival |
+| `external_reference` | stays | |
+| Deal: property, value, stage, due date, loss reason | goes | |
+| Deal: description, checklist, contract link, fee | stays | |
+| `contacts.notes` | stays: it has no author, and may hold matters of the agency or of other people | |
+| History: calls, messages, visits, proposals, notes written by the broker; follow-ups they were in charge of | goes, with text, except in a deal with someone left out (criterion 41) | Texts can still name third parties. The departure screen tells the broker |
+| History written by other people | only kind and date, without text or author | |
+| Automatic history (stages, value, participants) | goes, without people left out and without the names of members | |
+| Closed deal, before or during the hold | stays; the broker keeps property and close date | The 5 years |
+| Data of other people in the deal (spouse, seller) | stays, unless they are also the broker's customers | How to treat a couple registered with mixed origins |
+
+To confirm with whoever writes the legal texts:
+
+1. Who tells the customer about the change of controller, when and by which channel (arts. 9 and 18, VII). Imobflix sends no message to customers today.
+2. Whether 30 days (Q10) is right for the original, and what exactly a closed deal requires to be kept (arts. 15 and 16).
+3. Whether the acceptance in the invitation is enough, or the agency and the broker need an agreement.
+4. Who is the controller while the customers wait for an account (criterion 52), and for how long documents may wait.
+5. Whether the broker has a legal basis to take the documents, or needs the customer's agreement. If it is needed, the alternative is: name, contacts and history go at once; CPF, RG and files stay in the waiting copy of criterion 52 and are released customer by customer, when the broker records the agreement.
+
+The answers block turning T6 on, not building it, and none blocks T3.
+
+### Settled with `security-qa`
+
+1. **Same customer on both sides:** each one keeps their own record. Inside an agency, only owner and admin see that it repeats. On arrival nothing is joined.
+2. **Export before a removal:** criterion 71 adds limits and a notice, besides the audit.
+3. **False "Eu trouxe":** review list for owner and admin (criterion 20).
+4. **Writing in another account without an `Actor`:** accepted as a single exception (criterion 56).
+5. **One individual account per person** through the kind in `auth.members`, and **409 when the agency removes a deal** of a broker's customer: accepted.
+6. **No record for a person without an individual account:** accepted in T1 only; the record of the person comes before T4 (criterion 14).
+
+## Out of scope
+
+- Properties at a departure and the captor rule: Luan decided them (item 7), but the modules do not exist yet. They go in the properties and captor specs.
+- Referrals, captor and referrer sign-up, reviews, rental, the new look.
+- Assistants and finance people in agencies; other roles; teams or managers inside an agency.
+- Turning an individual account into an agency, transferring or closing an agency, merging accounts (Q4).
+- Automatic distribution of leads, duty shifts, commission split between brokers beyond criterion 43, payments.
+- Bringing many customers from the individual account at once. In this delivery the broker registers in the agency those they want to bring.
+- Moving customers from one broker to another when both stay in the agency.
+
+## Suggested order
+
+| Step | Delivers (criteria) | Depends on |
+|---|---|---|
+| **T1** Active account of the session, memberships by workspace, account header | 9–12, 14 (first step), 58 | none |
+| **T1.1** Screens of T1: switcher, account header, stopped page | 12, 13, 75 | goes out together with T1 |
+| **T2** Kind of account, one individual account per person, creation of agencies turned off. Forward-only | 1–6, 59, 67 | T1 |
+| **T3** Ownership, person in charge, scope, visibility, repeated customers, exports. Forward-only | 20–32, 36 (emptying and removing files), 59, 68–71, 76 | T2 |
+| **T3.1** Record of the person. Forward-only | 14 (second step) | T1 |
+| **T4** Index, invitation with the rule. Forward-only | 8, 15–19, 57, 59, 61, 62 | T1 and T1.1 in production; T3; T3.1 |
+| **T5** Change requests, notices to the broker, hold facts. Forward-only | 33–36, 42 (recording), 71 (notice) | T3 |
+| **T6** Departure, transfer, held deals, requests of the person concerned, term of the original. Forward-only | 37–52, 56, 72–74, 77 | T4, T5; legal review and Q8 before it is turned on |
+| **S, E1** Security review and full flow | 53–55, 63–66 | all |
+
+- **The backend of T1 goes out only together with its screens** (criteria 12, 13 and 75). Otherwise a person who left one account and joined another would be stuck in `/criar-conta` on their other device, whose session still records the old account. Assumed by Maestro, Luan may revisit.
+- Data facts (criterion 76) are in T3, before any broker enters an agency. What is not recorded then cannot be recovered later.
+- Hold facts are recorded before any agency exists, so none is missing at the first departure.
+- T4 waits for T3: a broker must not enter an agency before the visibility rule exists.
+- **No agency is created before T6**, and the server refuses it (criterion 67). Otherwise a broker accepts a rule that the system cannot fulfil.
+- C7 (site forms) and C8 (merge, export, anonymize) of Phase 2 are touched by criteria 30, 31, 36 and 71 to 73. T3 adapts them.
+- **Turning agencies on** needs T6, the legal review and Luan's GO.
+
+## Open questions for Luan
+
+The recommendations below are **assumed by Maestro, Luan may revisit**. The spec follows them until he answers. Questions 9 and 10 have his answer of 2026-12-23, relayed.
+
+1. **Which deals are held at the departure?** Every card in the CRM is a deal, even one created yesterday in Novo. If all open deals are held, almost all of the broker's customers would stay 90 days in the agency, which is the fear he wants to avoid. *Recommendation (assumed by Maestro, Luan may revisit):* only deals in which the broker personally recorded a proposal or moved the card to Documentação, by the date it was recorded. What the broker undoes, marks Perdido or removes in the 30 days before leaving still counts, so that neither side escapes the rule. Otherwise the agency could hold customers on purpose just before removing the broker. The broker sees the reason and can contest.
+2. **Is 90 days the deadline, and what is its range?** *Recommendation (assumed by Maestro, Luan may revisit):* 90, from 1 to 180, always the number the broker accepted.
+3. **Does an agency need a CNPJ?** *Recommendation (assumed by Maestro, Luan may revisit):* yes; whoever works with a CPF uses the individual account.
+4. **Can an individual account become an agency?** The document is unique, so a broker who already used the company's CNPJ in an individual account cannot open the agency with it. *Recommendation (assumed by Maestro, Luan may revisit):* not in this delivery; handle the first cases with support and spec the conversion if they appear.
+5. **When a broker's customer has a closed deal, who keeps what?** *Recommendation (assumed by Maestro, Luan may revisit):* the closed deal stays in the agency, as its record, and the customer goes to the broker with their history, with the data and files of question 9; the contract and the other files of that deal stay.
+6. **Can the same person be registered more than once in an agency, one for each side?** It bends "one person, one record", which he confirmed on 2026-12-21. *Recommendation (assumed by Maestro, Luan may revisit):* yes, only in agencies; owner and admin see both.
+7. **Who sets the commission of a held deal?** *Recommendation (assumed by Maestro, Luan may revisit):* the agency types it at the departure and the broker accepts or disagrees; without agreement the departure goes on and the disagreement is recorded. Also to confirm: whether the commission still holds when a deal of an agency's customer closes after the deadline. We recommend that it does not.
+8. **How long do customers wait for a broker who has no individual account?** *Recommendation (assumed by Maestro, Luan may revisit):* 90 days with notices by e-mail; at the end, the documents and files are erased first. Now that CPF, RG and files wait too, T6 is not turned on before he answers. Until then nothing is erased.
+9. **Which data of the customer goes with the broker?** *Luan's answer, relayed (2026-12-23):* CPF, RG, address and files go. *Still to confirm (assumed by Maestro, Luan may revisit):* (a) only what the broker recorded, not what a colleague or the agency added, even about the same customer; (b) birth date, marital status and profession follow the same rule; (c) the contract, file or link, always stays in the agency; (d) when the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
+10. **When is the agency's copy of a customer who left erased?** *Luan's answer, relayed (2026-12-23):* in 30 days, keeping only what a closed deal requires. They count from "Entregue ao corretor", the same for everyone, so that the date does not show who has no individual account. The erasure stays turned off until T6 passes its review.
+11. **Which terms apply to a request for erasure that involves the broker?** *Recommendation (assumed by Maestro, Luan may revisit):* 5 days for the broker of the agency to contest; after a contest, 10 days for the agency to attach the written request of the person concerned, or the request falls; 10 days for a broker who left to carry it out or contest before the system applies it. The same 5 and 10 days apply to erasing a single data or file of the broker's customer. **[confirmar]** all three.
+12. **May the sign-ins of an assistant leave the audit of the broker they work for?** It changes criterion 59 of Phase 1. *Recommendation (assumed by Maestro, Luan may revisit):* yes, before agencies open. What the assistant does in the account stays audited; sign-in, password and 2FA go to a record that only the assistant sees, because with several accounts they would show the routine in other jobs.
+
+Also decided by the Maestro, assumed by Maestro, Luan may revisit: agencies cannot be created until the departure is ready (criterion 67).

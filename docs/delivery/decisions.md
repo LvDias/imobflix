@@ -2,6 +2,42 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Agencies, team and new look
+
+Spec: `docs/product/accounts-and-team.md`.
+
+**Said directly by Luan:** the request for agencies and for the new palette may be published, merged into `main` when the tests and the reviews pass, and change the recorded rules of the project. This replaces "Target user is the individual broker, not agencies" (Phase 1 GO). The deploy stays with him.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The colors are approved:** black, white and gold, in place of the teal.
+- **The customer follows the origin,** marked at registration: whoever the broker brought leaves with the broker; whoever the agency delivered stays. Changing the origin needs both sides to accept.
+- **The broker takes the CPF, RG, address and files** of their own customers when leaving, besides contact and history. Without them the procedure is delayed, which can harm the customer.
+- **The agency's copy is erased after 30 days,** keeping only what a closed deal requires. The erasure starts turned off and is only turned on after T6 passes its review.
+
+**Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
+
+- **Deals held at a departure** (1, 2): only those in which the broker recorded a proposal or reached Documentação, for 90 days, a number the owner can set from 1 to 180.
+- **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
+- **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
+- **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
+- **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
+- **A broker of an agency sees only their own customers and deals;** owner and admin see all.
+- The other recommendations (3 to 7) and the order of the tasks.
+
+**Criteria that change,** corrected in the phase files:
+
+| Criterion | Becomes |
+|---|---|
+| Phase 1, 45 | A person may belong to several workspaces, from T4 on |
+| Phase 1, 59 | The events of the person go to a record of their own, from T3.1 on |
+| Phase 2, 4 | In an agency, the same CPF or CNPJ may exist once per side |
+| Phase 2, 75 | In an agency, a broker sees only their own deals |
+
+The table "What changes in approved criteria" of the spec has the others, which apply when the task of each one is delivered.
+
+**Agencies stay off** (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. This is an exception to "Legal confirmations do not block the deploy" (2026-12-22): the code can be deployed, turned off.
+
 ## 2026-12-23 — Phase 3, commissions screen (3W9)
 
 All reversible. frontend-dev.
@@ -503,7 +539,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 question list (PO Q1–Q13, design a–i, research), except:
 
 - **Password requires at least one special character**, on top of 10–128 chars and refusing common passwords.
-- **Target user is the individual broker**, not agencies. Roles stay, for the team that works behind a broker (assistant, finance); copy and priorities focus on the owner.
+- **Target user is the individual broker**, not agencies. (Replaced on 2026-12-23.) Roles stay, for the team that works behind a broker (assistant, finance); copy and priorities focus on the owner.
 - **WhatsApp through Evolution API**, supporting both of its modes, chosen by configuration: the official Cloud API (template message) and Baileys (plain text, unofficial; the number can be banned by Meta). Behind the WhatsApp gateway, with a fake for dev and tests.
 - **No SMS for now.** The SMS gateway trait stays with a fake only; the user retries WhatsApp.
 - **E-mail through Resend**, behind the e-mail gateway, with Mailpit/fake in dev.

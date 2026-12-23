@@ -128,7 +128,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 42. The roles are `owner`, `admin`, `broker`, `finance` and `assistant`. A test covers each role against each permission in the matrix below.
 43. Finance access is its own permission, not implied by any other. Only the owner can grant it to an `admin` or `broker`, member by member. It is stored now and used from Phase 3.
 44. An invitation is tied to one e-mail and one role, lasts 7 days, works once, can be cancelled, and stores only the hash of its token. Resending cancels the previous link. Only an account with that verified e-mail can accept it, by an explicit action. The invited person verifies e-mail and phone like anyone else.
-45. The inviter never learns whether the invited e-mail already has an account. Each person belongs to one workspace; someone who already has one is told so only when accepting.
+45. The inviter never learns whether the invited e-mail already has an account. Until T4 of `accounts-and-team.md`, each person belongs to one workspace, and someone who already has one is told so only when accepting. **From T4 on, a person may belong to several workspaces, once in each,** and the inviter does not learn that either (`accounts-and-team.md`, criterion 8; decision of 2026-12-23).
 46. There is exactly one `owner` per workspace, who cannot be removed, demoted or invited as such. No one can give a role above their own.
 
 | Permission | owner | admin | broker | finance | assistant |
@@ -160,7 +160,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 
 57. Postgres tests prove that workspace A cannot list, read, change or remove workspace B's members, invitations, profiles, files, subscription or usage: 404 by id, absent from lists.
 58. A user cannot see or end another user's session, not even within the same workspace (404).
-59. Every change made inside a workspace writes an audit record with actor, time, channel and what changed. Auditing starts at workspace creation, because a record needs a `workspace_id`. Sensitive values are handled as in criterion 74.
+59. Every change made inside a workspace writes an audit record with actor, time, channel and what changed. Auditing starts at workspace creation, because a record needs a `workspace_id`. **From T3.1 of `accounts-and-team.md` on, the events of the person** (sign-in, sessions, password, 2FA, contact data and profile) go to a record that only that person sees, no longer to the audit of the workspace (its criterion 14; decision of 2026-12-23). Sensitive values are handled as in criterion 74.
 60. No log contains name, e-mail, phone, document, code or token. A test runs the full sign-up and inspects the captured logs.
 61. With `APP_ENV=production` the API refuses to start with a fake or development gateway for e-mail or WhatsApp, or without the required keys, support e-mail and alert e-mail.
 62. Responses carry the security headers and a CSP with a nonce per request and no `'unsafe-inline'` in `script-src`, as in `docs/ops/pre-deploy-checklist.md`, and the CSP allows images from the bucket origin.
@@ -190,7 +190,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 - Payment, invoices, prices and changing plans. The "does this fit the plan?" port, which arrives with its first caller (Phase 6).
 - Sending SMS. WhatsApp for anything but the verification code. Phone as 2FA or recovery.
 - Sign-in with Google or others, passkeys, "remember this device". Not in the brief.
-- Deleting a workspace, transferring ownership, one person in several workspaces. Exporting or deleting a user's data is done by hand until a later phase.
+- Deleting a workspace, transferring ownership. One person in several workspaces: now in `accounts-and-team.md`. Exporting or deleting a user's data is done by hand until a later phase.
 - Generating new recovery codes without turning 2FA off and on. HEIC images.
 - Production deploy, which only Luan does.
 
