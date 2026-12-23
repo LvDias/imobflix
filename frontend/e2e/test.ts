@@ -50,6 +50,9 @@ export const test = base.extend({
     await context.route(/\/api\/(follow-ups|contacts|contacts\/birthdays|deals|stages|labels)(\?.*)?$/, (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
     );
+    await context.route("**/api/me/rule-acceptances?*", (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+    );
     await provide(context);
   },
 });

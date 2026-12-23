@@ -1,3 +1,4 @@
+mod postgres_agency_rule_repository;
 mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
 mod postgres_invitation_repository;
@@ -14,6 +15,7 @@ mod postgres_two_factor_repository;
 mod postgres_user_repository;
 mod postgres_workspace_repository;
 
+pub use postgres_agency_rule_repository::PostgresAgencyRuleRepository;
 pub use postgres_cleanup_repository::PostgresCleanupRepository;
 pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
@@ -35,7 +37,7 @@ use sqlx::PgConnection;
 use sqlx::postgres::PgQueryResult;
 use uuid::Uuid;
 
-use crate::enterprise::entities::Member;
+use crate::enterprise::entities::{Member, RuleAcceptance};
 use crate::enterprise::value_objects::WorkspaceKind;
 
 fn unless_duplicate(result: Result<PgQueryResult, sqlx::Error>) -> Result<bool, UseCaseError> {
@@ -52,6 +54,35 @@ async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCa
         .execute(conn)
         .await?;
     Ok(())
+}
+
+async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<(), UseCaseError> {
+    sqlx::query("SELECT 1 FROM auth.workspaces WHERE id = $1 FOR SHARE")
+        .bind(workspace_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+async fn insert_rule_acceptance(
+    conn: &mut PgConnection,
+    acceptance: &RuleAcceptance,
+) -> Result<bool, UseCaseError> {
+    let inserted = sqlx::query(
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, hold_days, accepted_at) \
+         SELECT $1, w.id, m.id, w.name, $4, w.hold_days, $6 \
+         FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+         WHERE w.id = $2 AND m.id = $3 AND w.hold_days = $5 AND m.deleted_at IS NULL",
+    )
+    .bind(acceptance.id)
+    .bind(acceptance.workspace_id)
+    .bind(acceptance.member_id)
+    .bind(acceptance.text_version)
+    .bind(acceptance.hold_days.days())
+    .bind(acceptance.accepted_at)
+    .execute(conn)
+    .await?;
+    Ok(inserted.rows_affected() > 0)
 }
 
 async fn insert_member(

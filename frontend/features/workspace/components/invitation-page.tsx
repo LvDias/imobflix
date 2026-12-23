@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SignOutButton } from "@/components/shared/sign-out";
@@ -18,8 +18,10 @@ import {
   useOpenedInvitation,
   type OpenedInvitation,
 } from "../api/use-opened-invitation";
+import { ruleChanged } from "../api/use-agency-rule";
 import { profilePath } from "./profile-path";
 import { roles } from "./roles";
+import { RuleConsent, ruleChangedText, useRuleConsent } from "./rule-consent";
 
 const invitationPath = "/convite";
 
@@ -116,17 +118,23 @@ function Recipient({ invitation, onChanged }: ContentProps) {
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
   const busy = accept.isPending || accept.isSuccess || dismiss.isPending || dismiss.isSuccess;
-  const status = accept.error instanceof ApiError ? accept.error.status : undefined;
+  const joined = accept.error instanceof ApiError && accept.error.status === 409 && accept.error.detail?.code !== "refused";
   const error = accept.error ?? dismiss.error;
+  const consent = useRuleConsent(invitation.rule);
 
   const join = () => {
     if (busy) return;
+    const answer = consent.answer();
+    if (answer === null) return;
     dismiss.reset();
-    accept.mutate(undefined, {
+    accept.mutate(answer, {
       onSuccess: ({ name, role }) =>
         replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`),
       onError: (failure) => {
-        if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404)) onChanged();
+        if (ruleChanged(failure)) consent.untick();
+        if (ruleChanged(failure) || (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))) {
+          onChanged();
+        }
       },
     });
   };
@@ -149,17 +157,27 @@ function Recipient({ invitation, onChanged }: ContentProps) {
           continuam na conta.
         </p>
       )}
-      {error && (
+      {(consent.changed || ruleChanged(error)) && (
+        <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{ruleChangedText}</FormAlert>
+        </div>
+      )}
+      {invitation.rule && (
+        <RuleConsent terms={invitation.rule} missingText="Marque a caixa para aceitar o convite." box={consent.box} />
+      )}
+      {error && !ruleChanged(error) && (
         <FormAlert>
-          {status === 409
+          {joined
             ? "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só."
             : failureText(error)}
         </FormAlert>
       )}
       <div className="space-y-3">
-        <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
-          {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
-        </Button>
+        {consent.readable && (
+          <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
+            {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
+          </Button>
+        )}
         <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>
           Agora não
         </Button>

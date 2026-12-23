@@ -1,3 +1,4 @@
+mod agency_rule;
 pub mod client_ip;
 mod contact_change;
 pub mod cookies;
@@ -44,6 +45,7 @@ impl OpenApi for ApiDoc {
             .merge_from(contact_change::ApiDoc::openapi())
             .merge_from(two_factor::ApiDoc::openapi())
             .merge_from(person_event::ApiDoc::openapi())
+            .merge_from(agency_rule::ApiDoc::openapi())
     }
 }
 
@@ -60,6 +62,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(contact_change::router(&context))
         .merge(two_factor::router(&context))
         .merge(person_event::router(&context))
+        .merge(agency_rule::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,

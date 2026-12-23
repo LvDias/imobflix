@@ -43,6 +43,8 @@ async function serve(context: BrowserContext, accounts: (typeof owner)["workspac
         return route.fulfill({ json: { data: { enabled: false, recovery_codes_left: 0 } } });
       case "GET marketing-consent":
         return route.fulfill({ json: { data: { granted: false } } });
+      case "GET me/rule-acceptances":
+        return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } });
       case "PUT password":
         return route.fulfill({ status: 204 });
       case "GET me/security-events":
@@ -56,7 +58,7 @@ async function serve(context: BrowserContext, accounts: (typeof owner)["workspac
   return api;
 }
 
-const personRoutes = ["GET me", "GET opened-invitation", "GET sessions", "GET two-factor", "GET marketing-consent", "PUT password", "GET me/security-events"];
+const personRoutes = ["GET me", "GET opened-invitation", "GET sessions", "GET two-factor", "GET marketing-consent", "PUT password", "GET me/security-events", "GET me/rule-acceptances"];
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 const shot = (page: Page, name: string) =>

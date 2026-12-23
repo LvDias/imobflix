@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps the words of version 1, with the deadline shown to the person 1`] = `
+[
+  "O que acontece com os clientes se você sair",
+  "Ao cadastrar um cliente nesta imobiliária, você marca quem o trouxe. É isso que decide com quem ele fica, se você sair ou se a imobiliária remover você.",
+  "“Eu trouxe”: o cliente vai com você para a sua conta individual, com o histórico que você registrou e os negócios, menos os fechados e os retidos.",
+  "“A imobiliária entregou” (para administradores, “A imobiliária”): o cliente fica na imobiliária, com tudo.",
+  "Mudar quem trouxe: só se você e a imobiliária aceitarem.",
+  "Negócios retidos: até 90 dias",
+  "Fica retido o negócio em que você registrou uma proposta ou que você pôs na etapa de documentação. O cliente fica junto, só para esse negócio.",
+  "Também fica retido se, nos 30 dias antes de sair, você desfez isso, marcou o negócio como perdido ou o removeu.",
+  "O prazo é de 90 dias, a contar do dia da saída. Se o negócio fechar nesse prazo, ele fica na imobiliária, e o seu cliente vai para você. Se não fechar, o seu cliente e o negócio vão para você.",
+  "Dados que vão com o seu cliente",
+  "Vão, se foi você quem registrou: CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e os arquivos que você enviou.",
+  "Ficam: desses dados, os que você não registrou; e também os contratos, os negócios fechados e as anotações do cadastro.",
+  "De negócio fechado, ou que também tem cliente da imobiliária, vão só alguns documentos do seu cliente.",
+  "Antes de sair, você vê a lista do que vai e do que fica.",
+  "Quem vê o quê",
+  "O titular e os administradores veem tudo o que você registra nesta imobiliária.",
+  "A imobiliária nunca vê a sua conta individual.",
+  "Quem tem acesso a clientes na sua conta individual verá os que chegarem. CPF, RG e arquivos, só o titular, os administradores e os corretores dessa conta.",
+]
+`;

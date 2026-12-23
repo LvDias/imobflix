@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -13,9 +14,11 @@ use time::{Duration, OffsetDateTime};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use super::agency_rule::RuleTermsDto;
 use super::cookies::{read_cookie, set_cookie};
 use super::member::RoleDto;
 use super::workspace::WorkspaceKindDto;
+use crate::application::usecases::agency_rule::RuleAnswer;
 use crate::application::usecases::invitation::InvitationToken;
 use crate::application::usecases::invitation::accept::{
     AcceptInvitationRequest, AcceptInvitationUseCase,
@@ -169,11 +172,16 @@ enum InvitationViewerDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "rule comes only in an agency that has a deadline: what the caller has to accept before joining"
+)]
 struct OpenedInvitationDto {
     workspace_name: String,
     workspace_kind: WorkspaceKindDto,
     role: RoleDto,
     viewer: InvitationViewerDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rule: Option<RuleTermsDto>,
 }
 
 impl From<OpenedInvitation> for OpenedInvitationDto {
@@ -182,6 +190,7 @@ impl From<OpenedInvitation> for OpenedInvitationDto {
             workspace_name: opened.workspace.name().to_string(),
             workspace_kind: opened.workspace.kind().into(),
             role: opened.invitation.role().into(),
+            rule: opened.workspace.hold_days().map(Into::into),
             viewer: match opened.viewer {
                 InvitationViewer::SignedOut => InvitationViewerDto::SignedOut,
                 InvitationViewer::Recipient => InvitationViewerDto::Recipient,
@@ -228,6 +237,31 @@ struct CreateInvitationBody {
 struct OpenInvitationBody {
     #[serde(default)]
     token: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct AcceptInvitationBody {
+    rule: Option<RuleAnswerBody>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RuleAnswerBody {
+    #[serde(default)]
+    accepted: bool,
+    #[serde(default)]
+    text_version: i64,
+    #[serde(default)]
+    hold_days: i64,
+}
+
+impl From<RuleAnswerBody> for RuleAnswer {
+    fn from(body: RuleAnswerBody) -> Self {
+        Self {
+            accepted: body.accepted,
+            text_version: body.text_version,
+            hold_days: body.hold_days,
+        }
+    }
 }
 
 type SetCookie = [(header::HeaderName, HeaderValue); 1];
@@ -456,25 +490,35 @@ async fn dismiss_opened_invitation() -> Result<(StatusCode, SetCookie), UseCaseE
     path = "/opened-invitation/accept",
     tag = "invitation",
     operation_id = "acceptOpenedInvitation",
+    request_body(content = Option<AcceptInvitationBody>, description = "Needed only in an agency, with what the invitation showed"),
     responses(
         (status = 200, description = "The caller is now a member", body = JoinedWorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "The invitation is for another e-mail", body = ErrorBody),
         (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
-        (status = 409, description = "The caller already has a workspace", body = ErrorBody),
+        (status = 409, description = "The caller already has a workspace, or the agency has no deadline yet (refused)", body = ErrorBody),
+        (status = 422, description = "Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again", body = ErrorBody),
     )
 )]
 async fn accept_opened_invitation(
     State(state): State<InvitationState>,
     user: SignedInUser,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Result<(SetCookie, Json<JoinedWorkspaceResponse>), UseCaseError> {
+    let rule = match body.is_empty() {
+        true => None,
+        false => Json::<Option<AcceptInvitationBody>>::from_bytes(&body)?
+            .0
+            .and_then(|body| body.rule),
+    };
     let joined = state
         .accept
         .handle(
             user,
             AcceptInvitationRequest {
                 token: token_from(&headers)?,
+                rule: rule.map(Into::into),
                 channel: Channel::Web,
             },
         )

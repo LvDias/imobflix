@@ -1,3 +1,4 @@
+pub mod agency_rule;
 pub mod cleanup;
 pub mod contact_change;
 pub mod invitation;

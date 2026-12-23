@@ -40,7 +40,7 @@ async fn own(
 async fn rows(pool: &PgPool) -> Vec<String> {
     let mut rows = Vec::new();
     for sql in [
-        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind') FROM auth.workspaces w ORDER BY id",
+        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days') FROM auth.workspaces w ORDER BY id",
         "SELECT concat(ctid, xmin, to_jsonb(m) - 'kind') FROM auth.members m ORDER BY id",
     ] {
         rows.extend(
@@ -294,13 +294,22 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
     assert_eq!(created.status, StatusCode::CREATED);
     assert_eq!(repeated.body, created.body);
     assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 1);
+    let audited = "SELECT count(*) FROM kernel.outbox WHERE payload->>'entity' = 'workspace' \
+         AND payload->'changes'->>'hold_days' = '90'";
+    assert_eq!(api.count(audited).await, 1);
     let invited = api.invite(ana, "nova@example.com", "broker").await;
     assert_eq!(invited.status, StatusCode::CREATED);
     let (token, _) = api.open_last_invitation(None).await;
     let cookie = format!("__Host-invitation={token}");
     let path = "/opened-invitation/accept";
     let joined = api
-        .call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+        .call(
+            Method::POST,
+            path,
+            Some(nova),
+            Some(&cookie),
+            json!({ "rule": { "accepted": true, "text_version": 1, "hold_days": 90 } }),
+        )
         .await;
     assert_eq!(joined.status, StatusCode::OK);
     for (user, role) in [(ana, "owner"), (nova, "broker")] {

@@ -3,7 +3,7 @@ use time::OffsetDateTime;
 use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{Document, WorkspaceKind};
+use crate::enterprise::value_objects::{Document, HoldDays, WorkspaceKind};
 
 const MAX_NAME_LENGTH: usize = 80;
 
@@ -13,6 +13,7 @@ pub struct Workspace {
     name: String,
     kind: WorkspaceKind,
     holder_document: Document,
+    hold_days: Option<HoldDays>,
     created_at: OffsetDateTime,
 }
 
@@ -44,6 +45,7 @@ impl Workspace {
             name: name.to_string(),
             kind,
             holder_document,
+            hold_days: (kind == WorkspaceKind::Agency).then_some(HoldDays::DEFAULT),
             created_at,
         })
     }
@@ -53,6 +55,7 @@ impl Workspace {
         name: String,
         kind: WorkspaceKind,
         holder_document: Document,
+        hold_days: Option<HoldDays>,
         created_at: OffsetDateTime,
     ) -> Self {
         Self {
@@ -60,6 +63,7 @@ impl Workspace {
             name,
             kind,
             holder_document,
+            hold_days,
             created_at,
         }
     }
@@ -78,6 +82,10 @@ impl Workspace {
 
     pub fn holder_document(&self) -> &Document {
         &self.holder_document
+    }
+
+    pub fn hold_days(&self) -> Option<HoldDays> {
+        self.hold_days
     }
 
     pub fn created_at(&self) -> OffsetDateTime {

@@ -17,7 +17,7 @@ type FormName = "email" | "phone" | "password" | "two-factor";
 
 export type Forms = { open: FormName | null; locked: boolean; show: (name: FormName | null) => void };
 
-export function SecurityPage() {
+export function SecurityPage({ children }: { children?: React.ReactNode }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [visit, setVisit] = useState(0);
   useLayoutEffect(() => () => setVisit((current) => current + 1), []);
@@ -26,6 +26,7 @@ export function SecurityPage() {
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Segurança" before={<SettingsBackLink />} />
       <Cards key={visit} codes={codes} onCodes={setCodes} />
+      {children}
     </div>
   );
 }

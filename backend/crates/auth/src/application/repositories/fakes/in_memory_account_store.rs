@@ -6,11 +6,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    Acceptance, InvitationRepository, MemberProfile, MemberRepository, Membership,
-    MembershipRepository, UserRepository, WorkspaceInsertion, WorkspaceRepository,
+    Acceptance, AcceptedRule, AgencyRuleRepository, InvitationRepository, MemberProfile,
+    MemberRepository, Membership, MembershipRepository, RuleRecording, UserRepository,
+    WorkspaceInsertion, WorkspaceRepository,
 };
-use crate::enterprise::entities::{Invitation, Member, User, Workspace};
-use crate::enterprise::value_objects::{Email, Role, WorkspaceKind};
+use crate::enterprise::entities::{Invitation, Member, RuleAcceptance, User, Workspace};
+use crate::enterprise::value_objects::{Email, HoldDays, Role, WorkspaceKind};
 
 #[derive(Default)]
 pub struct AccountState {
@@ -18,6 +19,7 @@ pub struct AccountState {
     pub workspaces: Vec<Workspace>,
     pub members: Vec<Member>,
     pub invitations: Vec<Invitation>,
+    pub acceptances: Vec<RuleAcceptance>,
     pub events: Vec<OutboxEvent>,
 }
 
@@ -51,6 +53,19 @@ impl AccountState {
             .filter(|member| member.workspace_id() == workspace_id)
             .filter_map(|member| self.profile(member))
             .collect()
+    }
+
+    fn hold_days(&self, workspace_id: Uuid) -> Option<HoldDays> {
+        self.workspaces
+            .iter()
+            .find(|workspace| workspace.id() == workspace_id)
+            .and_then(Workspace::hold_days)
+    }
+
+    fn latest_acceptance(&self, member_id: Uuid) -> Option<&RuleAcceptance> {
+        self.acceptances
+            .iter()
+            .rfind(|acceptance| acceptance.member_id == member_id)
     }
 
     fn take_invitation(&mut self, invitation: &Invitation) -> bool {
@@ -319,6 +334,7 @@ impl InvitationRepository for InMemoryAccountStore {
         &self,
         invitation: &Invitation,
         member: &Member,
+        rule: Option<&RuleAcceptance>,
         _session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,
@@ -331,11 +347,101 @@ impl InvitationRepository for InMemoryAccountStore {
         if has_workspace {
             return Ok(Acceptance::AlreadyMember);
         }
+        if rule.is_some_and(|rule| state.hold_days(rule.workspace_id) != Some(rule.hold_days)) {
+            return Ok(Acceptance::RuleChanged);
+        }
         if invitation.is_expired(now) || !state.take_invitation(invitation) {
             return Ok(Acceptance::NoLongerValid);
         }
+        state.acceptances.extend(rule.cloned());
         state.members.push(member.clone());
         state.events.push(event.clone());
         Ok(Acceptance::Accepted)
+    }
+}
+
+#[async_trait]
+impl AgencyRuleRepository for InMemoryAccountStore {
+    async fn update_hold_days(
+        &self,
+        workspace_id: Uuid,
+        before: Option<HoldDays>,
+        after: HoldDays,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut state = self.state();
+        let Some(workspace) = state
+            .workspaces
+            .iter_mut()
+            .find(|workspace| workspace.id() == workspace_id && workspace.hold_days() == before)
+        else {
+            return Ok(false);
+        };
+        *workspace = Workspace::restore(
+            workspace.id(),
+            workspace.name().to_string(),
+            workspace.kind(),
+            workspace.holder_document().clone(),
+            Some(after),
+            workspace.created_at(),
+        );
+        state.events.push(event.clone());
+        Ok(true)
+    }
+
+    async fn find_latest(
+        &self,
+        _workspace_id: Uuid,
+        member_id: Uuid,
+    ) -> Result<Option<RuleAcceptance>, UseCaseError> {
+        Ok(self.state().latest_acceptance(member_id).cloned())
+    }
+
+    async fn record(
+        &self,
+        acceptance: &RuleAcceptance,
+        previous: Option<Uuid>,
+        event: &OutboxEvent,
+    ) -> Result<RuleRecording, UseCaseError> {
+        let mut state = self.state();
+        let latest = state.latest_acceptance(acceptance.member_id);
+        if latest.map(|latest| latest.id) != previous {
+            return Ok(RuleRecording::AcceptedMeanwhile);
+        }
+        if state.hold_days(acceptance.workspace_id) != Some(acceptance.hold_days) {
+            return Ok(RuleRecording::RuleChanged);
+        }
+        state.acceptances.push(acceptance.clone());
+        state.events.push(event.clone());
+        Ok(RuleRecording::Recorded)
+    }
+
+    async fn list_of_person(
+        &self,
+        user_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<AcceptedRule>, u64), UseCaseError> {
+        let state = self.state();
+        let accepted = state
+            .acceptances
+            .iter()
+            .rev()
+            .filter(|acceptance| {
+                state
+                    .members
+                    .iter()
+                    .any(|m| m.id() == acceptance.member_id && m.user_id() == user_id)
+            })
+            .map(|acceptance| AcceptedRule {
+                workspace_name: state
+                    .workspaces
+                    .iter()
+                    .find(|workspace| workspace.id() == acceptance.workspace_id)
+                    .map(|workspace| workspace.name().to_string())
+                    .unwrap_or_default(),
+                acceptance: acceptance.clone(),
+            })
+            .collect();
+        Ok(paginate(accepted, page))
     }
 }

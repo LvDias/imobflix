@@ -156,8 +156,10 @@ export async function joinAccount(
   await signUp(context, person);
   await ok(owner, "POST", "/invitations", { email: person.email, role });
   const link = await emailLink(person.email, "Você recebeu um convite no Imobflix");
-  await ok(context, "POST", "/opened-invitation", { token: new URL(link).hash.replace("#token=", "") });
-  await ok(context, "POST", "/opened-invitation/accept");
+  const { rule } = await send<Schemas["OpenedInvitationDto"]>(context, "POST", "/opened-invitation", {
+    token: new URL(link).hash.replace("#token=", ""),
+  });
+  await ok(context, "POST", "/opened-invitation/accept", rule && { rule: { accepted: true, ...rule } });
   return person;
 }
 

@@ -5,7 +5,7 @@ Uses `access-shared.md`. Criteria 30, 33 to 38. Active sessions are the last sec
 ## Page
 
 - Back link "← Configurações", or "← Voltar" to `/` without an active account (`security-activity.md`). `h1`: "Segurança".
-- Sections, each a `Card` with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Sessões ativas", "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade").
+- Sections, each a `Card` with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Sessões ativas", "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Last, only for who accepted the rule of an agency, "Regras que aceitei" (`agency-rule.md`).
 - `#senha` in the address puts the focus on the `h2` "Senha".
 - Each action opens **inside its card**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it.
 - **360 px:** one column, full-width buttons. **≥ md:** `max-w-2xl`, buttons at natural width.

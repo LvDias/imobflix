@@ -4,9 +4,9 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{insert_member, unless_duplicate};
+use super::{insert_member, insert_rule_acceptance, lock_account, unless_duplicate};
 use crate::application::repositories::traits::{Acceptance, InvitationRepository};
-use crate::enterprise::entities::{Invitation, InvitationData, Member};
+use crate::enterprise::entities::{Invitation, InvitationData, Member, RuleAcceptance};
 use crate::enterprise::value_objects::{Email, Role};
 
 pub struct PostgresInvitationRepository {
@@ -199,6 +199,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         &self,
         invitation: &Invitation,
         member: &Member,
+        rule: Option<&RuleAcceptance>,
         session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,
@@ -218,8 +219,16 @@ impl InvitationRepository for PostgresInvitationRepository {
         if accepted.rows_affected() == 0 {
             return Ok(Acceptance::NoLongerValid);
         }
+        if rule.is_some() {
+            lock_account(&mut tx, member.workspace_id()).await?;
+        }
         if !insert_member(&mut tx, member, session_id).await? {
             return Ok(Acceptance::AlreadyMember);
+        }
+        if let Some(rule) = rule
+            && !insert_rule_acceptance(&mut tx, rule).await?
+        {
+            return Ok(Acceptance::RuleChanged);
         }
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
@@ -279,13 +288,13 @@ mod tests {
             assert!(!repository.renew(&stale, &stored, &event).await.unwrap());
             assert!(!repository.remove(&stale, &event).await.unwrap());
             let accepted = repository
-                .accept(&stale, &member, session_id, now, &event)
+                .accept(&stale, &member, None, session_id, now, &event)
                 .await;
             assert_eq!(accepted.unwrap(), Acceptance::NoLongerValid);
         }
         let too_late = now + Duration::DAY;
         let expired = repository
-            .accept(&stored, &member, session_id, too_late, &event)
+            .accept(&stored, &member, None, session_id, too_late, &event)
             .await;
         assert_eq!(expired.unwrap(), Acceptance::NoLongerValid);
 
@@ -293,7 +302,7 @@ mod tests {
         assert_eq!(found, Some(stored.clone()));
         let event = OutboxEvent::new(workspace_id, AUDIT_RECORDED, json!({}));
         let accepted = repository
-            .accept(&stored, &member, session_id, now, &event)
+            .accept(&stored, &member, None, session_id, now, &event)
             .await;
         assert_eq!(accepted.unwrap(), Acceptance::Accepted);
         assert!(!repository.remove(&stored, &event).await.unwrap());

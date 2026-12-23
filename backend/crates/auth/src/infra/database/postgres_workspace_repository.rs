@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{insert_member, lock_person, unless_duplicate};
 use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, Workspace};
-use crate::enterprise::value_objects::{Document, DocumentType, WorkspaceKind};
+use crate::enterprise::value_objects::{Document, DocumentType, HoldDays, WorkspaceKind};
 
 pub struct PostgresWorkspaceRepository {
     pool: PgPool,
@@ -26,6 +26,7 @@ struct WorkspaceRow {
     kind: String,
     holder_document_type: String,
     holder_document: String,
+    hold_days: Option<i16>,
     created_at: OffsetDateTime,
 }
 
@@ -37,11 +38,16 @@ impl TryFrom<WorkspaceRow> for Workspace {
             .ok_or_else(|| UseCaseError::Internal("unknown document type".into()))?;
         let kind = WorkspaceKind::parse(&row.kind)
             .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))?;
+        let hold_days = row
+            .hold_days
+            .map(|days| HoldDays::parse(days.into()))
+            .transpose()?;
         Ok(Workspace::restore(
             row.id,
             row.name,
             kind,
             Document::restore(document_type, row.holder_document),
+            hold_days,
             row.created_at,
         ))
     }
@@ -69,14 +75,15 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         }
         let document = workspace.holder_document();
         let inserted = sqlx::query(
-            "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $6)",
+            "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, hold_days, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
         )
         .bind(workspace.id())
         .bind(workspace.name())
         .bind(workspace.kind().as_str())
         .bind(document.document_type().as_str())
         .bind(document.number())
+        .bind(workspace.hold_days().map(HoldDays::days))
         .bind(workspace.created_at())
         .execute(&mut *tx)
         .await;
@@ -95,7 +102,7 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
         sqlx::query_as::<_, WorkspaceRow>(
-            "SELECT id, name, kind, holder_document_type, holder_document, created_at \
+            "SELECT id, name, kind, holder_document_type, holder_document, hold_days, created_at \
              FROM auth.workspaces WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(id)
@@ -111,7 +118,7 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         kind: WorkspaceKind,
     ) -> Result<Option<Workspace>, UseCaseError> {
         sqlx::query_as::<_, WorkspaceRow>(
-            "SELECT w.id, w.name, w.kind, w.holder_document_type, w.holder_document, w.created_at \
+            "SELECT w.id, w.name, w.kind, w.holder_document_type, w.holder_document, w.hold_days, w.created_at \
              FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
              WHERE m.user_id = $1 AND m.kind = $2 AND m.role = 'owner' AND m.deleted_at IS NULL \
              AND w.deleted_at IS NULL ORDER BY w.created_at, w.id LIMIT 1",

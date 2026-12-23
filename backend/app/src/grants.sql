@@ -8,7 +8,8 @@ GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_erro
 
 GRANT SELECT, INSERT ON audit.records TO imobflix_app;
 
-GRANT SELECT, INSERT ON auth.workspaces TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (hold_days) ON auth.workspaces TO imobflix_app;
+GRANT SELECT, INSERT ON auth.rule_acceptances TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON
     auth.users,
     auth.members,

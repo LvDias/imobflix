@@ -133,6 +133,7 @@ export function FormSheetFooter({
   dirty,
   pending,
   pendingLabel = "Salvando…",
+  cancelLabel = "Cancelar",
   children = "Salvar",
 }: {
   form?: string;
@@ -140,6 +141,7 @@ export function FormSheetFooter({
   dirty: boolean;
   pending: boolean;
   pendingLabel?: string;
+  cancelLabel?: string;
   children?: React.ReactNode;
 }) {
   const dirtyRef = useContext(DirtyRef);
@@ -159,7 +161,7 @@ export function FormSheetFooter({
       </SubmitButton>
       <SheetClose asChild>
         <Button variant="outline" type="button" className="h-11 w-full">
-          Cancelar
+          {cancelLabel}
         </Button>
       </SheetClose>
     </div>

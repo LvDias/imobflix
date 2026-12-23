@@ -157,8 +157,8 @@ pub async fn insert_workspace(pool: &PgPool, cpf: &str) -> Uuid {
 pub async fn insert_agency(pool: &PgPool, cnpj: &str) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
-         VALUES ($1, 'Imobiliária Inventada', 'agency', 'cnpj', $2, now(), now())",
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, hold_days, created_at, updated_at) \
+         VALUES ($1, 'Imobiliária Inventada', 'agency', 'cnpj', $2, 90, now(), now())",
     )
     .bind(id)
     .bind(cnpj)

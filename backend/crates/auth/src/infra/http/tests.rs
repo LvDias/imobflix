@@ -24,6 +24,7 @@ use crate::test_support::{
     showing_the_active_account, token_in, wait_for_a_blocked_query,
 };
 
+mod agency_rule;
 mod workspace_kind;
 
 const CPF_A: &str = "52998224725";
@@ -134,7 +135,10 @@ impl Api {
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::COOKIE, cookies)
             .header("sec-fetch-site", site)
-            .body(Body::from(body.to_string()))
+            .body(match body {
+                Value::Null => Body::empty(),
+                body => Body::from(body.to_string()),
+            })
             .unwrap();
         request
             .extensions_mut()
