@@ -58,10 +58,13 @@ impl ConfirmStatementImportUseCase {
         let (workspace_id, book_id) = (actor.workspace_id(), request.book_id);
         self.desk.book_access.open(actor, book_id).await?;
         let action = Action::new(actor, "statement_import.confirm", request.id);
-        let confirmed = self.desk.entry_list_repository.registered_by(&action);
-        let ids = match confirmed.await? {
+        let entry_list = &self.desk.entry_list_repository;
+        let ids = match entry_list.registered_by(&action).await? {
             Some(ids) => ids,
-            None => self.confirm(actor, &request, &action).await?,
+            None => match self.confirm(actor, &request, &action).await {
+                Ok(ids) => ids,
+                Err(error) => entry_list.registered_by(&action).await?.ok_or(error)?,
+            },
         };
         let entries = self
             .desk

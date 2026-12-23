@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use shared_kernel::UseCaseError;
 
 use super::StatementLine;
-use super::file::{MAX_LINES, too_many_lines, unreadable, wrong_type};
+use super::file::{MAX_LINES, VALUE_MAX, too_many_lines, unreadable, wrong_type};
 use super::reading::{cents, date};
 
 const DELIMITERS: [char; 3] = [';', '\t', ','];
@@ -192,6 +192,9 @@ fn records(text: &str, delimiter: char, limit: usize) -> Result<Vec<Vec<String>>
     let mut is_quoted = false;
     let mut chars = text.chars().peekable();
     while rows.len() < limit {
+        if cell.len() > VALUE_MAX {
+            return Err(unreadable());
+        }
         let next = chars.next();
         if is_quoted {
             match next {

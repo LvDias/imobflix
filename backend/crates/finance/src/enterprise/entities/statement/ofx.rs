@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use shared_kernel::UseCaseError;
 
-use super::file::{MAX_LINES, too_many_lines, unreadable, wrong_type};
+use super::file::{MAX_LINES, VALUE_MAX, too_many_lines, unreadable, wrong_type};
 use super::reading::{cents, clean, ofx_date};
 use super::{BANK_ID_MAX, StatementLine};
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
@@ -53,7 +53,7 @@ pub fn read(text: &str) -> Result<Vec<StatementLine>, UseCaseError> {
         let end = tag.find('>').ok_or_else(unreadable)?;
         rest = &tag[end + 1..];
         let value = rest[..rest.find('<').unwrap_or(rest.len())].trim();
-        if tag.starts_with('!') {
+        if tag.starts_with('!') || value.len() > VALUE_MAX {
             return Err(unreadable());
         }
         let name = tag[..end].split_whitespace().next().unwrap_or_default();

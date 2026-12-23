@@ -9074,7 +9074,7 @@
             }
           },
           "422": {
-            "description": "Nothing was saved. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen",
+            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen",
             "content": {
               "application/json": {
                 "schema": {

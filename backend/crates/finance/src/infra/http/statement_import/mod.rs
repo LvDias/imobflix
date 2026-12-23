@@ -163,7 +163,7 @@ async fn get_statement_import(
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Expired, created by someone else or in a book this person cannot open, or an entry of a repeated confirmation is no longer there", body = ErrorBody),
         (status = 409, description = "Nothing was saved: read the preview again. refused: lines changed their situation. conflict: the book changed during the confirmation", body = ErrorBody),
-        (status = 422, description = "Nothing was saved. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen", body = ErrorBody),
+        (status = 422, description = "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen", body = ErrorBody),
     )
 )]
 async fn confirm_statement_import(

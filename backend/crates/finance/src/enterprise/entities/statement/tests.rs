@@ -1,5 +1,6 @@
 use time::macros::{date, datetime};
 
+use super::file::VALUE_MAX;
 use super::*;
 use crate::enterprise::entities::EntryData;
 use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
@@ -157,10 +158,48 @@ fn size_and_number_of_lines_have_a_limit() {
         let bytes = hostile.repeat(MAX_BYTES / hostile.len());
         assert!(StatementFile::read(bytes.as_bytes()).is_err());
     }
-    let long = "&".repeat(MAX_BYTES / 2 - 200);
+    let long = "&".repeat(VALUE_MAX);
     let lines = ofx_lines(ofx(&transaction("20261222", "1", &long, &long)).as_bytes());
     assert_eq!(lines[0].description.chars().count(), DESCRIPTION_MAX);
     assert_eq!(lines[0].bank_id.as_ref().unwrap().len(), BANK_ID_MAX);
+}
+
+#[test]
+fn a_value_has_a_limit_wherever_it_is() {
+    let unreadable =
+        "Não conseguimos ler este arquivo. Baixe de novo no banco ou tente o outro formato.";
+    let wrong = "Este arquivo não é um extrato OFX ou CSV.";
+    let fits = "a ".repeat(VALUE_MAX / 2);
+    let long = fits.clone() + "a";
+    for (date, amount, id, memo) in [
+        (long.as_str(), "1", "A", "x"),
+        ("20261222", long.as_str(), "A", "x"),
+        ("20261222", "1", long.as_str(), "x"),
+        ("20261222", "1", "A", long.as_str()),
+    ] {
+        let text = ofx(&transaction(date, amount, id, memo));
+        assert_eq!(refusal(text.as_bytes()), unreadable);
+    }
+    let headless = CsvColumns {
+        has_header: false,
+        ..SIGNED
+    };
+    let rows = "22/12/2026;Pix;1,00\n".repeat(30);
+    for (quote, value, is_accepted) in [
+        ("", &fits, true),
+        ("\"", &fits, true),
+        ("", &long, false),
+        ("\"", &long, false),
+    ] {
+        let text = format!("{rows}22/12/2026;{quote}{value}{quote};1,00\n");
+        if is_accepted {
+            assert_eq!(csv(text.as_bytes()).lines(&headless).unwrap().len(), 31);
+        } else {
+            assert_eq!(refusal(text.as_bytes()), unreadable);
+        }
+    }
+    let first = format!("22/12/2026;{};1,00\n", "/ ".repeat(MAX_BYTES / 2 - 20));
+    assert_eq!(refusal(first.as_bytes()), wrong);
 }
 
 #[test]

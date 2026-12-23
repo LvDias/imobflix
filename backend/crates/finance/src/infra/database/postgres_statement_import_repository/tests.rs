@@ -3,14 +3,17 @@ use std::sync::Arc;
 use shared_kernel::Actor;
 use time::Duration;
 use time::macros::{date, datetime};
+use tokio::task::JoinHandle;
 
 use super::*;
+use crate::application::action::Action;
 use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
 use crate::application::repositories::traits::EntryRepository;
 use crate::application::usecases::statement_import::confirm::{
-    ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportUseCase, ConfirmedStatement,
+    ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportResponse,
+    ConfirmStatementImportUseCase, ConfirmedStatement,
 };
 use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisterStatementImportUseCase, RegisteredStatement,
@@ -48,6 +51,8 @@ fn ofx(lines: usize) -> String {
         .collect();
     format!("OFXHEADER:100\n<OFX>{transactions}</OFX>")
 }
+
+type ConfirmationAnswer = Result<ConfirmStatementImportResponse, UseCaseError>;
 
 struct Scene {
     pool: PgPool,
@@ -108,6 +113,23 @@ impl Scene {
             .map(|response| response.data)
     }
 
+    async fn blocked_confirmation(&self, id: Uuid) -> JoinHandle<ConfirmationAnswer> {
+        let confirm = ConfirmStatementImportUseCase::new(desk(&self.pool));
+        let (actor, request) = (self.actor.clone(), self.confirmation(id, 1));
+        let waiting = tokio::spawn(async move { confirm.handle(&actor, request).await });
+        let is_blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+            WHERE datname = current_database() AND wait_event_type = 'Lock')";
+        while !sqlx::query_scalar::<_, bool>(is_blocked)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+        {
+            assert!(!waiting.is_finished());
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        waiting
+    }
+
     async fn store(&self, data: EntryData) -> Entry {
         let entry = Entry::new(&self.catalog.book, data).unwrap();
         let batch = EntryBatch::new(&self.actor).create([entry.clone()]);
@@ -159,6 +181,34 @@ async fn the_same_file_is_imported_once_and_a_removed_entry_can_come_back(pool: 
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_imported_entry_edited_later_is_still_already_imported(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    scene.confirm(id, 1).await.unwrap();
+    sqlx::query("UPDATE finance.entries SET amount_cents = 999, entry_date = '2026-11-01'")
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let again = scene.upload(&ofx(1)).await;
+    assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_account_removed_after_the_preview_takes_no_line(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    sqlx::query("UPDATE finance.accounts SET deleted_at = now() WHERE id = $1")
+        .bind(scene.catalog.account)
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let error = scene.confirm(id, 1).await.unwrap_err();
+    assert_eq!(error.status().as_u16(), 422);
+    assert_eq!(error.body().error.field.as_deref(), Some("account"));
+    assert_eq!(scene.counts().await, (0, 0, 1, 0));
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_confirmations_at_once_create_the_entries_once(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let id = scene.upload(&ofx(20)).await.statement.id;
@@ -168,13 +218,35 @@ async fn two_confirmations_at_once_create_the_entries_once(pool: PgPool) {
         scene.confirm(id, 20)
     );
     for answer in [first, second, third] {
-        match answer {
-            Ok(confirmed) => assert_eq!(confirmed.entries, 20),
-            Err(error) => assert!(matches!(error, UseCaseError::NotFound(_)), "{error}"),
-        }
+        assert_eq!(answer.unwrap().entries, 20);
     }
     assert_eq!(scene.confirm(id, 20).await.unwrap().entries, 20);
     assert_eq!(scene.counts().await, (20, 20, 0, 21));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_confirmation_overtaken_by_its_repetition_gives_the_same_answer(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    let entry = scene.store(scene.catalog.entry(EntryGroup::Expense)).await;
+    let mut overtaking = scene.pool.begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE finance.statement_imports IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *overtaking)
+        .await
+        .unwrap();
+    let waiting = scene.blocked_confirmation(id).await;
+    let action = Action::new(&scene.actor, "statement_import.confirm", id);
+    let claimed = claim_action(&mut overtaking, &action, &[entry.id()]).await;
+    assert_eq!(claimed.unwrap(), None);
+    sqlx::query("DELETE FROM finance.statement_imports")
+        .execute(&mut *overtaking)
+        .await
+        .unwrap();
+    overtaking.commit().await.unwrap();
+    let answer = waiting.await.unwrap().unwrap().data;
+    assert_eq!(answer.entries, 1);
+    assert_eq!(answer.newest_on, entry.data().date);
+    assert_eq!(scene.counts().await, (1, 0, 0, 1));
 }
 
 #[sqlx::test(migrations = false)]
@@ -200,19 +272,7 @@ async fn an_entry_typed_while_the_confirmation_waits_stops_it(pool: PgPool) {
         .execute(&mut *typing)
         .await
         .unwrap();
-    let confirm = ConfirmStatementImportUseCase::new(desk(&scene.pool));
-    let (actor, request) = (scene.actor.clone(), scene.confirmation(id, 1));
-    let waiting = tokio::spawn(async move { confirm.handle(&actor, request).await });
-    let is_blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-        WHERE datname = current_database() AND wait_event_type = 'Lock')";
-    while !sqlx::query_scalar::<_, bool>(is_blocked)
-        .fetch_one(&scene.pool)
-        .await
-        .unwrap()
-    {
-        assert!(!waiting.is_finished());
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    let waiting = scene.blocked_confirmation(id).await;
     scene
         .store(EntryData {
             date: date!(2026 - 12 - 21),

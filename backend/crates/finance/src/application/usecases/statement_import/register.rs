@@ -3,8 +3,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{StatementImportDesk, StatementPreview};
+use crate::application::calculation::away_from_requests;
 use crate::enterprise::entities::{
-    CsvColumns, CsvTable, NewStatement, StatementFile, StatementImport,
+    CsvColumns, CsvTable, NewStatement, StatementFile, StatementImport, StatementLine,
 };
 use crate::enterprise::value_objects::StatementFormat;
 
@@ -59,12 +60,11 @@ impl RegisterStatementImportUseCase {
                 retry_after: until - request.now,
             });
         }
-        let (format, lines) = match (StatementFile::read(&request.bytes)?, request.columns) {
-            (StatementFile::Ofx(lines), _) => (StatementFormat::Ofx, lines),
-            (StatementFile::Csv(table), Some(columns)) => {
-                (StatementFormat::Csv, table.lines(&columns)?)
-            }
-            (StatementFile::Csv(table), None) => {
+        let (bytes, columns) = (request.bytes, request.columns);
+        let content = away_from_requests(move || read_content(&bytes, columns)).await??;
+        let (format, lines) = match content {
+            Content::Lines(format, lines) => (format, lines),
+            Content::ColumnsToChoose(table) => {
                 return Ok(RegisterStatementImportResponse {
                     data: RegisteredStatement::ColumnsToChoose(table),
                 });
@@ -85,6 +85,21 @@ impl RegisterStatementImportUseCase {
             data: RegisteredStatement::Preview(preview),
         })
     }
+}
+
+enum Content {
+    Lines(StatementFormat, Vec<StatementLine>),
+    ColumnsToChoose(CsvTable),
+}
+
+fn read_content(bytes: &[u8], columns: Option<CsvColumns>) -> Result<Content, UseCaseError> {
+    Ok(match (StatementFile::read(bytes)?, columns) {
+        (StatementFile::Ofx(lines), _) => Content::Lines(StatementFormat::Ofx, lines),
+        (StatementFile::Csv(table), Some(columns)) => {
+            Content::Lines(StatementFormat::Csv, table.lines(&columns)?)
+        }
+        (StatementFile::Csv(table), None) => Content::ColumnsToChoose(table),
+    })
 }
 
 #[cfg(test)]

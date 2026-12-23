@@ -4,6 +4,7 @@ use super::{CsvTable, StatementLine, ofx};
 
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_LINES: usize = 5_000;
+pub const VALUE_MAX: usize = 2 * 1024;
 
 const WINDOWS_1252: [char; 32] = [
     '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
