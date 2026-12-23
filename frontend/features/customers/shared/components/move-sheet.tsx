@@ -13,18 +13,19 @@ const places = [
   { value: "last", label: "Último da etapa" },
 ];
 
+type MoveFormProps = { current: Stage; stages: Stage[]; onMove: (choice: MoveChoice) => Promise<void> };
+
 export function MoveSheet({
   customer,
   current,
-  stages,
-  onMove,
+  waiting,
   onClose,
   onCloseAutoFocus,
-}: {
+  ...form
+}: Omit<MoveFormProps, "current"> & {
   customer: string;
-  current: Stage;
-  stages: Stage[];
-  onMove: (choice: MoveChoice) => Promise<void>;
+  current: Stage | undefined;
+  waiting?: React.ReactNode;
   onClose: () => void;
   onCloseAutoFocus: () => void;
 }) {
@@ -33,6 +34,7 @@ export function MoveSheet({
     <FormSheet
       title={`Mover negócio de ${customer}`}
       open={open}
+      startsAtTitle={!current}
       onOpenChange={setOpen}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -40,27 +42,12 @@ export function MoveSheet({
         onClose();
       }}
     >
-      <MoveForm
-        current={current}
-        stages={stages}
-        onMove={async (choice) => {
-          await onMove(choice);
-          setOpen(false);
-        }}
-      />
+      {current ? <MoveForm {...form} current={current} onMoved={() => setOpen(false)} /> : waiting}
     </FormSheet>
   );
 }
 
-function MoveForm({
-  current,
-  stages,
-  onMove,
-}: {
-  current: Stage;
-  stages: Stage[];
-  onMove: (choice: MoveChoice) => Promise<void>;
-}) {
+function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMoved: () => void }) {
   const [stageId, setStageId] = useState(current.id);
   const [place, setPlace] = useState<MoveChoice["place"]>("first");
   const [pending, setPending] = useState(false);
@@ -73,6 +60,7 @@ function MoveForm({
     setFailure(undefined);
     try {
       await onMove({ stage, place });
+      onMoved();
     } catch (error) {
       if (!saidLate(error) && error instanceof Error) setFailure(error);
     }

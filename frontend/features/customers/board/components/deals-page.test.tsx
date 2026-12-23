@@ -180,6 +180,62 @@ describe("DealsPage", () => {
     expect(button("Arrastar negócio de Cliente d")).toHaveFocus();
   });
 
+  describe("before the stages arrive", () => {
+    let arrive: (response: Response) => void;
+    let reads: number;
+    beforeEach(() => {
+      reads = 0;
+      server.use(
+        http.get("*/api/stages", () => {
+          reads += 1;
+          return new Promise<Response>((resolve) => (arrive = resolve));
+        }),
+      );
+    });
+    const stagesArrive = () => arrive(HttpResponse.json({ data: columns.map(({ stage }) => stage) }));
+
+    it.each(["", "?ver=lista"])("opens Mover at once and fills it in when they do, at %o", async (address) => {
+      open(address);
+      await userEvent.click((await screen.findAllByRole("button", { name: "Mover negócio de Cliente a" }))[0]!);
+      const sheet = within(screen.getByRole("dialog", { name: "Mover negócio de Cliente a" }));
+      expect(sheet.queryByRole("radio")).not.toBeInTheDocument();
+      stagesArrive();
+      expect(await sheet.findByRole("radio", { name: "Novo (etapa atual)" })).toBeChecked();
+      expect(reads).toBe(1);
+    });
+
+    it("stays closed when the person gave up waiting", async () => {
+      open();
+      await stageRegion("Visita");
+      await userEvent.click(button("Mover negócio de Cliente a"));
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(button("Mover negócio de Cliente a")).toHaveFocus());
+      await userEvent.click(button("Novo negócio"));
+      stagesArrive();
+      await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+      expect(screen.getByRole("dialog", { name: "Novo negócio" })).toBeInTheDocument();
+    });
+
+    it("offers to try again when they fail", async () => {
+      open();
+      await stageRegion("Visita");
+      await userEvent.click(button("Mover negócio de Cliente a"));
+      arrive(HttpResponse.json({ error: { code: "not_found", message: "x", field: null } }, { status: 404 }));
+      await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+      await waitFor(() => expect(reads).toBe(2));
+      stagesArrive();
+      expect(await screen.findByRole("radio", { name: "Novo (etapa atual)" })).toBeChecked();
+    });
+
+    it("still asks for the data when the card is dropped on Fechado", async () => {
+      open("", { EndingSheet: ({ ending, deal }) => <p>{`${ending} ${deal.id}`}</p> });
+      await stageRegion("Visita");
+      button("Arrastar negócio de Cliente d").focus();
+      await userEvent.keyboard(" {ArrowRight} ");
+      expect(await screen.findByText("close d")).toBeInTheDocument();
+    });
+  });
+
   it.each([
     [{ status: 409, code: "conflict", message: "x" }, /alterado por outra pessoa/],
     [{ status: 409, code: "refused", message: "Reabra o negócio antes de mover." }, "Reabra o negócio antes de mover."],
