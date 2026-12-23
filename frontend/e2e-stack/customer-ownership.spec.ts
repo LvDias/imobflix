@@ -64,6 +64,20 @@ async function handOver(member: Member, id: string, to: Member | null) {
 const schedule = ({ context, id }: Member, contactId: string, action: string) =>
   send<{ id: string }>(context, "POST", "/follow-ups", { action, due_on: today, assignee_id: id, contact_id: contactId });
 
+async function sendFile({ context }: Member, contactId: string) {
+  const response = await context.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${contactId}`, {
+    headers: {
+      Origin: webUrl,
+      "X-File-Name": "contrato.pdf",
+      "Content-Type": "application/octet-stream",
+      ...(await shownAccount(context)),
+    },
+    data: Buffer.from("%PDF-1.7"),
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as Schemas["ContactDocumentResponse"]).data.id;
+}
+
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
 test("the API the web uses still refuses to create an agency", async ({ context }) => {
@@ -81,6 +95,9 @@ test("each broker sees only their own customers, in lists, counts, searches and 
   newContext,
 }) => {
   const { ana, davi, bruno, caio } = await team(context, newContext);
+  const color = "blue";
+  const label = await send<Schemas["LabelDto"]>(ana.context, "POST", "/labels", { name: "Etiqueta de todos", color });
+  const [stage] = await get<Schemas["StageDto"][]>(ana.context, "/stages");
   const belongings = async (member: Member, name: string, data: { whatsapp: string; email: string; document: object }) => {
     const contact = await register(member, name, { ...data, rg: "1234567", ...address, birth_date: `1984${today.slice(4)}` });
     const deal = await send<{ id: string }>(member.context, "POST", "/deals", {
@@ -89,8 +106,18 @@ test("each broker sees only their own customers, in lists, counts, searches and 
       property_title: `Casa de ${name}`,
       value_cents: 30_000_000,
     });
-    const followUp = await schedule(member, contact.id, `Ligar para ${name}`);
-    return { contact: contact.id, deal: deal.id, followUp: followUp.id };
+    const at = `/deals/${deal.id}`;
+    for (const path of [`/contacts/${contact.id}`, at]) await send(member.context, "PATCH", `${path}/labels`, { add: [label.id], remove: [] });
+    const note = { contact_id: contact.id, kind: "note", occurred_at: "2026-01-02T12:00:00Z", text: `Nota de ${name}` };
+    return {
+      contact: contact.id,
+      deal: deal.id,
+      followUp: (await schedule(member, contact.id, `Ligar para ${name}`)).id,
+      activity: (await send<{ id: string }>(member.context, "POST", "/activities", note)).id,
+      item: (await send<{ id: string }>(member.context, "POST", `${at}/checklist`, { text: `Item de ${name}` })).id,
+      lead: (await get<Deal>(member.context, at)).leads[0].id,
+      file: await sendFile(member, contact.id),
+    };
   };
   const [document, whatsapp, email] = [newCpf(), newPhone(), "hidden@example.com"];
   const own = await belongings(caio, "Cliente do Caio", { ...cpf(newCpf()), whatsapp: newPhone(), email: "caio@example.com" });
@@ -106,6 +133,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     ["GET", "/deals?property=Casa"],
     ["GET", "/deals/board"],
     ["GET", "/follow-ups"],
+    ["GET", "/labels"],
   ];
   const answers = async ({ context }: Member) => {
     const found = [];
@@ -123,55 +151,92 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     expect(await answers(caio)).toEqual(alone);
     // Every one of those questions finds something for who may see it, so the silence above means something.
     for (const member of [bruno, ana, davi]) {
-      for (const { path, body } of await answers(member)) expect(JSON.stringify(body), path).toMatch(/do Bruno/);
+      for (const [index, { path, body }] of (await answers(member)).entries()) {
+        if (path === "/labels") expect(body, path).toMatchObject({ data: [member === bruno ? { contacts: 1, deals: 1 } : { contacts: 2, deals: 2 }] });
+        else expect(JSON.stringify(body), path).toMatch(/do Bruno/);
+        if (member !== bruno) expect(body, path).not.toEqual(alone[index].body);
+      }
+      const files = await get<Schemas["ContactDocumentDto"][]>(member.context, `/contact-documents?contact_id=${hidden.contact}`);
+      expect(files.map(({ id }) => id)).toEqual([hidden.file]);
     }
 
-    const routes = (ids: typeof hidden): [string, string, object?][] => [
-      ["GET", `/contacts/${ids.contact}`],
-      ["GET", `/contacts/${ids.contact}/timeline`],
-      ["GET", `/contact-documents?contact_id=${ids.contact}`],
-      ["GET", `/deals?contact_id=${ids.contact}`],
-      ["GET", `/deals/${ids.deal}`],
-      ["GET", `/deals/${ids.deal}/timeline`],
-      ["GET", `/deals/${ids.deal}/checklist`],
-      ["GET", `/follow-ups?contact_id=${ids.contact}`],
-      ["POST", `/contacts/${ids.contact}/reveals`, { field: "document" }],
-      ["PATCH", `/contacts/${ids.contact}`, { version: 1, notes: "Trocado" }],
-      ["POST", `/contacts/${ids.contact}/restore-data`, { version: 1, block: "address" }],
-      ["POST", `/contacts/${ids.contact}/merge`, { version: 1, other_id: own.contact, other_version: 1 }],
-      ["POST", `/contacts/${own.contact}/merge`, { version: 1, other_id: ids.contact, other_version: 1 }],
-      ["PATCH", `/deals/${ids.deal}`, { version: 1, description: "Trocado" }],
-      ["POST", `/deals/${ids.deal}/lose`, { version: 1, reason: "price" }],
-      ["POST", `/follow-ups/${ids.followUp}/complete`, {}],
-      ["POST", "/deals", { contact_id: ids.contact, intent: "buy" }],
-      ["POST", "/follow-ups", { action: "x", due_on: today, assignee_id: caio.id, contact_id: ids.contact }],
-      ["POST", "/activities", { contact_id: ids.contact, kind: "note", occurred_at: "2026-01-02T12:00:00Z", text: "x" }],
-      ["DELETE", `/follow-ups/${ids.followUp}`],
-      ["DELETE", `/deals/${ids.deal}`],
-      ["DELETE", `/contacts/${ids.contact}`],
-    ];
-    const absent = routes({ contact: randomUUID(), deal: randomUUID(), followUp: randomUUID() });
-    for (const [index, [method, path, body]] of routes(hidden).entries()) {
+    const note = { kind: "note", occurred_at: "2026-01-02T12:00:00Z", text: "x" };
+    const task = { action: "x", due_on: today, assignee_id: caio.id };
+    const { version, parties } = await get<Deal>(caio.context, `/deals/${own.deal}`);
+    const [{ contact_id, role }] = parties;
+    const routes = (ids: typeof hidden): [number, string, string, object?][] => {
+      const contact = `/contacts/${ids.contact}`;
+      const deal = `/deals/${ids.deal}`;
+      return [
+        [404, "GET", contact],
+        [404, "GET", `${contact}/timeline`],
+        [200, "GET", `/contact-documents?contact_id=${ids.contact}`],
+        [200, "GET", `/deals?contact_id=${ids.contact}`],
+        [200, "GET", `/follow-ups?contact_id=${ids.contact}`],
+        [404, "GET", deal],
+        [404, "GET", `${deal}/timeline`],
+        [404, "GET", `${deal}/checklist`],
+        [404, "POST", `${contact}/reveals`, { field: "document" }],
+        [404, "PATCH", contact, { version: 1, notes: "Trocado" }],
+        [404, "PATCH", `${contact}/labels`, { add: [], remove: [label.id] }],
+        [404, "POST", `${contact}/restore-data`, { version: 1, block: "address" }],
+        [404, "POST", `${contact}/merge`, { version: 1, other_id: own.contact, other_version: 1 }],
+        [404, "POST", `/contacts/${own.contact}/merge`, { version: 1, other_id: ids.contact, other_version: 1 }],
+        [404, "PATCH", deal, { version: 1, description: "Trocado" }],
+        [404, "PATCH", `${deal}/labels`, { add: [], remove: [label.id] }],
+        [404, "POST", `${deal}/place`, { version: 1, stage_id: stage.id, place: "first" }],
+        [404, "POST", `${deal}/lose`, { version: 1, reason: "price" }],
+        [404, "POST", `${deal}/close`, { version: 1, sale_value_cents: 1, closed_on: today }],
+        [404, "POST", `${deal}/reopen`, { version: 1, reason: "x", stage_id: stage.id }],
+        [404, "DELETE", `${deal}/possible-duplicate`],
+        [404, "POST", `${deal}/checklist`, { text: "x" }],
+        [404, "PATCH", `${deal}/checklist/${ids.item}`, { version: 1, done: true }],
+        [404, "DELETE", `${deal}/checklist/${ids.item}`],
+        [404, "PATCH", `/leads/${ids.lead}`, { version: 1, message: "x" }],
+        [404, "PUT", `/activities/${ids.activity}`, { version: 1, ...note }],
+        [404, "DELETE", `/activities/${ids.activity}`],
+        [404, "PUT", `/follow-ups/${ids.followUp}`, { ...task, contact_id: own.contact }],
+        [404, "POST", `/follow-ups/${ids.followUp}/complete`, {}],
+        [404, "DELETE", `/follow-ups/${ids.followUp}`],
+        [404, "POST", `/contact-documents/${ids.file}/reveals`],
+        [404, "DELETE", `/contact-documents/${ids.file}`],
+        [422, "POST", "/deals", { contact_id: ids.contact, intent: "buy" }],
+        [422, "POST", "/follow-ups", { ...task, contact_id: ids.contact }],
+        [422, "POST", "/activities", { contact_id: ids.contact, ...note }],
+        [422, "PATCH", `/deals/${own.deal}`, { version, parties: [{ contact_id, role }, { contact_id: ids.contact, role: "seller" }] }],
+        [409, "POST", `/deals/${own.deal}/place`, { version, stage_id: stage.id, place: "after", after_deal_id: ids.deal }],
+        [404, "DELETE", deal],
+        [404, "DELETE", contact],
+      ];
+    };
+    const [contact, deal, followUp, activity, item, lead, file] = Array.from({ length: 7 }, () => randomUUID());
+    const absent = routes({ contact, deal, followUp, activity, item, lead, file });
+    for (const [index, [expected, method, path, body]] of routes(hidden).entries()) {
       const answer = await call(caio.context, method, path, body);
-      expect(answer, `${method} ${path}`).toEqual(await call(caio.context, ...absent[index]));
-      if (method !== "GET") expect([404, 422], `${method} ${path}`).toContain(answer.status);
+      expect(answer.status, `${method} ${path}`).toBe(expected);
+      const [, , nowhere, sample] = absent[index];
+      expect(answer, `${method} ${path}`).toEqual(await call(caio.context, method, nowhere, sample));
       if (method === "GET") {
-        expect((await call(bruno.context, method, path)).status, path).toBe(200);
-        expect((await call(davi.context, method, path)).status, path).toBe(200);
+        for (const member of [bruno, davi]) expect((await call(member.context, method, path)).status, path).toBe(200);
       }
     }
-    expect((await call(caio.context, "GET", `/contacts/${hidden.contact}`)).status).toBe(404);
-    expect((await call(caio.context, "GET", `/deals/${hidden.deal}`)).status).toBe(404);
     expect((await call(caio.context, "GET", "/contacts/ownership-reviews")).status).toBe(403);
     expect((await call(caio.context, "POST", `/contacts/${own.contact}/exports`)).status).toBe(403);
     expect((await read(bruno, hidden.contact)).notes ?? null).toBeNull();
 
-    // The document of a colleague's customer is accepted like one that nobody has.
-    const same = await call(caio.context, "POST", "/contacts", {
-      name: "Mesmo documento", whatsapp: newPhone(), ownership: "me", ...cpf(document),
-    });
-    expect(same.status).toBe(201);
-    expect(JSON.stringify(same.body)).not.toMatch(/repeated|do Bruno/);
+    // The document of a colleague's customer is answered like one that nobody has, whoever brought the new one.
+    for (const ownership of ["me", "agency"]) {
+      const [taken, free] = await Promise.all(
+        [document, newCpf()].map(async (value) => {
+          const answer = await call<{ data: Partial<Contact> }>(caio.context, "POST", "/contacts", {
+            name: "Mesmo documento", whatsapp: "+5562999990000", ownership, ...cpf(value),
+          });
+          return { ...answer, body: { ...answer.body.data, id: null, document: null } };
+        }),
+      );
+      expect(taken.status, ownership).toBe(201);
+      expect(taken, ownership).toEqual(free);
+    }
   });
 
   await test.step("on the screens, a broker finds their customer and not the other", async () => {
@@ -241,7 +306,10 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   newContext,
 }) => {
   const { bruno, caio } = await team(context, newContext);
-  const contact = await register(bruno, "Bia Inventada", { ...cpf(newCpf()), email: "bia@example.com", ...address });
+  const [document, whatsapp, email] = [newCpf(), newPhone(), "bia@example.com"];
+  const birth_date = `1984${today.slice(4)}`;
+  const contact = await register(bruno, "Bia Inventada", { ...cpf(document), whatsapp, email, birth_date, ...address });
+  const file = await sendFile(bruno, contact.id);
   const { id } = await send<{ id: string }>(bruno.context, "POST", "/deals", {
     contact_id: contact.id,
     intent: "buy",
@@ -258,9 +326,33 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   const [party] = (await get<Deal>(caio.context, `/deals/${id}`)).parties;
   expect(party).toMatchObject({ name: "Bia Inventada", whatsapp: contact.whatsapp, access: "deal" });
   const shown = JSON.stringify(await get(caio.context, `/deals/${id}`));
-  for (const secret of ["bia@example.com", address.street, address.zip_code]) expect(shown).not.toContain(secret);
-  expect((await call(caio.context, "GET", `/contacts/${contact.id}`)).status).toBe(404);
-  expect(await get(caio.context, "/contacts")).toEqual([]);
+  for (const secret of [email, birth_date, address.street, address.zip_code]) expect(shown).not.toContain(secret);
+
+  // The deal confirms no CPF, WhatsApp or birthday that somebody guesses.
+  for (const [method, path, body] of [
+    ["GET", "/contacts"],
+    ["GET", "/contacts/birthdays"],
+    ["POST", "/contacts/searches", { document }],
+    ["POST", "/contacts/searches", { document_or_whatsapp: document }],
+    ["POST", "/contacts/searches", { document_or_whatsapp: whatsapp }],
+    ["POST", "/contacts/matches", { name: "Bia Inventada", whatsapp, email }],
+    ["GET", `/contact-documents?contact_id=${contact.id}`],
+    ["GET", `/contact-documents?deal_id=${id}`],
+  ] as const) {
+    const found = async ({ context }: Member) => (await call<{ data: object[] }>(context, method, path, body)).body.data;
+    expect(await found(caio), `${method} ${path}`).toEqual([]);
+    expect(await found(bruno), `${method} ${path}`).toHaveLength(1);
+  }
+  for (const [method, path, body] of [
+    ["GET", ""],
+    ["GET", "/timeline"],
+    ["POST", "/reveals", { field: "document" }],
+    ["PATCH", "", { version: contact.version, notes: "Trocado" }],
+    ["DELETE", ""],
+  ] as const) {
+    expect((await call(caio.context, method, `/contacts/${contact.id}${path}`, body)).status, `${method} ${path}`).toBe(404);
+  }
+  expect((await call(caio.context, "POST", `/contact-documents/${file}/reveals`)).status).toBe(404);
 
   const page = await caio.context.newPage();
   await page.goto(`/negocios/${id}`);
@@ -310,7 +402,11 @@ test("a broker merges two customers they brought, and none of somebody else", as
     const { version } = await read(bruno, house.id);
     const body = { version: kept.version, other_id: house.id, other_version: version };
     const refused = await call<Failure>(bruno.context, "POST", `/contacts/${kept.id}/merge`, body);
-    expect([refused.status, refused.body.error.code]).toEqual([409, "refused"]);
+    expect([refused.status, refused.body.error.code, refused.body.error.message]).toEqual([
+      409,
+      "refused",
+      "Só dá para unir cadastros trazidos pela mesma pessoa, ou os dois da imobiliária. Mantenha os dois.",
+    ]);
     await page.goto(`/clientes/${house.id}`);
     await expect(region(page, "Atendimento")).toBeVisible();
     await expect(button(page, "Unir com outro cadastro")).toHaveCount(0);
@@ -344,7 +440,8 @@ test("who brought the customer goes back to their CPF, and the one on screen is 
   // Someone who only attends the customer is not told and cannot go back.
   const { version, origin } = await read(caio, id);
   expect(origin?.changed_by_others).toEqual([]);
-  expect((await call(caio.context, "POST", `/contacts/${id}/restore-data`, { version, block: "document" })).status).toBeGreaterThanOrEqual(400);
+  const none = await call<Failure>(caio.context, "POST", `/contacts/${id}/restore-data`, { version, block: "document" });
+  expect([none.status, none.body.error.message]).toEqual([409, "Não há um valor seu para voltar neste dado."]);
 
   const page = await bruno.context.newPage();
   await page.goto(`/clientes/${id}`);
@@ -515,27 +612,21 @@ test("nobody empties what the broker brought just before a departure, nor gives 
   const document = newCpf();
   const { id } = await register(bruno, "Bia Inventada", { ...cpf(document), rg: "1234567", profession: "Arquiteta", ...address });
   expect((await handOver(ana, id, caio)).status).toBe(200);
-  const sent = await bruno.context.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${id}`, {
-    headers: {
-      Origin: webUrl,
-      "X-File-Name": "contrato.pdf",
-      "Content-Type": "application/octet-stream",
-      ...(await shownAccount(bruno.context)),
-    },
-    data: Buffer.from("%PDF-1.7"),
-  });
-  expect(sent.status(), await sent.text()).toBe(201);
-  const file = (await sent.json()).data.id as string;
+  const file = await sendFile(bruno, id);
   const noAddress = Object.fromEntries(Object.keys(address).map((key) => [key, null]));
   const page = await ana.context.newPage();
+  const protectedData = "Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.";
 
   await test.step("owner, admin and the colleague in charge are refused, block by block", async () => {
     for (const member of [ana, davi, caio]) {
       for (const emptied of [{ document: null }, { rg: null }, { profession: null }, noAddress]) {
         const refused = await change(member, id, emptied);
-        expect([refused.status, refused.body.error.code], `${member.name} ${JSON.stringify(emptied)}`).toEqual([409, "refused"]);
+        const why = `${member.name} ${JSON.stringify(emptied)}`;
+        expect([refused.status, refused.body.error.message], why).toEqual([409, protectedData]);
       }
-      expect((await call(member.context, "DELETE", `/contact-documents/${file}`)).status, member.name).toBe(409);
+      const kept = await call<Failure>(member.context, "DELETE", `/contact-documents/${file}`);
+      const message = "Quem trouxe este cliente enviou este arquivo. Só essa pessoa pode remover.";
+      expect([kept.status, kept.body.error.message], member.name).toEqual([409, message]);
     }
     const revealed = await call(bruno.context, "POST", `/contacts/${id}/reveals`, { field: "document" });
     expect(digits(JSON.stringify(revealed.body))).toContain(document);
@@ -548,7 +639,7 @@ test("nobody empties what the broker brought just before a departure, nor gives 
     const sheet = page.getByRole("dialog", { name: "Editar Sobre a pessoa" });
     await sheet.getByLabel("Profissão (opcional)").fill("");
     await sheet.getByRole("button", { name: "Salvar" }).click();
-    await expect(sheet.getByText("Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.")).toBeVisible();
+    await expect(sheet.getByText(protectedData)).toBeVisible();
     expect((await change(bruno, id, { profession: null })).status).toBe(200);
     expect((await call(bruno.context, "DELETE", `/contact-documents/${file}`)).status).toBeLessThan(300);
   });
