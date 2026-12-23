@@ -134,8 +134,8 @@ read_deal
   deal.value_cents
 list_books
   books.id
+  books.link
   books.name
-  link
 read_period_summary
   has_entries
   link

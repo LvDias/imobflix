@@ -100,7 +100,7 @@ fn only_the_fields_listed_here_go_out() {
         let answer = &doc["paths"][tool.path]["get"]["responses"]["200"];
         let body = full(&doc, &answer["content"]["application/json"]["schema"]);
         let mut found = BTreeSet::new();
-        fields_of(&tool.answer(&body), "", &mut found);
+        fields_of(&tool.answer(&Value::Null, &body), "", &mut found);
         listed.push_str(&format!("{}\n", tool.name));
         for field in found {
             listed.push_str(&format!("  {field}\n"));
@@ -373,7 +373,7 @@ async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgP
     let (personal, of_personal) = &books[1];
     let transfer = json!({
         "action_id": Uuid::now_v7(), "date": "2026-01-12", "amount": 5_000, "status": "settled",
-        "description": "Retirada Particular", "sender": { "book": company, "category": of_company[1] },
+        "description": "Retirada Particular", "note": "Bilhete Reservado", "sender": { "book": company, "category": of_company[1] },
         "receiver": { "book": personal, "category": of_personal[2] },
     });
     post("/transfers", transfer).await;
@@ -385,13 +385,13 @@ async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgP
         let answer = ask(&api, &chat, tool, input).await.unwrap();
         assert_eq!(before, stored(&pool).await, "{tool}");
         let text = answer.to_string();
-        for hidden in ["Particular", personal, CPF] {
+        for hidden in ["Particular", "Bilhete", personal, CPF] {
             assert!(!text.contains(hidden), "{tool} {text}");
         }
         match tool {
             "list_books" => assert_eq!(
                 answer["books"],
-                json!([{ "id": company, "name": "Empresa" }])
+                json!([{ "id": company, "name": "Empresa", "link": format!("/financeiro?livro={company}") }])
             ),
             "list_entries" => {
                 assert_eq!(answer["total"], json!(2));
@@ -437,4 +437,169 @@ fn finance_inputs(book: &str) -> [(&'static str, Value); 6] {
             json!({ "book_id": book, "year": 2026 }),
         ),
     ]
+}
+
+struct Account {
+    person: Person,
+    mark: &'static str,
+    contact: String,
+    deal: String,
+    book: String,
+}
+
+async fn account(pool: &PgPool, web: &Router, person: Person, mark: &'static str) -> Account {
+    let session = person.sign_in(web).await;
+    let post = async |uri: &str, body: Value| {
+        let (status, answer) = call(web, &session, "POST", uri, body).await;
+        assert_eq!(status, 201, "{uri} {answer}");
+        answer["data"].clone()
+    };
+    let id = |made: Value| made["id"].as_str().unwrap().to_string();
+    let member = customer_ownership::member_of(pool, &person).await;
+    let named = |text: &str| format!("{text} {mark}");
+    let contact = json!({ "name": named("Cliente"), "whatsapp": "62987654321" });
+    let contact = id(post("/api/contacts", contact).await);
+    let deal = json!({ "contact_id": contact, "property_title": named("Casa") });
+    let deal = id(post("/api/deals", deal).await);
+    let follow_up = json!({ "action": named("Ligar"), "due_on": "2027-01-10", "assignee_id": member, "contact_id": contact });
+    post("/api/follow-ups", follow_up).await;
+    let note = json!({ "contact_id": contact, "kind": "note", "occurred_at": "2026-12-20T12:00:00Z", "text": named("Nota") });
+    post("/api/activities", note).await;
+    let book = json!({ "action_id": Uuid::now_v7(), "name": named("Empresa"), "kind": "business" });
+    let book = id(post("/api/finance/books", book).await);
+    let uri = format!("/api/finance/books/{book}");
+    let category = json!({ "name": named("Gasto"), "group": "expense" });
+    let category = post(&format!("{uri}/categories"), category).await["id"].clone();
+    let entry = json!({
+        "action_id": Uuid::now_v7(), "date": "2026-01-10", "description": named("Compra"),
+        "category": category, "payment_method": "pix", "amount": 10_000,
+        "status": "settled", "frequency": "once",
+    });
+    post(&format!("{uri}/entries"), entry).await;
+    let today = clock::business_date(clock::now());
+    let charge = json!({
+        "action_id": Uuid::now_v7(), "name": named("Conta"), "payment_method": "boleto",
+        "card": null, "amount": 15_000, "frequency": "monthly", "month": null, "due_day": 5,
+        "notice_day": 1, "category": category, "subcategory": null, "responsible": member,
+        "notify": true, "paid_until": (today - time::Duration::days(60)).to_string(),
+    });
+    post(&format!("{uri}/charges"), charge).await;
+    Account {
+        person,
+        mark,
+        contact,
+        deal,
+        book,
+    }
+}
+
+fn every_input(of: &Account) -> Vec<(&'static str, Value)> {
+    let mut inputs = vec![
+        ("search_contacts", json!({ "text": "cliente" })),
+        ("read_contact", json!({ "id": of.contact })),
+        ("read_contact_timeline", json!({ "id": of.contact })),
+        ("list_follow_ups", json!({})),
+        ("list_stages", json!({})),
+        ("list_deals", json!({ "customer": "cliente" })),
+        ("read_deal", json!({ "id": of.deal })),
+    ];
+    inputs.extend(finance_inputs(&of.book));
+    inputs
+}
+
+#[sqlx::test(migrations = false)]
+async fn between_two_alike_accounts_no_tool_shows_the_other_one(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (ana, bia) = (Person::ana(&pool).await, Person::bia(&pool, "owner").await);
+    let ana = account(&pool, &web, ana, "Azul").await;
+    let bia = account(&pool, &web, bia, "Verde").await;
+    let api = api(&pool);
+    for (own, other) in [(&ana, &bia), (&bia, &ana)] {
+        let chat = chat_of(&pool, &own.person).await;
+        let mut asked = BTreeSet::new();
+        for (tool, input) in every_input(own) {
+            let answer = ask(&api, &chat, tool, input).await.unwrap();
+            let text = answer.to_string();
+            for hidden in [other.mark, &other.contact, &other.deal, &other.book] {
+                assert!(!text.contains(hidden), "{tool} {text}");
+            }
+            if !["list_stages", "read_monthly_totals"].contains(&tool) {
+                assert!(text.contains(own.mark), "{tool} {text}");
+            }
+            if let Some(total) = answer.get("total")
+                && tool != "read_contact_timeline"
+            {
+                assert_eq!(total, &json!(1), "{tool}");
+            }
+            asked.insert(tool);
+        }
+        assert_eq!(asked, catalog().iter().map(|tool| tool.name).collect());
+        for (tool, input) in every_input(other) {
+            if input.get("id").or(input.get("book_id")).is_some() {
+                let answer = ask(&api, &chat, tool, input).await;
+                assert!(matches!(answer, Err(UseCaseError::NotFound(_))), "{tool}");
+            }
+        }
+        for (tool, rows, input) in [
+            (
+                "list_deals",
+                "deals",
+                json!({ "contact_id": other.contact }),
+            ),
+            (
+                "list_follow_ups",
+                "follow_ups",
+                json!({ "contact_id": other.contact }),
+            ),
+            (
+                "list_follow_ups",
+                "follow_ups",
+                json!({ "deal_id": other.deal }),
+            ),
+        ] {
+            match ask(&api, &chat, tool, input).await {
+                Ok(answer) => assert_eq!(answer[rows], json!([]), "{tool}"),
+                Err(refused) => assert!(matches!(refused, UseCaseError::NotFound(_)), "{tool}"),
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_member_without_the_book_finds_nothing_of_it(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let workspace_id = ana.workspace_id;
+    let ana = account(&pool, &web, ana, "Azul").await;
+    let mut bia = Person::bia(&pool, "finance").await;
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    bia.workspace_id = workspace_id;
+    bia.sign_in(&web).await;
+    let (api, chat) = (api(&pool), chat_of(&pool, &bia).await);
+    for (tool, input) in finance_inputs(&ana.book) {
+        let needs_the_book = input.get("book_id").is_some();
+        match ask(&api, &chat, tool, input).await {
+            Ok(answer) => {
+                assert!(!needs_the_book, "{tool}");
+                assert!(!answer.to_string().contains(ana.mark), "{tool} {answer}");
+                let rows = answer.get("books").or(answer.get("notices"));
+                assert_eq!(rows, Some(&json!([])), "{tool}");
+            }
+            Err(refused) => {
+                assert!(needs_the_book, "{tool}");
+                assert!(matches!(refused, UseCaseError::NotFound(_)), "{tool}");
+            }
+        }
+    }
+    for (tool, input) in every_input(&ana).into_iter().take(7) {
+        let refused = ask(&api, &chat, tool, input).await;
+        assert!(matches!(refused, Err(UseCaseError::Forbidden)), "{tool}");
+    }
 }

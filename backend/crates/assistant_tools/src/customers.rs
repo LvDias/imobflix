@@ -381,7 +381,7 @@ mod tests {
             data.as_object_mut()
                 .unwrap()
                 .extend(extra.as_object().unwrap().clone());
-            let answer = tool("read_contact").answer(&json!({ "data": data }));
+            let answer = tool("read_contact").answer(&Value::Null, &json!({ "data": data }));
             assert_eq!(answer["contact"]["files"], notice);
             assert!(answer["contact"].get("documents").is_none());
         }
@@ -396,7 +396,7 @@ mod tests {
         ] {
             let missing = json!({ "deal": ["fee"], "contacts": [] });
             let body = json!({ "data": { "id": "d1", "fee": fee, "missing": missing } });
-            let answer = tool("read_deal").answer(&body);
+            let answer = tool("read_deal").answer(&Value::Null, &body);
             assert_eq!(answer["deal"]["commission"], notice);
             let text = answer.to_string();
             assert!(!text.contains("fee") && !text.contains("777000"), "{text}");
@@ -411,7 +411,7 @@ mod tests {
             "contact": { "id": "c2", "name": "Outro Cliente" }, "deal": null, "due_on": "2026-01-10" });
         let answer = |data: Vec<&Value>| {
             let meta = json!({ "page": 1, "per_page": 20, "total": data.len() });
-            tool("list_follow_ups").answer(&json!({ "data": data, "meta": meta }))
+            tool("list_follow_ups").answer(&Value::Null, &json!({ "data": data, "meta": meta }))
         };
         let with = answer(vec![&mine, &nobodys]);
         assert_eq!(with, answer(vec![&mine]));
@@ -427,7 +427,7 @@ mod tests {
     fn a_deal_does_not_show_a_next_action_that_may_be_nobodys() {
         let next = json!({ "id": "f1", "action": "Visitar", "due_on": "2026-01-10" });
         let deal = json!({ "id": "d1", "next_action": next });
-        let answer = tool("list_deals").answer(&json!({ "data": [deal] }));
+        let answer = tool("list_deals").answer(&Value::Null, &json!({ "data": [deal] }));
         assert_eq!(answer["deals"][0]["id"], "d1");
         assert!(!answer.to_string().contains("Visitar"));
     }
@@ -438,7 +438,7 @@ mod tests {
         let lost = json!({ "kind": "deal_lost", "reason": "price", "text": "Caro", "invented": 1 });
         let edited = json!({ "kind": "deal_edited", "fields": ["fee"] });
         let body = json!({ "data": [entry(lost), entry(edited)] });
-        let answer = tool("read_contact_timeline").answer(&body);
+        let answer = tool("read_contact_timeline").answer(&Value::Null, &body);
         let shown = json!({ "kind": "deal_lost", "reason": "price", "text": "Caro" });
         assert_eq!(
             answer["timeline"],
@@ -450,7 +450,7 @@ mod tests {
     fn numbers_in_free_text_are_hidden_and_contact_data_stays() {
         let body = json!({ "data": { "id": "c1", "notes": "CPF dele: 529.982.247-25",
             "whatsapp": "52998224725", "document": { "type": "cpf", "ending": "25", "number": "52998224725" } } });
-        let answer = tool("read_contact").answer(&body);
+        let answer = tool("read_contact").answer(&Value::Null, &body);
         assert_eq!(answer["contact"]["notes"], "CPF dele: [CPF oculto]");
         assert_eq!(answer["contact"]["whatsapp"], "52998224725");
         assert_eq!(
