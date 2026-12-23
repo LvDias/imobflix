@@ -39,7 +39,7 @@ A transfer has `sender` and `receiver`. Personal money has `expense` and `receiv
 
 Pairing changes only `transfer_id`: date, status, description, card and origin stay, until someone edits the transfer. Accepted: the groups above, the same amount, two different books, neither cancelled nor already paired. Up to 20 suggestions per entry, up to 5 days apart.
 
-A charge, a loan or a paid invoice keeps control of its entry after a pairing: `PUT` and `DELETE` of the transfer give 409 `refused` until the pair is undone. **3B6 and 3B8**: when you undo a payment whose entry has `transfer_id`, refuse with 409 and ask to undo the pair first; otherwise the other side stays alone. **3B4**: an invoice settles only its own entry; the other side keeps its status.
+A charge, a loan or a paid invoice keeps control of its entry after a pairing: `PUT` and `DELETE` of the transfer give 409 `refused` until the pair is undone. Undoing the payment of a charge or a loan whose entry has `transfer_id` is 409 too, and asks to undo the pair first. An invoice settles only its own entry; the other side keeps its status.
 
 After the pair is undone, each entry has the normal visibility of its book again, description included.
 

@@ -3,7 +3,7 @@ use shared_kernel::{PageRequest, UseCaseError};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
+use super::entry_store::{EntryRow, claim_action, claimed_records, entry_columns, write_entries};
 use crate::application::action::Action;
 use crate::application::repositories::traits::{
     ReconciliationFilter, ReconciliationPage, ReconciliationTotal, SUGGESTION_DAYS,
@@ -48,16 +48,8 @@ fn entries(rows: Vec<EntryRow>) -> Result<Vec<Entry>, UseCaseError> {
 #[async_trait]
 impl TransferRepository for PostgresTransferRepository {
     async fn registered_by(&self, action: &Action) -> Result<Option<Uuid>, UseCaseError> {
-        Ok(sqlx::query_scalar(
-            "SELECT record_ids[1] FROM finance.actions \
-             WHERE workspace_id = $1 AND user_id = $2 AND operation = $3 AND id = $4",
-        )
-        .bind(action.workspace_id)
-        .bind(action.user_id)
-        .bind(action.operation)
-        .bind(action.id)
-        .fetch_optional(&self.pool)
-        .await?)
+        let claimed = claimed_records(&self.pool, action).await?;
+        Ok(claimed.and_then(|ids| ids.first().copied()))
     }
 
     async fn entries_of(
