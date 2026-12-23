@@ -1,6 +1,6 @@
 # ADR 0003: One transaction for the departure of a broker
 
-- **Status:** Accepted by the Maestro, Luan may revisit. The reading of the T6 plan by `security-qa` is pending
+- **Status:** Accepted by the Maestro, Luan may revisit. Accepted by `security-qa` with adjustments, written below
 - **Date:** 2026-12-23
 - **Phase:** 4 (agencies, T6)
 - **Spec:** `docs/product/accounts-and-team.md`, criteria 38 and 56
@@ -19,8 +19,10 @@ Criterion 38 asks for all of it in the same transaction.
 The departure, and only the departure, writes in `auth` and `customers` in one Postgres transaction.
 
 - An adapter in `app` opens the transaction and calls one function of each module. Neither module knows the other, and each writes only in its own schema.
-- Order of the locks: the membership, then the customers, then their deals, each by id.
-- Writes that give a customer or a deal to a member take the same lock of that membership, and are refused when it has ended.
+- **Lock of the membership:** an advisory lock of the transaction, by the id of the membership. The departure takes it alone; the other writes share it, so they do not wait for each other.
+- **Order, for every write in an agency:** the memberships, then requests, customers and deals, each by id. Accepting a request, merging and editing lock the request, the customer or the deal first today, and change in T6b. A write that only learns the membership from the record reads it without a lock, takes the locks in order, reads again, and answers 409 when it changed.
+- **Who takes it:** every write of an agency, for who makes it and for each member who receives something: a registration, the person in charge of a customer, a deal or a follow-up, an accepted request, a merge, which inherits who brought and who attends. A test lists the routes, so a new one without a case fails.
+- **The membership is checked again after the lock,** in the same transaction, because the `Actor` was read before it. `customers` does not read the schema of `auth`: the departure writes its own row in `customers.departures` in this transaction, and a membership with that row has ended. Who comes back has a new membership.
 - The copy to the individual account stays out of it. It runs afterwards and can be repeated.
 
 ## Why an event does not serve

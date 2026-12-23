@@ -10,9 +10,17 @@ No code yet. **Assumed by the Maestro; Luan may revisit:**
 - **One path for everyone:** each customer who leaves is copied to an encrypted package, and from there to the individual account. Who has no account only stops at the package. The files are copied twice for it.
 - **"Entregue ao corretor" appears at the departure,** or when the hold ends, and not when the copy ends. The original is only erased with the copy checked.
 - **The other deals of a held customer** leave the agency at the departure and arrive together with the customer. The preview tells the broker.
-- **A customer the broker had already removed from the list stays** among the removed. Before confirming, the preview says how many they are and that they do not go.
-- **A WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data.
+- **A customer the broker had already removed from the list stays** among the removed. The preview and the departure page say how many they are and that they stay. The broker cannot bring them back, but can record a request of the person concerned (criterion 73).
+- **A name, WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data. The three get a data fact and a kept value, as in criterion 76, because a notice does not say who wrote the previous value.
 - **The terms are in one place each,** easy to change: the waiting time without an account and the 30 days of the original are not decided for good.
+
+From the security review:
+
+- **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
+- **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
+- **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
+
+**Still open, for the Maestro:** whether the customers the broker had removed follow the clock of criterion 74 (30 days, turned off by configuration). Without it they stay in the agency for good.
 
 The open questions for Luan and for the legal review block turning agencies on, not building.
 
