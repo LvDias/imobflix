@@ -76,14 +76,18 @@ Spec: `docs/product/accounts-and-team.md`.
 - **The customer follows the origin,** marked at registration: whoever the broker brought leaves with the broker; whoever the agency delivered stays. Changing the origin needs both sides to accept.
 - **The broker takes the CPF, RG, address and files** of their own customers when leaving, besides contact and history. Without them the procedure is delayed, which can harm the customer.
 - **The agency's copy is erased after 30 days,** keeping only what a closed deal requires. The erasure starts turned off and is only turned on after T6 passes its review.
+- **A person may take part in more than one account** already with agencies turned off, from T4 on.
+- **The colleague who starts attending a customer sees the whole record,** with CPF and files.
+- **What holds a deal at a departure** is a proposal recorded or the stage Documentação.
+- **5 days to contest an erasure and 10 to attach the written request: provisional.** He does not know and lets them stand; to confirm with the legal review and with him (question 11, still open).
 
 **Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
 
-- **Deals held at a departure** (1, 2): only those in which the broker recorded a proposal or reached Documentação, for 90 days, a number the owner can set from 1 to 180.
+- **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
 - **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
 - **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
-- **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
+- **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
 - **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.

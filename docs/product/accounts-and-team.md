@@ -28,6 +28,10 @@ Luan's answers of 2026-12-23, relayed:
 
 10. CPF, RG, address and files of the customer **go with the broker**: whoever already had this information and loses it delays the procedure, which can harm the customer.
 11. The agency erases its copy in 30 days, keeping only what a closed deal requires.
+12. A person **may take part in more than one account already with agencies turned off** (criterion 8, from T4 on).
+13. The colleague who starts attending a customer **sees the whole record, with CPF and files** (criteria 21 and 23).
+14. **What holds a deal at the departure** is a proposal recorded or the stage Documentação (criterion 42).
+15. The terms of 5 days to contest and 10 to attach: he does not know, and lets them stand for now. **Provisional,** to confirm with the legal review and with him (question 11).
 
 He left two points for this spec and `security-qa`: what the broker may take under the LGPD, and what to do when both sides already have the same customer.
 
@@ -37,7 +41,7 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
 
 - The broker sees only their own customers and deals; owner and admin see all. He received this recommendation and did not comment on it.
 - The agency needs a CNPJ; one person owns at most one individual account.
-- "In progress" means a deal in which the broker personally recorded a proposal or moved the card to Documentação, not every open card.
+- What the broker undoes, marks Perdido or removes in the 30 days before leaving still holds the deal (criterion 42). He confirmed what holds a deal, not this.
 - A closed deal stays in the agency as its record; the customer still leaves with the broker.
 - What "already had" means: the data and files that the broker recorded (criterion 76), not what a colleague or the agency added. Birth date, marital status and profession were not in the question; they follow the same rule by assumption.
 - When both sides have the same customer, each keeps its own record and never learns about the other.
@@ -126,7 +130,7 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
 
 ### Several accounts for one person
 
-8. A person may belong to any number of agencies and to their own individual account, once in each, also under two simultaneous acceptances. Neither the agency's screens nor its API ever tell that a member has another account: not in members, invitations, audit, errors, e-mails or the departure. [L: the agency never sees the individual account; the rest R]
+8. A person may belong to any number of agencies and to their own individual account, once in each, also under two simultaneous acceptances. Neither the agency's screens nor its API ever tell that a member has another account: not in members, invitations, audit, errors, e-mails or the departure. [L: the agency never sees the individual account; several accounts, also with agencies turned off; the rest R]
 9. The active account is kept on the server, only in `auth.sessions`. It never goes into the refresh token or the access token, and token rotation does not change. Every request checks that the person is still a member of it. [R]
 10. With one membership and nothing recorded, that account becomes the active one and is **recorded in the session on that first use**, so today's sessions keep working. With several and nothing recorded, as after a new sign-in, business routes return 403 with code `workspace_choice_required`, and the screen asks. [R]
 11. The recorded account is not cleared when its membership ends: the next request returns that same 403, even when only one other account is left. The system never moves a person to another account by itself. Accepting an invitation or creating an account keeps the current one active and offers "Ir para {conta}"; it becomes active alone only when the person had none. [R]
@@ -176,7 +180,7 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
 
 ### What each one sees in an agency
 
-21. Without `customer:read_all`, a broker sees a customer at one of two levels. [R]
+21. Without `customer:read_all`, a broker sees a customer at one of two levels. [L: the person in charge sees the whole record, with CPF and files; the rest R]
 
 | Level | Who | What |
 |---|---|---|
@@ -242,7 +246,7 @@ Initial proposal, for `security-qa` to review. "Each one keeps their own record,
 39. **The broker's customers** leave for their individual account, with the deals that are not held or closed, and disappear from the agency, for owner and admin too, except as in criteria 42 and 45. **CPF, CNPJ, RG, address and files go too, when the broker recorded them** (criterion 76); birth date, marital status and profession follow the same rule, by assumption. What only a colleague or the agency recorded stays. The table "What the broker may take" says it field by field, and a test covers every column of the tables involved: one that is not in the table fails. [L: they leave with the history, CPF, RG, address and files (relayed, 2026-12-23); the limit to what the broker recorded R, Q9]
 40. **The agency's customers** stay, with everything. Their deals and follow-ups with nobody left appear under "Sem responsável". Nothing of them goes to the broker, not even a name; of a held deal, only what criterion 48 shows. [L]
 41. A deal follows its main customer (first `buyer`, or first `seller` when nobody buys). In a deal with people of both owners, only the broker's customers go; the others are left out of the copy, without a name, an id or a count, including in the history of participants. The free texts of such a deal do not go, because they may name who was left out. Of its files, only those that name the broker's customer and are identity, CPF, proof of address, proof of income or marital status go. These can mention a spouse who was left out: the screen warns the broker **[confirmar]**. In any deal, the contract, file or link, always stays. [R]
-42. **Held deals.** What holds a deal is a **hold fact**, recorded apart when that broker personally records a proposal in it, or creates it in, moves it to or reopens it into Documentação. It keeps deal, membership, reason and the time of recording, never the date typed. [L: held deals; what counts M; the 30 days R; Q1]
+42. **Held deals.** What holds a deal is a **hold fact**, recorded apart when that broker personally records a proposal in it, or creates it in, moves it to or reopens it into Documentação. It keeps deal, membership, reason and the time of recording, never the date typed. [L: held deals, and that a proposal or Documentação holds them; the 30 days R]
 
    - **Nobody else creates it and no edit rewrites it.** An admin turning the broker's call into a proposal creates nothing. The broker turning a note into a proposal creates one, with today's date. Correcting the text or the value of a proposal that is still a proposal neither ends the fact nor changes its time, whoever does it.
    - It ends when the broker removes the proposal or turns it into something else, takes the card out of Documentação, marks the deal Perdido or removes it; but if that was **in the 30 days before the departure, it still counts**. The agency may then reopen or bring back that deal until the deadline.
@@ -425,9 +429,8 @@ The answers block turning T6 on, not building it, and none blocks T3.
 
 ## Open questions for Luan
 
-The recommendations below are **assumed by Maestro, Luan may revisit**. The spec follows them until he answers. Questions 9 and 10 have his answer of 2026-12-23, relayed.
+The recommendations below are **assumed by Maestro, Luan may revisit**. The spec follows them until he answers. The numbers do not change: question 1 was answered on 2026-12-23 and left the list ("What Luan said", 14). Questions 9 and 10 have his answer of 2026-12-23, relayed.
 
-1. **Which deals are held at the departure?** Every card in the CRM is a deal, even one created yesterday in Novo. If all open deals are held, almost all of the broker's customers would stay 90 days in the agency, which is the fear he wants to avoid. *Recommendation (assumed by Maestro, Luan may revisit):* only deals in which the broker personally recorded a proposal or moved the card to Documentação, by the date it was recorded. What the broker undoes, marks Perdido or removes in the 30 days before leaving still counts, so that neither side escapes the rule. Otherwise the agency could hold customers on purpose just before removing the broker. The broker sees the reason and can contest.
 2. **Is 90 days the deadline, and what is its range?** *Recommendation (assumed by Maestro, Luan may revisit):* 90, from 1 to 180, always the number the broker accepted.
 3. **Does an agency need a CNPJ?** *Recommendation (assumed by Maestro, Luan may revisit):* yes; whoever works with a CPF uses the individual account.
 4. **Can an individual account become an agency?** The document is unique, so a broker who already used the company's CNPJ in an individual account cannot open the agency with it. *Recommendation (assumed by Maestro, Luan may revisit):* not in this delivery; handle the first cases with support and spec the conversion if they appear.
@@ -437,7 +440,7 @@ The recommendations below are **assumed by Maestro, Luan may revisit**. The spec
 8. **How long do customers wait for a broker who has no individual account?** *Recommendation (assumed by Maestro, Luan may revisit):* 90 days with notices by e-mail; at the end, the documents and files are erased first. Now that CPF, RG and files wait too, T6 is not turned on before he answers. Until then nothing is erased.
 9. **Which data of the customer goes with the broker?** *Luan's answer, relayed (2026-12-23):* CPF, RG, address and files go. *Still to confirm (assumed by Maestro, Luan may revisit):* (a) only what the broker recorded, not what a colleague or the agency added, even about the same customer; (b) birth date, marital status and profession follow the same rule; (c) the contract, file or link, always stays in the agency; (d) when the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
 10. **When is the agency's copy of a customer who left erased?** *Luan's answer, relayed (2026-12-23):* in 30 days, keeping only what a closed deal requires. They count from "Entregue ao corretor", the same for everyone, so that the date does not show who has no individual account. The erasure stays turned off until T6 passes its review.
-11. **Which terms apply to a request for erasure that involves the broker?** *Recommendation (assumed by Maestro, Luan may revisit):* 5 days for the broker of the agency to contest; after a contest, 10 days for the agency to attach the written request of the person concerned, or the request falls; 10 days for a broker who left to carry it out or contest before the system applies it. The same 5 and 10 days apply to erasing a single data or file of the broker's customer. **[confirmar]** all three.
+11. **Which terms apply to a request for erasure that involves the broker?** *Luan's answer (2026-12-23):* he does not know; the 5 and the 10 days stand as **provisional**, to confirm with the legal review and with him. *Recommendation (assumed by Maestro, Luan may revisit):* 5 days for the broker of the agency to contest; after a contest, 10 days for the agency to attach the written request of the person concerned, or the request falls; 10 days for a broker who left to carry it out or contest before the system applies it. The same 5 and 10 days apply to erasing a single data or file of the broker's customer. **[confirmar]** all three.
 12. **May the sign-ins of an assistant leave the audit of the broker they work for?** It changes criterion 59 of Phase 1. *Recommendation (assumed by Maestro, Luan may revisit):* yes, before agencies open. What the assistant does in the account stays audited; sign-in, password and 2FA go to a record that only the assistant sees, because with several accounts they would show the routine in other jobs.
 
 Also decided by the Maestro, assumed by Maestro, Luan may revisit: agencies cannot be created until the departure is ready (criterion 67).
