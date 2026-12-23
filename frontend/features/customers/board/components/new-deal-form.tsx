@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
@@ -56,6 +56,13 @@ export function NewDealForm({
   const { control, formState, register, setValue, setFocus } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
+
+  const { getValues, resetField } = form;
+  const customerId = customer?.id;
+  useEffect(() => {
+    if (customer && !getValues("contact") && !getValues("registering")) resetField("contact", { defaultValue: customer });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the customer arrives, not after "Trocar cliente"
+  }, [customerId]);
 
   function choose(next: { contact: Customer | null; registering: boolean }) {
     clear();
