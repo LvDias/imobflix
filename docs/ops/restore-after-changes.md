@@ -22,7 +22,7 @@ Only for the version that lets a person belong to more than one account:
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
 ```
 
-**Zero: no restore.** With the site still closed, deploy a new version whose migration creates `members_user_key` again. Nothing is lost. Stop here.
+**Zero: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
 
 **More than zero:** prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
 
@@ -157,7 +157,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. Keep the site closed and ask for help.
+If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. It applied nothing, because it is one transaction, so running step 6 again is safe. If it fails again, keep the site closed and ask for help.
 
 **With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
