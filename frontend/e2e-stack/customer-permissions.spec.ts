@@ -79,9 +79,12 @@ async function expectPrivacyClosed(owner: BrowserContext, page: Page, contactId:
   for (const [method, action, body] of refused) {
     expect((await call(context, method, `/contacts/${contactId}/${action}`, body)).status, `${method} ${action}`).toBe(403);
   }
+  expect((await call(context, "GET", "/contacts/removed")).status).toBe(403);
   for (const record of [contact, other]) expect(await get<Contact>(owner, `/contacts/${record.id}`)).toEqual(record);
   await page.goto(`/clientes/${contactId}`);
   await expect(region(page, "Dados e privacidade").getByRole("button")).toHaveText(["Remover cliente"]);
+  await page.goto("/clientes/removidos");
+  await expect(page.getByText("Acesso não permitido")).toBeVisible();
 }
 
 async function expectSettingsClosed(page: Page, context: BrowserContext) {

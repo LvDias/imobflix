@@ -394,3 +394,115 @@ test("an admin merges, exports and anonymizes too", async ({ context, newContext
   expect((await call(admin, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name })).status).toBe(204);
   expect((await get<Contact>(context, `/contacts/${bia.id}`)).name).toBe(removed);
 });
+
+test("someone removed from the list is found, exported and anonymized, and leaves the other tab too", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const mark = unique();
+  const cpf = newCpf();
+  const bia = await register(context, `Bia Inventada ${mark}`, {
+    ...complete(),
+    document: { type: "cpf", value: cpf },
+    email: `bia.${mark}@example.com`,
+    notes: `Observação ${mark}`,
+  });
+  const davi = await register(context, "Davi Inventado");
+  await send(context, "DELETE", `/contacts/${davi.id}`);
+  const removedPeople = () => get<Schemas["RemovedContactDto"][]>(context, "/contacts/removed");
+  const of = (name: string, on: Page) => on.getByRole("row").filter({ hasText: name });
+
+  await test.step("removing says that the data stays", async () => {
+    await page.goto(`/clientes/${bia.id}`);
+    await region(page, "Dados e privacidade").getByRole("button", { name: "Remover cliente" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("os dados continuam guardados. Para apagar de vez, use Anonimizar");
+    await dialog.getByRole("button", { name: /^Remover/ }).click();
+    await expect(page.getByText("Cliente removido.")).toBeVisible();
+    expect((await call(context, "GET", `/contacts/${bia.id}`)).status).toBe(404);
+    expect((await removedPeople()).map(({ id }) => id)).toEqual([bia.id, davi.id]);
+  });
+
+  const tab = await context.newPage();
+  await tab.goto("/clientes/removidos");
+  await expect(of(bia.name, tab)).toBeVisible();
+
+  await test.step("the name or the whole phone finds who it is, and never goes to the address", async () => {
+    await page.getByRole("link", { name: "Clientes removidos" }).click();
+    await expect(heading(page, "Clientes removidos")).toBeVisible();
+    const search = page.getByRole("searchbox", { name: "Buscar por nome ou WhatsApp" });
+    const digits = bia.whatsapp.replace(/\D/g, "").slice(-11);
+    const phone = `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+    for (const text of [`inventada ${mark}`, phone]) {
+      await search.fill("");
+      await expect(of(davi.name, page)).toBeVisible();
+      await search.fill(text);
+      await expect(of(davi.name, page)).toHaveCount(0);
+      await expect(of(bia.name, page)).toContainText(`final ${digits.slice(-4)}`);
+      expect(new URL(page.url()).search).toBe("");
+    }
+    const asked: string[] = [];
+    page.on("request", (request) => asked.push(request.url()));
+    await search.fill(cpf);
+    await expect(page.getByText(/^Aqui não dá para buscar por CPF/)).toBeVisible();
+    await search.fill(bia.name);
+    await expect(of(bia.name, page)).toBeVisible();
+    expect(asked.filter((url) => url.includes(cpf))).toEqual([]);
+  });
+
+  await test.step("the export still brings everything", async () => {
+    await of(bia.name, page).getByRole("button", { name: /^Exportar dados/ }).click();
+    const waiting = page.waitForEvent("download");
+    await page.getByRole("dialog").getByRole("button", { name: "Baixar arquivo" }).click();
+    const data = JSON.parse(await readFile(await (await waiting).path(), "utf8")) as Export;
+    expect(data.contact).toMatchObject({ name: bia.name, document: { type: "cpf", number: cpf }, rg: "1234567", notes: bia.notes });
+    expect(data.files_of_removed_deals).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  await test.step("anonymizing erases it from the list, the tab left there and the database", async () => {
+    const secrets = [mark, bia.whatsapp.slice(-9)];
+    const before = databaseDump();
+    for (const secret of secrets) expect(before).toContain(secret);
+    await expect(of(bia.name, tab)).toBeVisible();
+    await of(bia.name, page).getByRole("button", { name: /^Anonimizar/ }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByText("Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.")).toBeVisible();
+    await sheet.getByRole("textbox").fill(bia.name);
+    await sheet.getByRole("button", { name: "Anonimizar" }).click();
+    await expect(page.getByText("Dados apagados.")).toBeVisible();
+    // Nobody touched the other tab. Davi comes second: the list was read again, and is not just gone.
+    for (const open of [page, tab]) {
+      await expect(of(bia.name, open)).toHaveCount(0);
+      await expect(of(davi.name, open)).toBeVisible();
+      expect(await open.content()).not.toContain(mark);
+    }
+    await page.goBack();
+    await expect(heading(page, "Clientes")).toBeVisible();
+    await expect(page.getByText("Nenhum cliente ainda")).toBeVisible();
+    await expect(page.getByRole("main")).not.toContainText(mark);
+
+    expect((await removedPeople()).map(({ id }) => id)).toEqual([davi.id]);
+    const after = databaseDump();
+    for (const secret of secrets) expect(after).not.toContain(secret);
+    expect((await call(context, "POST", `/contacts/${bia.id}/anonymize`, { name: removed })).status).toBe(404);
+    expect((await call(context, "POST", `/contacts/${bia.id}/exports`)).status).toBe(404);
+  });
+});
+
+test("the five years of a closed deal also hold someone already removed", async ({ context }) => {
+  await signUpOwner(context, "Ana");
+  const bia = await register(context, "Bia Inventada", complete());
+  const deal = await openDeal(context, bia.id);
+  await close(context, deal, day());
+  const { version } = await get<Deal>(context, `/deals/${deal}`);
+  const [stage] = await get<Schemas["StageDto"][]>(context, "/stages");
+  await send(context, "POST", `/deals/${deal}/reopen`, { version, reason: "De novo", stage_id: stage.id });
+  await send(context, "DELETE", `/deals/${deal}`);
+  await send(context, "DELETE", `/contacts/${bia.id}`);
+  expect(await call(context, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name })).toMatchObject({
+    status: 409,
+    body: { error: { code: "retention_period", closed_on: day(), allowed_on: day(5) } },
+  });
+  const [kept] = await get<Schemas["RemovedContactDto"][]>(context, "/contacts/removed");
+  expect(kept).toMatchObject({ id: bia.id, name: bia.name });
+});
