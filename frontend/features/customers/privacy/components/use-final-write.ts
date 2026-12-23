@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
@@ -11,8 +12,11 @@ type Written = { path: string; notice: string };
 
 const goneText = "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.";
 
+const isUnconfirmed = (failure: string | Error) =>
+  failure instanceof Error && !(failure instanceof ApiError && failure.status < 500);
+
 function sayLate(action: string, failure: string | Error) {
-  if (failure instanceof Error && !(failure instanceof ApiError && failure.status < 500)) {
+  if (isUnconfirmed(failure)) {
     toast.error("Não deu para confirmar se foi feito. Confira em Clientes.", {
       ...lastingNotice,
       description: `“${action}” ficou sem resposta depois que você saiu da página.`,
@@ -20,7 +24,8 @@ function sayLate(action: string, failure: string | Error) {
     return;
   }
   const isConflict = failure instanceof ApiError && failure.status === 409;
-  const reason = typeof failure === "string" ? failure : (isConflict && failure.detail?.message) || failureText(failure);
+  const reason =
+    typeof failure === "string" ? failure : (isConflict && failure.detail?.message) || failureText(failure);
   toast.error(reason, {
     ...lastingNotice,
     description: `“${action}” não foi feito. A resposta chegou depois que você saiu da página.`,
@@ -28,6 +33,7 @@ function sayLate(action: string, failure: string | Error) {
 }
 
 export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>) {
+  const queryClient = useQueryClient();
   const here = useRef(false);
   const [pending, setPending] = useState(false);
 
@@ -67,7 +73,10 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>)
         forgetHere(erasure, { warning: `${action}: ${goneText}` });
       } else if (error instanceof Error) {
         if (here.current) await onFailure(error);
-        else sayLate(action, error);
+        else {
+          if (isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: ["customers"] });
+          sayLate(action, error);
+        }
       }
     }
     busyRef.current = false;

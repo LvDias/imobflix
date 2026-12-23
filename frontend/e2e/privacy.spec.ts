@@ -495,6 +495,36 @@ for (const destination of ["/clientes", `/negocios/${deal.id}`]) {
   });
 }
 
+test("who goes back to the list reads it again when the answer of an erasure is lost", async ({ page, context }) => {
+  await serve(context);
+  let lose = () => {};
+  const held = new Promise<void>((resolve) => (lose = resolve));
+  let isErased = false;
+  await context.route("**/anonymize", async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    await held;
+    isErased = true;
+    await route.abort();
+  });
+  await context.route("**/api/contacts?*", (route) =>
+    route.fulfill({
+      json: { data: isErased ? [other] : [bia, other], meta: { page: 1, per_page: 20, total: isErased ? 1 : 2 } },
+    }),
+  );
+  await open(page, "/clientes", 1280);
+  await page.getByRole("link", { name: longName }).click();
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByRole("button", { name: "Anonimizando…" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: longName })).toBeVisible();
+  lose();
+  await expect(page.getByText("Não deu para confirmar se foi feito. Confira em Clientes.")).toBeVisible();
+  await expect(page.getByRole("link", { name: longName })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+});
+
 test("without the permission there is no way to these actions", async ({ page, context }) => {
   await serve(context);
   const permissions = ["customer:read", "customer:write", "customer:document"];
