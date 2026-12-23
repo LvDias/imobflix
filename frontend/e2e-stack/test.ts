@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { legalVersion } from "../lib/legal";
-import { emailCode, emailLink, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
+import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
 
 export type Schemas = components["schemas"];
 export type Person = { name: string; email: string; phone: string; password: string; cpf: string; account: string };
@@ -93,6 +93,18 @@ export async function signUpOwner(context: BrowserContext, name: string) {
   const person = newPerson(name);
   await signUp(context, person);
   await ok(context, "POST", "/workspaces", { name: person.account, document_type: "cpf", document: person.cpf });
+  return person;
+}
+
+/** The same in an agency. Only the second API of the stack creates one. */
+export async function signUpAgency(context: BrowserContext, name: string) {
+  const person = newPerson(name);
+  await signUp(context, person);
+  const response = await context.request.post(`${agencyApiUrl}/workspaces`, {
+    headers: { Origin: webUrl },
+    data: { kind: "agency", name: person.account, document_type: "cnpj", document: newCnpj() },
+  });
+  expect(response.status(), await response.text()).toBe(201);
   return person;
 }
 
