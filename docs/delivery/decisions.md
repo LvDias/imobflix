@@ -362,6 +362,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 - With no goal in the month, "Definir meta" is only in the empty state, not also beside the title.
 - When a later month already has its own amount or the end of the goal, the sheet says "Já existe uma mudança em {mês}, e ela continua valendo." instead of "até você mudar".
+- For a category without a goal in the month, the API does not say whether one starts later. So the sheet of a new goal always adds "Uma meta já definida para um mês seguinte continua valendo." Asked by QA.
 - A removed category says "Categoria excluída" and, without a goal, does not offer "Definir meta".
 - Without a reserve goal in reais, the card shows "Meta escolhida: {N} meses de gastos.", so that "Alterar meta" has a visible result. With nothing saved, it does not say how many months are covered.
 - With no Gasto in the last 12 complete months: "Não dá para calcular a meta agora, porque não há gastos nos últimos 12 meses completos."

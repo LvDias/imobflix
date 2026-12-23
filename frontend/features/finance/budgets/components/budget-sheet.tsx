@@ -99,7 +99,11 @@ function NewBudgetForm({
           </NativeSelect>
         )}
       </FormField>
-      <FormField label="Limite por mês, em reais" help={validityText(opened.month)} error={errors.amount?.message}>
+      <FormField
+        label="Limite por mês, em reais"
+        help={`${validityText(opened.month)} Uma meta já definida para um mês seguinte continua valendo.`}
+        error={errors.amount?.message}
+      >
         {(control) => <MoneyField {...control} {...form.register("amount")} />}
       </FormField>
     </RecordForm>

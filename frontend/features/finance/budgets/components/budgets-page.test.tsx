@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
@@ -158,7 +158,7 @@ describe("goals of the month", () => {
       "Lazer",
     ]);
     expect(sheet).toHaveTextContent(
-      "Vale a partir de dezembro de 2026, até você mudar. Os meses anteriores não mudam.",
+      "Vale a partir de dezembro de 2026, até você mudar. Os meses anteriores não mudam. Uma meta já definida para um mês seguinte continua valendo.",
     );
     await save(sheet);
     expect(await within(sheet).findAllByText("Preencha este campo.")).toHaveLength(2);
@@ -260,6 +260,85 @@ describe("goals of the month", () => {
     ]);
     expect(await screen.findByText("Nenhuma meta definida")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Metas do mês" })).toHaveFocus());
+  });
+});
+
+describe("the month and the version of a sheet", () => {
+  const amountIn = (sheet: HTMLElement) => within(sheet).getByLabelText("Limite por mês, em reais");
+  const goToNovember = () => fireEvent.click(screen.getByRole("button", { name: "Mês anterior", hidden: true }));
+  const actions = [
+    {
+      name: "define",
+      button: "Definir meta",
+      run: async (sheet: HTMLElement) => {
+        await userEvent.selectOptions(await within(sheet).findByLabelText("Categoria"), "lazer");
+        await userEvent.type(amountIn(sheet), "10");
+        await save(sheet);
+      },
+      expected: { method: "post", path: "budgets", body: { category: "lazer", amount: 1_000, year: 2026, month: 12 } },
+    },
+    {
+      name: "change",
+      button: "Editar meta de Marketing",
+      run: save,
+      expected: {
+        method: "put",
+        path: "budgets/meta-marketing",
+        body: { version: 3, amount: 100_000, year: 2026, month: 12 },
+      },
+    },
+    {
+      name: "remove",
+      button: "Editar meta de Marketing",
+      run: async (sheet: HTMLElement) => {
+        await userEvent.click(within(sheet).getByRole("button", { name: "Remover meta" }));
+        const dialog = await screen.findByRole("alertdialog");
+        expect(dialog).toHaveTextContent("a partir de dezembro de 2026");
+        await userEvent.click(within(dialog).getByRole("button", { name: "Remover meta" }));
+      },
+      expected: { method: "delete", path: "budgets/meta-marketing?version=3&year=2026&month=12", body: null },
+    },
+  ];
+  const answerAll = () => {
+    answer("post", "budgets", () => {});
+    answer("put", "budgets/:id", () => {});
+    answer("delete", "budgets/:id", () => {});
+  };
+
+  it.each(actions)("$name: keeps the month shown while another one loads", async ({ button, run, expected }) => {
+    open();
+    await screen.findByRole("button", { name: button });
+    server.use(
+      http.get(`${inBook}/budgets`, async () => {
+        await delay("infinite");
+        return HttpResponse.json({ data: month });
+      }),
+    );
+    answerAll();
+    goToNovember();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Mês" })).toHaveDisplayValue("Novembro"));
+    await press(button);
+    const sheet = await screen.findByRole("dialog");
+    await waitFor(() => expect(sheet).toHaveTextContent("Vale a partir de dezembro de 2026"));
+    await run(sheet);
+    await waitFor(() => expect(sent).toEqual([expected]));
+  });
+
+  it.each(actions)("$name: keeps what was open when the month and the data change", async ({ button, run, expected }) => {
+    open();
+    await press(button);
+    const sheet = await screen.findByRole("dialog");
+    await waitFor(() => expect(sheet).toHaveTextContent("Vale a partir de dezembro de 2026"));
+    const newer = use("marketing", "Marketing novo", { amount: 700_000, next_change_month: "2026-12" });
+    newer.budget.version = 9;
+    month = { ...month, budgets: [newer, use("lazer", "Lazer")] };
+    answerAll();
+    goToNovember();
+    expect(await screen.findByRole("link", { name: /^Marketing novo/, hidden: true })).toBeInTheDocument();
+    expect(sheet).toHaveTextContent("Vale a partir de dezembro de 2026, até você mudar.");
+    expect(sheet).not.toHaveTextContent("Marketing novo");
+    await run(sheet);
+    await waitFor(() => expect(sent).toEqual([expected]));
   });
 });
 
