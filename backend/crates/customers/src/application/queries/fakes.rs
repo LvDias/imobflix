@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{BoardPage, DealCard, DealDetail, DealFilter, DealQuery, DealSort};
+use crate::application::scope::Scope;
 use crate::enterprise::value_objects::StageKind;
 
 pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard {
@@ -67,10 +68,11 @@ impl InMemoryDealQuery {
 impl DealQuery for InMemoryDealQuery {
     async fn board(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         _cards_per_stage: i64,
     ) -> Result<Vec<BoardPage>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .cards_of(workspace_id, filter)
             .into_iter()
@@ -84,21 +86,19 @@ impl DealQuery for InMemoryDealQuery {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         _sort: DealSort,
         _page: PageRequest,
     ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let cards = self.cards_of(workspace_id, filter);
         let total = cards.len() as u64;
         Ok((cards, total))
     }
 
-    async fn detail(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<DealDetail>, UseCaseError> {
+    async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self
             .details
             .iter()

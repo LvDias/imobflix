@@ -1,5 +1,7 @@
 pub mod activities;
 pub mod contacts;
+mod data_facts;
+mod deal_names;
 pub mod deals;
 pub mod leads;
 pub mod places;
@@ -16,9 +18,11 @@ mod postgres_lead_repository;
 mod postgres_privacy_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
+mod scope;
 pub mod stages;
 mod targets;
 
+pub use deal_names::{NamedDeal, deal_names};
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_checklist_repository::PostgresChecklistRepository;
 pub use postgres_contact_document_repository::PostgresContactDocumentRepository;
@@ -38,3 +42,6 @@ use shared_kernel::UseCaseError;
 fn stored<T>(column: &str, value: Option<T>) -> Result<T, UseCaseError> {
     value.ok_or_else(|| UseCaseError::Internal(format!("invalid {column} in the database")))
 }
+
+#[cfg(test)]
+mod ownership_tests;

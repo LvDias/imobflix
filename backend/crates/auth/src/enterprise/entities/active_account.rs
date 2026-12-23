@@ -28,13 +28,14 @@ impl ActiveAccount {
 mod tests {
     use super::*;
     use crate::enterprise::entities::MemberData;
-    use crate::enterprise::value_objects::Role;
+    use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
     #[test]
     fn only_a_recorded_account_or_the_single_one_is_active() {
         let [a, b] = [Uuid::now_v7(), Uuid::now_v7()].map(|workspace_id| {
             Member::new(MemberData {
                 workspace_id,
+                workspace_kind: WorkspaceKind::Individual,
                 user_id: Uuid::now_v7(),
                 role: Role::Broker,
                 finance_granted: false,

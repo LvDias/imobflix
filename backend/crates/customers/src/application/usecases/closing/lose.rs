@@ -59,7 +59,7 @@ impl LoseDealUseCase {
         let workspace_id = actor.workspace_id();
         let before = self
             .deal_repository
-            .find_by_id(workspace_id, request.id)
+            .find_by_id(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         if before.version() != request.version {
@@ -106,7 +106,7 @@ impl LoseDealUseCase {
             events: &events,
         };
         self.deal_repository
-            .conclude(outcome, actor.user_id())
+            .conclude(actor.into(), outcome, actor.user_id())
             .await?;
 
         Ok(LoseDealResponse { data: after })

@@ -4,6 +4,7 @@ use time::macros::date;
 use uuid::Uuid;
 
 use crate::application::ports::Member;
+use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
     Activity, Address, Contact, ContactData, Deal, DealData, DealParty, LeadFormData, Property,
 };
@@ -17,9 +18,29 @@ pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     Actor::new(
         Uuid::now_v7(),
         workspace_id,
-        permissions.iter().map(|value| value.to_string()).collect(),
+        permissions
+            .iter()
+            .chain(&[READ_ALL_PERMISSION])
+            .map(|value| value.to_string())
+            .collect(),
         Channel::Web,
     )
+}
+
+pub fn broker(workspace_id: Uuid) -> Actor {
+    let permissions = [
+        "customer:read",
+        "customer:write",
+        "customer:document",
+        "deal:close",
+    ];
+    Actor::new(
+        Uuid::now_v7(),
+        workspace_id,
+        permissions.map(String::from).to_vec(),
+        Channel::Web,
+    )
+    .in_agency(Uuid::now_v7())
 }
 
 pub fn encryption() -> Encryption {
@@ -112,6 +133,8 @@ pub fn member(name: &str, is_active: bool) -> Member {
         name: name.into(),
         is_owner: false,
         is_active,
+        is_in_agency: false,
+        sees_all_customers: true,
     }
 }
 
@@ -121,7 +144,7 @@ pub async fn insert_contact(pool: &PgPool, workspace_id: Uuid, name: &str) -> Co
     let data = ContactData::named(name.into(), whatsapp, now);
     let contact = Contact::new(workspace_id, data, now).unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    contacts::insert(&mut conn, &encryption(), &contact)
+    contacts::insert(&mut conn, &encryption(), &contact, None)
         .await
         .unwrap();
     contact
@@ -143,9 +166,15 @@ pub async fn insert_deal(pool: &PgPool, buyers: &[&Contact]) -> Deal {
         ..deal_data(stages[0].id(), buyers)
     };
     let deal = Deal::new(workspace_id, data).unwrap();
-    deals::insert(&mut tx, &deal, None, clock::now())
-        .await
-        .unwrap();
+    deals::insert(
+        &mut tx,
+        Scope::everything_in(deal.workspace_id()),
+        &deal,
+        None,
+        clock::now(),
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     deal
 }

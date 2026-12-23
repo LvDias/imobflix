@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use super::*;
 use crate::application::audit::deal_event;
 use crate::application::repositories::traits::StageRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Closing, Contact, DealData, DealEnding, DealParty, Lead, LeadData, Stage, Utm,
 };
@@ -60,6 +61,7 @@ impl Scene {
             external_reference: None,
         };
         NewCard {
+            origin: None,
             contact: None,
             lead: Lead::new(self.writer.workspace_id(), lead).unwrap(),
             deal,
@@ -69,7 +71,12 @@ impl Scene {
     async fn add(&self, stage: usize) -> Deal {
         let card = self.card(self.stages[stage].id(), self.ana.id());
         self.repository
-            .insert(&card, self.writer.user_id(), &[self.event(&card.deal)])
+            .insert(
+                Scope::everything_in(card.deal.workspace_id()),
+                &card,
+                self.writer.user_id(),
+                &[self.event(&card.deal)],
+            )
             .await
             .unwrap();
         card.deal
@@ -86,7 +93,14 @@ impl Scene {
             ..deal.data().clone()
         })?;
         self.repository
-            .place(deal, &after, placement, self.writer.user_id(), None)
+            .place(
+                Scope::everything_in(deal.workspace_id()),
+                deal,
+                &after,
+                placement,
+                self.writer.user_id(),
+                None,
+            )
             .await?;
         Ok(after)
     }
@@ -143,7 +157,12 @@ async fn a_new_card_goes_to_the_top_and_a_failure_stores_nothing(pool: PgPool) {
     ] {
         let error = scene
             .repository
-            .insert(&card, scene.writer.user_id(), &[scene.event(&card.deal)])
+            .insert(
+                Scope::everything_in(card.deal.workspace_id()),
+                &card,
+                scene.writer.user_id(),
+                &[scene.event(&card.deal)],
+            )
             .await
             .unwrap_err();
         assert_eq!(error.status().as_u16(), 422);
@@ -167,7 +186,10 @@ async fn a_card_goes_first_last_or_right_after_another_even_without_free_space(p
 
     let d = scene.place(&d, 0, Placement::After(a.id())).await.unwrap();
     assert_eq!(scene.order(0).await, [a.id(), d.id(), b.id(), c.id()]);
-    let unmoved = scene.repository.find_by_id(a.workspace_id(), a.id()).await;
+    let unmoved = scene
+        .repository
+        .find_by_id(Scope::everything_in(a.workspace_id()), a.id())
+        .await;
     assert_eq!(unmoved.unwrap().unwrap().version(), a.version());
 
     let a = scene.place(&a, 0, Placement::Last).await.unwrap();
@@ -262,7 +284,13 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
 
     scene
         .repository
-        .update(&b, &edited, scene.writer.user_id(), &scene.event(&edited))
+        .update(
+            Scope::everything_in(b.workspace_id()),
+            &b,
+            &edited,
+            scene.writer.user_id(),
+            &scene.event(&edited),
+        )
         .await
         .unwrap();
 
@@ -287,7 +315,9 @@ async fn a_removed_deal_leaves_the_board_and_keeps_its_contact(pool: PgPool) {
         .unwrap();
 
     assert!(scene.order(0).await.is_empty());
-    let found = scene.repository.find_by_id(deal.workspace_id(), deal.id());
+    let found = scene
+        .repository
+        .find_by_id(Scope::everything_in(deal.workspace_id()), deal.id());
     assert!(found.await.unwrap().is_none());
     assert_eq!(
         scene
@@ -317,13 +347,21 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
 
     let error = scene
         .repository
-        .update(&deal, &after, scene.writer.user_id(), &scene.event(&after))
+        .update(
+            Scope::everything_in(deal.workspace_id()),
+            &deal,
+            &after,
+            scene.writer.user_id(),
+            &scene.event(&after),
+        )
         .await
         .unwrap_err();
 
     assert_eq!(error.status().as_u16(), 422);
     assert_eq!(error.body().error.field.as_deref(), Some("parties"));
-    let found = scene.repository.find_by_id(deal.workspace_id(), deal.id());
+    let found = scene
+        .repository
+        .find_by_id(Scope::everything_in(deal.workspace_id()), deal.id());
     assert!(found.await.unwrap() == Some(deal));
     assert_eq!(scene.count("kernel.outbox").await, 0);
 }
@@ -532,7 +570,11 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
         };
         scene
             .repository
-            .conclude(outcome, scene.writer.user_id())
+            .conclude(
+                Scope::everything_in(outcome.after.workspace_id()),
+                outcome,
+                scene.writer.user_id(),
+            )
             .await
             .map(|()| closing)
     };
@@ -543,7 +585,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
     assert_eq!(second.status().as_u16(), 409);
     let found = scene
         .repository
-        .find_by_id(deal.workspace_id(), deal.id())
+        .find_by_id(Scope::everything_in(deal.workspace_id()), deal.id())
         .await
         .unwrap()
         .unwrap();

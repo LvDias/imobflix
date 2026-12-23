@@ -3,10 +3,12 @@ use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::scope::{sees_contact, sees_deal};
 use super::stored;
 use crate::application::repositories::traits::{
     AssignmentAudit, LabelRepository, LabelTarget, LabelUsage,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label,
 };
@@ -58,26 +60,26 @@ fn name_taken(error: sqlx::Error) -> UseCaseError {
     }
 }
 
+fn visible_target(scope: Scope, target: LabelTarget) -> (&'static str, String, Option<Uuid>, Uuid) {
+    match target {
+        LabelTarget::Contact(id) => ("contacts", sees_contact("e", 3), scope.only_member(), id),
+        LabelTarget::Deal(id) => ("deals", sees_deal("e", 3), scope.only_user(), id),
+    }
+}
+
 async fn lock(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     target: LabelTarget,
 ) -> Result<(), UseCaseError> {
-    let (sql, id) = match target {
-        LabelTarget::Contact(id) => (
-            "SELECT 1 FROM customers.contacts \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE",
-            id,
-        ),
-        LabelTarget::Deal(id) => (
-            "SELECT 1 FROM customers.deals \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE",
-            id,
-        ),
-    };
-    sqlx::query(sql)
-        .bind(workspace_id)
+    let (table, sees, viewer, id) = visible_target(scope, target);
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM customers.{table} e \
+         WHERE e.workspace_id = $1 AND e.id = $2 AND e.deleted_at IS NULL AND {sees} FOR NO KEY UPDATE"
+    )))
+        .bind(scope.workspace_id())
         .bind(id)
+        .bind(viewer)
         .fetch_optional(conn)
         .await?
         .map(|_| ())
@@ -101,19 +103,25 @@ async fn change(
 
 #[async_trait]
 impl LabelRepository for PostgresLabelRepository {
-    async fn list(&self, workspace_id: Uuid) -> Result<Vec<LabelUsage>, UseCaseError> {
-        sqlx::query_as::<_, LabelUsageRow>(
+    async fn list(&self, scope: Scope) -> Result<Vec<LabelUsage>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let (contact, deal) = (sees_contact("c", 2), sees_deal("d", 3));
+        sqlx::query_as::<_, LabelUsageRow>(sqlx::AssertSqlSafe(format!(
             "SELECT l.id, l.workspace_id, l.name, l.color, \
              (SELECT count(*) FROM customers.contact_labels cl \
               JOIN customers.contacts c ON c.workspace_id = cl.workspace_id AND c.id = cl.contact_id \
-              WHERE cl.workspace_id = l.workspace_id AND cl.label_id = l.id AND c.deleted_at IS NULL) AS contacts, \
+              WHERE cl.workspace_id = l.workspace_id AND cl.label_id = l.id AND c.deleted_at IS NULL \
+              AND {contact}) AS contacts, \
              (SELECT count(*) FROM customers.deal_labels dl \
               JOIN customers.deals d ON d.workspace_id = dl.workspace_id AND d.id = dl.deal_id \
-              WHERE dl.workspace_id = l.workspace_id AND dl.label_id = l.id AND d.deleted_at IS NULL) AS deals \
+              WHERE dl.workspace_id = l.workspace_id AND dl.label_id = l.id AND d.deleted_at IS NULL \
+              AND {deal}) AS deals \
              FROM customers.labels l WHERE l.workspace_id = $1 AND l.deleted_at IS NULL \
-             ORDER BY l.name_key, l.id",
-        )
+             ORDER BY l.name_key, l.id"
+        )))
         .bind(workspace_id)
+        .bind(scope.only_member())
+        .bind(scope.only_user())
         .fetch_all(&self.pool)
         .await?
         .into_iter()
@@ -234,35 +242,35 @@ impl LabelRepository for PostgresLabelRepository {
 
     async fn list_of(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: LabelTarget,
     ) -> Result<Option<Vec<Label>>, UseCaseError> {
-        let (exists, labels, id) = match target {
-            LabelTarget::Contact(id) => (
-                "SELECT EXISTS (SELECT 1 FROM customers.contacts \
-                 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)",
+        let workspace_id = scope.workspace_id();
+        let (table, sees, viewer, id) = visible_target(scope, target);
+        let labels = match target {
+            LabelTarget::Contact(_) => {
                 "SELECT l.id, l.workspace_id, l.name, l.color FROM customers.labels l \
                  JOIN customers.contact_labels cl ON cl.workspace_id = l.workspace_id AND cl.label_id = l.id \
                  WHERE cl.workspace_id = $1 AND cl.contact_id = $2 AND l.deleted_at IS NULL \
-                 ORDER BY l.name_key, l.id",
-                id,
-            ),
-            LabelTarget::Deal(id) => (
-                "SELECT EXISTS (SELECT 1 FROM customers.deals \
-                 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)",
+                 ORDER BY l.name_key, l.id"
+            }
+            LabelTarget::Deal(_) => {
                 "SELECT l.id, l.workspace_id, l.name, l.color FROM customers.labels l \
                  JOIN customers.deal_labels dl ON dl.workspace_id = l.workspace_id AND dl.label_id = l.id \
                  WHERE dl.workspace_id = $1 AND dl.deal_id = $2 AND l.deleted_at IS NULL \
-                 ORDER BY l.name_key, l.id",
-                id,
-            ),
+                 ORDER BY l.name_key, l.id"
+            }
         };
         let mut conn = self.pool.acquire().await?;
-        let exists: bool = sqlx::query_scalar(exists)
-            .bind(workspace_id)
-            .bind(id)
-            .fetch_one(&mut *conn)
-            .await?;
+        let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM customers.{table} e \
+             WHERE e.workspace_id = $1 AND e.id = $2 AND e.deleted_at IS NULL AND {sees})"
+        )))
+        .bind(workspace_id)
+        .bind(id)
+        .bind(viewer)
+        .fetch_one(&mut *conn)
+        .await?;
         if !exists {
             return Ok(None);
         }
@@ -279,12 +287,13 @@ impl LabelRepository for PostgresLabelRepository {
 
     async fn assign(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],
         audit: AssignmentAudit<'_>,
     ) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let (delete, insert, id) = match target {
             LabelTarget::Contact(id) => (
                 "DELETE FROM customers.contact_labels \
@@ -302,7 +311,7 @@ impl LabelRepository for PostgresLabelRepository {
             ),
         };
         let mut tx = self.pool.begin().await?;
-        lock(&mut tx, workspace_id, target).await?;
+        lock(&mut tx, scope, target).await?;
         let held: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM customers.labels \
              WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR SHARE",
@@ -368,9 +377,13 @@ mod tests {
     ) -> Result<(), UseCaseError> {
         let writer = actor(workspace_id, &[]);
         repository
-            .assign(workspace_id, target, add, remove, &|added, removed| {
-                labels_assigned(&writer, target, added, removed)
-            })
+            .assign(
+                Scope::everything_in(workspace_id),
+                target,
+                add,
+                remove,
+                &|added, removed| labels_assigned(&writer, target, added, removed),
+            )
             .await
     }
 
@@ -441,7 +454,14 @@ mod tests {
             }
         }
         assert_eq!(stored, 2);
-        assert_eq!(repository.list(workspace_id).await.unwrap().len(), 50);
+        assert_eq!(
+            repository
+                .list(Scope::everything_in(workspace_id))
+                .await
+                .unwrap()
+                .len(),
+            50
+        );
         let elsewhere = label(Uuid::now_v7(), "Nova");
         register(&repository, &elsewhere).await.unwrap();
     }
@@ -500,7 +520,10 @@ mod tests {
             .unwrap();
 
         let usage = async || -> Vec<(String, u64, u64)> {
-            let labels = repository.list(workspace_id).await.unwrap();
+            let labels = repository
+                .list(Scope::everything_in(workspace_id))
+                .await
+                .unwrap();
             labels
                 .iter()
                 .map(|usage| (usage.label.name().to_string(), usage.contacts, usage.deals))
@@ -527,7 +550,10 @@ mod tests {
             .unwrap();
         assert_eq!(usage().await, [("Revenda".into(), 1, 0)]);
         for target in [LabelTarget::Contact(ana.id()), LabelTarget::Deal(deal.id())] {
-            let left = repository.list_of(workspace_id, target).await.unwrap();
+            let left = repository
+                .list_of(Scope::everything_in(workspace_id), target)
+                .await
+                .unwrap();
             assert!(left.unwrap().iter().all(|label| label.id() == resale.id()));
         }
         let links = count(
@@ -567,12 +593,22 @@ mod tests {
             assign(&repository, ana, target, &[vip.id()], &[])
                 .await
                 .unwrap();
-            assert!(repository.list_of(bia, target).await.unwrap().is_none());
+            assert!(
+                repository
+                    .list_of(Scope::everything_in(bia), target)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
             let taken = assign(&repository, bia, target, &[], &[vip.id()]).await;
             assert_eq!(taken.unwrap_err().status().as_u16(), 404);
             let lent = assign(&repository, ana, target, &[foreign.id()], &[]).await;
             assert_eq!(field(lent.unwrap_err()).as_deref(), Some("add"));
-            let kept = repository.list_of(ana, target).await.unwrap().unwrap();
+            let kept = repository
+                .list_of(Scope::everything_in(ana), target)
+                .await
+                .unwrap()
+                .unwrap();
             assert!(kept == [vip.clone()]);
         }
     }
@@ -694,7 +730,10 @@ mod tests {
         for request in requests {
             request.await.unwrap().unwrap();
         }
-        let left = repository.list_of(workspace_id, target).await.unwrap();
+        let left = repository
+            .list_of(Scope::everything_in(workspace_id), target)
+            .await
+            .unwrap();
         assert_eq!(left.unwrap().len(), 1);
     }
 }

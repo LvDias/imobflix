@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Label;
 
 pub struct LabelUsage {
@@ -30,7 +31,7 @@ pub type AssignmentAudit<'a> =
 
 #[async_trait]
 pub trait LabelRepository: Send + Sync {
-    async fn list(&self, workspace_id: Uuid) -> Result<Vec<LabelUsage>, UseCaseError>;
+    async fn list(&self, scope: Scope) -> Result<Vec<LabelUsage>, UseCaseError>;
 
     async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Label>, UseCaseError>;
 
@@ -52,13 +53,13 @@ pub trait LabelRepository: Send + Sync {
 
     async fn list_of(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: LabelTarget,
     ) -> Result<Option<Vec<Label>>, UseCaseError>;
 
     async fn assign(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: LabelTarget,
         add: &[Uuid],
         remove: &[Uuid],

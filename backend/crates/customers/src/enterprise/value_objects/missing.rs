@@ -12,4 +12,5 @@ pub enum MissingPartyField {
     Document,
     Rg,
     Address,
+    Restricted,
 }

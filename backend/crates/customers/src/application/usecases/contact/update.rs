@@ -35,7 +35,7 @@ impl UpdateContactUseCase {
 
         let record = self
             .contact_repository
-            .find(actor.workspace_id(), request.id)
+            .find(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let before = &record.contact;
@@ -49,7 +49,7 @@ impl UpdateContactUseCase {
         }
         let audit = contact_event(actor, AuditAction::Updated, Some(before), &after)?;
         self.contact_repository
-            .update(before, &after, audit)
+            .update(actor.into(), before, &after, audit)
             .await?;
 
         Ok(UpdateContactResponse {
@@ -57,6 +57,7 @@ impl UpdateContactUseCase {
                 contact: after,
                 labels: record.labels,
                 anonymized_on: None,
+                origin: record.origin,
             },
         })
     }

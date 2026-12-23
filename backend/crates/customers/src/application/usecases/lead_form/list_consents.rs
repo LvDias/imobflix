@@ -35,7 +35,7 @@ impl ListConsentsUseCase {
 
         let (data, total) = self
             .site_lead_repository
-            .list_consents(actor.workspace_id(), request.contact_id, request.page)
+            .list_consents(actor.into(), request.contact_id, request.page)
             .await?;
 
         Ok(ListConsentsResponse {

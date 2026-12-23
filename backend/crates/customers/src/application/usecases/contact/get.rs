@@ -29,12 +29,12 @@ impl GetContactUseCase {
     ) -> Result<GetContactResponse, UseCaseError> {
         actor.require("customer:read")?;
 
-        let (workspace_id, id) = (actor.workspace_id(), request.id);
-        let data = match self.contact_repository.find(workspace_id, id).await? {
+        let id = request.id;
+        let data = match self.contact_repository.find(actor.into(), id).await? {
             Some(record) => Some(record),
             None => {
                 self.contact_repository
-                    .find_anonymized(workspace_id, id)
+                    .find_anonymized(actor.into(), id)
                     .await?
             }
         }
@@ -82,6 +82,7 @@ mod tests {
         let today = clock::business_date(clock::now());
         let mut repository = InMemoryContactRepository::default();
         repository.anonymized = Some(ContactRecord {
+            origin: None,
             contact,
             labels: Vec::new(),
             anonymized_on: Some(today),

@@ -32,13 +32,13 @@ impl RemoveContactUseCase {
 
         let data = self
             .contact_repository
-            .find(actor.workspace_id(), request.id)
+            .find(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let contact = &data.contact;
         let audit = contact_event(actor, AuditAction::Deleted, Some(contact), contact)?;
         self.contact_repository
-            .remove(actor.workspace_id(), request.id, audit)
+            .remove(actor.into(), request.id, audit)
             .await?;
 
         Ok(RemoveContactResponse { data })

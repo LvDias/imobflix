@@ -19,6 +19,7 @@ pub struct DealView {
     pub missing: Option<MissingToClose>,
     pub shows_fee: bool,
     pub shows_contract: bool,
+    pub is_in_agency: bool,
 }
 
 pub struct GetDealResponse {
@@ -53,7 +54,7 @@ impl GetDealUseCase {
 
         let detail = self
             .deal_query
-            .detail(actor.workspace_id(), request.id)
+            .detail(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         let members = self.members.list(actor.workspace_id()).await?;
@@ -79,6 +80,7 @@ impl GetDealUseCase {
                 card,
                 missing,
                 shows_fee,
+                is_in_agency: actor.agency_member_id().is_some(),
                 shows_contract: actor.require("customer:document").is_ok(),
             },
         })

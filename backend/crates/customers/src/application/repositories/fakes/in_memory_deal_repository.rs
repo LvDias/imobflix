@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::Placement;
 
@@ -62,7 +63,8 @@ impl InMemoryDealRepository {
 
 #[async_trait]
 impl DealRepository for InMemoryDealRepository {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Deal>, UseCaseError> {
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Deal>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let deals = self.deals.lock().unwrap();
         let found = |deal: &&Deal| deal.workspace_id() == workspace_id && deal.id() == id;
         Ok(deals.iter().find(found).cloned())
@@ -70,6 +72,7 @@ impl DealRepository for InMemoryDealRepository {
 
     async fn insert(
         &self,
+        _scope: Scope,
         card: &NewCard,
         _author_id: Uuid,
         events: &[OutboxEvent],
@@ -83,6 +86,7 @@ impl DealRepository for InMemoryDealRepository {
 
     async fn update(
         &self,
+        _scope: Scope,
         before: &Deal,
         after: &Deal,
         _author_id: Uuid,
@@ -95,6 +99,7 @@ impl DealRepository for InMemoryDealRepository {
 
     async fn place(
         &self,
+        _scope: Scope,
         before: &Deal,
         after: &Deal,
         placement: Placement,
@@ -109,6 +114,7 @@ impl DealRepository for InMemoryDealRepository {
 
     async fn conclude(
         &self,
+        _scope: Scope,
         outcome: DealOutcome<'_>,
         _author_id: Uuid,
     ) -> Result<(), UseCaseError> {

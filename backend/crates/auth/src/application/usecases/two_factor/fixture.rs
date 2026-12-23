@@ -26,7 +26,7 @@ use crate::application::second_step;
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::enterprise::entities::{Member, MemberData, TwoFactor, User, UserData};
-use crate::enterprise::value_objects::{Email, Phone, Role};
+use crate::enterprise::value_objects::{Email, Phone, Role, WorkspaceKind};
 use crate::infra::crypto::AwsLcTotp;
 use crate::test_support::secrets;
 
@@ -183,6 +183,7 @@ impl Fixture {
                 Uuid::now_v7(),
                 MemberData {
                     workspace_id: Uuid::now_v7(),
+                    workspace_kind: WorkspaceKind::Individual,
                     user_id: self.user.id(),
                     role: Role::Owner,
                     finance_granted: false,

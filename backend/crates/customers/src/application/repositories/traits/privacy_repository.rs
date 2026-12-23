@@ -1,10 +1,12 @@
 use async_trait::async_trait;
+use serde_json::Value;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::{ContactConsent, LabelTag};
-use crate::enterprise::entities::{Contact, ContactDocument, Deal, Lead};
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{Contact, ContactDocument, DataBlock, Deal, Lead};
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -12,6 +14,7 @@ pub type ErasureAudit<'a> =
     &'a (dyn Fn(&Erased) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
 
 pub struct ContactMerge<'a> {
+    pub scope: Scope,
     pub before: &'a Contact,
     pub after: &'a Contact,
     pub removed: &'a Contact,
@@ -77,7 +80,15 @@ pub struct ExportedFollowUp {
     pub completed_at: Option<OffsetDateTime>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptValue {
+    pub block: DataBlock,
+    pub value: Value,
+    pub replaced_at: OffsetDateTime,
+}
+
 pub struct ContactExport {
+    pub kept_values: Vec<KeptValue>,
     pub contact: Contact,
     pub merged_contacts: Vec<Contact>,
     pub labels: Vec<Exported<LabelTag>>,
@@ -91,26 +102,28 @@ pub struct ContactExport {
 
 #[async_trait]
 pub trait PrivacyRepository: Send + Sync {
-    async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
+
+    async fn erase_kept_before(&self, limit: OffsetDateTime) -> Result<(), UseCaseError>;
 
     async fn merge(&self, merge: ContactMerge<'_>) -> Result<MergeResult, UseCaseError>;
 
     async fn export(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         audit: OutboxEvent,
     ) -> Result<ContactExport, UseCaseError>;
 
     async fn list_shared_deals(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError>;
 
     async fn anonymize(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         typed_name: &str,
         now: OffsetDateTime,

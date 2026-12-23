@@ -36,14 +36,16 @@ impl RemoveChecklistItemUseCase {
 
         let item = self
             .checklist_repository
-            .list(actor.workspace_id(), request.deal_id)
+            .list(actor.into(), request.deal_id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?
             .into_iter()
             .find(|item| item.id() == request.id)
             .ok_or(UseCaseError::NotFound("checklist item"))?;
         let audit = checklist_item_event(actor, AuditAction::Deleted, Some(&item), &item, false)?;
-        self.checklist_repository.remove(&item, audit).await?;
+        self.checklist_repository
+            .remove(actor.into(), &item, audit)
+            .await?;
 
         Ok(RemoveChecklistItemResponse { data: item })
     }

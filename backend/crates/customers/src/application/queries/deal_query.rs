@@ -3,6 +3,7 @@ use shared_kernel::{PageRequest, UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, DealData, DealEnding, DealParty, Lead, PartyIdentity};
 use crate::enterprise::value_objects::{
     LeadSource, MissingDealField, MissingPartyField, PartyRole, StageKind, WhatsApp,
@@ -116,11 +117,22 @@ pub struct BoardPage {
 #[derive(Clone, PartialEq, Eq)]
 pub struct PartyDetail {
     pub party: DealParty,
+    pub has_full_access: bool,
     pub name: String,
     pub whatsapp: WhatsApp,
     pub version: i64,
     pub first_contact_on: Date,
     pub identity: PartyIdentity,
+}
+
+impl PartyDetail {
+    fn missing_to_buy(&self) -> Vec<MissingPartyField> {
+        let missing = self.identity.missing_to_buy();
+        if self.has_full_access || missing.is_empty() {
+            return missing;
+        }
+        vec![MissingPartyField::Restricted]
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -185,7 +197,7 @@ impl DealDetail {
                 .map(|detail| MissingParty {
                     contact_id: detail.party.contact_id,
                     name: detail.name.clone(),
-                    fields: detail.identity.missing_to_buy(),
+                    fields: detail.missing_to_buy(),
                 })
                 .filter(|missing| !missing.fields.is_empty())
                 .collect(),
@@ -197,7 +209,7 @@ impl DealDetail {
         let main = self.deal.main_contact_id()?;
         self.parties
             .iter()
-            .find(|detail| detail.party.contact_id == main)
+            .find(|detail| detail.party.contact_id == main && detail.has_full_access)
             .map(|detail| (closing.closed_on - detail.first_contact_on).whole_days())
     }
 }
@@ -206,24 +218,20 @@ impl DealDetail {
 pub trait DealQuery: Send + Sync {
     async fn board(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         cards_per_stage: i64,
     ) -> Result<Vec<BoardPage>, UseCaseError>;
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         sort: DealSort,
         page: PageRequest,
     ) -> Result<(Vec<DealCard>, u64), UseCaseError>;
 
-    async fn detail(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<DealDetail>, UseCaseError>;
+    async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError>;
 }
 
 #[cfg(test)]

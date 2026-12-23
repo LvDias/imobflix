@@ -55,7 +55,7 @@ impl ListTimelineUseCase {
         } = request;
         let (items, total) = self
             .activity_repository
-            .timeline(actor.workspace_id(), target, filter, page)
+            .timeline(actor.into(), target, filter, page)
             .await?;
         let members = self.members.list(actor.workspace_id()).await?;
         let name = |user_id| {
@@ -118,6 +118,8 @@ mod tests {
             name: "Bia Inventada".into(),
             is_owner: false,
             is_active: false,
+            is_in_agency: false,
+            sees_all_customers: true,
         };
         let record = ActivityContent::Record {
             target: ActivityTarget::Deal(deal_id),

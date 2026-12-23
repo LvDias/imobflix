@@ -5,6 +5,7 @@ mod infra;
 
 pub use application::ports::{Limit, Limits, Member, MemberDirectory, SiteFormLimits};
 pub use context::CustomersContext;
+pub use infra::database::{NamedDeal, deal_names};
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::clean_up;
 

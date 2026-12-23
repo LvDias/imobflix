@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::LeadRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Lead;
 use crate::infra::database::leads;
 
@@ -19,9 +20,9 @@ impl PostgresLeadRepository {
 
 #[async_trait]
 impl LeadRepository for PostgresLeadRepository {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Lead>, UseCaseError> {
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Lead>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        leads::find(&mut conn, workspace_id, id).await
+        leads::find(&mut conn, scope, id).await
     }
 
     async fn update(

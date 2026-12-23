@@ -89,7 +89,7 @@ pub fn router(context: &CustomersContext) -> Router {
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "One of them is not in this workspace", body = ErrorBody),
-        (status = 409, description = "One of them changed meanwhile: compare again", body = ErrorBody),
+        (status = 409, description = "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled", body = ErrorBody),
         (status = 422, description = "opposite_sides, with the deal where one buys and the other sells; or field document, when the CPF or CNPJ of the two differ", body = MergeContactsErrorBody),
     )
 )]

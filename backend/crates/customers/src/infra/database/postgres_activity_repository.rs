@@ -4,8 +4,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, COLUMNS};
-use super::targets::{self, LIVE};
+use super::scope::{sees_contact, sees_deal};
+use super::targets::{self, visible};
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
 use crate::enterprise::value_objects::RecordKind;
 
@@ -33,18 +35,18 @@ fn record_kinds() -> Vec<&'static str> {
 
 #[async_trait]
 impl ActivityRepository for PostgresActivityRepository {
-    async fn find_record(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<Activity>, UseCaseError> {
+    async fn find_record(&self, scope: Scope, id: Uuid) -> Result<Option<Activity>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let visible = visible(4, 5);
         sqlx::query_as::<_, ActivityRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM customers.activities t \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND kind = ANY ($3) AND {LIVE}"
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND kind = ANY ($3) AND {visible}"
         )))
         .bind(workspace_id)
         .bind(id)
         .bind(record_kinds())
+        .bind(scope.only_member())
+        .bind(scope.only_user())
         .fetch_optional(&self.pool)
         .await?
         .map(TryInto::try_into)
@@ -53,37 +55,45 @@ impl ActivityRepository for PostgresActivityRepository {
 
     async fn timeline(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
-        let (table, entity, about, id) = match target {
+        let workspace_id = scope.workspace_id();
+        let (table, entity, sees, about, id) = match target {
             ActivityTarget::Contact(id) => (
                 "contacts",
                 "contact",
+                sees_contact("e", 3),
                 "(contact_id = $2 OR deal_id = ANY (ARRAY(SELECT p.deal_id FROM customers.deal_parties p \
                  WHERE p.workspace_id = $1 AND p.contact_id = $2)))",
                 id,
             ),
-            ActivityTarget::Deal(id) => ("deals", "deal", "deal_id = $2", id),
+            ActivityTarget::Deal(id) => ("deals", "deal", sees_deal("e", 3), "deal_id = $2", id),
+        };
+        let viewer = match target {
+            ActivityTarget::Contact(_) => scope.only_member(),
+            ActivityTarget::Deal(_) => scope.only_user(),
         };
         let mut conn = self.pool.acquire().await?;
         let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT EXISTS (SELECT 1 FROM customers.{table} \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)"
+            "SELECT EXISTS (SELECT 1 FROM customers.{table} e \
+             WHERE e.workspace_id = $1 AND e.id = $2 AND e.deleted_at IS NULL AND {sees})"
         )))
         .bind(workspace_id)
         .bind(id)
+        .bind(viewer)
         .fetch_one(&mut *conn)
         .await?;
         if !exists {
             return Err(UseCaseError::NotFound(entity));
         }
 
+        let visible = visible(5, 6);
         let matching = format!(
             "FROM customers.activities t WHERE workspace_id = $1 AND deleted_at IS NULL AND {about} \
-             AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {LIVE}"
+             AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible}"
         );
         let only_records = filter.map(|filter| filter == TimelineFilter::Records);
         let total: i64 =
@@ -92,6 +102,8 @@ impl ActivityRepository for PostgresActivityRepository {
                 .bind(id)
                 .bind(only_records)
                 .bind(record_kinds())
+                .bind(scope.only_member())
+                .bind(scope.only_user())
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<TimelineRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -100,12 +112,14 @@ impl ActivityRepository for PostgresActivityRepository {
               WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
              (SELECT d.property_title FROM customers.deals d \
               WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
-             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $5 OFFSET $6"
+             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $7 OFFSET $8"
         )))
         .bind(workspace_id)
         .bind(id)
         .bind(only_records)
         .bind(record_kinds())
+        .bind(scope.only_member())
+        .bind(scope.only_user())
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -123,7 +137,12 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok((items, total.unsigned_abs()))
     }
 
-    async fn insert(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn insert(
+        &self,
+        scope: Scope,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let contact_id = match activity.data().content {
             ActivityContent::Record {
                 target: ActivityTarget::Contact(id),
@@ -132,13 +151,7 @@ impl ActivityRepository for PostgresActivityRepository {
             _ => None,
         };
         let mut tx = self.pool.begin().await?;
-        targets::hold(
-            &mut tx,
-            activity.workspace_id(),
-            contact_id,
-            activity.deal_id(),
-        )
-        .await?;
+        targets::hold(&mut tx, scope, contact_id, activity.deal_id()).await?;
         activities::insert(&mut tx, activity).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;

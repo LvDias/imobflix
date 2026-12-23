@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{Rotation, SessionRepository};
 use crate::enterprise::entities::{ActiveAccount, Member, MemberData, RefreshTokenState, Session};
 use crate::enterprise::value_objects::{Device, Role};
+use crate::infra::database::workspace_kind;
 
 pub struct PostgresSessionRepository {
     pool: PgPool,
@@ -46,24 +47,25 @@ struct AccountRow {
     active_workspace_id: Option<Uuid>,
     member_id: Option<Uuid>,
     workspace_id: Option<Uuid>,
+    kind: Option<String>,
     role: Option<String>,
     finance_granted: Option<bool>,
 }
 
 impl AccountRow {
     fn member(self, user_id: Uuid) -> Option<Result<Member, UseCaseError>> {
-        let (id, workspace_id, role) = (self.member_id?, self.workspace_id?, self.role?);
-        Some(Role::parse(&role).map(|role| {
-            Member::restore(
-                id,
-                MemberData {
-                    workspace_id,
-                    user_id,
-                    role,
-                    finance_granted: self.finance_granted.unwrap_or_default(),
-                },
-            )
-        }))
+        let (id, workspace_id) = (self.member_id?, self.workspace_id?);
+        let (kind, role) = (self.kind?, self.role?);
+        let data = workspace_kind(&kind).and_then(|workspace_kind| {
+            Ok(MemberData {
+                workspace_id,
+                workspace_kind,
+                user_id,
+                role: Role::parse(&role)?,
+                finance_granted: self.finance_granted.unwrap_or_default(),
+            })
+        });
+        Some(data.map(|data| Member::restore(id, data)))
     }
 }
 
@@ -192,7 +194,7 @@ impl SessionRepository for PostgresSessionRepository {
         now: OffsetDateTime,
     ) -> Result<Option<ActiveAccount>, UseCaseError> {
         let rows = sqlx::query_as::<_, AccountRow>(
-            "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.role, m.finance_granted \
+            "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.kind, m.role, m.finance_granted \
              FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
              LEFT JOIN auth.members m ON m.user_id = s.user_id AND m.deleted_at IS NULL \
              WHERE s.user_id = $1 AND s.id = $2 AND s.ended_at IS NULL AND s.last_used_at > $3 \

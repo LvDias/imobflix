@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::authorize;
+use super::{authorize, require_web};
 use crate::application::audit::{contact_merged, deal_event};
 use crate::application::repositories::traits::{ContactMerge, MergeResult, PrivacyRepository};
 use crate::enterprise::entities::{Contact, Deal};
@@ -41,7 +41,7 @@ impl MergeContactsUseCase {
         actor: &Actor,
         request: MergeContactsRequest,
     ) -> Result<MergeContactsResponse, UseCaseError> {
-        authorize(actor)?;
+        authorize_merge(actor)?;
         if request.id == request.other_id {
             return Err(UseCaseError::validation(
                 "other_id",
@@ -59,6 +59,7 @@ impl MergeContactsUseCase {
             deal_event(actor, AuditAction::Updated, Some(before), after)
         };
         let merge = ContactMerge {
+            scope: actor.into(),
             before: &before,
             after: &after,
             removed: &removed,
@@ -83,7 +84,7 @@ impl MergeContactsUseCase {
     async fn find(&self, actor: &Actor, id: Uuid, version: i64) -> Result<Contact, UseCaseError> {
         let contact = self
             .privacy_repository
-            .find(actor.workspace_id(), id)
+            .find(actor.into(), id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         if contact.version() != version {
@@ -91,6 +92,15 @@ impl MergeContactsUseCase {
         }
         Ok(contact)
     }
+}
+
+fn authorize_merge(actor: &Actor) -> Result<(), UseCaseError> {
+    if actor.agency_member_id().is_none() {
+        return authorize(actor);
+    }
+    actor.require("customer:write")?;
+    actor.require("customer:document")?;
+    require_web(actor)
 }
 
 #[cfg(test)]

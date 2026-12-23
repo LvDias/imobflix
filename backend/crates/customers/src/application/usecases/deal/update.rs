@@ -70,7 +70,7 @@ impl UpdateDealUseCase {
 
         let before = self
             .deal_repository
-            .find_by_id(actor.workspace_id(), request.id)
+            .find_by_id(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         if before.version() != request.version {
@@ -117,7 +117,7 @@ impl UpdateDealUseCase {
         }
         let event = deal_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.deal_repository
-            .update(&before, &after, actor.user_id(), &event)
+            .update(actor.into(), &before, &after, actor.user_id(), &event)
             .await?;
 
         Ok(UpdateDealResponse { data: after })

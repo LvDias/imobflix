@@ -50,7 +50,7 @@ impl AnonymizeContactUseCase {
         let result = self
             .privacy_repository
             .anonymize(
-                workspace_id,
+                actor.into(),
                 request.id,
                 &request.name,
                 clock::now(),

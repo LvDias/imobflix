@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use super::NewCard;
 use crate::application::audit::{contact_event, deal_event, lead_event};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, DealParty, Lead, Property};
-use crate::enterprise::value_objects::{LeadIntent, PartyRole};
+use crate::enterprise::value_objects::{LeadIntent, Origin, PartyRole};
 
 pub struct SiteSubmission {
     pub id: Uuid,
@@ -18,6 +19,7 @@ pub struct SiteSubmission {
 
 pub struct SiteLead {
     pub owner: Actor,
+    pub is_in_agency: bool,
     pub contact: Contact,
     pub lead: Lead,
     pub submission: SiteSubmission,
@@ -79,6 +81,7 @@ impl SiteLead {
             possible_duplicate: same_whatsapp.len() > 1,
             card: Box::new(NewCard {
                 contact,
+                origin: self.is_in_agency.then_some(Origin::SiteForm),
                 lead: self.lead.attached_to(contact_id, deal.id()),
                 deal,
             }),
@@ -121,14 +124,14 @@ pub trait SiteLeadRepository: Send + Sync {
 
     async fn dismiss_duplicate(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         deal_id: Uuid,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
     async fn list_consents(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<ContactConsent>, u64), UseCaseError>;

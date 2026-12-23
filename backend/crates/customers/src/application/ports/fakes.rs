@@ -68,6 +68,8 @@ async fn members_of_another_workspace_are_absent() {
         name: "Ana Inventada".into(),
         is_owner: true,
         is_active: true,
+        is_in_agency: false,
+        sees_all_customers: true,
     };
     let directory = InMemoryMemberDirectory::default().with(workspace_id, ana.clone());
 

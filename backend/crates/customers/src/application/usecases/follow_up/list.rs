@@ -59,9 +59,13 @@ impl ListFollowUpsUseCase {
         let assignee = match request.whose {
             None => None,
             Some(WhoseFollowUps::Mine) => Some(FollowUpAssignee::User(actor.user_id())),
-            Some(WhoseFollowUps::Nobody) => Some(FollowUpAssignee::NobodyOf(
-                active(&members).map(|member| member.user_id).collect(),
-            )),
+            Some(WhoseFollowUps::Nobody) => Some(FollowUpAssignee::NobodyOf {
+                active: active(&members).map(|member| member.user_id).collect(),
+                restricted: active(&members)
+                    .filter(|member| member.is_in_agency && !member.sees_all_customers)
+                    .map(|member| (member.user_id, member.id))
+                    .collect(),
+            }),
             Some(WhoseFollowUps::Member(id)) => {
                 match active(&members).find(|member| member.id == id) {
                     Some(member) => Some(FollowUpAssignee::User(member.user_id)),
@@ -83,7 +87,7 @@ impl ListFollowUpsUseCase {
         };
         let (records, total) = self
             .follow_up_repository
-            .list_open(actor.workspace_id(), &filter, request.page)
+            .list_open(actor.into(), &filter, request.page)
             .await?;
 
         Ok(ListFollowUpsResponse {

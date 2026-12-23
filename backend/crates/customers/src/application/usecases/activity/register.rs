@@ -50,7 +50,9 @@ impl RegisterActivityUseCase {
         };
         let data = Activity::new(actor.workspace_id(), data, clock::now())?;
         let event = activity_event(actor, AuditAction::Created, None, &data)?;
-        self.activity_repository.insert(&data, &event).await?;
+        self.activity_repository
+            .insert(actor.into(), &data, &event)
+            .await?;
 
         Ok(RegisterActivityResponse { data })
     }

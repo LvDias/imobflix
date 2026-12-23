@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
 
 #[derive(Default)]
@@ -52,11 +53,8 @@ impl InMemoryActivityRepository {
 
 #[async_trait]
 impl ActivityRepository for InMemoryActivityRepository {
-    async fn find_record(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<Activity>, UseCaseError> {
+    async fn find_record(&self, scope: Scope, id: Uuid) -> Result<Option<Activity>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self.activities().into_iter().find(|activity| {
             activity.workspace_id() == workspace_id && activity.id() == id && is_record(activity)
         }))
@@ -64,11 +62,12 @@ impl ActivityRepository for InMemoryActivityRepository {
 
     async fn timeline(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
         _page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let items: Vec<TimelineItem> = self
             .items
             .lock()
@@ -94,7 +93,12 @@ impl ActivityRepository for InMemoryActivityRepository {
         Ok((items, total))
     }
 
-    async fn insert(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn insert(
+        &self,
+        _scope: Scope,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         self.items.lock().unwrap().push(TimelineItem {
             activity: activity.clone(),
             contact_name: None,

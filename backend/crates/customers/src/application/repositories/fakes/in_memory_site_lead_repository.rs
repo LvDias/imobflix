@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository,
 };
+use crate::application::scope::Scope;
 
 #[derive(Default)]
 pub struct InMemorySiteLeadRepository {
@@ -59,17 +60,18 @@ impl SiteLeadRepository for InMemorySiteLeadRepository {
 
     async fn dismiss_duplicate(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         deal_id: Uuid,
         _event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         self.dismissed.lock().unwrap().push((workspace_id, deal_id));
         Ok(())
     }
 
     async fn list_consents(
         &self,
-        _workspace_id: Uuid,
+        _scope: Scope,
         _contact_id: Uuid,
         _page: PageRequest,
     ) -> Result<(Vec<ContactConsent>, u64), UseCaseError> {

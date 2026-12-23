@@ -2,11 +2,13 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
-use crate::enterprise::value_objects::Placement;
+use crate::enterprise::value_objects::{Origin, Placement};
 
 pub struct NewCard {
     pub contact: Option<Contact>,
+    pub origin: Option<Origin>,
     pub deal: Deal,
     pub lead: Lead,
 }
@@ -21,10 +23,11 @@ pub struct DealOutcome<'a> {
 
 #[async_trait]
 pub trait DealRepository: Send + Sync {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Deal>, UseCaseError>;
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Deal>, UseCaseError>;
 
     async fn insert(
         &self,
+        scope: Scope,
         card: &NewCard,
         author_id: Uuid,
         events: &[OutboxEvent],
@@ -32,6 +35,7 @@ pub trait DealRepository: Send + Sync {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Deal,
         after: &Deal,
         author_id: Uuid,
@@ -40,6 +44,7 @@ pub trait DealRepository: Send + Sync {
 
     async fn place(
         &self,
+        scope: Scope,
         before: &Deal,
         after: &Deal,
         placement: Placement,
@@ -47,8 +52,12 @@ pub trait DealRepository: Send + Sync {
         event: Option<&OutboxEvent>,
     ) -> Result<(), UseCaseError>;
 
-    async fn conclude(&self, outcome: DealOutcome<'_>, author_id: Uuid)
-    -> Result<(), UseCaseError>;
+    async fn conclude(
+        &self,
+        scope: Scope,
+        outcome: DealOutcome<'_>,
+        author_id: Uuid,
+    ) -> Result<(), UseCaseError>;
 
     async fn remove(&self, deal: &Deal, event: &OutboxEvent) -> Result<(), UseCaseError>;
 }

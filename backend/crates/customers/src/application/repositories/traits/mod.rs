@@ -15,8 +15,8 @@ pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
-    ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
+    BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactOrigin, ContactRecord,
+    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard};
 pub use follow_up_repository::{
@@ -27,7 +27,7 @@ pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, MergeResult, PrivacyRepository, SharedDeal,
+    ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

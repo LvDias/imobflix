@@ -51,7 +51,7 @@ impl ExportContactUseCase {
         let audit = contact_revealed(actor, request.id, "export")?;
         let data = self
             .privacy_repository
-            .export(actor.workspace_id(), request.id, audit)
+            .export(actor.into(), request.id, audit)
             .await?;
 
         Ok(ExportContactResponse { data })

@@ -89,7 +89,7 @@ mod tests {
         InMemoryMembershipRepository, InMemorySessionRepository,
     };
     use crate::enterprise::entities::{Member, MemberData};
-    use crate::enterprise::value_objects::{Device, Role};
+    use crate::enterprise::value_objects::{Device, Role, WorkspaceKind};
     use crate::test_support::secrets;
 
     #[tokio::test]
@@ -98,6 +98,7 @@ mod tests {
         let session = Session::new(Uuid::now_v7(), Device::default(), clock::now());
         let member = Member::new(MemberData {
             workspace_id: Uuid::now_v7(),
+            workspace_kind: WorkspaceKind::Individual,
             user_id: session.user_id(),
             role: Role::Owner,
             finance_granted: false,

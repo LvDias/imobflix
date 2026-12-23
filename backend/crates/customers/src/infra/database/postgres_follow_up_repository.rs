@@ -6,10 +6,12 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::activities;
-use super::targets::{self, LIVE};
+use super::scope::push_sees_target;
+use super::targets::{self, visible};
 use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
 const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
@@ -64,15 +66,18 @@ impl From<FollowUpRow> for FollowUpRecord {
 
 async fn find(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     id: Uuid,
 ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+    let visible = visible(3, 4);
     let row: Option<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} FROM customers.follow_ups t \
-         WHERE t.workspace_id = $1 AND t.id = $2 AND t.deleted_at IS NULL AND {LIVE}"
+         WHERE t.workspace_id = $1 AND t.id = $2 AND t.deleted_at IS NULL AND {visible}"
     )))
-    .bind(workspace_id)
+    .bind(scope.workspace_id())
     .bind(id)
+    .bind(scope.only_member())
+    .bind(scope.only_user())
     .fetch_optional(conn)
     .await?;
     Ok(row.map(Into::into))
@@ -104,6 +109,26 @@ async fn require_party(
     ))
 }
 
+async fn require_seen_by(
+    conn: &mut PgConnection,
+    assignee: Option<Scope>,
+    data: &FollowUpData,
+) -> Result<(), UseCaseError> {
+    let Some(assignee) = assignee else {
+        return Ok(());
+    };
+    let contact_id = data.deal_id.is_none().then_some(data.contact_id);
+    targets::hold(conn, assignee, contact_id, data.deal_id)
+        .await
+        .map_err(|error| match error {
+            UseCaseError::Validation { .. } => UseCaseError::validation(
+                "assignee_id",
+                "Essa pessoa não atende este cliente. Escolha outra.",
+            ),
+            error => error,
+        })
+}
+
 fn require_one(result: PgQueryResult) -> Result<(), UseCaseError> {
     if result.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("follow_up".into()));
@@ -111,12 +136,14 @@ fn require_one(result: PgQueryResult) -> Result<(), UseCaseError> {
     Ok(())
 }
 
-fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter: &FollowUpFilter) {
+fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &FollowUpFilter) {
     query
-        .push(" FROM customers.follow_ups t WHERE t.completed_at IS NULL AND t.deleted_at IS NULL AND ")
-        .push(LIVE)
-        .push(" AND t.workspace_id = ")
-        .push_bind(workspace_id);
+        .push(
+            " FROM customers.follow_ups t WHERE t.completed_at IS NULL AND t.deleted_at IS NULL \
+             AND t.workspace_id = ",
+        )
+        .push_bind(scope.workspace_id());
+    push_sees_target(query, scope);
     let (today, minute) = business_minute(filter.now);
     match filter.when {
         None => {}
@@ -150,11 +177,24 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter:
         Some(FollowUpAssignee::User(user_id)) => {
             query.push(" AND t.assignee_id = ").push_bind(*user_id);
         }
-        Some(FollowUpAssignee::NobodyOf(user_ids)) => {
+        Some(FollowUpAssignee::NobodyOf { active, restricted }) => {
+            let (users, members): (Vec<Uuid>, Vec<Uuid>) = restricted.iter().copied().unzip();
             query
-                .push(" AND t.assignee_id <> ALL (")
-                .push_bind(user_ids.clone())
-                .push(")");
+                .push(" AND (t.assignee_id <> ALL (")
+                .push_bind(active.clone())
+                .push(") OR EXISTS (SELECT 1 FROM unnest(")
+                .push_bind(users)
+                .push("::uuid[], ")
+                .push_bind(members)
+                .push(
+                    "::uuid[]) AS person (user_id, member_id) WHERE person.user_id = t.assignee_id \
+                     AND NOT CASE WHEN t.deal_id IS NULL \
+                     THEN EXISTS (SELECT 1 FROM customers.contacts c WHERE c.workspace_id = t.workspace_id \
+                          AND c.id = t.contact_id AND (c.owner_member_id = person.member_id \
+                          OR c.assignee_member_id = person.member_id)) \
+                     ELSE EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
+                          AND a.deal_id = t.deal_id AND a.user_id = person.user_id) END))",
+                );
         }
     }
     if let Some(contact_id) = filter.contact_id {
@@ -167,28 +207,24 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter:
 
 #[async_trait]
 impl FollowUpRepository for PostgresFollowUpRepository {
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        find(&mut conn, workspace_id, id).await
+        find(&mut conn, scope, id).await
     }
 
     async fn list_open(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &FollowUpFilter,
         page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let mut count = QueryBuilder::new("SELECT count(*)");
-        push_matching(&mut count, workspace_id, filter);
+        push_matching(&mut count, scope, filter);
         let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
         let mut query = QueryBuilder::new(SELECT);
-        push_matching(&mut query, workspace_id, filter);
+        push_matching(&mut query, scope, filter);
         query
             .push(" ORDER BY t.due_on, t.due_time, t.id LIMIT ")
             .push_bind(page.limit())
@@ -201,13 +237,16 @@ impl FollowUpRepository for PostgresFollowUpRepository {
 
     async fn insert(
         &self,
+        scope: Scope,
+        assignee: Option<Scope>,
         follow_up: &FollowUp,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let (workspace_id, data) = (follow_up.workspace_id(), follow_up.data());
         let mut tx = self.pool.begin().await?;
-        targets::hold(&mut tx, workspace_id, Some(data.contact_id), data.deal_id).await?;
+        targets::hold(&mut tx, scope, Some(data.contact_id), data.deal_id).await?;
         require_party(&mut tx, workspace_id, data).await?;
+        require_seen_by(&mut tx, assignee, data).await?;
         sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, \
              action, due_on, due_time, created_at, updated_at) \
@@ -224,7 +263,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .execute(&mut *tx)
         .await?;
         outbox::publish(&mut tx, event).await?;
-        let record = find(&mut tx, workspace_id, follow_up.id())
+        let record = find(&mut tx, scope, follow_up.id())
             .await?
             .ok_or(UseCaseError::NotFound("follow_up"))?;
         tx.commit().await?;
@@ -233,6 +272,8 @@ impl FollowUpRepository for PostgresFollowUpRepository {
 
     async fn update(
         &self,
+        scope: Scope,
+        assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
         event: &OutboxEvent,
@@ -240,8 +281,13 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         let (workspace_id, old, new) = (after.workspace_id(), before.data(), after.data());
         let mut tx = self.pool.begin().await?;
         if (old.contact_id, old.deal_id) != (new.contact_id, new.deal_id) {
-            targets::hold(&mut tx, workspace_id, Some(new.contact_id), new.deal_id).await?;
+            targets::hold(&mut tx, scope, Some(new.contact_id), new.deal_id).await?;
             require_party(&mut tx, workspace_id, new).await?;
+        }
+        if (old.contact_id, old.deal_id, old.assignee_id)
+            != (new.contact_id, new.deal_id, new.assignee_id)
+        {
+            require_seen_by(&mut tx, assignee, new).await?;
         }
         let updated = sqlx::query(
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
@@ -263,7 +309,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .await?;
         require_one(updated)?;
         outbox::publish(&mut tx, event).await?;
-        let record = find(&mut tx, workspace_id, after.id())
+        let record = find(&mut tx, scope, after.id())
             .await?
             .ok_or(UseCaseError::NotFound("follow_up"))?;
         tx.commit().await?;
@@ -280,12 +326,17 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         let mut tx = self.pool.begin().await?;
         if result.is_some() {
             let contact_id = data.deal_id.is_none().then_some(data.contact_id);
-            targets::hold(&mut tx, workspace_id, contact_id, data.deal_id)
-                .await
-                .map_err(|error| match error {
-                    UseCaseError::Validation { .. } => UseCaseError::Conflict("follow_up".into()),
-                    error => error,
-                })?;
+            targets::hold(
+                &mut tx,
+                Scope::everything_in(workspace_id),
+                contact_id,
+                data.deal_id,
+            )
+            .await
+            .map_err(|error| match error {
+                UseCaseError::Validation { .. } => UseCaseError::Conflict("follow_up".into()),
+                error => error,
+            })?;
         }
         let updated = sqlx::query(
             "UPDATE customers.follow_ups SET completed_at = $3, updated_at = $3 \

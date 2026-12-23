@@ -18,8 +18,8 @@ use crate::enterprise::entities::{Deal, DealEnding, DealParty};
 use crate::enterprise::value_objects::{Fee, FeePercentage, LeadIntent, LeadSource, Placement};
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::options::{
-    LeadIntentDto, LeadSourceDto, LossReasonDto, MissingDealFieldDto, MissingPartyFieldDto,
-    PartyRoleDto, PropertyUseDto, iso_date, sent, sent_date,
+    ChosenOwnershipDto, LeadIntentDto, LeadSourceDto, LossReasonDto, MissingDealFieldDto,
+    MissingPartyFieldDto, PartyRoleDto, PropertyUseDto, iso_date, sent, sent_date,
 };
 use crate::infra::http::stage::StageDto;
 
@@ -195,11 +195,23 @@ pub struct BoardResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(
+    description = "Only in an agency. deal: this person sees the customer only through this deal"
+)]
+enum PartyAccessDto {
+    Full,
+    Deal,
+}
+
+#[derive(Serialize, ToSchema)]
 struct DealPartyDto {
     contact_id: Uuid,
     role: PartyRoleDto,
     name: String,
     whatsapp: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access: Option<PartyAccessDto>,
     is_main: bool,
 }
 
@@ -338,6 +350,7 @@ impl From<DealView> for DealDto {
             missing,
             shows_fee,
             shows_contract,
+            is_in_agency,
         } = view;
         let days_to_close = detail.days_to_close();
         let (closed_on, loss_reason) = ended(detail.deal.data().ending);
@@ -348,6 +361,11 @@ impl From<DealView> for DealDto {
             role: detail.party.role.into(),
             name: detail.name,
             whatsapp: detail.whatsapp.as_e164().to_string(),
+            access: is_in_agency.then_some(if detail.has_full_access {
+                PartyAccessDto::Full
+            } else {
+                PartyAccessDto::Deal
+            }),
             is_main: main == Some(detail.party.contact_id),
         };
         Self {
@@ -534,6 +552,7 @@ pub struct CreateDealBody {
     contact_id: Option<Uuid>,
     name: Option<String>,
     whatsapp: Option<String>,
+    ownership: Option<ChosenOwnershipDto>,
     #[schema(value_type = Option<Uuid>)]
     stage_id: Option<Uuid>,
     intent: Option<LeadIntentDto>,
@@ -558,6 +577,7 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             (None, name, whatsapp) => CardCustomer::New {
                 name: name.unwrap_or_default(),
                 whatsapp: whatsapp.unwrap_or_default(),
+                ownership: body.ownership.map(Into::into),
             },
         };
         Ok(Self {

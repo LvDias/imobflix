@@ -49,7 +49,7 @@ impl CompleteFollowUpUseCase {
 
         let mut record = self
             .follow_up_repository
-            .find(actor.workspace_id(), request.id)
+            .find(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("follow_up"))?;
         let now = clock::now();

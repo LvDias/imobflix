@@ -4,7 +4,7 @@ Built by C8 (`usecases/privacy`, `PostgresPrivacyRepository`, `infra/http/privac
 
 ## Routes
 
-All need `customer:manage` (owner and admin) and the web channel.
+All need `customer:manage` (owner and admin) and the web channel. In an agency, a broker with `customer:document` also merges two customers they brought.
 
 | Route | Body | Answer |
 |---|---|---|
@@ -26,6 +26,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
 | `contacts` | fills what is empty; the other one is removed with `merged_into_id` | whole, plus `merged_contacts` | name becomes `Pessoa removida`; everything else is emptied, also in the merged ones. Type, first contact, source and legal basis stay |
+| `contact_data_facts` (`customers-ownership.md`) | moves, except of a value that the merge replaced | values still kept, in `kept_values` | deleted |
 | `leads` | moves | whole | emptied except intent, source and date |
 | `lead_submissions` | follows the lead | consents | `page_url` erased; date, form and text version stay as proof |
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |

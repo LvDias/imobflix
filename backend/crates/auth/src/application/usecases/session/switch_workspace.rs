@@ -60,7 +60,7 @@ mod tests {
         InMemoryMembershipRepository, InMemorySessionRepository,
     };
     use crate::enterprise::entities::{ActiveAccount, MemberData, Session};
-    use crate::enterprise::value_objects::{Device, Role};
+    use crate::enterprise::value_objects::{Device, Role, WorkspaceKind};
 
     #[tokio::test]
     async fn only_an_account_of_the_person_becomes_active_and_only_in_that_session() {
@@ -68,6 +68,7 @@ mod tests {
         let member = |user_id| {
             Member::new(MemberData {
                 workspace_id: Uuid::now_v7(),
+                workspace_kind: WorkspaceKind::Individual,
                 user_id,
                 role: Role::Broker,
                 finance_granted: false,

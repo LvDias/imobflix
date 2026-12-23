@@ -2,11 +2,12 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Lead;
 
 #[async_trait]
 pub trait LeadRepository: Send + Sync {
-    async fn find_by_id(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Lead>, UseCaseError>;
+    async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Lead>, UseCaseError>;
 
     async fn update(
         &self,

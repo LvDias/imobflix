@@ -79,6 +79,7 @@ impl RegisterWorkspaceUseCase {
         let workspace = Workspace::new(&request.name, kind, document, now)?;
         let owner = Member::new(MemberData {
             workspace_id: workspace.id(),
+            workspace_kind: kind,
             user_id: user.user_id,
             role: Role::Owner,
             finance_granted: false,
@@ -313,6 +314,7 @@ mod tests {
         let user = user();
         let member = Member::new(MemberData {
             workspace_id: Uuid::now_v7(),
+            workspace_kind: WorkspaceKind::Individual,
             user_id: user.user_id,
             role: Role::Broker,
             finance_granted: false,

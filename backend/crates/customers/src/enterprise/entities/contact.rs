@@ -34,6 +34,10 @@ impl Address {
         .all(Option::is_some)
     }
 
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
     fn filled_from(&self, other: &Self) -> Self {
         let (own, new) = (self.lines(), other.lines());
         if !own.iter().zip(new).all(|(own, new)| agree(own, new)) {

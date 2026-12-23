@@ -62,7 +62,7 @@ impl RegisterContactDocumentUseCase {
         let audit = contact_document_event(actor, AuditAction::Created, &document)?;
 
         self.contact_document_repository
-            .check_room(&document)
+            .check_room(actor.into(), &document)
             .await?;
         self.storage
             .put(
@@ -73,7 +73,7 @@ impl RegisterContactDocumentUseCase {
             )
             .await?;
         self.contact_document_repository
-            .register(&document, audit)
+            .register(actor.into(), &document, audit)
             .await?;
 
         Ok(RegisterContactDocumentResponse { data: document })

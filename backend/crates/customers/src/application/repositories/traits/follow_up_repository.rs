@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, FollowUp};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -23,7 +24,10 @@ pub enum FollowUpWhen {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FollowUpAssignee {
     User(Uuid),
-    NobodyOf(Vec<Uuid>),
+    NobodyOf {
+        active: Vec<Uuid>,
+        restricted: Vec<(Uuid, Uuid)>,
+    },
 }
 
 pub struct FollowUpFilter {
@@ -36,27 +40,27 @@ pub struct FollowUpFilter {
 
 #[async_trait]
 pub trait FollowUpRepository: Send + Sync {
-    async fn find(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<FollowUpRecord>, UseCaseError>;
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError>;
 
     async fn list_open(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &FollowUpFilter,
         page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError>;
 
     async fn insert(
         &self,
+        scope: Scope,
+        assignee: Option<Scope>,
         follow_up: &FollowUp,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError>;
 
     async fn update(
         &self,
+        scope: Scope,
+        assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
         event: &OutboxEvent,

@@ -8,11 +8,13 @@ use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::scope::{push_assigned_to, push_sees_deal, sees_contact};
 use super::stored;
 use crate::application::queries::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
     NextAction, PartyDetail, SourceFilter,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
 use crate::enterprise::value_objects::{ContactType, StageKind, WhatsApp};
 use crate::infra::database::{deals, leads};
@@ -115,6 +117,7 @@ impl TryFrom<CardRow> for DealCard {
 
 #[derive(sqlx::FromRow)]
 struct PartyRow {
+    has_full_access: bool,
     id: Uuid,
     name: String,
     whatsapp: String,
@@ -136,6 +139,7 @@ impl PartyRow {
     fn into_detail(self, party: DealParty) -> Result<PartyDetail, UseCaseError> {
         Ok(PartyDetail {
             party,
+            has_full_access: self.has_full_access,
             name: self.name,
             whatsapp: WhatsApp::restore(self.whatsapp),
             version: self.version,
@@ -164,23 +168,18 @@ impl PartyRow {
     }
 }
 
-fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter: &DealFilter) {
+fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &DealFilter) {
     query
         .push(" FROM customers.deals d WHERE d.deleted_at IS NULL AND d.workspace_id = ")
-        .push_bind(workspace_id);
+        .push_bind(scope.workspace_id());
+    push_sees_deal(query, scope);
     match &filter.assignee {
         None => {}
         Some(AssigneeFilter::NoMatch) => {
             query.push(" AND false");
         }
         Some(AssigneeFilter::User(user_id)) => {
-            query
-                .push(
-                    " AND EXISTS (SELECT 1 FROM customers.deal_assignees a \
-                     WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.user_id = ",
-                )
-                .push_bind(*user_id)
-                .push(")");
+            push_assigned_to(query, *user_id);
         }
         Some(AssigneeFilter::NobodyOf(user_ids)) => {
             query
@@ -270,7 +269,7 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, workspace_id: Uuid, filter:
 
 async fn cards(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     ids: &[Uuid],
 ) -> Result<Vec<DealCard>, UseCaseError> {
     let sql = format!(
@@ -302,12 +301,18 @@ async fn cards(
          ORDER BY picked.place"
     );
     sqlx::query_as::<_, CardRow>(sqlx::AssertSqlSafe(sql))
-        .bind(workspace_id)
+        .bind(scope.workspace_id())
         .bind(ids)
         .fetch_all(conn)
         .await?
         .into_iter()
-        .map(TryInto::try_into)
+        .map(|row| {
+            let card = DealCard::try_from(row)?;
+            Ok(DealCard {
+                possible_duplicate: card.possible_duplicate && scope.only_member().is_none(),
+                ..card
+            })
+        })
         .collect()
 }
 
@@ -315,7 +320,7 @@ async fn cards(
 impl DealQuery for PostgresDealQuery {
     async fn board(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         cards_per_stage: i64,
     ) -> Result<Vec<BoardPage>, UseCaseError> {
@@ -325,7 +330,7 @@ impl DealQuery for PostgresDealQuery {
              count(*) OVER (PARTITION BY d.stage_id) AS total, \
              row_number() OVER (PARTITION BY d.stage_id ORDER BY d.position) AS place",
         );
-        push_matching(&mut query, workspace_id, filter);
+        push_matching(&mut query, scope, filter);
         query
             .push(") AS matching WHERE place <= ")
             .push_bind(cards_per_stage)
@@ -333,7 +338,7 @@ impl DealQuery for PostgresDealQuery {
         let picked: Vec<(Uuid, Uuid, i64)> = query.build_query_as().fetch_all(&mut *conn).await?;
 
         let ids: Vec<Uuid> = picked.iter().map(|(id, _, _)| *id).collect();
-        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, workspace_id, &ids)
+        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, scope, &ids)
             .await?
             .into_iter()
             .map(|card| (card.id, card))
@@ -356,18 +361,18 @@ impl DealQuery for PostgresDealQuery {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         filter: &DealFilter,
         sort: DealSort,
         page: PageRequest,
     ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let mut count = QueryBuilder::new("SELECT count(*)");
-        push_matching(&mut count, workspace_id, filter);
+        push_matching(&mut count, scope, filter);
         let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
         let mut query = QueryBuilder::new("SELECT d.id");
-        push_matching(&mut query, workspace_id, filter);
+        push_matching(&mut query, scope, filter);
         query.push(" ORDER BY ");
         match sort {
             DealSort::LastChange => query.push("d.updated_at DESC, d.id DESC"),
@@ -383,20 +388,17 @@ impl DealQuery for PostgresDealQuery {
             .push(" OFFSET ")
             .push_bind(page.offset());
         let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
-        let cards = cards(&mut conn, workspace_id, &ids).await?;
+        let cards = cards(&mut conn, scope, &ids).await?;
         Ok((cards, total.unsigned_abs()))
     }
 
-    async fn detail(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<DealDetail>, UseCaseError> {
+    async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let mut conn = self.pool.acquire().await?;
-        let Some(deal) = deals::find(&mut conn, workspace_id, id).await? else {
+        let Some(deal) = deals::find(&mut conn, scope, id).await? else {
             return Ok(None);
         };
-        let Some(card) = cards(&mut conn, workspace_id, &[id]).await?.pop() else {
+        let Some(card) = cards(&mut conn, scope, &[id]).await?.pop() else {
             return Ok(None);
         };
         let contact_ids: Vec<Uuid> = deal
@@ -405,13 +407,15 @@ impl DealQuery for PostgresDealQuery {
             .iter()
             .map(|party| party.contact_id)
             .collect();
-        let people: Vec<PartyRow> = sqlx::query_as(
-            "SELECT id, name, whatsapp, version, first_contact_on, contact_type, document_type, \
+        let sees = sees_contact("contacts", 3);
+        let people: Vec<PartyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT coalesce({sees}, false) AS has_full_access, id, name, whatsapp, version, first_contact_on, contact_type, document_type, \
              rg IS NOT NULL AS has_rg, zip_code, street, street_number, complement, district, city, state \
-             FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)",
-        )
+             FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)"
+        )))
         .bind(workspace_id)
         .bind(contact_ids)
+        .bind(scope.only_member())
         .fetch_all(&mut *conn)
         .await?;
         let mut people: HashMap<Uuid, PartyRow> =

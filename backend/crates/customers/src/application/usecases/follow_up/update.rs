@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::{FollowUpFields, FollowUpView};
+use super::{FollowUpFields, FollowUpView, scope_of_assignee};
 use crate::application::audit::follow_up_event;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::FollowUpRepository;
@@ -42,7 +42,7 @@ impl UpdateFollowUpUseCase {
 
         let mut record = self
             .follow_up_repository
-            .find(actor.workspace_id(), request.id)
+            .find(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("follow_up"))?;
         let before = &record.follow_up;
@@ -51,9 +51,10 @@ impl UpdateFollowUpUseCase {
         let after = before.updated(request.fields.into_data(&members)?)?;
         if after != *before {
             let event = follow_up_event(actor, AuditAction::Updated, Some(before), &after)?;
+            let assignee = scope_of_assignee(actor, &members, after.data());
             record = self
                 .follow_up_repository
-                .update(before, &after, &event)
+                .update(actor.into(), assignee, before, &after, &event)
                 .await?;
         }
 

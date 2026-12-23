@@ -32,7 +32,7 @@ impl PreviewAnonymizationUseCase {
 
         let data = self
             .privacy_repository
-            .list_shared_deals(actor.workspace_id(), request.id)
+            .list_shared_deals(actor.into(), request.id)
             .await?;
 
         Ok(PreviewAnonymizationResponse { data })

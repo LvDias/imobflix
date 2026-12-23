@@ -4,6 +4,7 @@ use super::*;
 use crate::application::audit::{duplicate_dismissed, lead_form_event};
 use crate::application::queries::{DealFilter, DealQuery, DealSort};
 use crate::application::repositories::traits::{LeadFormRepository, SiteSubmission};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, LeadForm, Utm};
 use crate::enterprise::value_objects::{LeadSource, LegalBasis};
 use crate::infra::database::{PostgresDealQuery, PostgresLeadFormRepository};
@@ -66,6 +67,7 @@ impl Site {
             external_reference: None,
         };
         SiteLead {
+            is_in_agency: false,
             owner: self.owner.clone(),
             contact,
             lead: Lead::new(workspace_id, lead).unwrap(),
@@ -114,7 +116,12 @@ async fn a_visitor_enters_at_the_top_of_novo_and_comes_back_to_the_same_deal(poo
     let filter = DealFilter::default();
     let page = PageRequest::default();
     let (cards, _) = query
-        .list(workspace_id, &filter, DealSort::Board, page)
+        .list(
+            Scope::everything_in(workspace_id),
+            &filter,
+            DealSort::Board,
+            page,
+        )
         .await
         .unwrap();
     assert_eq!(cards[0].customer_name, "Visitante Inventado");
@@ -152,14 +159,22 @@ async fn a_visitor_enters_at_the_top_of_novo_and_comes_back_to_the_same_deal(poo
 
     let consents = site
         .repository
-        .list_consents(workspace_id, cards[0].contact_id, page)
+        .list_consents(
+            Scope::everything_in(workspace_id),
+            cards[0].contact_id,
+            page,
+        )
         .await
         .unwrap();
     assert_eq!((consents.0.len(), consents.1), (3, 3));
     assert_eq!(consents.0[0].text, "Autorizo o contato.");
     let foreign = site
         .repository
-        .list_consents(Uuid::now_v7(), cards[0].contact_id, page)
+        .list_consents(
+            Scope::everything_in(Uuid::now_v7()),
+            cards[0].contact_id,
+            page,
+        )
         .await;
     assert!(matches!(foreign, Err(UseCaseError::NotFound("contact"))));
 }
@@ -192,10 +207,15 @@ async fn only_an_open_deal_of_the_same_intent_is_joined_and_the_person_never_cha
     }
     assert_eq!(site.count("contacts").await, 1);
     let mut conn = pool.acquire().await.unwrap();
-    let stored = contacts::find(&mut conn, &encryption(), workspace_id, known.id())
-        .await
-        .unwrap()
-        .unwrap();
+    let stored = contacts::find(
+        &mut conn,
+        &encryption(),
+        Scope::everything_in(workspace_id),
+        known.id(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(stored == known);
 }
 
@@ -219,14 +239,14 @@ async fn several_people_with_the_whatsapp_give_a_marked_card_that_can_be_dismiss
     let event = duplicate_dismissed(&actor(foreign, &[]), deal_id).unwrap();
     let refused = site
         .repository
-        .dismiss_duplicate(foreign, deal_id, &event)
+        .dismiss_duplicate(Scope::everything_in(foreign), deal_id, &event)
         .await;
     assert!(matches!(refused, Err(UseCaseError::NotFound("deal"))));
 
     let event = duplicate_dismissed(&actor(workspace_id, &[]), deal_id).unwrap();
     for _ in 0..2 {
         site.repository
-            .dismiss_duplicate(workspace_id, deal_id, &event)
+            .dismiss_duplicate(Scope::everything_in(workspace_id), deal_id, &event)
             .await
             .unwrap();
     }

@@ -50,6 +50,7 @@ GRANT SELECT, INSERT, DELETE ON
     customers.contact_labels,
     customers.deal_labels
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customers.contact_data_facts TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE ON
     finance.books,

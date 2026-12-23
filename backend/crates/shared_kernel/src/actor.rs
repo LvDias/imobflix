@@ -10,6 +10,7 @@ pub struct Actor {
     workspace_id: Uuid,
     permissions: Vec<String>,
     channel: Channel,
+    agency_member_id: Option<Uuid>,
 }
 
 impl Actor {
@@ -24,7 +25,19 @@ impl Actor {
             workspace_id,
             permissions,
             channel,
+            agency_member_id: None,
         }
+    }
+
+    pub fn in_agency(self, member_id: Uuid) -> Self {
+        Self {
+            agency_member_id: Some(member_id),
+            ..self
+        }
+    }
+
+    pub fn agency_member_id(&self) -> Option<Uuid> {
+        self.agency_member_id
     }
 
     pub fn user_id(&self) -> Uuid {

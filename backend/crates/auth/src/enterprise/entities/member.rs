@@ -1,11 +1,12 @@
 use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::Role;
+use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberData {
     pub workspace_id: Uuid,
+    pub workspace_kind: WorkspaceKind,
     pub user_id: Uuid,
     pub role: Role,
     pub finance_granted: bool,
@@ -96,23 +97,33 @@ impl Member {
 
     pub fn permissions(&self) -> Vec<String> {
         let granted = self.data.finance_granted.then_some("finance:access");
+        let sees_all = self
+            .data
+            .role
+            .sees_all_customers(self.data.workspace_kind)
+            .then_some("customer:read_all");
         self.data
             .role
             .permissions()
             .iter()
             .copied()
             .chain(granted)
+            .chain(sees_all)
             .map(str::to_string)
             .collect()
     }
 
     pub fn actor(&self, channel: Channel) -> Actor {
-        Actor::new(
+        let actor = Actor::new(
             self.data.user_id,
             self.data.workspace_id,
             self.permissions(),
             channel,
-        )
+        );
+        match self.data.workspace_kind {
+            WorkspaceKind::Agency => actor.in_agency(self.id),
+            WorkspaceKind::Individual => actor,
+        }
     }
 }
 
@@ -123,6 +134,7 @@ mod tests {
     fn data(role: Role, finance_granted: bool) -> MemberData {
         MemberData {
             workspace_id: Uuid::now_v7(),
+            workspace_kind: WorkspaceKind::Individual,
             user_id: Uuid::now_v7(),
             role,
             finance_granted,
@@ -141,6 +153,7 @@ mod tests {
             ("customer:write", [true, true, true, false, true]),
             ("customer:document", [true, true, true, false, false]),
             ("customer:manage", [true, true, false, false, false]),
+            ("customer:read_all", [true, true, true, false, true]),
             ("deal:close", [true, true, true, false, false]),
             ("finance:access", [true, false, false, true, false]),
             ("finance:manage", [true, false, false, false, false]),
@@ -156,9 +169,26 @@ mod tests {
                 );
             }
             let expected_count = matrix.iter().filter(|(_, row)| row[index]).count();
-            assert_eq!(role.permissions().len(), expected_count, "{role:?}");
+            assert_eq!(member.permissions().len(), expected_count, "{role:?}");
+            assert_eq!(actor.agency_member_id(), None);
             assert_eq!(actor.user_id(), member.user_id());
             assert_eq!(actor.workspace_id(), member.workspace_id());
+        }
+    }
+
+    #[test]
+    fn in_an_agency_only_owner_and_admin_see_every_customer() {
+        for role in Role::ALL {
+            let mut agency = data(role, false);
+            agency.workspace_kind = WorkspaceKind::Agency;
+            let member = Member::new(agency).unwrap();
+            let actor = member.actor(Channel::Web);
+            assert_eq!(
+                actor.require("customer:read_all").is_ok(),
+                matches!(role, Role::Owner | Role::Admin),
+                "{role:?}"
+            );
+            assert_eq!(actor.agency_member_id(), Some(member.id()));
         }
     }
 

@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::application::repositories::traits::{FollowUpFilter, FollowUpRepository, FollowUpWhen};
+use crate::application::scope::Scope;
 use crate::context::CustomersContext;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
 use crate::enterprise::value_objects::RecordKind;
@@ -30,6 +31,8 @@ fn member(user_id: Uuid, name: &str, is_active: bool) -> Member {
         name: name.into(),
         is_owner: false,
         is_active,
+        is_in_agency: false,
+        sees_all_customers: true,
     }
 }
 
@@ -180,7 +183,11 @@ async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool)
     let due = (date!(2026 - 12 - 30), None);
     let id = insert(&pool, workspace_id, ana.id(), Uuid::now_v7(), due).await;
     let repository = PostgresFollowUpRepository::new(pool.clone());
-    let open = repository.find(workspace_id, id).await.unwrap().unwrap();
+    let open = repository
+        .find(Scope::everything_in(workspace_id), id)
+        .await
+        .unwrap()
+        .unwrap();
     let now = clock::now();
     let completed = open.follow_up.completed(now).unwrap();
     let result = || {
@@ -319,7 +326,7 @@ async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool)
         };
         let list = async |page| {
             let (records, total) = repository
-                .list_open(workspace_id, &filter, page)
+                .list_open(Scope::everything_in(workspace_id), &filter, page)
                 .await
                 .unwrap();
             let ids: Vec<Uuid> = records.iter().map(|record| record.follow_up.id()).collect();

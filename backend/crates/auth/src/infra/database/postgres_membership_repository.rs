@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Membership, MembershipRepository};
 use crate::enterprise::entities::{Member, MemberData};
-use crate::enterprise::value_objects::{Role, WorkspaceKind};
+use crate::enterprise::value_objects::Role;
+use crate::infra::database::workspace_kind;
 
 pub struct PostgresMembershipRepository {
     pool: PgPool,
@@ -32,19 +33,20 @@ impl TryFrom<MemberRow> for Membership {
     type Error = UseCaseError;
 
     fn try_from(row: MemberRow) -> Result<Self, Self::Error> {
+        let workspace_kind = workspace_kind(&row.workspace_kind)?;
         Ok(Membership {
             member: Member::restore(
                 row.id,
                 MemberData {
                     workspace_id: row.workspace_id,
+                    workspace_kind,
                     user_id: row.user_id,
                     role: Role::parse(&row.role)?,
                     finance_granted: row.finance_granted,
                 },
             ),
             workspace_name: row.workspace_name,
-            workspace_kind: WorkspaceKind::parse(&row.workspace_kind)
-                .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))?,
+            workspace_kind,
         })
     }
 }

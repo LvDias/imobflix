@@ -144,7 +144,7 @@ async fn list_contacts(
         (status = 201, description = "Registered", body = ContactResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or a document without customer:document", body = ErrorBody),
-        (status = 422, description = "Invalid field, or a document that is in another contact (field document)", body = ErrorBody),
+        (status = 422, description = "Invalid field, or a document that is in another contact (field document). Field ownership: missing in an agency, or sent in an individual account", body = ErrorBody),
     )
 )]
 async fn register_contact(
@@ -156,6 +156,7 @@ async fn register_contact(
     let request = RegisterContactRequest {
         name: std::mem::take(&mut body.name),
         whatsapp: WhatsApp::parse(&body.whatsapp)?,
+        ownership: body.ownership.map(Into::into),
         details: body.details()?,
     };
     let response = state.register.handle(&actor, request).await?;
@@ -277,7 +278,7 @@ async fn get_contact(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or a document without customer:document", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 409, description = "Someone else saved it first; or refused: empties what who brought the customer filled", body = ErrorBody),
         (status = 422, description = "Invalid field, or a document that is in another contact (field document)", body = ErrorBody),
     )
 )]

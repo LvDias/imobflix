@@ -69,7 +69,7 @@ impl SearchContactsUseCase {
         };
         let (data, total) = self
             .contact_repository
-            .list(actor.workspace_id(), &filter, request.page)
+            .list(actor.into(), &filter, request.page)
             .await?;
 
         Ok(SearchContactsResponse {

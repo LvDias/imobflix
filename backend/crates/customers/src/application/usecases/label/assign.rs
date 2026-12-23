@@ -34,11 +34,11 @@ impl AssignLabelsUseCase {
     ) -> Result<AssignLabelsResponse, UseCaseError> {
         actor.require("customer:write")?;
 
-        let (workspace_id, target) = (actor.workspace_id(), request.target);
-        let current = self.labels_of(workspace_id, target).await?;
+        let target = request.target;
+        let current = self.labels_of(actor, target).await?;
         let known: HashSet<Uuid> = self
             .label_repository
-            .list(workspace_id)
+            .list(actor.into())
             .await?
             .iter()
             .map(|usage| usage.label.id())
@@ -64,23 +64,23 @@ impl AssignLabelsUseCase {
         }
         let (add, remove) = (sorted(add), sorted(remove));
         self.label_repository
-            .assign(workspace_id, target, &add, &remove, &|added, removed| {
+            .assign(actor.into(), target, &add, &remove, &|added, removed| {
                 labels_assigned(actor, target, added, removed)
             })
             .await?;
 
         Ok(AssignLabelsResponse {
-            data: self.labels_of(workspace_id, target).await?,
+            data: self.labels_of(actor, target).await?,
         })
     }
 
     async fn labels_of(
         &self,
-        workspace_id: Uuid,
+        actor: &Actor,
         target: LabelTarget,
     ) -> Result<Vec<Label>, UseCaseError> {
         self.label_repository
-            .list_of(workspace_id, target)
+            .list_of(actor.into(), target)
             .await?
             .ok_or_else(|| target.not_found())
     }

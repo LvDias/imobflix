@@ -62,7 +62,7 @@ impl CloseDealUseCase {
         let workspace_id = actor.workspace_id();
         let detail = self
             .deal_query
-            .detail(workspace_id, request.id)
+            .detail(actor.into(), request.id)
             .await?
             .ok_or(UseCaseError::NotFound("deal"))?;
         let before = &detail.deal;
@@ -156,7 +156,7 @@ impl CloseDealUseCase {
             events: &events,
         };
         self.deal_repository
-            .conclude(outcome, actor.user_id())
+            .conclude(actor.into(), outcome, actor.user_id())
             .await?;
 
         Ok(CloseDealResponse {

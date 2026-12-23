@@ -2,17 +2,20 @@ use shared_kernel::UseCaseError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::scope::sees_deal;
+use crate::application::scope::Scope;
 use crate::enterprise::value_objects::Placement;
 
 const GAP: i64 = 1 << 20;
 
 pub async fn choose(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     stage_id: Uuid,
     deal_id: Uuid,
     placement: Placement,
 ) -> Result<i64, UseCaseError> {
+    let workspace_id = scope.workspace_id();
     sqlx::query(
         "SELECT 1 FROM customers.stages \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
@@ -24,38 +27,40 @@ pub async fn choose(
     .ok_or_else(|| {
         UseCaseError::validation("stage_id", "Esta etapa não existe mais. Escolha outra.")
     })?;
-    if let Some(position) = free(conn, workspace_id, stage_id, deal_id, placement).await? {
+    if let Some(position) = free(conn, scope, stage_id, deal_id, placement).await? {
         return Ok(position);
     }
     spread(conn, workspace_id, stage_id).await?;
-    free(conn, workspace_id, stage_id, deal_id, placement)
+    free(conn, scope, stage_id, deal_id, placement)
         .await?
         .ok_or_else(|| UseCaseError::Internal("no free place in the stage".into()))
 }
 
 async fn free(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     stage_id: Uuid,
     deal_id: Uuid,
     placement: Placement,
 ) -> Result<Option<i64>, UseCaseError> {
+    let sees = sees_deal("o", 5);
     let anchor = match placement {
         Placement::After(anchor) => Some(anchor),
         Placement::First | Placement::Last => None,
     };
     let (first, last, above, below): (Option<i64>, Option<i64>, Option<i64>, Option<i64>) =
-        sqlx::query_as(
-            "WITH others AS (SELECT id, position FROM customers.deals \
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "WITH others AS (SELECT id, workspace_id, transferred_at, position FROM customers.deals \
              WHERE workspace_id = $1 AND stage_id = $2 AND id <> $3 AND deleted_at IS NULL), \
-             above AS (SELECT position FROM others WHERE id = $4) \
+             above AS (SELECT o.position FROM others o WHERE o.id = $4 AND {sees}) \
              SELECT min(position), max(position), (SELECT position FROM above), \
-             min(position) FILTER (WHERE position > (SELECT position FROM above)) FROM others",
-        )
-        .bind(workspace_id)
+             min(position) FILTER (WHERE position > (SELECT position FROM above)) FROM others"
+        )))
+        .bind(scope.workspace_id())
         .bind(stage_id)
         .bind(deal_id)
         .bind(anchor)
+        .bind(scope.only_user())
         .fetch_one(conn)
         .await?;
     match placement {

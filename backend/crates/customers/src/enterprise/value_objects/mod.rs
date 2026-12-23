@@ -3,6 +3,7 @@ mod email;
 mod fee;
 mod missing;
 mod options;
+mod ownership;
 mod placement;
 pub mod retention;
 mod rg;
@@ -18,6 +19,7 @@ pub use options::{
     ContactProfile, ContactType, DocumentKind, FileType, LabelColor, LeadIntent, LeadSource,
     LegalBasis, LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, StageKind,
 };
+pub use ownership::{Origin, Ownership};
 pub use placement::Placement;
 pub use rg::Rg;
 pub use site_address::SiteAddress;

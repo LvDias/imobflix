@@ -9,6 +9,7 @@ use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
     PrivacyRepository, SharedDeal,
 };
+use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
 
 #[derive(Default)]
@@ -44,8 +45,13 @@ impl InMemoryPrivacyRepository {
 
 #[async_trait]
 impl PrivacyRepository for InMemoryPrivacyRepository {
-    async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
+    async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         Ok(self.require(workspace_id, id).ok())
+    }
+
+    async fn erase_kept_before(&self, _limit: OffsetDateTime) -> Result<(), UseCaseError> {
+        Ok(())
     }
 
     async fn merge(&self, merge: ContactMerge<'_>) -> Result<MergeResult, UseCaseError> {
@@ -61,13 +67,15 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
 
     async fn export(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         audit: OutboxEvent,
     ) -> Result<ContactExport, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let contact = self.require(workspace_id, id)?;
         self.events.lock().unwrap().push(audit);
         Ok(ContactExport {
+            kept_values: Vec::new(),
             contact,
             merged_contacts: Vec::new(),
             labels: Vec::new(),
@@ -82,9 +90,10 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
 
     async fn list_shared_deals(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         self.require(workspace_id, id)?;
         Ok(vec![SharedDeal {
             id,
@@ -95,12 +104,13 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
 
     async fn anonymize(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         id: Uuid,
         typed_name: &str,
         _now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
+        let workspace_id = scope.workspace_id();
         let contact = self.require(workspace_id, id)?;
         if let Some(refusal) = &self.refuses_erasure {
             return Ok(refusal.clone());

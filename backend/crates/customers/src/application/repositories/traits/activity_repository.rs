@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityTarget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,21 +20,22 @@ pub struct TimelineItem {
 
 #[async_trait]
 pub trait ActivityRepository: Send + Sync {
-    async fn find_record(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-    ) -> Result<Option<Activity>, UseCaseError>;
+    async fn find_record(&self, scope: Scope, id: Uuid) -> Result<Option<Activity>, UseCaseError>;
 
     async fn timeline(
         &self,
-        workspace_id: Uuid,
+        scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError>;
 
-    async fn insert(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn insert(
+        &self,
+        scope: Scope,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn update(
         &self,
