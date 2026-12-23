@@ -8,7 +8,7 @@ Also reached from "Pode ser repetido" and from "documento já cadastrado", with 
 
 **1. "Quem é a mesma pessoa?"** `ContactSearch`, without the current customer.
 
-**2. "Qual cadastro fica?"** Radios with the two names, each with WhatsApp, e-mail, registration date and number of deals. The current one is selected. Below, the result for every field, where something changes:
+**2. "Qual cadastro fica?"** Radios with the two names, each with "Cadastro atual" or "Outro cadastro", WhatsApp, e-mail, "Primeiro contato em" and number of deals. The current one is selected. Then the sentence "Fica o cadastro atual, de {nome}, {WhatsApp}. O outro cadastro, de {nome}, {WhatsApp}, será descartado.", which changes with the radio: two records often have the same name and WhatsApp. Below, the result for every field, where something changes:
 
 | Situation | Text |
 |---|---|
@@ -18,7 +18,7 @@ Also reached from "Pode ser repetido" and from "documento já cadastrado", with 
 
 Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 360 px: a list with the same three parts. Then: "Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.". Changing the radio redoes the list and says "Resultado atualizado.".
 
-**3. Confirm.** `ConfirmDialog` "Unir {nome A} e {nome B}?", "{nome B} deixa de existir como cadastro separado. Não dá para desfazer.", "Unir cadastros". Success: the record that stayed, toast "Cadastros unidos.".
+**3. Confirm.** Dialog "Unir {nome A} e {nome B}?", or "Unir os dois cadastros?" when the names are the same. The same sentence, with e-mail and number of deals after each WhatsApp, ending in "deixa de existir como cadastro separado. Não dá para desfazer.", "Unir cadastros". Success: the record that stayed, toast "Cadastros unidos.".
 
 | Refusal | Text |
 |---|---|

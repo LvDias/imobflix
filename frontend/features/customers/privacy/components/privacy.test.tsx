@@ -9,12 +9,13 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import type { Contact } from "../api/use-privacy";
+import { useComparison, type Contact } from "../api/use-privacy";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
 import { PrivacyActions } from "./privacy-actions";
 
-const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+const { replaceDocument, route } = vi.hoisted(() => ({ replaceDocument: vi.fn(), route: { path: "/" } }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 
 const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
@@ -62,8 +63,9 @@ function Actions({ start }: { start?: Person }) {
 const open = (start?: Person) =>
   renderSignedIn(
     <>
-      <ErasureWatch />
-      <Actions start={start} />
+      <ErasureWatch>
+        <Actions start={start} />
+      </ErasureWatch>
       <Toaster />
     </>,
     owner,
@@ -81,7 +83,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   replaceDocument.mockReset();
+  route.path = "/";
   people = { [bia.id]: bia, [beatriz.id]: beatriz };
   sent = [];
   preview = [];
@@ -177,7 +181,7 @@ describe("merging", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Beatriz/ }));
     expect(screen.getByText("Resultado atualizado.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Resultado" })).toHaveTextContent(
-      "Fica o cadastro de Beatriz Inventada, (62) 98888-0000. O de Bia Inventada, (62) 99999-0000 será descartado.",
+      "Fica o outro cadastro, de Beatriz Inventada, (62) 98888-0000. O cadastro atual, de Bia Inventada, (62) 99999-0000, será descartado.",
     );
     await press("Unir cadastros");
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(/Não dá para desfazer/);
@@ -185,6 +189,26 @@ describe("merging", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, "Cadastros unidos."));
     expect(sent).toEqual([[beatriz.id, { version: 7, other_id: bia.id, other_version: 3 }]]);
+  });
+
+  it("tells the two apart when the name and the WhatsApp are the same", async () => {
+    people[beatriz.id] = { ...beatriz, name: bia.name, whatsapp: bia.whatsapp };
+    open(beatriz);
+    const same = "de Bia Inventada, (62) 99999-0000";
+    const result = await screen.findByRole("region", { name: "Resultado" });
+    expect(result).toHaveTextContent(`Fica o cadastro atual, ${same}. O outro cadastro, ${same}, será descartado.`);
+    const ask = async () => {
+      await press("Unir cadastros");
+      return screen.findByRole("alertdialog", { name: "Unir os dois cadastros?" });
+    };
+    expect(await ask()).toHaveAccessibleDescription(
+      `Fica o cadastro atual, ${same}, bia@exemplo.com, 2 negócios. O outro cadastro, ${same}, 1 negócio, deixa de existir como cadastro separado. Não dá para desfazer.`,
+    );
+    await press("Cancelar");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("radio", { name: /Outro cadastro|Bia/, description: /Outro cadastro/ }));
+    expect(result).toHaveTextContent(`Fica o outro cadastro, ${same}. O cadastro atual, ${same}, será descartado.`);
+    expect(await ask()).toHaveAccessibleDescription(/^Fica o outro cadastro, .* O cadastro atual, .*2 negócios, deixa/);
   });
 
   it("keeps the choice when going back", async () => {
@@ -233,6 +257,38 @@ describe("merging", () => {
     expect(await screen.findByText(/um comprando e outro vendendo/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("href", `/negocios/${deal.id}`);
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("explains two different documents, and changes nothing", async () => {
+    const message = "Os documentos são diferentes, então parecem ser pessoas diferentes.";
+    server.use(http.post("*/api/contacts/:id/merge", () => refuse(422, { field: "document", message })));
+    open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    await confirm();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an anonymized record", async () => {
+    people[beatriz.id] = { ...beatriz, name: "Pessoa removida", anonymized_on: "2026-12-22" };
+    open(beatriz);
+    expect(await screen.findByRole("heading", { name: "Não encontramos um dos cadastros" })).toBeInTheDocument();
+  });
+
+  it("leaves the focus where it is when the comparison arrives", async () => {
+    const { held, release } = hold();
+    server.use(
+      http.get("*/api/deals", async () => {
+        await held;
+        return page([]);
+      }),
+    );
+    open(beatriz);
+    const back = await screen.findByRole("button", { name: "Voltar" });
+    back.focus();
+    release();
+    await screen.findByRole("region", { name: "Resultado" });
+    expect(back).toHaveFocus();
   });
 
   it("says when one of them is gone", async () => {
@@ -416,11 +472,59 @@ describe("anonymizing", () => {
     await screen.findByRole("button", { name: "Anonimizando…" });
     await press("Cancelar");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    rerender(<Toaster />);
+    rerender(
+      <>
+        <ErasureWatch>Outra página</ErasureWatch>
+        <Toaster />
+      </>,
+    );
     release();
     expect(await screen.findByText("Dados apagados.")).toBeInTheDocument();
     expect(replaceDocument).not.toHaveBeenCalled();
     expect(client.getQueryData(["customers", "timeline", "contact", bia.id])).toBeUndefined();
+  });
+});
+
+describe("who left while it was being sent", () => {
+  async function leaveDuring(status: number, body?: object) {
+    const { held, release } = hold();
+    server.use(
+      http.post("*/api/contacts/:id/merge", async () => {
+        await held;
+        return HttpResponse.json(body ?? { data: { id: bia.id, version: 9 } }, { status });
+      }),
+    );
+    const { rerender } = open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    await press("Unir cadastros");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+    await screen.findByText("Unindo…");
+    return { release, rerender };
+  }
+  const leaveTo = (page: React.ReactNode) => (
+    <>
+      <ErasureWatch>{page}</ErasureWatch>
+      <Toaster />
+    </>
+  );
+  function ShowsBeatriz() {
+    return <p>{useComparison(bia.id, beatriz.id).data?.[1].contact.name}</p>;
+  }
+
+  it("gets the confirmation also when the next page shows the person", async () => {
+    const { release, rerender } = await leaveDuring(200);
+    rerender(leaveTo(<ShowsBeatriz />));
+    await screen.findByText("Beatriz Inventada");
+    release();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", "Cadastros unidos."));
+  });
+
+  it("is told what failed and why", async () => {
+    const error = { code: "conflict", field: null, message: "Um dos cadastros mudou." };
+    const { release, rerender } = await leaveDuring(409, { error });
+    rerender(leaveTo("Outra página"));
+    release();
+    expect(await screen.findByText("Unir cadastros: Um dos cadastros mudou.")).toBeInTheDocument();
   });
 });
 
@@ -431,7 +535,7 @@ describe("other tabs", () => {
     open(beatriz);
     await screen.findByRole("region", { name: "Resultado" });
     otherTab.postMessage([bia.id]);
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
   it("only forgets what is kept when the page shows something else", async () => {
@@ -440,6 +544,48 @@ describe("other tabs", () => {
     otherTab.postMessage([bia.id]);
     await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("opens the next page as a new document, without showing the old ones", async () => {
+    const { client, rerender } = open();
+    client.setQueryData(["customers", "contact", bia.id], bia);
+    otherTab.postMessage([bia.id]);
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    route.path = "/clientes";
+    rerender(<ErasureWatch>Bia Inventada</ErasureWatch>);
+    expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument();
+    expect(replaceDocument).toHaveBeenCalledOnce();
+  });
+
+  it("is not disturbed by a merge that keeps the person it shows", async () => {
+    const heard = new Promise((resolve) => (otherTab.onmessage = ({ data }) => resolve(data)));
+    open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    await press("Unir cadastros");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+    expect(await heard).toEqual([beatriz.id]);
+    otherTab.onmessage = null;
+  });
+
+  it("forgets the commissions, which show the name of the buyer", async () => {
+    const { client } = open();
+    client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
+    client.setQueryData(["finance", "commission-count"], 2);
+    otherTab.postMessage([bia.id]);
+    await waitFor(() => expect(client.getQueryData(["finance", "commissions", "all", 1])).toBeUndefined());
+    expect(client.getQueryData(["finance", "commission-count"])).toBe(2);
+  });
+
+  it("is told also when a second try finds nobody, because the first answer was lost", async () => {
+    server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(404)));
+    const heard = new Promise((resolve) => (otherTab.onmessage = ({ data }) => resolve(data)));
+    open();
+    await press("Anonimizar");
+    await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+    expect(await heard).toEqual([bia.id]);
+    expect(replaceDocument).toHaveBeenCalledWith("/clientes", { warning: expect.stringContaining("Não encontramos") });
+    otherTab.onmessage = null;
   });
 
   it("is told when a person is erased here", async () => {

@@ -10,7 +10,7 @@ import type { Contact } from "../api/use-privacy";
 
 type Lines = (string | null | undefined)[];
 type Field = { label: string; lines: (contact: Contact) => Lines; show?: (lines: Lines) => React.ReactNode };
-export type MergeRow = { label: string; value: React.ReactNode; outcome: React.ReactNode };
+export type MergeRow = { label: string; value: React.ReactNode; outcome: React.ReactNode; isLost: boolean };
 
 const typeLabels = { person: "Pessoa física", company: "Pessoa jurídica" };
 const joined = (lines: Lines) => lines.filter(Boolean).join(", ");
@@ -30,7 +30,11 @@ const taxDocument: Field = {
 
 const fields: Field[] = [
   { label: "Nome", lines: ({ name }) => [name] },
-  { label: "WhatsApp", lines: ({ whatsapp }) => [formatInternationalPhone(whatsapp)] },
+  {
+    label: "WhatsApp",
+    lines: ({ whatsapp }) => [formatInternationalPhone(whatsapp)],
+    show: ([phone]) => <span className="whitespace-nowrap">{phone}</span>,
+  },
   { label: "E-mail", lines: ({ email }) => [email] },
   { label: "Tipo", lines: ({ contact_type }) => [typeLabels[contact_type]] },
   taxDocument,
@@ -81,11 +85,12 @@ export function mergeRows(kept: Contact, discarded: Contact): MergeRow[] {
         ) : (
           <>Será descartado: {show(other)}</>
         );
-      return { label, value: show(own), outcome };
+      return { label, value: show(own), outcome, isLost: true };
     }
     const value = show(own.map((line, index) => line || other[index]));
-    if (!own.some(Boolean)) return { label, value, outcome: "Vem do outro cadastro" };
+    if (!own.some(Boolean)) return { label, value, outcome: "Vem do outro cadastro", isLost: false };
     const completed = own.some((line, index) => !line && other[index]);
-    return { label, value, outcome: completed ? "Completado com o outro cadastro" : "Fica como está" };
+    const outcome = completed ? "Completado com o outro cadastro" : "Fica como está";
+    return { label, value, outcome, isLost: false };
   });
 }

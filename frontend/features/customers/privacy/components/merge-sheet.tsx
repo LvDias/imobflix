@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { useRef, useState } from "react";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -34,7 +35,9 @@ import { useFinalWrite } from "./use-final-write";
 
 const oppositeSides = "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
-const identify = ({ name, whatsapp }: Contact) => `${name}, ${formatInternationalPhone(whatsapp)}`;
+const countDeals = (deals: number) => (deals === 1 ? "1 negócio" : `${deals} negócios`);
+
+type Choice = { kept: Compared; discarded: Compared; keepsCurrent: boolean };
 
 export const MergeSheet: MergeSheetType = ({ contact, other, sheet }) => {
   const busyRef = useRef(false);
@@ -150,10 +153,10 @@ function ResultStep({
 }) {
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
-  const { pending, run } = useFinalWrite(busyRef);
+  const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
   const landingRef = useRef<HTMLElement>(null);
   const [failure, setFailure] = useState<Failure>();
-  const [asked, setAsked] = useState<{ kept: Contact; discarded: Contact }>();
+  const [asked, setAsked] = useState<Choice>();
   const [asking, setAsking] = useState(false);
   const [changes, setChanges] = useState(0);
 
@@ -171,7 +174,7 @@ function ResultStep({
     </Button>
   );
 
-  if (isMissing(query.error)) {
+  if (isMissing(query.error) || query.data?.some(({ contact }) => contact.anonymized_on)) {
     return (
       <div className="space-y-6">
         <StepTitle>Não encontramos um dos cadastros</StepTitle>
@@ -180,53 +183,35 @@ function ResultStep({
       </div>
     );
   }
-  if (!query.data) {
-    return (
-      <div className="space-y-6">
-        <StepTitle>Qual cadastro fica?</StepTitle>
-        {query.isError ? (
-          <ErrorState
-            description="Não foi possível comparar os cadastros."
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <LoadingRows rows={6} />
-        )}
-        {back}
-      </div>
-    );
-  }
-
-  const [current, other] = query.data;
-  const [kept, discarded] = keptId === current.contact.id ? [current, other] : [other, current];
+  const [current, other] = query.data ?? [];
+  const keepsCurrent = keptId === contactId;
+  const choice: Choice | undefined =
+    current &&
+    other &&
+    (keepsCurrent ? { kept: current, discarded: other, keepsCurrent } : { kept: other, discarded: current, keepsCurrent });
 
   function fail(next: Failure) {
     landingRef.current = null;
     setFailure(next);
   }
 
-  function merge({ kept, discarded }: { kept: Contact; discarded: Contact }) {
+  function merge(kept: Contact, discarded: Contact) {
     setFailure(undefined);
     void run(
+      [discarded.id],
       async () => {
         const { oppositeIn } = await mergeContacts(kept, discarded);
         if (oppositeIn) return { text: oppositeSides, show: () => fail({ text: oppositeSides, deal: oppositeIn }) };
-        return {
-          erased: [kept.id, discarded.id],
-          path: `/clientes/${kept.id}`,
-          notice: "Cadastros unidos.",
-        };
+        return { path: `/clientes/${kept.id}`, notice: "Cadastros unidos." };
       },
       async (error) => {
-        const changed = error instanceof ApiError && error.status === 409;
-        if (changed || isMissing(error)) {
+        if (error instanceof ApiError && error.status === 409) {
           const { isError } = await query.refetch();
           void queryClient.invalidateQueries({
             queryKey: ["customers"],
             predicate: ({ queryKey: [, area] }) => area !== "merge-comparison",
           });
-          if (changed && !isError) return fail({ text: "Um dos cadastros mudou. Confira o resultado de novo." });
+          if (!isError) return fail({ text: "Um dos cadastros mudou. Confira o resultado de novo." });
         }
         fail({ text: failureText(error) });
       },
@@ -239,10 +224,10 @@ function ResultStep({
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending || query.isFetching) return;
+        if (!choice || pending || query.isFetching) return;
         const { submitter } = event.nativeEvent as SubmitEvent;
         landingRef.current = submitter;
-        setAsked({ kept: kept.contact, discarded: discarded.contact });
+        setAsked(choice);
         setAsking(true);
       }}
     >
@@ -263,31 +248,44 @@ function ResultStep({
           </FormAlert>
         </div>
       )}
-      <RadioField
-        legend="Cadastro que fica"
-        value={kept.contact.id}
-        disabled={pending}
-        onValueChange={(id) => {
-          onKeep(id);
-          setChanges(changes + 1);
-        }}
-        options={[option(current, "Cadastro atual"), option(other, "Outro cadastro")]}
-      />
-      <section aria-label="Resultado" className="space-y-3 text-sm">
-        <p className="wrap-anywhere">
-          Fica o cadastro de <strong className="font-semibold">{identify(kept.contact)}</strong>. O de{" "}
-          <strong className="font-semibold">{identify(discarded.contact)}</strong> será descartado.
-        </p>
-        <Result rows={mergeRows(kept.contact, discarded.contact)} />
-        <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
-      </section>
+      {choice && current && other ? (
+        <>
+          <RadioField
+            legend="Cadastro que fica"
+            value={choice.kept.contact.id}
+            disabled={pending}
+            onValueChange={(id) => {
+              onKeep(id);
+              setChanges(changes + 1);
+            }}
+            options={[option(current, "Cadastro atual"), option(other, "Outro cadastro")]}
+          />
+          <section aria-label="Resultado" className="space-y-3 text-sm">
+            <p className="wrap-anywhere">
+              <Verdict {...choice} /> será descartado.
+            </p>
+            <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact)} />
+            <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+          </section>
+        </>
+      ) : query.isError ? (
+        <ErrorState
+          description="Não foi possível comparar os cadastros."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <LoadingRows rows={6} />
+      )}
       <p role="status" className="sr-only">
         {changes > 0 && <span key={changes}>Resultado atualizado.</span>}
       </p>
       {back}
-      <FormSheetFooter dirty={false} pending={pending} pendingLabel="Unindo…">
-        Unir cadastros
-      </FormSheetFooter>
+      {choice && (
+        <FormSheetFooter dirty={false} pending={pending} pendingLabel="Unindo…">
+          Unir cadastros
+        </FormSheetFooter>
+      )}
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
@@ -299,16 +297,21 @@ function ResultStep({
             <>
               <AlertDialogHeader>
                 <AlertDialogTitle className="wrap-anywhere">
-                  Unir {asked.kept.name} e {asked.discarded.name}?
+                  {asked.kept.contact.name === asked.discarded.contact.name
+                    ? "Unir os dois cadastros?"
+                    : `Unir ${asked.kept.contact.name} e ${asked.discarded.contact.name}?`}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="wrap-anywhere">
-                  Fica o cadastro de {identify(asked.kept)}. O de {identify(asked.discarded)} deixa de existir como
-                  cadastro separado. Não dá para desfazer.
+                  <Verdict {...asked} detailed /> deixa de existir como cadastro separado. Não dá para desfazer.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="h-11 md:h-9">Cancelar</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" className="h-11 md:h-9" onClick={() => merge(asked)}>
+                <AlertDialogAction
+                  variant="destructive"
+                  className="h-11 md:h-9"
+                  onClick={() => merge(asked.kept.contact, asked.discarded.contact)}
+                >
                   Unir cadastros
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -320,13 +323,29 @@ function ResultStep({
   );
 }
 
+function Verdict({ kept, discarded, keepsCurrent, detailed = false }: Choice & { detailed?: boolean }) {
+  const identity = ({ contact, deals }: Compared) => (
+    <>
+      <strong className="font-semibold">{contact.name}</strong>,{" "}
+      <span className="whitespace-nowrap">{formatInternationalPhone(contact.whatsapp)}</span>
+      {detailed && [contact.email, countDeals(deals)].filter(Boolean).map((detail) => `, ${detail}`)}
+    </>
+  );
+  return (
+    <>
+      Fica {keepsCurrent ? "o cadastro atual" : "o outro cadastro"}, de {identity(kept)}.{" "}
+      {keepsCurrent ? "O outro cadastro" : "O cadastro atual"}, de {identity(discarded)},
+    </>
+  );
+}
+
 function option({ contact, deals }: Compared, origin: string) {
   const description = [
     origin,
     formatInternationalPhone(contact.whatsapp),
     contact.email,
     `Primeiro contato em ${formatDay(contact.first_contact_on)}`,
-    deals === 1 ? "1 negócio" : `${deals} negócios`,
+    countDeals(deals),
   ];
   return { value: contact.id, label: contact.name, description: description.filter(Boolean).join(" · ") };
 }
@@ -336,11 +355,11 @@ function Result({ rows }: { rows: MergeRow[] }) {
   if (!wide) {
     return (
       <ul className="divide-y rounded-md border px-3">
-        {rows.map(({ label, value, outcome }) => (
+        {rows.map(({ label, value, outcome, isLost }) => (
           <li key={label} className="space-y-1 py-3">
             <p className="font-semibold">{label}</p>
             <p className="whitespace-pre-wrap wrap-anywhere tabular-nums">{value}</p>
-            <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{outcome}</p>
+            <p className={cn("whitespace-pre-wrap wrap-anywhere", !isLost && "text-muted-foreground")}>{outcome}</p>
           </li>
         ))}
       </ul>
@@ -356,13 +375,15 @@ function Result({ rows }: { rows: MergeRow[] }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ label, value, outcome }) => (
+        {rows.map(({ label, value, outcome, isLost }) => (
           <TableRow key={label}>
             <TableHead scope="row" className="h-auto py-2 align-top whitespace-normal">
               {label}
             </TableHead>
             <TableCell className="align-top whitespace-pre-wrap wrap-anywhere tabular-nums">{value}</TableCell>
-            <TableCell className="align-top whitespace-pre-wrap text-muted-foreground wrap-anywhere">{outcome}</TableCell>
+            <TableCell className={cn("align-top whitespace-pre-wrap wrap-anywhere", !isLost && "text-muted-foreground")}>
+              {outcome}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

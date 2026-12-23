@@ -37,33 +37,47 @@ function exportFailure(error: Error) {
 }
 
 export function ExportSheet({ contact, sheet }: { contact: Person; sheet: SheetControl["sheet"] }) {
+  const runningRef = useRef<AbortController>(undefined);
   return (
-    <FormSheet title={`Exportar dados de ${contact.name}`} startsAtTitle {...sheet}>
-      <ExportForm contactId={contact.id} />
+    <FormSheet
+      title={`Exportar dados de ${contact.name}`}
+      startsAtTitle
+      {...sheet}
+      onOpenChange={(open) => {
+        if (!open) runningRef.current?.abort();
+        sheet.onOpenChange(open);
+      }}
+    >
+      <ExportForm contactId={contact.id} runningRef={runningRef} />
     </FormSheet>
   );
 }
 
-function ExportForm({ contactId }: { contactId: string }) {
+function ExportForm({
+  contactId,
+  runningRef,
+}: {
+  contactId: string;
+  runningRef: React.RefObject<AbortController | undefined>;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, reload } = useFiles({ contact_id: contactId });
-  const running = useRef<AbortController>(undefined);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
 
   useEffect(
     () => () => {
-      running.current?.abort();
-      running.current = undefined;
+      runningRef.current?.abort();
+      runningRef.current = undefined;
       setPending(false);
     },
-    [],
+    [runningRef],
   );
 
   async function prepare() {
-    if (running.current) return;
+    if (runningRef.current) return;
     const attempt = new AbortController();
-    running.current = attempt;
+    runningRef.current = attempt;
     setPending(true);
     setFailure(undefined);
     try {
@@ -75,7 +89,7 @@ function ExportForm({ contactId }: { contactId: string }) {
       if (attempt.signal.aborted) return;
       if (error instanceof Error) setFailure(exportFailure(error));
     }
-    running.current = undefined;
+    runningRef.current = undefined;
     setPending(false);
   }
 

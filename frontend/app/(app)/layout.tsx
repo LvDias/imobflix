@@ -7,9 +7,10 @@ import { SessionGuard } from "@/features/session/components/session-guard";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <AppShell counters={{ "/financeiro": <FinanceMenuCount /> }}>
-      <ErasureWatch />
       <SessionGuard>
-        <PagePermission>{children}</PagePermission>
+        <PagePermission>
+          <ErasureWatch>{children}</ErasureWatch>
+        </PagePermission>
       </SessionGuard>
     </AppShell>
   );

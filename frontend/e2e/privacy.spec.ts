@@ -200,7 +200,16 @@ for (const width of [360, 1280]) {
       await start(page, "Anonimizar");
       await expect(dialog.getByText("Casa Exemplo Removida")).toBeVisible();
       await dialog.getByRole("button", { name: "Anonimizar" }).press("Enter");
-      await expect(dialog.getByText("O nome não confere.")).toBeVisible();
+      const problem = dialog.getByText("O nome não confere.");
+      await expect(problem).toBeVisible();
+      await expect
+        .poll(async () => {
+          const [text, footer] = await Promise.all(
+            [problem, dialog.getByRole("button", { name: "Cancelar" }).locator("..")].map((part) => part.boundingBox()),
+          );
+          return (footer?.y ?? 0) - ((text?.y ?? 0) + (text?.height ?? 0));
+        })
+        .toBeGreaterThanOrEqual(0);
       await expectNothingCut(page);
       await expectAccessible(page, width);
       await dialog.getByRole("textbox").fill(longName);
@@ -283,6 +292,28 @@ test("nothing of an anonymized person is left in this tab, in another or behind 
   expect(stored).not.toContain("Bia");
 });
 
+test("a tab that already left the record keeps nothing of it in hidden pages", async ({ page, context }) => {
+  await serve(context);
+  const tab = await context.newPage();
+  await open(tab, "/clientes", 1280);
+  await tab.getByRole("link", { name: longName }).click();
+  await expect(tab.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+  await tab.getByRole("link", { name: "Configurações" }).click();
+  await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
+  await open(page, record, 1280);
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+  await expect(tab).toHaveURL("/configuracoes");
+  await tab.goBack();
+  await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible();
+  expect(await tab.content()).not.toContain(longName);
+  await tab.goBack();
+  await expect(tab.getByRole("link", { name: other.name })).toBeVisible();
+  expect(await tab.content()).not.toContain(longName);
+});
+
 test("the export is a file with no name in it, and nothing stays in the browser", async ({ page, context }) => {
   await serve(context);
   await page.addInitScript(() => {
@@ -313,6 +344,68 @@ test("the export is a file with no name in it, and nothing stays in the browser"
   expect(stored).not.toContain("529");
   expect(await page.content()).not.toContain(cpf);
 });
+
+test("an export cancelled while the sheet is still closing downloads nothing", async ({ page, context }) => {
+  await serve(context);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await context.route("**/exports", async (route) => {
+    await held;
+    await route.fulfill({ json: { data: {} } }).catch(() => {});
+  });
+  await open(page, record, 1280);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const downloads: unknown[] = [];
+  page.on("download", (download) => downloads.push(download));
+  await start(page, "Exportar dados");
+  await page.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Preparando…" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancelar" }).press("Enter");
+  answer();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(privacy(page).getByRole("button", { name: "Exportar dados" })).toBeFocused();
+  await expect(page.getByText("Arquivo baixado.")).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+
+test("a comment being typed in another tab survives a merge that keeps the person", async ({ page, context }) => {
+  await serve(context);
+  const tab = await context.newPage();
+  await open(tab, record, 1280);
+  await tab.getByRole("button", { name: "Registrar contato" }).click();
+  await tab.getByLabel("Detalhes (opcional)").fill("Combinou a visita");
+  await open(page, record, 1280);
+  const dialog = await toResult(page);
+  await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  const refreshed = tab.waitForResponse((response) => response.url().endsWith(`/api/contacts/${bia.id}`));
+  await page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  await expect(page.getByText("Cadastros unidos.")).toBeVisible();
+  await refreshed;
+  await expect(tab.getByLabel("Detalhes (opcional)")).toHaveValue("Combinou a visita");
+});
+
+for (const destination of ["/clientes", `/negocios/${deal.id}`]) {
+  test(`who goes back to ${destination} while it is being erased is told that it worked`, async ({ page, context }) => {
+    await serve(context);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await context.route("**/anonymize", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.fallback();
+    });
+    await open(page, destination, 1280);
+    await page.getByRole("link", { name: longName }).first().click();
+    await start(page, "Anonimizar");
+    await page.getByRole("dialog").getByRole("textbox").fill(longName);
+    await page.getByRole("dialog").getByRole("textbox").press("Enter");
+    await expect(page.getByRole("button", { name: "Anonimizando…" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(destination);
+    await expect(page.getByRole("dialog")).toBeHidden();
+    answer();
+    await expect(page.getByText("Dados apagados.")).toBeVisible();
+  });
+}
 
 test("without the permission there is no way to these actions", async ({ page, context }) => {
   await serve(context);

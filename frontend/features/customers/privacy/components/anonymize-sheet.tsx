@@ -1,8 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
@@ -65,13 +64,11 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 }
 
 function Anonymization({ contact, onExport, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
-  const queryClient = useQueryClient();
   const query = useAnonymizationPreview(contact.id);
   const [retention, setRetention] = useState<Retention>();
-  const [gone, setGone] = useState(false);
 
   if (retention) return <Notice title="Ainda não é possível anonimizar">{retentionText(retention)}</Notice>;
-  if (gone || isMissing(query.error)) {
+  if (isMissing(query.error)) {
     return (
       <Notice title="Não encontramos este cliente">Ele pode ter sido removido ou unido a outro cadastro.</Notice>
     );
@@ -92,10 +89,6 @@ function Anonymization({ contact, onExport, busyRef }: Props & { busyRef: React.
       deals={query.data.deals_with_other_people}
       onExport={onExport}
       onRetained={setRetention}
-      onGone={() => {
-        setGone(true);
-        void queryClient.invalidateQueries({ queryKey: ["customers"] });
-      }}
       busyRef={busyRef}
     />
   );
@@ -106,33 +99,37 @@ function AnonymizeForm({
   deals,
   onExport,
   onRetained,
-  onGone,
   busyRef,
 }: Props & {
   deals: SharedDeal[];
   onRetained: (retention: Retention) => void;
-  onGone: () => void;
   busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
-  const { pending, run } = useFinalWrite(busyRef);
+  const { pending, run } = useFinalWrite("Anonimizar", busyRef);
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
   const { errors, isDirty } = form.formState;
+  const fieldRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (errors.name) fieldRef.current?.scrollIntoView({ block: "nearest" });
+  }, [errors.name]);
+
   const live = deals.filter(({ is_removed }) => !is_removed);
   const removed = deals.filter(({ is_removed }) => is_removed);
 
   const submit = form.handleSubmit(({ name }) => {
     setFailure(undefined);
     return run(
+      [contact.id],
       async () => {
         const { retention } = await anonymizeContact(contact.id, name);
         if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };
-        return { erased: [contact.id], path: "/clientes", notice: "Dados apagados." };
+        return { path: "/clientes", notice: "Dados apagados." };
       },
       (error) => {
-        if (isMissing(error)) onGone();
-        else if (!showFieldFailure(form, error)) setFailure(error);
+        if (!showFieldFailure(form, error)) setFailure(error);
       },
     );
   });
@@ -196,18 +193,20 @@ function AnonymizeForm({
           </Button>
         )}
       </div>
-      <FormField label={`Digite ${contact.name} para confirmar`} error={errors.name?.message}>
-        {(control) => (
-          <Input
-            {...control}
-            {...form.register("name")}
-            aria-describedby={[control["aria-describedby"], id].filter(Boolean).join(" ")}
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={pending}
-          />
-        )}
-      </FormField>
+      <div ref={fieldRef}>
+        <FormField label={`Digite ${contact.name} para confirmar`} error={errors.name?.message}>
+          {(control) => (
+            <Input
+              {...control}
+              {...form.register("name")}
+              aria-describedby={[control["aria-describedby"], id].filter(Boolean).join(" ")}
+              autoComplete="off"
+              spellCheck={false}
+              readOnly={pending}
+            />
+          )}
+        </FormField>
+      </div>
       <FormSheetFooter destructive dirty={isDirty && !pending} pending={pending} pendingLabel="Anonimizando…">
         Anonimizar
       </FormSheetFooter>

@@ -34,7 +34,7 @@ export function RadioField({
               aria-describedby={description && `${id}-${value}-description`}
               className="mt-3"
             />
-            <Label htmlFor={`${id}-${value}`} className="min-h-11 min-w-0 flex-1 flex-col items-start gap-1 pt-3.5 font-normal wrap-anywhere">
+            <Label htmlFor={`${id}-${value}`} className="min-h-11 min-w-0 flex-1 flex-col items-start gap-1 pt-3 leading-5 font-normal wrap-anywhere">
               {label}
               {description && (
                 <span id={`${id}-${value}-description`} className="leading-snug text-muted-foreground">
