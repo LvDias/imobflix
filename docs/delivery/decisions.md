@@ -240,6 +240,18 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - Two payments of the same invoice are undone one at a time.
   - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
   - The entries of an invoice come all at once, without pages, because it is paid as a whole.
+- **Transfers and reconciliation (3B3), all reversible.** backend-dev.
+  - An expense paid with personal money without the personal book waits in Conciliação as a contribution without a pair, as the screen says. Pairing it later adds the personal side to the same transfer.
+  - "Desfazer par" on it separates only the personal side: the expense and the contribution of the company stay together.
+  - Undoing a pair gives each entry back the normal visibility of its book, description included: who opens the book may see what is in it. Assumed by the Maestro on 2026-12-22.
+  - Pairing keeps the date and also the status of each side until someone edits the transfer. It accepts an entry of a card, a charge or a loan, as criterion 67 lists only the groups; then changing or removing the transfer waits for the pair to be undone.
+  - A new transfer never uses a card: its method is Transferência, and Outro in an expense paid with personal money, because the form does not ask. A purchase on the personal card is entered in the PF and paired.
+  - When a transfer with an entry of a card becomes Efetivado, that entry stays Aguardando: only its invoice settles it.
+  - A withdrawal paired with any other book counts as paired, not only with the one chosen on the screen. If the person cannot open that book, nothing of it appears.
+  - Up to 20 suggestions per entry, nearest date first.
+  - Known limit: no test creates more than 20 candidates to check that cut.
+  - Known limit: a double tap on "Criar o lado que falta" may answer the second request with 409 "Este lançamento já tem par." instead of the transfer just created; nothing is duplicated.
+  - Known limit: an error in `description` or `note` of `PUT /finance/transfers/{id}` does not say which side it belongs to; 3W2 takes it into account.
 
 ### Finance base (3B), all reversible. backend-dev.
 

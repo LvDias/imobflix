@@ -4,10 +4,13 @@ use sqlx::PgPool;
 
 use crate::application::book_access::BookAccess;
 use crate::application::ports::FinanceMembers;
-use crate::application::repositories::traits::{BookRepository, EntryRepository};
+use crate::application::repositories::traits::{
+    BookRepository, EntryRepository, TransferRepository,
+};
 use crate::application::usecases::charge::ChargeDesk;
 use crate::infra::database::{
     PostgresBookRepository, PostgresChargeRepository, PostgresEntryRepository,
+    PostgresTransferRepository,
 };
 
 #[derive(Clone)]
@@ -40,5 +43,9 @@ impl FinanceContext {
             self.entry_repository(),
             Arc::new(PostgresChargeRepository::new(self.pool.clone())),
         )
+    }
+
+    pub(crate) fn transfer_repository(&self) -> Arc<dyn TransferRepository> {
+        Arc::new(PostgresTransferRepository::new(self.pool.clone()))
     }
 }

@@ -6,7 +6,8 @@ use super::*;
 use crate::enterprise::entities::{EntryData, InstallmentPart};
 use crate::enterprise::value_objects::{BookKind, EntryOrigin, EntryStatus};
 use crate::test_support::{
-    Catalog, cents, insert_book, insert_catalog, insert_invoice_payment, migrated, owner,
+    Catalog, cents, insert_book, insert_catalog, insert_invoice_payment, insert_transfer, migrated,
+    owner,
 };
 
 const OPERATION: &str = "entry.create";
@@ -88,7 +89,7 @@ async fn every_field_of_an_entry_and_of_the_catalog_survives_the_database(pool: 
         note: Some("Observação".into()),
         external_reference: Some("linha 12".into()),
         origin: EntryOrigin::Charge(Uuid::now_v7()),
-        transfer_id: Some(Uuid::now_v7()),
+        transfer_id: Some(insert_transfer(&pool, book.workspace_id).await),
         ..scene.catalog.entry(EntryGroup::Expense)
     });
     let closing_on = time::macros::date!(2026 - 01 - 25);

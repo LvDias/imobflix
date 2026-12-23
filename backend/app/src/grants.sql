@@ -69,7 +69,8 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.loan_payments,
     finance.assets,
     finance.budgets,
-    finance.reserve_goals
+    finance.reserve_goals,
+    finance.transfers
     TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON finance.book_access, finance.budget_amounts TO imobflix_app;
 GRANT DELETE ON finance.charge_emails TO imobflix_app;

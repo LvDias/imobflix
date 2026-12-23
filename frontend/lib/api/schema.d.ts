@@ -1206,6 +1206,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/missing-sides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerMissingSide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pairEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/personal-money-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerPersonalMoneyExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/starting-categories": {
         parameters: {
             query?: never;
@@ -1217,6 +1281,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTransfer"];
+        put: operations["updateTransfer"];
+        post?: never;
+        delete: operations["removeTransfer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/transfers/{id}/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unpairTransfer"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2397,6 +2509,16 @@ export interface components {
         ChangePhoneBody: {
             phone?: string;
         };
+        ChangedTransferSideBody: {
+            /** Format: uuid */
+            account: string | null;
+            /** Format: uuid */
+            category: string;
+            description: string;
+            note: string | null;
+            /** Format: uuid */
+            subcategory: string | null;
+        };
         /** @enum {string} */
         Channel: "web" | "mcp" | "extension" | "import" | "system";
         /** @enum {string} */
@@ -2554,6 +2676,12 @@ export interface components {
             field?: string | null;
             message: string;
             missing?: components["schemas"]["MissingToCloseDto"];
+        };
+        CompanyCategoryBody: {
+            /** Format: uuid */
+            category: string;
+            /** Format: uuid */
+            subcategory?: string | null;
         };
         /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
         CompleteFollowUpBody: {
@@ -2965,6 +3093,15 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatusDto: "settled" | "pending" | "cancelled";
+        /** @description version is the one of the entry the person was looking at */
+        EntryToPairBody: {
+            /** Format: uuid */
+            book: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description In cents, for the whole filter and not for the page. Cancelled entries are not in it */
         EntryTotalsDto: {
             /** Format: int64 */
@@ -3392,6 +3529,16 @@ export interface components {
         NetWorthResponse: {
             data: components["schemas"]["NetWorthDto"];
         };
+        NewTransferSideBody: {
+            /** Format: uuid */
+            account?: string | null;
+            /** Format: uuid */
+            book: string;
+            /** Format: uuid */
+            category: string;
+            /** Format: uuid */
+            subcategory?: string | null;
+        };
         NextActionDto: {
             action: string;
             /** Format: date */
@@ -3435,6 +3582,10 @@ export interface components {
             per_page: number;
             /** Format: int64 */
             total: number;
+        };
+        PairEntriesBody: {
+            counterpart: components["schemas"]["EntryToPairBody"];
+            entry: components["schemas"]["EntryToPairBody"];
         };
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
@@ -3609,6 +3760,42 @@ export interface components {
         ReceivedDto: {
             received: boolean;
         };
+        /** @description entry is of the company. counterpart is null without a pair, and also when the pair is in a book this person cannot open: then entry.has_hidden_side is true. suggestions are of the personal book, nearest date first, and only for what has no pair */
+        ReconciledEntryDto: {
+            counterpart?: components["schemas"]["ReconciliationCounterpartDto"] | null;
+            entry: components["schemas"]["EntryDto"];
+            suggestions: components["schemas"]["EntryDto"][];
+        };
+        /** @description The entry in the other book. transfer_id and transfer_version undo the pair or open the transfer */
+        ReconciliationCounterpartDto: {
+            book: components["schemas"]["EntryReferenceDto"];
+            entry: components["schemas"]["EntryDto"];
+            /** Format: uuid */
+            transfer_id: string;
+            transfer_version: string;
+        };
+        ReconciliationResponse: {
+            data: components["schemas"]["ReconciledEntryDto"][];
+            meta: components["schemas"]["PageMeta"];
+            totals: components["schemas"]["ReconciliationTotalsDto"];
+        };
+        ReconciliationTotalDto: {
+            /** Format: int64 */
+            paired: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unpaired: number;
+        };
+        /** @description Of the whole year, in cents and always positive; the two counts are of entries. What is cancelled is not in it */
+        ReconciliationTotalsDto: {
+            contribution: components["schemas"]["ReconciliationTotalDto"];
+            /** Format: int64 */
+            paired_count: number;
+            /** Format: int64 */
+            unpaired_count: number;
+            withdrawal: components["schemas"]["ReconciliationTotalDto"];
+        };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
         RecoveryCodesDto: {
@@ -3776,10 +3963,48 @@ export interface components {
             action_id: string;
             external_reference?: string | null;
         };
+        /** @description entry is the one without a pair. The new one, in the book of side, takes its date, amount and status */
+        RegisterMissingSideBody: {
+            /** Format: uuid */
+            action_id: string;
+            description: string;
+            entry: components["schemas"]["EntryToPairBody"];
+            side: components["schemas"]["NewTransferSideBody"];
+        };
+        /** @description book is of the company. expense has a category of expense and receiver one of contribution, both in it. sender is the personal book the money left, with a category of expense or withdrawal, or null. The note goes to the expense of the company */
+        RegisterPersonalMoneyBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            book: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            expense: components["schemas"]["CompanyCategoryBody"];
+            note?: string | null;
+            receiver: components["schemas"]["CompanyCategoryBody"];
+            sender?: components["schemas"]["NewTransferSideBody"] | null;
+            status: components["schemas"]["EntryStatusDto"];
+        };
         RegisterSubcategoryBody: {
             /** Format: uuid */
             category?: string | null;
             name: string;
+        };
+        /** @description amount is in cents. The category of sender is of expense or withdrawal; the one of receiver, of income or contribution. An error in a side comes in the field sender.category, receiver.account and so on */
+        RegisterTransferBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            receiver: components["schemas"]["NewTransferSideBody"];
+            sender: components["schemas"]["NewTransferSideBody"];
+            status: components["schemas"]["EntryStatusDto"];
         };
         ReopenDealBody: {
             reason: string;
@@ -4158,6 +4383,22 @@ export interface components {
             /** Format: int64 */
             settled: number;
         };
+        /** @description sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed, and an entry of a card stays pending until its invoice is paid: a form shows the date and status of receiver. version is a text of the whole transfer, to be sent back as it came */
+        TransferDto: {
+            expense?: components["schemas"]["TransferSideDto"] | null;
+            /** Format: uuid */
+            id: string;
+            receiver: components["schemas"]["TransferSideDto"];
+            sender?: components["schemas"]["TransferSideDto"] | null;
+            version: string;
+        };
+        TransferResponse: {
+            data: components["schemas"]["TransferDto"];
+        };
+        TransferSideDto: {
+            book: components["schemas"]["EntryReferenceDto"];
+            entry: components["schemas"]["EntryDto"];
+        };
         TwoFactorCodeBody: {
             code?: string;
         };
@@ -4397,6 +4638,18 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. date, amount and status go to every entry, but one of a card stays pending until its invoice is paid; sender and expense are null exactly when they are null in the transfer. The books never change */
+        UpdateTransferBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            expense: components["schemas"]["ChangedTransferSideBody"] | null;
+            receiver: components["schemas"]["ChangedTransferSideBody"];
+            sender: components["schemas"]["ChangedTransferSideBody"] | null;
+            status: components["schemas"]["EntryStatusDto"];
+            version: string;
         };
         UsageDto: {
             /** @example 2026-12 */
@@ -11171,6 +11424,276 @@ export interface operations {
             };
         };
     };
+    registerMissingSide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterMissingSideBody"];
+            };
+        };
+        responses: {
+            /** @description The entry created and linked. The client makes action_id; repeating it creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry or a book this person can open, or what this action_id created was removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the entry already has a pair or is cancelled. conflict: someone else changed it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a category of a group its side does not take */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pairEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairEntriesBody"];
+            };
+        };
+        responses: {
+            /** @description The two entries are one transfer now. No total changes, and each keeps its date and status until someone edits the transfer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an entry of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: one of them already has a pair or is cancelled. conflict: someone else changed it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Different amounts (field amount), the same book (field book), or groups that do not go together (field category) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPersonalMoneyExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPersonalMoneyBody"];
+            };
+        };
+        responses: {
+            /** @description An expense and a contribution in the book of the company and, with sender, the expense in the personal book. The client makes action_id; repeating it creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open, or what this action_id created was removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Something chosen was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, a book of the wrong kind, or a category of a group its side does not take */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getReconciliation: {
+        parameters: {
+            query: {
+                company_book: string;
+                personal_book: string;
+                year: number;
+                paired?: boolean;
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The withdrawals and contributions of the company in the year, oldest first: those without a pair, or with paired=true those that have one. A pair in any other book counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconciliationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description One of the books is not one this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query, or a book of the wrong kind (field company_book or personal_book) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listFinanceStartingCategories: {
         parameters: {
             query: {
@@ -11210,6 +11733,333 @@ export interface operations {
                 };
             };
             /** @description Invalid kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterTransferBody"];
+            };
+        };
+        responses: {
+            /** @description One entry in each book. The client makes action_id; repeating it gives the same transfer and creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open, or the transfer of this action_id was removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Something chosen was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, the same book twice (field book), or a category of a group its side does not take */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or one of its books is closed to this person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such transfer in a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTransferBody"];
+            };
+        };
+        responses: {
+            /** @description Every entry saved together */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or one of its books is closed to this person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such transfer in a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed it first. refused: a charge, a loan or a paid invoice controls one of the sides */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeTransfer: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every entry removed; what was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or one of its books is closed to this person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such transfer in a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed it first. refused: a charge, a loan or a paid invoice controls one of the sides */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unpairTransfer: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries stay, each in its book, without a link between the books; the transfer as it was. An expense paid with personal money stays linked to its contribution */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or one of its books is closed to this person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such transfer in a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed it first. refused: it has no pair in another book */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
             422: {
                 headers: {
                     [name: string]: unknown;

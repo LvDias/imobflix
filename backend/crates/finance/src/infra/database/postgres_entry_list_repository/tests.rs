@@ -11,7 +11,7 @@ use crate::enterprise::entities::{EntryData, InstallmentPart};
 use crate::enterprise::value_objects::{BookKind, EntryOrigin, Month};
 use crate::infra::database::PostgresEntryRepository;
 use crate::test_support::fictional_year::{FictionalYear, expected_table, reais};
-use crate::test_support::{Catalog, cents, insert_catalog, migrated, owner};
+use crate::test_support::{Catalog, cents, insert_catalog, insert_transfer, migrated, owner};
 
 struct Scene {
     list: PostgresEntryListRepository,
@@ -238,7 +238,7 @@ async fn a_transfer_shows_its_text_only_to_who_opens_every_book_of_it(pool: PgPo
         crate::test_support::insert_book(&pool, workspace_id, "Pessoal", BookKind::Personal);
     let other = Catalog::for_book(workspace_id, other.await.id());
     insert_catalog(&pool, &other.book).await.unwrap();
-    let transfer_id = Uuid::now_v7();
+    let transfer_id = insert_transfer(&pool, workspace_id).await;
     let side = |catalog: &Catalog| EntryData {
         origin: EntryOrigin::Transfer,
         transfer_id: Some(transfer_id),

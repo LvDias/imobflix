@@ -12,10 +12,12 @@ mod loan;
 mod position;
 #[cfg(test)]
 mod position_tests;
+mod reconciliation;
 mod report;
 mod reserve;
 #[cfg(test)]
 mod tests;
+mod transfer;
 
 use axum::Router;
 use axum::extract::Request;
@@ -42,6 +44,8 @@ impl OpenApi for ApiDoc {
         doc.merge(loan::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
         doc.merge(reserve::ApiDoc::openapi());
+        doc.merge(reconciliation::ApiDoc::openapi());
+        doc.merge(transfer::ApiDoc::openapi());
         doc
     }
 }
@@ -59,7 +63,9 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(card_debt::router(&context))
             .merge(loan::router(&context))
             .merge(report::router(&context))
-            .merge(reserve::router(&context)),
+            .merge(reserve::router(&context))
+            .merge(reconciliation::router(&context))
+            .merge(transfer::router(&context)),
     )
 }
 
