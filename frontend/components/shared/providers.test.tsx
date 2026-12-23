@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { confirmPerson } from "@/lib/api/send";
 import { Providers } from "./providers";
 
 vi.mock("nuqs/adapters/next/app", () => ({ NuqsAdapter: ({ children }: React.PropsWithChildren) => children }));
@@ -35,4 +36,16 @@ it("keeps a warning until the person closes it", async () => {
   act(() => screen.getByRole("button", { name: "Fechar" }).click());
   await wait(1_000);
   expect(screen.queryByText("Último código.")).not.toBeInTheDocument();
+});
+
+it("shows no notice on a page that stopped because the account changed", async () => {
+  render(<Providers>Página</Providers>);
+  const workspaces = ["a", "b"].map((id) => ({ id, name: `Conta ${id}` }));
+  const at = (id: string) => ({ id: "ana", workspace: { id }, workspaces }) as Parameters<typeof confirmPerson>[0];
+  confirmPerson(at("a"));
+  act(() => expect(() => confirmPerson(at("b"))).toThrow());
+  act(() => void toast.error("O envio falhou."));
+  await wait(100);
+  expect(screen.getByText(/A conta ativa mudou em outra aba/)).toBeInTheDocument();
+  expect(screen.queryByText("O envio falhou.")).not.toBeInTheDocument();
 });

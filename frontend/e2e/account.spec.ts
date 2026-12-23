@@ -127,6 +127,7 @@ for (const width of [360, 1024, 1280]) {
         "Texto da conta 1",
       );
       await expectAccessible(page, width);
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
       await shot(page, "parada");
       expect(session.created).toEqual([]);
     });
