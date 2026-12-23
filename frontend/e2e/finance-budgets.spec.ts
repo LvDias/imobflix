@@ -115,9 +115,12 @@ for (const width of [360, 768, 1024, 1280]) {
   }
 }
 
-test("a page without goals has no axe violations at 360px", async ({ page }) => {
+test("a page without goals and its sheet have no axe violations at 360px", async ({ page }) => {
   await visit(page, 360, "light", []);
   await expect(page.getByText("Nenhuma meta definida")).toBeVisible();
+  await expectAccessible(page, 360);
+  await page.getByRole("button", { name: "Definir meta", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText(/^Vale a partir de dezembro de 2026/)).toBeVisible();
   await expectAccessible(page, 360);
 });
 
