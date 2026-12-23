@@ -1126,6 +1126,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/statement-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerStatementImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/statement-imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStatementImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/statement-imports/{id}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmStatementImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/subcategories": {
         parameters: {
             query?: never;
@@ -2655,6 +2703,13 @@ export interface components {
         ChecklistResponse: {
             data: components["schemas"]["ChecklistItemDto"][];
         };
+        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
+        ChosenLineBody: {
+            /** Format: uuid */
+            category?: string | null;
+            number: number;
+            situation: components["schemas"]["LineSituationDto"];
+        };
         /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing */
         CloseDealBody: {
             /** Format: date */
@@ -2695,6 +2750,18 @@ export interface components {
         ConfirmContactChangeBody: {
             /** @example 123456 */
             code?: string;
+        };
+        ConfirmStatementImportBody: {
+            lines: components["schemas"]["ChosenLineBody"][];
+        };
+        /** @description entries is how many were created, and newest_on the date of the newest one */
+        ConfirmedStatementDto: {
+            entries: number;
+            /** Format: date */
+            newest_on: string;
+        };
+        ConfirmedStatementResponse: {
+            data: components["schemas"]["ConfirmedStatementDto"];
         };
         ContactBody: {
             city?: string | null;
@@ -2886,6 +2953,23 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description date and amount say how the system reads this text in a column of that kind, null when it cannot; amount is in cents, with the sign */
+        CsvCellDto: {
+            /** Format: int64 */
+            amount?: number | null;
+            /** Format: date */
+            date?: string | null;
+            text: string;
+        };
+        /** @description Columns recognized by the names in the first line, null when not */
+        CsvSuggestionDto: {
+            amount_column?: number | null;
+            credit_column?: number | null;
+            date_column?: number | null;
+            debit_column?: number | null;
+            description_column?: number | null;
+            has_header: boolean;
+        };
         CurrentUserDto: {
             email: string;
             /** Format: uuid */
@@ -3006,6 +3090,8 @@ export interface components {
             id: string;
             payoff?: components["schemas"]["PayoffDto"] | null;
         };
+        /** @enum {string} */
+        DirectionDto: "in" | "out";
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
@@ -3374,6 +3460,8 @@ export interface components {
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
+        /** @enum {string} */
+        LineSituationDto: "new" | "already_imported" | "similar" | "error";
         /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
         LoanDto: {
             external_reference?: string | null;
@@ -4006,6 +4094,14 @@ export interface components {
             sender: components["schemas"]["NewTransferSideBody"];
             status: components["schemas"]["EntryStatusDto"];
         };
+        /** @description Exactly one of the two is filled. import is the preview, kept for 24 hours. columns is a CSV file sent without columns: nothing was kept, send it again with them */
+        RegisteredStatementDto: {
+            columns?: components["schemas"]["StatementColumnsDto"] | null;
+            import?: components["schemas"]["StatementImportDto"] | null;
+        };
+        RegisteredStatementResponse: {
+            data: components["schemas"]["RegisteredStatementDto"];
+        };
         ReopenDealBody: {
             reason: string;
             /** Format: uuid */
@@ -4172,6 +4268,15 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
+        SimilarEntryDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+        };
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty */
         SiteLeadBody: {
             campaign?: string | null;
@@ -4244,6 +4349,11 @@ export interface components {
         StartingCategoryListResponse: {
             data: components["schemas"]["StartingCategoryDto"][];
         };
+        /** @description rows has the first 5 lines of the file, the header included */
+        StatementColumnsDto: {
+            rows: components["schemas"]["CsvCellDto"][][];
+            suggestion: components["schemas"]["CsvSuggestionDto"];
+        };
         StatementDto: {
             accumulated: components["schemas"]["TotalsDto"];
             balance: components["schemas"]["TotalsDto"];
@@ -4254,6 +4364,33 @@ export interface components {
             redemption: components["schemas"]["TotalsDto"];
             result: components["schemas"]["TotalsDto"];
             withdrawal: components["schemas"]["TotalsDto"];
+        };
+        /** @enum {string} */
+        StatementFormatDto: "ofx" | "csv";
+        StatementImportDto: {
+            account: components["schemas"]["EntryReferenceDto"];
+            /** Format: date-time */
+            expires_at: string;
+            format: components["schemas"]["StatementFormatDto"];
+            /** Format: uuid */
+            id: string;
+            lines: components["schemas"]["StatementLineDto"][];
+        };
+        StatementImportResponse: {
+            data: components["schemas"]["StatementImportDto"];
+        };
+        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same */
+        StatementLineDto: {
+            /** Format: int64 */
+            amount?: number | null;
+            /** Format: date */
+            date?: string | null;
+            description: string;
+            direction?: components["schemas"]["DirectionDto"] | null;
+            number: number;
+            reason?: string | null;
+            similar?: components["schemas"]["SimilarEntryDto"] | null;
+            situation: components["schemas"]["LineSituationDto"];
         };
         StepDto: {
             /** @example not_started */
@@ -11063,6 +11200,217 @@ export interface operations {
                 };
             };
             /** @description months is not from 1 to 60 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerStatementImport: {
+        parameters: {
+            query: {
+                account: string;
+                date_column?: number;
+                description_column?: number;
+                amount_column?: number;
+                credit_column?: number;
+                debit_column?: number;
+                has_header?: boolean;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of an OFX or CSV file, up to 5 MB and 5.000 lines. The format is recognized by the content, and the file is not stored. For CSV, the columns count from 0: date_column, description_column and either amount_column, with the sign, or credit_column and debit_column. has_header skips the first line */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description A CSV file without columns: its first lines and the columns recognized. Nothing was kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisteredStatementResponse"];
+                };
+            };
+            /** @description The preview, only of who sent the file, for 24 hours. No entry was created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisteredStatementResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 30 previews of this person are still open, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getStatementImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every line of the file, at most 5.000, not paginated. The situations are those of now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementImportResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Expired, confirmed, created by someone else or in a book this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmStatementImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmStatementImportBody"];
+            };
+        };
+        responses: {
+            /** @description Every chosen line is now a settled entry and the preview is gone. Repeating it creates nothing and gives the same answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedStatementResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Expired, created by someone else or in a book this person cannot open, or an entry of a repeated confirmation is no longer there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation. conflict: the book changed during the confirmation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen */
             422: {
                 headers: {
                     [name: string]: unknown;

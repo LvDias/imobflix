@@ -59,6 +59,44 @@ pub async fn publish(conn: &mut PgConnection, event: &OutboxEvent) -> Result<(),
     Ok(())
 }
 
+pub async fn publish_all(
+    conn: &mut PgConnection,
+    events: &[OutboxEvent],
+) -> Result<(), UseCaseError> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    if events
+        .iter()
+        .any(|event| !EVENT_TYPES.contains(&event.event_type.as_str()))
+    {
+        return Err(UseCaseError::Internal("unknown outbox event type".into()));
+    }
+    let ids: Vec<Uuid> = events.iter().map(|event| event.id).collect();
+    let workspace_ids: Vec<Uuid> = events.iter().map(|event| event.workspace_id).collect();
+    let event_types: Vec<&str> = events
+        .iter()
+        .map(|event| event.event_type.as_str())
+        .collect();
+    let payloads: Vec<&Value> = events.iter().map(|event| &event.payload).collect();
+    let instants: Vec<OffsetDateTime> = events.iter().map(|event| event.occurred_at).collect();
+    sqlx::query(
+        "INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at) \
+         SELECT id, workspace_id, event_type, payload, occurred_at \
+         FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::jsonb[], $5::timestamptz[]) \
+         WITH ORDINALITY AS event (id, workspace_id, event_type, payload, occurred_at, position) \
+         ORDER BY position",
+    )
+    .bind(ids)
+    .bind(workspace_ids)
+    .bind(event_types)
+    .bind(payloads)
+    .bind(instants)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn lock_pending(
     conn: &mut PgConnection,
     event_types: &[&str],
@@ -101,4 +139,63 @@ pub async fn mark_failed_attempt(
     .fetch_one(conn)
     .await?;
     Ok(gave_up)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use sqlx::PgPool;
+
+    use super::*;
+
+    async fn stored(conn: &mut PgConnection) -> Vec<OutboxEvent> {
+        sqlx::query_as(
+            "SELECT id, workspace_id, event_type, payload, occurred_at FROM kernel.outbox \
+             ORDER BY ctid",
+        )
+        .fetch_all(conn)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn publishing_together_stores_the_same_as_one_by_one(pool: PgPool) {
+        crate::migrate(&pool).await.unwrap();
+        let mut events: Vec<OutboxEvent> = [
+            (
+                AUDIT_RECORDED,
+                json!({ "text": "a\"b, {c} \\ é NULL", "list": [1, null] }),
+            ),
+            (DEAL_CLOSED, Value::Null),
+            (WORKSPACE_CREATED, json!({})),
+            (AUDIT_RECORDED, json!("solto")),
+        ]
+        .into_iter()
+        .map(|(event_type, payload)| OutboxEvent::new(Uuid::now_v7(), event_type, payload))
+        .collect();
+        events.reverse();
+        let mut one_by_one = pool.begin().await.unwrap();
+        for event in &events {
+            publish(&mut one_by_one, event).await.unwrap();
+        }
+        let expected = stored(&mut one_by_one).await;
+        one_by_one.rollback().await.unwrap();
+
+        let mut together = pool.begin().await.unwrap();
+        publish_all(&mut together, &events).await.unwrap();
+        assert_eq!(stored(&mut together).await, expected);
+        assert_eq!(expected, events);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn publishing_nothing_or_an_unknown_event_stores_nothing(pool: PgPool) {
+        crate::migrate(&pool).await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        publish_all(&mut conn, &[]).await.unwrap();
+        let known = OutboxEvent::new(Uuid::now_v7(), AUDIT_RECORDED, json!({}));
+        let unknown = OutboxEvent::new(Uuid::now_v7(), "unknown", json!({}));
+        let refused = publish_all(&mut conn, &[known, unknown]).await;
+        assert!(matches!(refused, Err(UseCaseError::Internal(_))));
+        assert_eq!(stored(&mut conn).await, []);
+    }
 }

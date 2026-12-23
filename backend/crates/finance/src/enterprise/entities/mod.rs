@@ -16,6 +16,7 @@ mod opening_balance;
 mod payoff_plan;
 mod recurring_charge;
 mod reserve;
+mod statement;
 mod subcategory;
 mod transfer;
 
@@ -41,6 +42,11 @@ pub use payoff_plan::{Payoff, PayoffPlan, Saving, sort_by_payoff_order};
 pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
 pub use reserve::{
     Reserve, ReserveGoal, ReserveGoalData, ReserveMovements, ReserveTarget, ReserveWindow,
+};
+pub use statement::{
+    AmountColumns, CheckedLine, CsvColumns, CsvSuggestion, CsvTable, ImportedLine, MAX_BYTES,
+    NewStatement, StatementFile, StatementHistory, StatementImport, StatementLine, clean,
+    read_cents, read_date, too_large,
 };
 pub use subcategory::{Subcategory, SubcategoryData};
 pub use transfer::Transfer;

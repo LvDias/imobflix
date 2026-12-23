@@ -13,7 +13,7 @@ pub use application::usecases::charge::send_notices::{
 };
 pub use context::FinanceContext;
 pub use infra::http::{ApiDoc, router};
-pub use infra::jobs::{charge_notices, send_charge_notices};
+pub use infra::jobs::{charge_notices, clean_up, send_charge_notices};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

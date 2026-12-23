@@ -15,6 +15,7 @@ mod position_tests;
 mod reconciliation;
 mod report;
 mod reserve;
+mod statement_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -45,6 +46,7 @@ impl OpenApi for ApiDoc {
         doc.merge(report::ApiDoc::openapi());
         doc.merge(reserve::ApiDoc::openapi());
         doc.merge(reconciliation::ApiDoc::openapi());
+        doc.merge(statement_import::ApiDoc::openapi());
         doc.merge(transfer::ApiDoc::openapi());
         doc
     }
@@ -65,6 +67,7 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(report::router(&context))
             .merge(reserve::router(&context))
             .merge(reconciliation::router(&context))
+            .merge(statement_import::router(&context))
             .merge(transfer::router(&context)),
     )
 }

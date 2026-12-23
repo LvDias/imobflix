@@ -8752,6 +8752,340 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/statement-imports": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "registerStatementImport",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date_column",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "description_column",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "amount_column",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "credit_column",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "debit_column",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "has_header",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw bytes of an OFX or CSV file, up to 5 MB and 5.000 lines. The format is recognized by the content, and the file is not stored. For CSV, the columns count from 0: date_column, description_column and either amount_column, with the sign, or credit_column and debit_column. has_header skips the first line",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A CSV file without columns: its first lines and the columns recognized. Nothing was kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredStatementResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The preview, only of who sent the file, for 24 hours. No entry was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredStatementResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "30 previews of this person are still open, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/statement-imports/{id}": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "getStatementImport",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every line of the file, at most 5.000, not paginated. The situations are those of now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Expired, confirmed, created by someone else or in a book this person cannot open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/statement-imports/{id}/confirmation": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "confirmStatementImport",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmStatementImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every chosen line is now a settled entry and the preview is gone. Repeating it creates nothing and gives the same answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedStatementResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Expired, created by someone else or in a book this person cannot open, or an entry of a repeated confirmation is no longer there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved: read the preview again. refused: lines changed their situation. conflict: the book changed during the confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/subcategories": {
       "post": {
         "tags": [
@@ -16179,6 +16513,30 @@
           }
         }
       },
+      "ChosenLineBody": {
+        "type": "object",
+        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out",
+        "required": [
+          "number",
+          "situation"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "situation": {
+            "$ref": "#/components/schemas/LineSituationDto"
+          }
+        }
+      },
       "CloseDealBody": {
         "type": "object",
         "description": "What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing",
@@ -16318,6 +16676,49 @@
           "code": {
             "type": "string",
             "example": "123456"
+          }
+        }
+      },
+      "ConfirmStatementImportBody": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChosenLineBody"
+            }
+          }
+        }
+      },
+      "ConfirmedStatementDto": {
+        "type": "object",
+        "description": "entries is how many were created, and newest_on the date of the newest one",
+        "required": [
+          "entries",
+          "newest_on"
+        ],
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "newest_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ConfirmedStatementResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConfirmedStatementDto"
           }
         }
       },
@@ -17120,6 +17521,79 @@
           }
         }
       },
+      "CsvCellDto": {
+        "type": "object",
+        "description": "date and amount say how the system reads this text in a column of that kind, null when it cannot; amount is in cents, with the sign",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "CsvSuggestionDto": {
+        "type": "object",
+        "description": "Columns recognized by the names in the first line, null when not",
+        "required": [
+          "has_header"
+        ],
+        "properties": {
+          "amount_column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "credit_column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "date_column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "debit_column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "description_column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "has_header": {
+            "type": "boolean"
+          }
+        }
+      },
       "CurrentUserDto": {
         "type": "object",
         "required": [
@@ -17599,6 +18073,13 @@
             ]
           }
         }
+      },
+      "DirectionDto": {
+        "type": "string",
+        "enum": [
+          "in",
+          "out"
+        ]
       },
       "DisableTwoFactorBody": {
         "type": "object",
@@ -18918,6 +19399,15 @@
           "consent",
           "pre_contract",
           "legitimate_interest"
+        ]
+      },
+      "LineSituationDto": {
+        "type": "string",
+        "enum": [
+          "new",
+          "already_imported",
+          "similar",
+          "error"
         ]
       },
       "LoanDto": {
@@ -21295,6 +21785,43 @@
           }
         }
       },
+      "RegisteredStatementDto": {
+        "type": "object",
+        "description": "Exactly one of the two is filled. import is the preview, kept for 24 hours. columns is a CSV file sent without columns: nothing was kept, send it again with them",
+        "properties": {
+          "columns": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatementColumnsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "import": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatementImportDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RegisteredStatementResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RegisteredStatementDto"
+          }
+        }
+      },
       "ReopenDealBody": {
         "type": "object",
         "required": [
@@ -21870,6 +22397,32 @@
           }
         }
       },
+      "SimilarEntryDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "description",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "SiteLeadBody": {
         "type": "object",
         "description": "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty",
@@ -22169,6 +22722,28 @@
           }
         }
       },
+      "StatementColumnsDto": {
+        "type": "object",
+        "description": "rows has the first 5 lines of the file, the header included",
+        "required": [
+          "rows",
+          "suggestion"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CsvCellDto"
+              }
+            }
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/CsvSuggestionDto"
+          }
+        }
+      },
       "StatementDto": {
         "type": "object",
         "required": [
@@ -22209,6 +22784,117 @@
           },
           "withdrawal": {
             "$ref": "#/components/schemas/TotalsDto"
+          }
+        }
+      },
+      "StatementFormatDto": {
+        "type": "string",
+        "enum": [
+          "ofx",
+          "csv"
+        ]
+      },
+      "StatementImportDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "format",
+          "account",
+          "expires_at",
+          "lines"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "format": {
+            "$ref": "#/components/schemas/StatementFormatDto"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementLineDto"
+            }
+          }
+        }
+      },
+      "StatementImportResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StatementImportDto"
+          }
+        }
+      },
+      "StatementLineDto": {
+        "type": "object",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same",
+        "required": [
+          "number",
+          "description",
+          "situation"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "direction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "similar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SimilarEntryDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "situation": {
+            "$ref": "#/components/schemas/LineSituationDto"
           }
         }
       },
