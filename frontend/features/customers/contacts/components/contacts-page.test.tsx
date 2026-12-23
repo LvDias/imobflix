@@ -308,7 +308,7 @@ describe("new customer", () => {
   });
 
   it("saves nothing when the check fails", async () => {
-    server.use(http.post("*/api/contacts/matches", () => refuse(404)));
+    server.use(http.post("*/api/contacts/matches", () => refuse(500)));
     open("?novo=1");
     await fill();
     await save();

@@ -163,6 +163,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 }
 
 export function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
+  // The toast already says that the record is gone, and the sheet closes.
+  if (error instanceof ApiError && error.status === 404) return null;
   if (!isConflict(error)) return <SaveFailure error={error} />;
   return (
     <div ref={focusOnMount} tabIndex={-1}>
