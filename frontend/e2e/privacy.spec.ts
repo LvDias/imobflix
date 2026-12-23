@@ -292,6 +292,91 @@ test("nothing of an anonymized person is left in this tab, in another or behind 
   expect(stored).not.toContain("Bia");
 });
 
+async function expectForgotten(tab: Page) {
+  await expect(async () => expect(await tab.content()).not.toContain(longName)).toPass({ timeout: 15_000 });
+}
+
+async function anonymize(page: Page) {
+  await open(page, record, 1280);
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+}
+
+async function serveCommissions(context: BrowserContext) {
+  const answers = { buyer: longName, wait: Promise.resolve() };
+  await context.route("**/api/finance/commissions?*", async (route) => {
+    const buyer_name = answers.buyer;
+    await answers.wait;
+    const commission: components["schemas"]["CommissionDto"] = {
+      id: "comissao",
+      status: "to_review",
+      deal: { id: deal.id, property_title: deal.property_title, buyer_name },
+      closed_on: "2026-12-20",
+      sale_value: 50_000_000,
+      fee: 2_500_000,
+      fee_percentage: "5.0000",
+      entries: { settled_count: 0, pending_count: 0, received: 0, pending: 0 },
+      has_other_issue: false,
+    };
+    await route.fulfill({
+      json: { data: [commission], meta: { page: 1, per_page: 20, total: 1 }, counts: { to_review: 1, issues: 0 } },
+    });
+  });
+  return answers;
+}
+
+for (const isHidden of [false, true]) {
+  const state = isHidden ? "hidden in the document" : "on the screen";
+  test(`commissions ${state} of another tab do not show the old name after an erasure`, async ({ page, context }) => {
+    await serve(context);
+    const answers = await serveCommissions(context);
+    const tab = await context.newPage();
+    await open(tab, "/financeiro/comissoes", 1280);
+    await expect(tab.getByText(longName).first()).toBeVisible();
+    if (isHidden) {
+      await tab.getByRole("link", { name: "Configurações" }).click();
+      await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
+      expect(await tab.content()).toContain(longName);
+    }
+    let answer = () => {};
+    answers.wait = new Promise<void>((resolve) => (answer = resolve));
+    answers.buyer = "Pessoa removida";
+    await anonymize(page);
+    if (isHidden) await tab.goBack();
+    await expectForgotten(tab);
+    answer();
+    await expect(tab.getByText("Pessoa removida").first()).toBeVisible({ timeout: 15_000 });
+    await expectForgotten(tab);
+  });
+}
+
+test("going back to commissions after an erasure in the same tab does not show the old name", async ({ page, context }) => {
+  await serve(context);
+  const answers = await serveCommissions(context);
+  await open(page, "/financeiro/comissoes", 1280);
+  await expect(page.getByText(longName).first()).toBeVisible();
+  await page.getByRole("link", { name: "Clientes" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeVisible();
+  await page.getByRole("link", { name: longName }).click();
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  let answer = () => {};
+  answers.wait = new Promise<void>((resolve) => (answer = resolve));
+  answers.buyer = "Pessoa removida";
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/financeiro/comissoes");
+  await expectForgotten(page);
+  answer();
+  await expect(page.getByText("Pessoa removida").first()).toBeVisible({ timeout: 15_000 });
+  await expectForgotten(page);
+});
+
 test("a tab that already left the record keeps nothing of it in hidden pages", async ({ page, context }) => {
   await serve(context);
   const tab = await context.newPage();
@@ -308,10 +393,10 @@ test("a tab that already left the record keeps nothing of it in hidden pages", a
   await expect(tab).toHaveURL("/configuracoes");
   await tab.goBack();
   await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible({ timeout: 15_000 });
-  expect(await tab.content()).not.toContain(longName);
+  await expectForgotten(tab);
   await tab.goBack();
   await expect(tab.getByRole("link", { name: other.name })).toBeVisible({ timeout: 15_000 });
-  expect(await tab.content()).not.toContain(longName);
+  await expectForgotten(tab);
 });
 
 test("the export is a file with no name in it, and nothing stays in the browser", async ({ page, context }) => {

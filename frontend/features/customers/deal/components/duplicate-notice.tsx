@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
-import { useRemovalLanding } from "@/features/customers/shared/components/focus-next";
+import { useRemovalLanding } from "@/components/shared/focus-next";
 import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";

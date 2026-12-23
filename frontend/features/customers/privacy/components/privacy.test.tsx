@@ -537,7 +537,27 @@ describe("who left while it was being sent", () => {
     const { release, rerender } = await leaveDuring(409, { error });
     rerender(leaveTo("Outra página"));
     release();
-    expect(await screen.findByText("Unir cadastros: Um dos cadastros mudou.")).toBeInTheDocument();
+    expect(await screen.findByText("Um dos cadastros mudou.")).toBeInTheDocument();
+    expect(screen.getByText(/^“Unir cadastros” não foi feito\./)).toBeInTheDocument();
+  });
+
+  it("is told that nobody knows whether it was done, when the answer is lost", async () => {
+    const { held, release } = hold();
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async () => {
+        await held;
+        return HttpResponse.error();
+      }),
+    );
+    const { rerender } = open();
+    await press("Anonimizar");
+    await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+    await screen.findByText("Anonimizando…");
+    rerender(leaveTo("Outra página"));
+    release();
+    expect(await screen.findByText(/^Não deu para confirmar se foi feito\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
   });
 });
 
