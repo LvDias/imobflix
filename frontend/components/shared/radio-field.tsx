@@ -6,11 +6,13 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 export function RadioField({
   legend,
+  help,
   options,
   error,
   ...props
 }: React.ComponentProps<typeof RadioGroup> & {
   legend: string;
+  help?: string;
   options: { value: string; label: string; description?: string }[];
   error?: string;
 }) {
@@ -20,11 +22,16 @@ export function RadioField({
       <FieldLegend id={`${id}-legend`} variant="label" className="mb-1">
         {legend}
       </FieldLegend>
+      {help && (
+        <p id={`${id}-help`} className="text-sm text-muted-foreground">
+          {help}
+        </p>
+      )}
       <RadioGroup
         {...props}
         aria-labelledby={`${id}-legend`}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={[error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(" ") || undefined}
       >
         {options.map(({ value, label, description }) => (
           <div key={value} className="flex gap-2">

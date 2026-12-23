@@ -69,6 +69,17 @@ describe("InvitationPage", () => {
     expect(tokens).toEqual([{ token: "abc" }, { token: "abc" }]);
   });
 
+  it("says that a joined individual account keeps every customer, and nothing yet for an agency", async () => {
+    const keeps = /^Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar\./;
+    const { unmount } = renderPage(<InvitationPage />);
+    expect(await screen.findByText(keeps)).toBeInTheDocument();
+    unmount();
+    server.use(http.get(url, () => invitation({ workspace_kind: "agency", role: "broker" })));
+    renderPage(<InvitationPage />);
+    expect(await screen.findByText("Você terá o papel de Corretor.")).toBeInTheDocument();
+    expect(screen.queryByText(keeps)).not.toBeInTheDocument();
+  });
+
   it("offers sign-in, which comes back here, and sign-up to someone signed out", async () => {
     server.use(signedOut(), http.get(url, () => invitation({ viewer: "signed_out" })));
     renderPage(<InvitationPage />);

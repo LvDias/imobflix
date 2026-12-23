@@ -15,7 +15,9 @@ import { MemberList } from "./member-list";
 import { PeopleSection, usePage } from "./people-section";
 
 export function MembersPage() {
-  const workspace = useCurrentUser().data?.workspace;
+  const user = useCurrentUser().data;
+  const workspace = user?.workspace;
+  const kind = user?.workspaces?.find(({ id }) => id === workspace?.id)?.kind ?? "individual";
   const canManage = Boolean(workspace?.permissions.includes("member:write"));
   const isOwner = workspace?.role === "owner";
   const page = usePage("pagina");
@@ -26,9 +28,13 @@ export function MembersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Membros"
-        description="Quem ajuda você e o que cada pessoa pode fazer."
+        description={
+          kind === "agency"
+            ? "Sua equipe e o que cada pessoa pode fazer."
+            : "Quem ajuda você e o que cada pessoa pode fazer."
+        }
         before={<SettingsBackLink />}
-        actions={canManage && <InviteSheet isOwner={isOwner} />}
+        actions={canManage && <InviteSheet kind={kind} isOwner={isOwner} />}
       />
       <PeopleSection
         title="Pessoas na conta"
@@ -43,6 +49,7 @@ export function MembersPage() {
               members={rows}
               caption={caption}
               canManage={canManage}
+              kind={kind}
               isOwner={isOwner}
               headingRef={headingRef}
             />
@@ -50,8 +57,12 @@ export function MembersPage() {
               <EmptyState
                 icon={Users}
                 title="Só você por aqui"
-                description="Se alguém ajuda você no dia a dia ou nas finanças, convide para a conta."
-                action={<InviteSheet isOwner={isOwner} />}
+                description={
+                  kind === "agency"
+                    ? "Convide os corretores da sua equipe."
+                    : "Se alguém ajuda você no dia a dia ou nas finanças, convide para a conta."
+                }
+                action={<InviteSheet kind={kind} isOwner={isOwner} />}
               />
             )}
           </>

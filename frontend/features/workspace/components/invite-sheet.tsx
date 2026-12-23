@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import type { AccountKind } from "@/components/shared/account-kind";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
@@ -26,7 +27,9 @@ const schema = z.object({
 const formFields = schema.keyof();
 const alreadyInvited = "Já existe um convite pendente para este e-mail.";
 
-export function InviteSheet({ isOwner }: { isOwner: boolean }) {
+type InviteProps = { kind: AccountKind; isOwner: boolean };
+
+export function InviteSheet(props: InviteProps) {
   const [open, setOpen] = useState(false);
   return (
     <FormSheet
@@ -36,12 +39,12 @@ export function InviteSheet({ isOwner }: { isOwner: boolean }) {
       open={open}
       onOpenChange={setOpen}
     >
-      <InviteForm isOwner={isOwner} onDone={() => setOpen(false)} />
+      <InviteForm {...props} onDone={() => setOpen(false)} />
     </FormSheet>
   );
 }
 
-function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void }) {
+function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => void }) {
   const { mutateAsync, isPending, isSuccess, error } = useInvite();
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(schema),
@@ -92,7 +95,7 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
             {...props}
             value={value}
             legend="Papel"
-            options={roleOptions(isOwner)}
+            options={roleOptions(kind, isOwner)}
             error={errors.role?.message}
             onValueChange={onChange}
           />

@@ -23,6 +23,10 @@ Uses `access-shared.md`. Criteria 27, 42 to 46, 57. Most brokers work alone, so 
 
 "Titular" is never offered in a role choice: there is one per account and no transfer in this phase.
 
+### In an agency
+
+Only Corretor and Administrador, in this order, in both role choices. Text of the page: "Sua equipe e o que cada pessoa pode fazer."; alone: "Convide os corretores da sua equipe." Until the departure of a broker exists (T6 of `../accounts-and-team.md`), "Ainda não é possível remover pessoas de uma imobiliária." takes the place of "Remover da conta".
+
 ### Invite
 
 A bottom `Sheet` at 360 px and a right one from md. Title "Convidar pessoa".
@@ -62,7 +66,7 @@ Access layout. Opening the link accepts nothing.
 | Situation | Content |
 |---|---|
 | Not signed in | `h1` "Convite para {conta}". "O convite é para o papel de {papel}. Entre ou faça seu cadastro com o e-mail que recebeu o convite." Buttons "Entrar" and "Fazer cadastro"; both lead back here |
-| Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. Buttons "Aceitar convite" and "Agora não" |
+| Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. For an individual account, also: "Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar. Se você sair, todos continuam na conta." The rule of an agency comes with T4. Buttons "Aceitar convite" and "Agora não" |
 | Signed in, other e-mail | "Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite." Button "Sair". It does not show which e-mail |
 | Already has a workspace, **only when accepting** | "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só." The inviter is not told |
 | Expired, used, cancelled or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |

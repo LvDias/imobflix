@@ -1,3 +1,4 @@
+import type { AccountKind } from "@/components/shared/account-kind";
 import { roleLabels, type Role } from "@/components/shared/role-labels";
 
 export type { Role };
@@ -21,8 +22,10 @@ export type AssignableRole = (typeof assignableRoles)[number];
 
 export const acceptsFinanceGrant = (role: Role) => role === "admin" || role === "broker";
 
-export function roleOptions(isOwner: boolean, currentRole?: Role) {
-  return assignableRoles
+const agencyRoles: readonly AssignableRole[] = ["broker", "admin"];
+
+export function roleOptions(kind: AccountKind, isOwner: boolean, currentRole?: Role) {
+  return (kind === "agency" ? agencyRoles : assignableRoles)
     .filter((role) => role !== "finance" || isOwner || currentRole === "finance")
     .map((role) => ({ value: role, ...roles[role] }));
 }

@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey, switchAccount } from "@/lib/session";
 import { cn } from "cn";
+import { accountSummary } from "./account-kind";
 import { focusOnMount } from "./failure-text";
 import { FormAlert } from "./form-alert";
 import { accountNotOpened, accountNotSwitched } from "./messages";
@@ -76,7 +77,10 @@ export function AccountList({
                   )}
                   onClick={() => pendingId === undefined && onPick(account)}
                 >
-                  <span className="min-w-0 flex-1 wrap-anywhere">{account.name}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {account.name}{" "}
+                    <span className="block text-sm font-normal text-muted-foreground">{accountSummary(account)}</span>
+                  </span>
                   {pendingId === account.id && <span className="shrink-0 text-sm">Trocando…</span>}
                   {choosing && pendingId !== account.id && (
                     <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />

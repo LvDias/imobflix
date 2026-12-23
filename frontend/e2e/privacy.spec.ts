@@ -542,8 +542,8 @@ for (const width of [360, 1280]) {
   test(`on a page stopped by a switch, only what was typed stays, and an erasure drops it at ${width}px`, async ({ page, context }) => {
     await serve(context);
     const workspaces = [
-      { id: owner.workspace!.id, name: "Conta Exemplo A" },
-      { id: "0193e0a0-0000-7000-8000-0000000000f2", name: "Conta Exemplo B" },
+      { id: owner.workspace!.id, name: "Conta Exemplo A", kind: "individual", role: "owner" },
+      { id: "0193e0a0-0000-7000-8000-0000000000f2", name: "Conta Exemplo B", kind: "agency", role: "broker" },
     ];
     let active = workspaces[0].id;
     await context.route("**/api/me", (route) =>

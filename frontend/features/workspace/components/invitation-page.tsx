@@ -143,6 +143,12 @@ function Recipient({ invitation, onChanged }: ContentProps) {
         description={`Você terá o papel de ${roles[invitation.role].label}.`}
       />
       <p className="text-sm">{roles[invitation.role].description}</p>
+      {invitation.workspace_kind === "individual" && (
+        <p className="text-sm">
+          Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar. Se você sair, todos
+          continuam na conta.
+        </p>
+      )}
       {error && (
         <FormAlert>
           {status === 409

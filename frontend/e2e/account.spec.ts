@@ -5,11 +5,12 @@ import { expect, owner, test } from "./test";
 
 const id = (end: string) => `0193e0a0-0000-7000-8000-0000000000${end}`;
 const long = "Imobiliária Exemplo de Nome Muito Comprido Para Caber na Lista de Contas do Teste";
-const first = { id: owner.workspace!.id, name: long };
-const second = { id: id("b2"), name: "I".repeat(80) };
-const third = { id: id("b3"), name: "Conta Três" };
+type Account = (typeof owner)["workspaces"] extends (infer One)[] | undefined ? One : never;
+const first: Account = { id: owner.workspace!.id, name: long, kind: "agency", role: "admin" };
+const second: Account = { id: id("b2"), name: "I".repeat(80), kind: "agency", role: "broker" };
+const third: Account = { id: id("b3"), name: "Conta Três", kind: "individual", role: "owner" };
 
-async function serve(context: BrowserContext, start: { active?: string | null; mine?: { id: string; name: string }[] } = {}) {
+async function serve(context: BrowserContext, start: { active?: string | null; mine?: Account[] } = {}) {
   const session = {
     active: start.active === undefined ? first.id : start.active,
     mine: start.mine ?? [first, second, third],
@@ -86,6 +87,9 @@ for (const width of [360, 1024, 1280]) {
       await expect(switcher(page)).toBeVisible();
       await expectAccessible(page, width);
       await shot(page, "moldura");
+      await switcher(page).hover();
+      await expectAccessible(page, width);
+      await shot(page, "moldura-mouse");
       await switcher(page).click();
       await expect(account(page, second.name)).toBeVisible();
       await expectAccessible(page, width);
@@ -149,7 +153,7 @@ test("two tabs: switching in one stops the other, and nothing of the first accou
   await switcher(other).click();
   await account(other, third.name).click();
   await expect(other).toHaveURL("/");
-  await expect(switcher(other)).toHaveAccessibleName("Conta ativa: Conta Três. Trocar de conta");
+  await expect(switcher(other)).toHaveAccessibleName("Conta ativa: Conta Três, Conta individual. Trocar de conta");
   await other.getByRole("link", { name: "Clientes", exact: true }).filter({ visible: true }).click();
   await expect(customer(other, 3).first()).toBeVisible();
   await expect(other.getByText("Cliente da conta 1")).toHaveCount(0);
@@ -248,7 +252,7 @@ test("a slow server only delays the choice: it arrives, sends one switch and ope
   await choice.dblclick();
   await expect(choice).toContainText("Trocando…");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(switcher(page)).toHaveAccessibleName(`Conta ativa: ${third.name}. Trocar de conta`, { timeout: 15_000 });
+  await expect(switcher(page)).toHaveAccessibleName(`Conta ativa: ${third.name}, Conta individual. Trocar de conta`, { timeout: 15_000 });
   expect(switches).toEqual(["PUT"]);
   expect(session.active).toBe(third.id);
 });
