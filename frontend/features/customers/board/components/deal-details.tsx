@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CalendarClock, CircleAlert, Hourglass, ListChecks } from "lucide-react";
+import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
 import { dueText, formatDay } from "@/features/customers/shared/components/dates";
 import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
@@ -16,9 +16,9 @@ export function highlightBorder({ is_late, stopped_days }: DealCard) {
   return typeof stopped_days === "number" && "border-l-[3px] border-l-warning";
 }
 
-export function Highlights({ deal: { is_late, stopped_days } }: { deal: DealCard }) {
+export function Highlights({ deal: { is_late, stopped_days, possible_duplicate } }: { deal: DealCard }) {
   const stopped = typeof stopped_days === "number";
-  if (!is_late && !stopped) return null;
+  if (!is_late && !stopped && !possible_duplicate) return null;
   return (
     <p className="flex flex-wrap gap-x-3 text-sm font-semibold">
       {is_late && (
@@ -31,6 +31,12 @@ export function Highlights({ deal: { is_late, stopped_days } }: { deal: DealCard
         <span className="inline-flex items-center gap-1 text-warning">
           <Hourglass className="size-4" aria-hidden />
           Parado há {stopped_days} {stopped_days === 1 ? "dia" : "dias"}
+        </span>
+      )}
+      {possible_duplicate && (
+        <span className="inline-flex items-center gap-1">
+          <Users className="size-4" aria-hidden />
+          Pode ser repetido
         </span>
       )}
     </p>

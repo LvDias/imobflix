@@ -122,6 +122,15 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
   });
 
+  it.each(["", "?ver=lista"])("marks a card that may be repeated, in words, at %o", async (address) => {
+    columns[0]!.deals[0] = deal("a", "novo", { possible_duplicate: true });
+    open(address);
+    await screen.findAllByRole("link", { name: "Cliente a" });
+    for (const card of document.querySelectorAll<HTMLElement>("[data-deal]")) {
+      expect(within(card).queryAllByText("Pode ser repetido")).toHaveLength(card.dataset.deal === "a" ? 1 : 0);
+    }
+  });
+
   it("moves by keyboard, says each step and keeps the focus on the handle", async () => {
     open();
     const region = await stageRegion("Visita");

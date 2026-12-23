@@ -48,6 +48,7 @@ const firstDeals = () => [
   deal(1, 0, {
     is_late: true,
     stopped_days: 9,
+    possible_duplicate: true,
     value_cents: 35_000_000,
     labels,
     checklist: { done: 3, total: 7 },
