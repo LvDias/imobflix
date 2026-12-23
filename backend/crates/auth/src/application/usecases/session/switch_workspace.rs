@@ -40,7 +40,8 @@ impl SwitchWorkspaceUseCase {
             .membership_repository
             .find(request.workspace_id, user.user_id)
             .await?
-            .ok_or(UseCaseError::NotFound("workspace"))?;
+            .ok_or(UseCaseError::NotFound("workspace"))?
+            .member;
         if !self
             .session_repository
             .switch_workspace(user, request.workspace_id, clock::now())

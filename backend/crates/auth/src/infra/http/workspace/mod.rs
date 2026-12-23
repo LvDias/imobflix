@@ -14,6 +14,7 @@ use crate::application::usecases::workspace::register::{
     RegisterWorkspaceRequest, RegisterWorkspaceUseCase,
 };
 use crate::context::AuthContext;
+use crate::enterprise::value_objects::WorkspaceKind;
 use crate::infra::database::{PostgresMembershipRepository, PostgresWorkspaceRepository};
 
 #[derive(OpenApi)]
@@ -26,10 +27,27 @@ pub fn router(context: &AuthContext) -> Router {
         Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
         context.rate_limiter.clone(),
         context.config.limits.refused_documents_per_user,
+        context.config.agency_creation_enabled,
     ));
     Router::new()
         .route("/workspaces", post(create_workspace))
         .with_state(register)
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceKindDto {
+    Individual,
+    Agency,
+}
+
+impl From<WorkspaceKind> for WorkspaceKindDto {
+    fn from(kind: WorkspaceKind) -> Self {
+        match kind {
+            WorkspaceKind::Individual => WorkspaceKindDto::Individual,
+            WorkspaceKind::Agency => WorkspaceKindDto::Agency,
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -42,6 +60,8 @@ enum DocumentTypeDto {
 
 #[derive(Deserialize, ToSchema)]
 struct CreateWorkspaceBody {
+    #[schema(value_type = Option<WorkspaceKindDto>)]
+    kind: Option<String>,
     #[serde(default)]
     name: String,
     #[serde(default)]
@@ -69,10 +89,11 @@ struct WorkspaceResponse {
     operation_id = "createWorkspace",
     request_body = CreateWorkspaceBody,
     responses(
-        (status = 201, description = "The workspace of the caller; repeating the request returns the one already created", body = WorkspaceResponse),
+        (status = 201, description = "The workspace of the caller; repeating the same kind and document returns the one already created. Without kind, individual", body = WorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 409, description = "The caller is a member of someone else's workspace", body = ErrorBody),
-        (status = 422, description = "Invalid name, document_type or document, or a document that cannot be used", body = ErrorBody),
+        (status = 403, description = "Agencies cannot be created yet (agency_unavailable)", body = ErrorBody),
+        (status = 409, description = "The caller is already a member of a workspace, whatever the document", body = ErrorBody),
+        (status = 422, description = "Invalid kind, name, document_type or document, an agency without a CNPJ, or a document that cannot be used", body = ErrorBody),
         (status = 429, description = "Too many refused documents today", body = ErrorBody),
     )
 )]
@@ -86,6 +107,7 @@ async fn create_workspace(
         .handle(
             user,
             RegisterWorkspaceRequest {
+                kind: body.kind.unwrap_or_else(|| "individual".into()),
                 name: body.name,
                 document_type: body.document_type,
                 document: body.document,

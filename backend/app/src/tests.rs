@@ -197,6 +197,7 @@ fn auth_context(
             phone_code_budget: PhoneCodeBudget::default(),
             web_url: "http://localhost:3000".into(),
             support_email: None,
+            agency_creation_enabled: false,
         },
         email_gateway,
         whatsapp_gateway,

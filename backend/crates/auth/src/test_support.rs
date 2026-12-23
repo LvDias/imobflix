@@ -31,7 +31,9 @@ use crate::context::{AuthConfig, AuthContext};
 use crate::enterprise::entities::{
     Invitation, InvitationData, Member, MemberData, User, UserData, Workspace,
 };
-use crate::enterprise::value_objects::{Document, DocumentType, Email, Password, Phone, Role};
+use crate::enterprise::value_objects::{
+    Document, DocumentType, Email, Password, Phone, Role, WorkspaceKind,
+};
 use crate::infra::crypto::{AccessTokenKeys, AuthKeys, AwsLcSecrets};
 
 pub const WEB_URL: &str = "https://imobflix.example";
@@ -55,6 +57,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         phone_code_budget: PhoneCodeBudget::default(),
         web_url: WEB_URL.into(),
         support_email: None,
+        agency_creation_enabled: false,
     };
     let mut context = AuthContext::new(
         pool,
@@ -135,11 +138,25 @@ pub async fn insert_workspace(pool: &PgPool, cpf: &str) -> Uuid {
     id
 }
 
+pub async fn insert_agency(pool: &PgPool, cnpj: &str) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         VALUES ($1, 'Imobiliária Inventada', 'agency', 'cnpj', $2, now(), now())",
+    )
+    .bind(id)
+    .bind(cnpj)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
 pub async fn insert_member(pool: &PgPool, workspace_id: Uuid, user_id: Uuid, role: Role) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, now(), now())",
+        "INSERT INTO auth.members (id, workspace_id, kind, user_id, role, created_at, updated_at) \
+         VALUES ($1, $2, (SELECT kind FROM auth.workspaces WHERE id = $2), $3, $4, now(), now())",
     )
     .bind(id)
     .bind(workspace_id)
@@ -216,10 +233,24 @@ fn user(email: &str, verified: bool) -> User {
 }
 
 pub fn account_store() -> (Arc<InMemoryAccountStore>, [Member; 5]) {
-    let store = InMemoryAccountStore::default();
     let document = Document::parse(DocumentType::Cpf, "52998224725").unwrap();
-    let workspace = Workspace::new("Conta Inventada", document, clock::now()).unwrap();
-    let members = Role::ALL.map(|role| {
+    store_with(WorkspaceKind::Individual, document, Role::ALL)
+}
+
+pub fn agency_store() -> (Arc<InMemoryAccountStore>, [Member; 3]) {
+    let document = Document::parse(DocumentType::Cnpj, "11222333000181").unwrap();
+    let roles = [Role::Owner, Role::Admin, Role::Broker];
+    store_with(WorkspaceKind::Agency, document, roles)
+}
+
+fn store_with<const N: usize>(
+    kind: WorkspaceKind,
+    document: Document,
+    roles: [Role; N],
+) -> (Arc<InMemoryAccountStore>, [Member; N]) {
+    let store = InMemoryAccountStore::default();
+    let workspace = Workspace::new("Conta Inventada", kind, document, clock::now()).unwrap();
+    let members = roles.map(|role| {
         let user = user(&format!("{}@example.com", role.as_str()), true);
         let member = Member::new(MemberData {
             workspace_id: workspace.id(),

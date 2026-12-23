@@ -48,11 +48,9 @@ impl UpdateMemberUseCase {
             .await?
             .ok_or(UseCaseError::NotFound("member"))?;
         let before = &profile.member;
-        let after = before.reassigned(
-            &manager,
-            Role::parse(&request.role)?,
-            request.finance_granted,
-        )?;
+        let role = Role::parse(&request.role)?;
+        let after = before.reassigned(&manager.member, role, request.finance_granted)?;
+        manager.workspace_kind.ensure_accepts_role(role)?;
         if after == *before {
             return Ok(UpdateMemberResponse { data: profile });
         }
@@ -92,7 +90,7 @@ mod tests {
     use shared_kernel::Channel;
 
     use super::*;
-    use crate::test_support::account_store;
+    use crate::test_support::{account_store, agency_store};
 
     fn request(id: Uuid, role: &str, finance_granted: Option<bool>) -> UpdateMemberRequest {
         UpdateMemberRequest {
@@ -153,5 +151,25 @@ mod tests {
             assert_eq!(error.status().as_u16(), status, "{role} {granted:?}");
         }
         assert!(store.state().events.is_empty());
+    }
+
+    #[tokio::test]
+    async fn in_an_agency_everybody_is_broker_or_admin() {
+        let (store, [owner, _, broker]) = agency_store();
+        let use_case = UpdateMemberUseCase::new(store.clone(), store.clone());
+        let actor = owner.actor(Channel::Web);
+
+        for role in ["assistant", "finance"] {
+            let refused = use_case
+                .handle(&actor, request(broker.id(), role, None))
+                .await;
+            let error = refused.unwrap_err().body().error;
+            assert_eq!(error.field.as_deref(), Some("role"));
+        }
+        assert!(store.state().events.is_empty());
+        let admin = use_case
+            .handle(&actor, request(broker.id(), "admin", None))
+            .await;
+        assert_eq!(admin.unwrap().data.member.role(), Role::Admin);
     }
 }

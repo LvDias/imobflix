@@ -19,8 +19,8 @@ vi.mock("@/lib/api/send", async (original) => ({
   leavePage: vi.fn(),
 }));
 
-const a = { id: "conta-a", name: "Conta A" };
-const b = { id: "conta-b", name: "Conta B" };
+const a = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
+const b = { id: "conta-b", name: "Conta B", kind: "individual", role: "owner" } as const;
 let switched: unknown[];
 let status: number;
 

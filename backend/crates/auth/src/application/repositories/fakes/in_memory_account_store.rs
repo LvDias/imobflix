@@ -10,7 +10,7 @@ use crate::application::repositories::traits::{
     MembershipRepository, UserRepository, WorkspaceInsertion, WorkspaceRepository,
 };
 use crate::enterprise::entities::{Invitation, Member, User, Workspace};
-use crate::enterprise::value_objects::{Email, Role};
+use crate::enterprise::value_objects::{Email, Role, WorkspaceKind};
 
 #[derive(Default)]
 pub struct AccountState {
@@ -98,14 +98,19 @@ impl MembershipRepository for InMemoryAccountStore {
             .members
             .iter()
             .filter(|member| member.user_id() == user_id)
-            .map(|member| Membership {
-                member: member.clone(),
-                workspace_name: state
+            .map(|member| {
+                let workspace = state
                     .workspaces
                     .iter()
-                    .find(|workspace| workspace.id() == member.workspace_id())
-                    .map(|workspace| workspace.name().to_string())
-                    .unwrap_or_default(),
+                    .find(|workspace| workspace.id() == member.workspace_id());
+                Membership {
+                    member: member.clone(),
+                    workspace_name: workspace
+                        .map(|workspace| workspace.name().to_string())
+                        .unwrap_or_default(),
+                    workspace_kind: workspace
+                        .map_or(WorkspaceKind::Individual, |workspace| workspace.kind()),
+                }
             })
             .collect())
     }
@@ -141,18 +146,23 @@ impl WorkspaceRepository for InMemoryAccountStore {
         Ok(WorkspaceInsertion::Inserted)
     }
 
-    async fn find_owned(&self, user_id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
+    async fn find_owned(
+        &self,
+        user_id: Uuid,
+        kind: WorkspaceKind,
+    ) -> Result<Option<Workspace>, UseCaseError> {
         let state = self.state();
         Ok(state
             .members
             .iter()
-            .find(|member| member.user_id() == user_id && member.role() == Role::Owner)
-            .and_then(|member| {
+            .filter(|member| member.user_id() == user_id && member.role() == Role::Owner)
+            .filter_map(|member| {
                 state
                     .workspaces
                     .iter()
                     .find(|workspace| workspace.id() == member.workspace_id())
             })
+            .find(|workspace| workspace.kind() == kind)
             .cloned())
     }
 

@@ -13,9 +13,10 @@ use crate::application::repositories::traits::{
     MembershipRepository, WorkspaceInsertion, WorkspaceRepository,
 };
 use crate::enterprise::entities::{Member, MemberData, Workspace};
-use crate::enterprise::value_objects::{Document, DocumentType, RateLimit, Role};
+use crate::enterprise::value_objects::{Document, DocumentType, RateLimit, Role, WorkspaceKind};
 
 pub struct RegisterWorkspaceRequest {
+    pub kind: String,
     pub name: String,
     pub document_type: String,
     pub document: String,
@@ -32,6 +33,7 @@ pub struct RegisterWorkspaceUseCase {
     membership_repository: Arc<dyn MembershipRepository>,
     rate_limiter: Arc<RateLimiter>,
     refused_documents: RateLimit,
+    agency_creation_enabled: bool,
 }
 
 impl RegisterWorkspaceUseCase {
@@ -40,12 +42,14 @@ impl RegisterWorkspaceUseCase {
         membership_repository: Arc<dyn MembershipRepository>,
         rate_limiter: Arc<RateLimiter>,
         refused_documents: RateLimit,
+        agency_creation_enabled: bool,
     ) -> Self {
         Self {
             workspace_repository,
             membership_repository,
             rate_limiter,
             refused_documents,
+            agency_creation_enabled,
         }
     }
 
@@ -54,23 +58,25 @@ impl RegisterWorkspaceUseCase {
         user: SignedInUser,
         request: RegisterWorkspaceRequest,
     ) -> Result<RegisterWorkspaceResponse, UseCaseError> {
-        if let Some(data) = self.workspace_repository.find_owned(user.user_id).await? {
+        let kind = WorkspaceKind::parse(&request.kind)
+            .ok_or_else(|| UseCaseError::validation("kind", "Escolha o tipo da conta."))?;
+        if kind == WorkspaceKind::Agency && !self.agency_creation_enabled {
+            return Err(UseCaseError::AgencyUnavailable);
+        }
+        let document = DocumentType::parse(&request.document_type)
+            .ok_or_else(|| {
+                UseCaseError::validation("document_type", "Escolha pessoa física ou jurídica.")
+            })
+            .and_then(|document_type| Document::parse(document_type, &request.document));
+        let memberships = self.membership_repository.list(user.user_id).await?;
+        if !memberships.is_empty() {
+            let document = document.map_err(|_| already_member())?;
+            let data = self.repeated(user.user_id, kind, &document).await?;
             return Ok(RegisterWorkspaceResponse { data });
         }
-        if !self
-            .membership_repository
-            .list(user.user_id)
-            .await?
-            .is_empty()
-        {
-            return Err(already_member());
-        }
+        let document = document?;
         let now = clock::now();
-        let document_type = DocumentType::parse(&request.document_type).ok_or_else(|| {
-            UseCaseError::validation("document_type", "Escolha pessoa física ou jurídica.")
-        })?;
-        let document = Document::parse(document_type, &request.document)?;
-        let workspace = Workspace::new(&request.name, document, now)?;
+        let workspace = Workspace::new(&request.name, kind, document, now)?;
         let owner = Member::new(MemberData {
             workspace_id: workspace.id(),
             user_id: user.user_id,
@@ -86,7 +92,11 @@ impl RegisterWorkspaceUseCase {
                 workspace.id(),
                 AuditChanges::new()
                     .value("name", workspace.name())
-                    .value("holder_document_type", document_type.as_str())
+                    .value("kind", kind.as_str())
+                    .value(
+                        "holder_document_type",
+                        workspace.holder_document().document_type().as_str(),
+                    )
                     .masked("holder_document", workspace.holder_document().number()),
             )
             .into_event(workspace.id())?,
@@ -116,23 +126,31 @@ impl RegisterWorkspaceUseCase {
             .workspace_repository
             .insert(&workspace, owner, session_id, events)
             .await?;
-        if outcome == WorkspaceInsertion::Inserted {
-            return Ok(workspace);
-        }
-        if let Some(owned) = self
-            .workspace_repository
-            .find_owned(owner.user_id())
-            .await?
-        {
-            return Ok(owned);
-        }
-        Err(match outcome {
-            WorkspaceInsertion::AlreadyMember => already_member(),
-            _ => UseCaseError::validation(
+        match outcome {
+            WorkspaceInsertion::Inserted => Ok(workspace),
+            WorkspaceInsertion::AlreadyMember => {
+                let document = workspace.holder_document();
+                self.repeated(owner.user_id(), workspace.kind(), document)
+                    .await
+            }
+            WorkspaceInsertion::DocumentTaken => Err(UseCaseError::validation(
                 "document",
                 "Não foi possível usar este documento. Fale com o suporte.",
-            ),
-        })
+            )),
+        }
+    }
+
+    async fn repeated(
+        &self,
+        user_id: Uuid,
+        kind: WorkspaceKind,
+        document: &Document,
+    ) -> Result<Workspace, UseCaseError> {
+        self.workspace_repository
+            .find_owned(user_id, kind)
+            .await?
+            .filter(|owned| owned.holder_document() == document)
+            .ok_or_else(already_member)
     }
 }
 
@@ -162,6 +180,13 @@ mod tests {
     use crate::test_support::secrets;
 
     fn use_case(store: &Arc<InMemoryAccountStore>) -> RegisterWorkspaceUseCase {
+        use_case_with(store, false)
+    }
+
+    fn use_case_with(
+        store: &Arc<InMemoryAccountStore>,
+        agency_creation_enabled: bool,
+    ) -> RegisterWorkspaceUseCase {
         RegisterWorkspaceUseCase::new(
             store.clone(),
             store.clone(),
@@ -170,6 +195,7 @@ mod tests {
                 secrets(),
             )),
             AuthLimits::default().refused_documents_per_user,
+            agency_creation_enabled,
         )
     }
 
@@ -182,6 +208,7 @@ mod tests {
 
     fn request(document: &str) -> RegisterWorkspaceRequest {
         RegisterWorkspaceRequest {
+            kind: "individual".into(),
             name: "Ana Imóveis".into(),
             document_type: "cpf".into(),
             document: document.into(),
@@ -216,18 +243,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn repeating_the_request_returns_the_workspace_already_created() {
+    async fn only_the_same_document_returns_the_workspace_already_created() {
         let store = Arc::new(InMemoryAccountStore::default());
         let use_case = use_case(&store);
         let user = user();
         let first = use_case.handle(user, request("52998224725")).await.unwrap();
 
-        for document in ["52998224725", "11144477735", ""] {
+        for document in ["52998224725", "529.982.247-25"] {
             let again = use_case.handle(user, request(document)).await.unwrap();
             assert_eq!(again.data, first.data);
         }
-        assert_eq!(store.state().workspaces.len(), 1);
-        assert_eq!(store.state().events.len(), 2);
+        use_case
+            .handle(self::user(), request("39053344705"))
+            .await
+            .unwrap();
+        for document in ["39053344705", "11144477735", "123", ""] {
+            for _ in 0..6 {
+                let refused = use_case.handle(user, request(document)).await;
+                assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+            }
+        }
+        assert_eq!(store.state().workspaces.len(), 2);
+        assert_eq!(store.state().events.len(), 4);
     }
 
     #[tokio::test]
@@ -294,5 +331,47 @@ mod tests {
                 assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn an_agency_is_refused_while_off_and_needs_a_cnpj_when_on() {
+        let store = Arc::new(InMemoryAccountStore::default());
+        let agency = |document_type: &str, document: &str| RegisterWorkspaceRequest {
+            kind: "agency".into(),
+            document_type: document_type.into(),
+            ..request(document)
+        };
+        let off = use_case(&store);
+        for (document_type, document) in [("cnpj", "11222333000181"), ("cpf", "123"), ("", "")] {
+            let refused = off.handle(user(), agency(document_type, document)).await;
+            assert!(matches!(refused, Err(UseCaseError::AgencyUnavailable)));
+        }
+        let unknown = RegisterWorkspaceRequest {
+            kind: "team".into(),
+            ..request("52998224725")
+        };
+        let error = off.handle(user(), unknown).await.unwrap_err().body().error;
+        assert_eq!(error.field.as_deref(), Some("kind"));
+
+        let on = use_case_with(&store, true);
+        let refused = on.handle(user(), agency("cpf", "52998224725")).await;
+        let error = refused.unwrap_err().body().error;
+        assert_eq!(error.field.as_deref(), Some("document_type"));
+        assert!(store.state().workspaces.is_empty());
+
+        let owner = user();
+        let created = on.handle(owner, agency("cnpj", "11222333000181")).await;
+        let created = created.unwrap().data;
+        assert_eq!(created.kind(), WorkspaceKind::Agency);
+        let audit = store.state().events[1].payload.clone();
+        assert_eq!(audit["changes"]["kind"], "agency");
+        let again = on.handle(owner, agency("cnpj", "11.222.333/0001-81")).await;
+        assert_eq!(again.unwrap().data, created);
+        let individual = RegisterWorkspaceRequest {
+            document_type: "cnpj".into(),
+            ..request("11222333000181")
+        };
+        let other_kind = on.handle(owner, individual).await;
+        assert!(matches!(other_kind, Err(UseCaseError::Conflict(_))));
     }
 }

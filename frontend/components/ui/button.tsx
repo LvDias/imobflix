@@ -51,6 +51,8 @@ function Button({
 
   return (
     <Comp
+      // The browser default is "submit": any button inside a form would send it.
+      type={asChild ? undefined : "button"}
       data-slot="button"
       data-variant={variant}
       data-size={size}

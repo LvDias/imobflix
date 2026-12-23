@@ -13,13 +13,12 @@ pub mod workspace;
 
 use shared_kernel::{Actor, UseCaseError};
 
-use crate::application::repositories::traits::MembershipRepository;
-use crate::enterprise::entities::Member;
+use crate::application::repositories::traits::{Membership, MembershipRepository};
 
 async fn require_manager(
     actor: &Actor,
     membership_repository: &dyn MembershipRepository,
-) -> Result<Member, UseCaseError> {
+) -> Result<Membership, UseCaseError> {
     actor.require("member:write")?;
     membership_repository
         .find(actor.workspace_id(), actor.user_id())

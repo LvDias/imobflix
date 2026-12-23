@@ -247,7 +247,7 @@ function Identity() {
         <RgField recordId="bia" saved={null} reveal={async () => ""} />
         <RgIssuerField />
         <AddressFields />
-        <Button className="h-11">Conferir dados</Button>
+        <Button type="submit" className="h-11">Conferir dados</Button>
       </form>
     </FormProvider>
   );

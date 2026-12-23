@@ -15,7 +15,8 @@ use crate::infra::database::PostgresUserRepository;
 use crate::infra::http::protect;
 use crate::infra::http::session_cookies::session_cookies;
 use crate::test_support::{
-    context, insert_member, insert_user, insert_workspace, showing_the_active_account,
+    context, insert_agency, insert_member, insert_user, insert_workspace,
+    showing_the_active_account,
 };
 
 const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
@@ -610,14 +611,19 @@ async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPoo
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn the_document_comes_from_the_first_account_whichever_is_active(pool: PgPool) {
+async fn the_document_comes_from_the_individual_account_whichever_is_active(pool: PgPool) {
     let (ana, _) = ana_and_bia(&pool).await;
     let expected = ana.get().await["private"]["document"].clone();
     sqlx::query("DROP INDEX auth.members_user_key")
         .execute(&pool)
         .await
         .unwrap();
-    let second = insert_workspace(&pool, "39053344705").await;
+    let second = insert_agency(&pool, "11222333000181").await;
+    sqlx::query("UPDATE auth.workspaces SET created_at = '2020-01-01' WHERE id = $1")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
     insert_member(&pool, second, ana.user_id, Role::Owner).await;
 
     for _ in 0..5 {

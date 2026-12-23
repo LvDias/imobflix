@@ -7,6 +7,7 @@ use crate::application::repositories::traits::{
     MemberProfile, MemberRepository, MembershipRepository,
 };
 use crate::application::usecases::require_manager;
+use crate::enterprise::value_objects::WorkspaceKind;
 
 pub struct RemoveMemberRequest {
     pub id: Uuid,
@@ -45,7 +46,12 @@ impl RemoveMemberUseCase {
             .await?
             .ok_or(UseCaseError::NotFound("member"))?;
         let member = &profile.member;
-        member.ensure_managed_by(&manager)?;
+        member.ensure_managed_by(&manager.member)?;
+        if manager.workspace_kind == WorkspaceKind::Agency {
+            return Err(UseCaseError::Refused(
+                "Ainda não é possível remover pessoas de uma imobiliária.".into(),
+            ));
+        }
 
         let event = AuditEntry::new(
             actor,
@@ -68,7 +74,7 @@ mod tests {
     use shared_kernel::Channel;
 
     use super::*;
-    use crate::test_support::account_store;
+    use crate::test_support::{account_store, agency_store};
 
     #[tokio::test]
     async fn managers_remove_others_but_never_the_owner_or_themselves() {
@@ -101,5 +107,20 @@ mod tests {
         assert_eq!(state.members.len(), 3);
         assert_eq!(state.events[0].payload["action"], "deleted");
         assert_eq!(state.events[0].payload["changes"]["role"], "finance");
+    }
+
+    #[tokio::test]
+    async fn nobody_is_removed_from_an_agency_before_the_departure_exists() {
+        let (store, [owner, admin, broker]) = agency_store();
+        let use_case = RemoveMemberUseCase::new(store.clone(), store.clone());
+
+        for (manager, id) in [(&owner, broker.id()), (&admin, broker.id())] {
+            let refused = use_case
+                .handle(&manager.actor(Channel::Web), RemoveMemberRequest { id })
+                .await;
+            assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+        }
+        assert_eq!(store.state().members.len(), 3);
+        assert!(store.state().events.is_empty());
     }
 }

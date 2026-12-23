@@ -40,6 +40,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
+| `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
@@ -126,7 +127,7 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 ## 6. Update
 
-1. Read the PRs since the last deploy for new variables and migrations.
+1. Read the PRs since the last deploy for new variables and migrations. For the next one, this is done: follow `next-deploy.md`.
 2. Back up (section 8).
 3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
 4. Repeat checks 1 to 4.

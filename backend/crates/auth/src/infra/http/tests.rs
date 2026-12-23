@@ -24,6 +24,8 @@ use crate::test_support::{
     token_in, wait_for_a_blocked_query,
 };
 
+mod workspace_kind;
+
 const CPF_A: &str = "52998224725";
 const CPF_B: &str = "11144477735";
 
@@ -56,16 +58,20 @@ struct Api {
 
 impl Api {
     async fn new(pool: PgPool) -> Self {
-        shared_kernel::migrate(&pool).await.unwrap();
+        Self::with(context(pool)).await
+    }
+
+    async fn with(context: AuthContext) -> Self {
+        shared_kernel::migrate(&context.pool).await.unwrap();
         let email_gateway = Arc::new(InMemoryEmailGateway::default());
         let whatsapp_gateway = Arc::new(InMemoryWhatsAppGateway::default());
         let context = AuthContext {
             email_gateway: email_gateway.clone(),
             whatsapp_gateway: whatsapp_gateway.clone(),
-            ..context(pool.clone())
+            ..context
         };
         Self {
-            pool,
+            pool: context.pool.clone(),
             router: showing_the_active_account(protect(router(context.clone()), &context)),
             context,
             email_gateway,
@@ -465,7 +471,7 @@ async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(p
     let (token, opened) = api.open_last_invitation(None).await;
     assert_eq!(
         opened.body["data"],
-        json!({ "workspace_name": "Conta Inventada", "role": "finance", "viewer": "signed_out" })
+        json!({ "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
     );
     let cookie = opened.cookie.unwrap();
     assert!(cookie.starts_with("__Host-invitation="));
