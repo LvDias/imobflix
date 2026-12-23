@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { failureText } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 import { useClosingWrites } from "../api/use-closing";
 
 export const changedByOthers = "Este negócio foi alterado por outra pessoa.";
+
+export const inClosedSheet = (element: HTMLElement | null) =>
+  !element || element.closest("[data-state=closed]") !== null;
+
+export const lateFailureText = (error: Error, staleText: string) =>
+  error instanceof ApiError && error.status === 409 ? staleText : failureText(error);
 
 function lastWord(error: unknown, forbidden: string | undefined) {
   if (!(error instanceof ApiError)) return;
@@ -15,34 +22,46 @@ function lastWord(error: unknown, forbidden: string | undefined) {
 export function useEnding({
   dealId,
   forbidden,
+  rootRef,
   onFinished,
 }: {
   dealId: string;
   forbidden?: string;
+  rootRef: React.RefObject<HTMLElement | null>;
   onFinished: () => void;
 }) {
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
+  const finished = useRef(false);
+
+  async function leave() {
+    finished.current = true;
+    await refresh();
+  }
 
   return {
     failure,
     async attempt<Result>(request: () => Promise<Result>, showsInField: (error: unknown) => boolean = () => false) {
+      if (finished.current) return;
       setFailure(undefined);
       try {
         return await request();
       } catch (error) {
         const reason = lastWord(error, forbidden);
         if (reason) {
-          await refresh();
+          await leave();
           toast.error(reason);
           onFinished();
+        } else if (inClosedSheet(rootRef.current)) {
+          await leave();
+          if (error instanceof Error) toast.error(lateFailureText(error, changedByOthers));
         } else if (!showsInField(error) && error instanceof Error) {
           setFailure(error);
         }
       }
     },
     async finish(text: string) {
-      await refresh();
+      await leave();
       toast.success(text);
       onFinished();
     },

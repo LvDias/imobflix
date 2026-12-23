@@ -218,6 +218,23 @@ describe("closing", () => {
     expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Casa Exemplo");
   });
 
+  it("says that the data of a person was typed but not saved", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("rg")] } };
+    open("close");
+    await screen.findByLabelText("RG");
+    await fill("Honorários em reais", "0");
+    await fill("RG", "1234567");
+    await confirm();
+    const text = `Salve os dados de ${bia.name} para fechar o negócio.`;
+    const save = screen.getByRole("button", { name: `Salvar dados de ${bia.name}` });
+    await waitFor(() => expect(save).toHaveFocus());
+    expect(save).toHaveAccessibleDescription(text);
+    expect(sent).toEqual([]);
+    await userEvent.click(save);
+    expect(await screen.findByText(`${bia.name}: dados completos`)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
   it("asks before discarding what was typed for a person", async () => {
     deal = { ...ready, missing: { deal: [], contacts: [lacks("rg")] } };
     open("close");
@@ -312,6 +329,41 @@ describe("closing", () => {
     await confirm();
     expect(await screen.findByText("Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.")).toBeInTheDocument();
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("says so when a request fails after the sheet was cancelled", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/close", () => held.then(() => refuse(500))));
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await userEvent.click(screen.getByLabelText("Honorários em reais"));
+    await userEvent.paste("0");
+    await confirm();
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    release();
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+  });
+
+  it("keeps the CPF being typed when someone else completes the address", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "address"), { ...caio, fields: ["rg"] }] } };
+    contacts.push(contact("caio", caio.name));
+    open("close");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Salvar dados/ })).toHaveLength(2));
+    await fill("CPF", cpf);
+    server.use(
+      http.patch("*/api/contacts/caio", () => {
+        deal = { ...deal, missing: { deal: [], contacts: [lacks("document")] } };
+        return HttpResponse.json({ data: contacts[1] });
+      }),
+    );
+    await fill("RG", "1234567");
+    await press(`Salvar dados de ${caio.name}`);
+    expect(await screen.findByText(`${caio.name}: dados completos`)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Rua")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("CPF")).toHaveValue(cpf);
   });
 
   it("offers to check again when the check fails", async () => {

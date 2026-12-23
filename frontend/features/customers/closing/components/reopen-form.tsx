@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
@@ -18,7 +19,8 @@ import { changedByOthers, useEnding } from "./use-ending";
 export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: reopeningForbidden, onFinished });
+  const rootRef = useRef<HTMLFormElement>(null);
+  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: reopeningForbidden, rootRef, onFinished });
   const form = useForm({
     resolver: zodResolver(reopeningSchema),
     defaultValues: { reason: "", stage_id: stage.id },
@@ -35,7 +37,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
   });
 
   return (
-    <form noValidate className="space-y-6" onSubmit={submit}>
+    <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
       <FormField label="Motivo" error={errors.reason?.message}>
         {(field) => <Textarea {...field} {...register("reason")} />}

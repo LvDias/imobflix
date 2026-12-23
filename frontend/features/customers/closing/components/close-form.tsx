@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useId, useRef, useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -18,7 +19,7 @@ import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
-import { changedByOthers, useEnding } from "./use-ending";
+import { changedByOthers, inClosedSheet, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
@@ -56,7 +57,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [lacking, setLacking] = useState({ count: 0, turn: 0 });
   const [typingPeople, setTypingPeople] = useState(false);
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: closingForbidden, onFinished });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { failure, attempt, finish } = useEnding({
+    dealId: deal.id,
+    forbidden: closingForbidden,
+    rootRef,
+    onFinished,
+  });
   const form = useForm<ClosingValues>({
     resolver: zodResolver(closingSchema),
     defaultValues: {
@@ -82,6 +89,10 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   function showMissing(answer: Missing) {
     keepMissing(answer);
+    if (inClosedSheet(rootRef.current)) {
+      toast.error("O negócio não foi fechado: faltam dados.");
+      return;
+    }
     const fields: { name: keyof ClosingValues; message: string }[] = [];
     if (answer.deal.includes("property_title")) {
       fields.push({ name: "property_title", message: requiredToClose.property_title });
@@ -142,7 +153,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const checking = !loaded && !query.isError;
   return (
-    <div className="space-y-6">
+    <div ref={rootRef} className="space-y-6">
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
       {lacking.count > 0 && (
         <FormAlert key={lacking.turn}>

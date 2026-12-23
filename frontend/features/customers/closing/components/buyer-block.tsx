@@ -3,7 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
@@ -18,6 +21,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
 import { buyerSchema } from "../schemas/closing";
+import { inClosedSheet, lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
 type Field = Missing["contacts"][number]["fields"][number];
@@ -89,10 +93,14 @@ export function BuyerBlock({
       {query.data && fillable.length > 0 && (
         <BuyerForm
           {...props}
-          key={`${fillable.join()}-${reloads}`}
+          key={reloads}
           ref={formRef}
           contact={query.data}
           fields={fillable}
+          onSaved={() => {
+            setReloads((count) => count + 1);
+            props.onSaved();
+          }}
           onReload={async () => {
             await query.refetch({ throwOnError: true });
             setReloads((count) => count + 1);
@@ -120,8 +128,11 @@ function BuyerForm({
   ref,
 }: BuyerProps & { contact: Contact; onReload: () => Promise<unknown>; ref: React.Ref<Pick<BuyerHandle, "check">> }) {
   const [start] = useState(contact);
-  const { updateContact } = useClosingWrites(dealId);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { refresh, updateContact } = useClosingWrites(dealId);
+  const unsavedId = useId();
   const saveRef = useRef<HTMLButtonElement>(null);
+  const [unsaved, setUnsaved] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const [owner, setOwner] = useState<Person & { document: string }>();
   const [replacing, setReplacing] = useState(false);
@@ -155,7 +166,11 @@ function BuyerForm({
   }, [isDirty, onTyping, start.id]);
 
   useImperativeHandle(ref, () => ({
-    check: () => form.handleSubmit(() => saveRef.current?.focus())(),
+    check: () =>
+      form.handleSubmit(() => {
+        setUnsaved(true);
+        requestAnimationFrame(() => saveRef.current?.focus());
+      })(),
   }));
 
   async function findOwner(error: unknown) {
@@ -165,8 +180,9 @@ function BuyerForm({
     if (typed && found && found.id !== start.id) setOwner({ id: found.id, name: found.name, document: typed });
   }
 
-  const submit = form.handleSubmit(async (values) => {
+  const submit = () => form.handleSubmit(async (values) => {
     setFailure(undefined);
+    setUnsaved(false);
     try {
       await updateContact(start, {
         ...(asks("document") && { document: { type, value: values.document ?? "" } }),
@@ -174,12 +190,21 @@ function BuyerForm({
         ...Object.fromEntries(shownParts.map((part) => [part, values[part] || null])),
       });
     } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        await refresh();
+        toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
+        return;
+      }
+      if (inClosedSheet(formRef.current)) {
+        if (error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+        return;
+      }
       await findOwner(error);
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     onSaved();
-  });
+  })();
 
   async function replace(other: Person) {
     if (busy) return;
@@ -192,6 +217,7 @@ function BuyerForm({
   return (
     <FormProvider {...form}>
       <form
+        ref={formRef}
         noValidate
         aria-label={`Dados de ${name}`}
         className="space-y-4"
@@ -230,7 +256,15 @@ function BuyerForm({
           </>
         )}
         <AddressFields fields={shownParts} />
-        <Button ref={saveRef} variant="outline" type="submit" className={actionClass} aria-disabled={busy}>
+        {unsaved && <FieldProblem id={unsavedId}>Salve os dados de {name} para fechar o negócio.</FieldProblem>}
+        <Button
+          ref={saveRef}
+          variant="outline"
+          type="submit"
+          className={actionClass}
+          aria-disabled={busy}
+          aria-describedby={unsaved ? unsavedId : undefined}
+        >
           {isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
         </Button>
       </form>

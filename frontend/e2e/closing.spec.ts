@@ -193,6 +193,10 @@ test("a deal is closed by keyboard from the board, filling in who buys", async (
   await expect(page.getByText(`${bia.name}: dados completos`, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: caio.name })).toBeFocused();
   await page.getByLabel("RG", { exact: true }).fill("7654321");
+  await page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" }).click();
+  await expect(page.getByText(`Salve os dados de ${caio.name} para fechar o negócio.`)).toBeInViewport({ ratio: 1 });
+  await expect(button(page, `Salvar dados de ${caio.name}`)).toBeFocused();
+  await expectAccessible(page, 1280);
   await page.getByLabel("RG", { exact: true }).press("Enter");
   const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
   await expect(confirm).toBeFocused();

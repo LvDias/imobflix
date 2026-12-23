@@ -31,6 +31,7 @@ Only when something is missing. "Complete os dados de quem compra:", then one bl
 
 - "Salvar dados de {nome}" saves on that person's record, with its version; it is independent of the closing and stays saved if the closing is cancelled. A line says so: "Estes dados vão para o cadastro do cliente.".
 - When saved, the block becomes `CircleCheck` "{nome}: dados completos", and focus goes to the next block or to "Fechar negócio".
+- Typed but not saved when "Fechar negócio" is pressed: above that person's button, in the style of a field error and tied to the button, "Salve os dados de {nome} para fechar o negócio.". Focus goes to the button. It goes away on save.
 - CPF already registered to someone else: on the field, "Este CPF já está em outro cadastro: {nome}." with "Usar {nome} neste negócio", which swaps the participant.
 - No buyer: "Este negócio não tem comprador." with "Adicionar comprador" (`ContactSearch` in the same sheet).
 - Sellers and the contract are never listed.
