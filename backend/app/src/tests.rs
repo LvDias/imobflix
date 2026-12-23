@@ -206,6 +206,20 @@ fn auth_context(
     )
 }
 
+async fn dispatch_all(pool: &PgPool) {
+    let consumers = dispatcher::Consumers::new(pool);
+    while dispatcher::dispatch_once(pool, &consumers).await.unwrap() > 0 {}
+    let left: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('event_type', event_type, 'attempts', attempts, \
+         'last_error', last_error, 'next_attempt_at', next_attempt_at, 'now', now()) \
+         FROM kernel.outbox WHERE processed_at IS NULL ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert!(left.is_empty(), "events left in the outbox: {left:?}");
+}
+
 fn unreachable_pool() -> PgPool {
     PgPoolOptions::new()
         .connect_lazy("postgres://nobody@127.0.0.1:1/none")
@@ -940,8 +954,7 @@ async fn finance_audit_records_exist_only_for_the_owner(pool: PgPool) {
         outbox::publish(&mut tx, &event).await.unwrap();
     }
     tx.commit().await.unwrap();
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
     let id: Uuid =
         sqlx::query_scalar("SELECT id FROM audit.records WHERE entity = 'finance.entry'")
             .fetch_one(&pool)
@@ -1097,7 +1110,7 @@ async fn workspace_created_twice_gives_one_audited_subscription_and_the_plan_bec
         .execute(&pool)
         .await
         .unwrap();
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let stored: Vec<Uuid> = sqlx::query_scalar("SELECT workspace_id FROM billing.subscriptions")
         .fetch_all(&pool)
@@ -1259,8 +1272,7 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = post(&router, "/api/workspaces", &session, body).await;
     assert_eq!(status, StatusCode::CREATED);
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let response = router
         .clone()
@@ -1347,8 +1359,7 @@ async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(p
         send(&router, method, path, &session, body).await;
     }
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let records: i64 =
         sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE entity <> 'session'")
@@ -1453,8 +1464,7 @@ async fn changed_contacts_reach_neither_the_outbox_nor_the_audit_records_unmaske
     )
     .await;
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let audited: Vec<Value> = sqlx::query_scalar(
         "SELECT changes FROM audit.records WHERE entity = 'user' AND action = 'updated' \
@@ -1531,8 +1541,7 @@ async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool:
     let body = json!({ "current_password": PASSWORD, "code": codes[1] });
     send(&router, "POST", "/api/two-factor/disable", &session, body).await;
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let audited: Vec<(String, Value)> = sqlx::query_as(
         "SELECT action, changes FROM audit.records \
@@ -1801,8 +1810,7 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         send(&router, method, uri, &session, body).await;
     }
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
 
     let records: i64 =
         sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE entity = 'contact'")
@@ -2183,11 +2191,7 @@ async fn a_card_goes_through_the_board_and_its_texts_reach_neither_outbox_nor_au
         404
     );
 
-    while dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app))
-        .await
-        .unwrap()
-        > 0
-    {}
+    dispatch_all(&app).await;
     let stored: String = sqlx::query_scalar(
         "SELECT (SELECT string_agg(payload::text, ' ') FROM kernel.outbox) || \
          (SELECT string_agg(changes::text, ' ') FROM audit.records WHERE entity IN ('contact', 'deal', 'lead', 'stage'))",
@@ -2467,11 +2471,7 @@ async fn a_closing_reaches_finance_and_each_role_reaches_only_its_part(pool: PgP
         assert_eq!(status, loss, "{role}");
     }
 
-    while dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app))
-        .await
-        .unwrap()
-        > 0
-    {}
+    dispatch_all(&app).await;
     let commissions: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT status, count(*), sum(fee_cents)::bigint FROM finance.commissions \
          WHERE workspace_id = $1 GROUP BY status",

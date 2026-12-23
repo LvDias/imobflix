@@ -244,6 +244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/ownership-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwnershipReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/searches": {
         parameters: {
             query?: never;
@@ -286,6 +302,22 @@ export interface paths {
         get: operations["previewAnonymization"];
         put?: never;
         post: operations["anonymizeContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["assignContact"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -350,6 +382,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["mergeContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/ownership-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/restore-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreContactData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2456,6 +2520,12 @@ export interface components {
         AssetResponse: {
             data: components["schemas"]["AssetDto"];
         };
+        AssignContactBody: {
+            /** Format: uuid */
+            assignee_id: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description Ids of labels; the ones in neither list stay as they are */
         AssignLabelsBody: {
             add?: string[];
@@ -3157,7 +3227,7 @@ export interface components {
             name: string;
             whatsapp: string;
         };
-        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value */
+        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ */
         ContactOriginDto: {
             /** Format: uuid */
             assignee_id?: string | null;
@@ -3165,6 +3235,7 @@ export interface components {
             /** Format: uuid */
             owner_id?: string | null;
             ownership: components["schemas"]["OwnershipDto"];
+            repeated?: components["schemas"]["RepeatedContactDto"][] | null;
         };
         /** @enum {string} */
         ContactProfileDto: "buyer" | "seller" | "investor";
@@ -3185,6 +3256,15 @@ export interface components {
         };
         /** @enum {string} */
         ContactTypeDto: "person" | "company";
+        ContactVersionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ContactVersionResponse: {
+            data: components["schemas"]["ContactVersionDto"];
+        };
         ContactsDto: {
             email: string;
             phone: string;
@@ -3678,11 +3758,11 @@ export interface components {
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
-            assignee_id: string;
+            assignee_id?: string | null;
             /** Format: uuid */
             contact_id: string;
             /** Format: uuid */
@@ -3692,11 +3772,17 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
         };
-        /** @description assignee is null when who was in charge is no longer in the workspace */
+        FollowUpContactDto: {
+            access?: components["schemas"]["PartyAccessDto"] | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
-            contact: components["schemas"]["FollowUpPersonDto"];
+            contact: components["schemas"]["FollowUpContactDto"];
             deal?: components["schemas"]["DealLinkDto"] | null;
             /** Format: date */
             due_on: string;
@@ -4153,6 +4239,23 @@ export interface components {
         };
         /** @enum {string} */
         OwnershipDto: "broker" | "agency";
+        /** @description owner_id is the member who says they brought the contact. older_contact_id: a contact the agency already had, with the same CPF, CNPJ or WhatsApp */
+        OwnershipReviewDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_repeated: boolean;
+            name: string;
+            /** Format: uuid */
+            older_contact_id?: string | null;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: date-time */
+            registered_at: string;
+        };
+        OwnershipReviewListResponse: {
+            data: components["schemas"]["OwnershipReviewDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         PageMeta: {
             /** Format: int32 */
             page: number;
@@ -4605,6 +4708,16 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description owner_id is the member who brought the contact; null when it is of the agency. assignee_id is the member in charge */
+        RepeatedContactDto: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+        };
         ReplaceLeadFormKeyBody: {
             /** Format: int64 */
             version: number;
@@ -4643,6 +4756,11 @@ export interface components {
             password?: string;
             token?: string;
         };
+        RestoreContactDataBody: {
+            block: components["schemas"]["DataBlockDto"];
+            /** Format: int64 */
+            version: number;
+        };
         RevealBody: {
             /** @example document */
             field?: string;
@@ -4666,6 +4784,10 @@ export interface components {
         };
         RevealedDto: {
             value: string;
+        };
+        /** @description is_repeated is what the list showed. If it is no longer so, the contact comes back to the list */
+        ReviewOwnershipBody: {
+            is_repeated: boolean;
         };
         /** @enum {string} */
         RiskDto: "high" | "medium" | "low";
@@ -6403,6 +6525,56 @@ export interface operations {
             };
         };
     };
+    listOwnershipReviews: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first: contacts somebody says they brought, not reviewed yet or that became repeated after the review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipReviewListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     searchContacts: {
         parameters: {
             query?: never;
@@ -6750,6 +6922,77 @@ export interface operations {
             };
         };
     };
+    assignContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignContactBody"];
+            };
+        };
+        responses: {
+            /** @description Only in an agency. Who brought the contact does not change; the one before loses the access they had only by this */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactVersionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed meanwhile; refused: this person already attends another contact with the same document, so merge the two */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field assignee_id: not an active member */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listContactConsents: {
         parameters: {
             query?: {
@@ -6858,7 +7101,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description More than 10 exports in an hour */
+            /** @description More than 10 exports in an hour or, in an agency, 50 in a day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6999,6 +7242,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeContactsErrorBody"];
+                };
+            };
+        };
+    };
+    reviewOwnership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewOwnershipBody"];
+            };
+        };
+        responses: {
+            /** @description Reviewed; nothing else changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or a contact of the agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreContactData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreContactDataBody"];
+            };
+        };
+        responses: {
+            /** @description The block is again as who brought the contact had filled it. The value is not in the answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactVersionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write, or document or rg without customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed meanwhile; refused: no value of this person is kept for the block */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The value is no longer accepted, as a document that is in another contact */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

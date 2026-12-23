@@ -11,6 +11,8 @@ pub struct FollowUpRecord {
     pub follow_up: FollowUp,
     pub contact_name: String,
     pub property_title: Option<String>,
+    pub contact_members: Vec<Uuid>,
+    pub assignee_is_in_deal: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

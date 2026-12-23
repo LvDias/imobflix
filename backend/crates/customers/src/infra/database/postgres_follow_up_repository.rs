@@ -12,6 +12,7 @@ use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 use crate::application::scope::Scope;
+use crate::application::usecases::follow_up::assignee_without_access;
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
 const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
@@ -19,7 +20,11 @@ const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.as
      (SELECT c.name FROM customers.contacts c \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
      (SELECT d.property_title FROM customers.deals d \
-      WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title";
+      WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title, \
+     (SELECT array_remove(ARRAY[c.owner_member_id, c.assignee_member_id], NULL) FROM customers.contacts c \
+      WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_members, \
+     EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
+      AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal";
 
 pub struct PostgresFollowUpRepository {
     pool: PgPool,
@@ -44,6 +49,8 @@ struct FollowUpRow {
     completed_at: Option<OffsetDateTime>,
     contact_name: String,
     property_title: Option<String>,
+    contact_members: Vec<Uuid>,
+    assignee_is_in_deal: bool,
 }
 
 impl From<FollowUpRow> for FollowUpRecord {
@@ -60,6 +67,8 @@ impl From<FollowUpRow> for FollowUpRecord {
             follow_up: FollowUp::restore(row.id, row.workspace_id, row.completed_at, data),
             contact_name: row.contact_name,
             property_title: row.property_title,
+            contact_members: row.contact_members,
+            assignee_is_in_deal: row.assignee_is_in_deal,
         }
     }
 }
@@ -121,10 +130,7 @@ async fn require_seen_by(
     targets::hold(conn, assignee, contact_id, data.deal_id)
         .await
         .map_err(|error| match error {
-            UseCaseError::Validation { .. } => UseCaseError::validation(
-                "assignee_id",
-                "Essa pessoa não atende este cliente. Escolha outra.",
-            ),
+            UseCaseError::Validation { .. } => assignee_without_access(data.deal_id),
             error => error,
         })
 }
@@ -293,7 +299,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
              action = $6, due_on = $7, due_time = $8, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
-             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10",
+             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id = $11",
         )
         .bind(workspace_id)
         .bind(after.id())
@@ -305,6 +311,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(new.due_time)
         .bind(old.contact_id)
         .bind(old.deal_id)
+        .bind(old.assignee_id)
         .execute(&mut *tx)
         .await?;
         require_one(updated)?;

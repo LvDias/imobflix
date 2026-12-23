@@ -124,8 +124,7 @@ async fn labels_and_checklist_work_on_a_closed_deal_and_leave_no_text_in_the_aud
     let (_, record) = send("GET", &contact, json!({})).await;
     assert_eq!(record["data"]["labels"], json!([]));
 
-    let consumers = dispatcher::Consumers::new(&pool);
-    while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
+    dispatch_all(&pool).await;
     let records: Vec<(String, String)> = sqlx::query_as(
         "SELECT entity, action FROM audit.records \
          WHERE entity IN ('label', 'contact', 'deal', 'deal_checklist_item') ORDER BY entity, action",

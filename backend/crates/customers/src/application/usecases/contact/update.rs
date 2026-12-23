@@ -51,13 +51,20 @@ impl UpdateContactUseCase {
         self.contact_repository
             .update(actor.into(), before, &after, audit)
             .await?;
+        let origin = match record.origin {
+            Some(_) => {
+                let saved = self.contact_repository.find(actor.into(), after.id());
+                saved.await?.and_then(|saved| saved.origin)
+            }
+            None => None,
+        };
 
         Ok(UpdateContactResponse {
             data: ContactRecord {
                 contact: after,
                 labels: record.labels,
                 anonymized_on: None,
-                origin: record.origin,
+                origin,
             },
         })
     }

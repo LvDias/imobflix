@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     BirthdayContact, ContactMatch, ContactOrigin, ContactRecord, ContactSummary, LabelTag,
+    RepeatedContact,
 };
 use crate::application::usecases::contact::ContactChanges;
 use crate::application::usecases::contact::list_matches::ListContactMatchesRequest;
@@ -109,13 +110,37 @@ struct ContactDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value"
+    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ"
 )]
 struct ContactOriginDto {
     ownership: OwnershipDto,
     owner_id: Option<Uuid>,
     assignee_id: Option<Uuid>,
     changed_by_others: Vec<ChangedDataDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repeated: Option<Vec<RepeatedContactDto>>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "owner_id is the member who brought the contact; null when it is of the agency. assignee_id is the member in charge"
+)]
+struct RepeatedContactDto {
+    id: Uuid,
+    name: String,
+    owner_id: Option<Uuid>,
+    assignee_id: Option<Uuid>,
+}
+
+impl From<RepeatedContact> for RepeatedContactDto {
+    fn from(contact: RepeatedContact) -> Self {
+        Self {
+            id: contact.id,
+            name: contact.name,
+            owner_id: contact.owner_member_id,
+            assignee_id: contact.assignee_member_id,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -131,6 +156,9 @@ impl From<ContactOrigin> for ContactOriginDto {
             ownership: origin.ownership.into(),
             owner_id: origin.owner_member_id,
             assignee_id: origin.assignee_member_id,
+            repeated: origin
+                .repeated
+                .map(|contacts| contacts.into_iter().map(Into::into).collect()),
             changed_by_others: origin
                 .changed_by_others
                 .into_iter()

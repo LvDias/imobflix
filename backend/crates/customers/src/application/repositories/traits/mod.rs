@@ -7,6 +7,7 @@ mod follow_up_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
+mod ownership_repository;
 mod privacy_repository;
 mod site_lead_repository;
 mod stage_repository;
@@ -16,7 +17,7 @@ pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactOrigin, ContactRecord,
-    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
+    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard};
 pub use follow_up_repository::{
@@ -25,6 +26,7 @@ pub use follow_up_repository::{
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
+pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, SharedDeal,

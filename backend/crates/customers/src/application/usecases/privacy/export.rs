@@ -15,6 +15,12 @@ const EXPORTS_PER_PERSON: Limit = Limit {
     window: Duration::HOUR,
 };
 
+const AGENCY_EXPORTS_PER_PERSON: Limit = Limit {
+    scope: "customers.agency_exports_per_user",
+    max: 50,
+    window: Duration::DAY,
+};
+
 pub struct ExportContactRequest {
     pub id: Uuid,
 }
@@ -45,9 +51,11 @@ impl ExportContactUseCase {
         actor.require("customer:document")?;
 
         let person = actor.user_id().to_string();
-        self.limits
-            .reserve(&[(EXPORTS_PER_PERSON, &person)])
-            .await?;
+        let mut limits = vec![(EXPORTS_PER_PERSON, person.as_str())];
+        if actor.agency_member_id().is_some() {
+            limits.push((AGENCY_EXPORTS_PER_PERSON, &person));
+        }
+        self.limits.reserve(&limits).await?;
         let audit = contact_revealed(actor, request.id, "export")?;
         let data = self
             .privacy_repository
@@ -106,5 +114,26 @@ mod tests {
         assert_eq!(events.len(), EXPORTS_PER_PERSON.max);
         assert_eq!(events[0].payload["action"], "revealed");
         assert_eq!(events[0].payload["changes"], json!({ "field": "export" }));
+    }
+
+    #[tokio::test]
+    async fn only_an_agency_has_a_limit_per_day() {
+        let workspace_id = Uuid::now_v7();
+        let contact = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
+        let repository = Arc::new(InMemoryPrivacyRepository::default().with(&contact));
+        let limits = Arc::new(InMemoryLimits::default());
+        let use_case = ExportContactUseCase::new(repository, limits.clone());
+        let individual = actor(workspace_id, &["customer:manage", "customer:document"]);
+        let person = individual.user_id().to_string();
+        for _ in 1..AGENCY_EXPORTS_PER_PERSON.max {
+            let used = [(AGENCY_EXPORTS_PER_PERSON, person.as_str())];
+            limits.reserve(&used).await.unwrap();
+        }
+        let agency = individual.clone().in_agency(Uuid::now_v7());
+        for (who, expected) in [(&agency, None), (&agency, Some(429)), (&individual, None)] {
+            let request = ExportContactRequest { id: contact.id() };
+            let answer = use_case.handle(who, request).await;
+            assert_eq!(answer.err().map(|error| error.status().as_u16()), expected);
+        }
     }
 }

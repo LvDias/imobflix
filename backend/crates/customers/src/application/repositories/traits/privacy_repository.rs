@@ -19,7 +19,7 @@ pub struct ContactMerge<'a> {
     pub after: &'a Contact,
     pub removed: &'a Contact,
     pub author_id: Uuid,
-    pub events: &'a [OutboxEvent],
+    pub audit: &'a (dyn Fn(Option<Uuid>) -> Result<[OutboxEvent; 2], UseCaseError> + Send + Sync),
     pub deal_audit: DealAudit<'a>,
 }
 

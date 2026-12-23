@@ -139,7 +139,7 @@ async fn merge_contacts(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage and customer:document, or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 429, description = "More than 10 exports in an hour", body = ErrorBody),
+        (status = 429, description = "More than 10 exports in an hour or, in an agency, 50 in a day", body = ErrorBody),
     )
 )]
 async fn export_contact(

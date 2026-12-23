@@ -51,7 +51,7 @@ impl RemoveFollowUpUseCase {
         self.follow_up_repository.remove(follow_up, &event).await?;
 
         Ok(RemoveFollowUpResponse {
-            data: FollowUpView::new(record, &members),
+            data: FollowUpView::new(actor, record, &members),
         })
     }
 }

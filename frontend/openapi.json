@@ -1415,6 +1415,78 @@
         }
       }
     },
+    "/api/contacts/ownership-reviews": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listOwnershipReviews",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first: contacts somebody says they brought, not reviewed yet or that became repeated after the review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipReviewListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/searches": {
       "post": {
         "tags": [
@@ -1837,6 +1909,97 @@
         }
       }
     },
+    "/api/contacts/{id}/assignee": {
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "assignContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignContactBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Only in an agency. Who brought the contact does not change; the one before loses the access they had only by this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactVersionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: changed meanwhile; refused: this person already attends another contact with the same document, so merge the two",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field assignee_id: not an active member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/consents": {
       "get": {
         "tags": [
@@ -1987,7 +2150,7 @@
             }
           },
           "429": {
-            "description": "More than 10 exports in an hour",
+            "description": "More than 10 exports in an hour or, in an agency, 50 in a day",
             "content": {
               "application/json": {
                 "schema": {
@@ -2165,6 +2328,161 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MergeContactsErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/ownership-review": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "reviewOwnership",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewOwnershipBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Reviewed; nothing else changes"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or a contact of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/restore-data": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "restoreContactData",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreContactDataBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The block is again as who brought the contact had filled it. The value is not in the answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactVersionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write, or document or rg without customer:document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: changed meanwhile; refused: no value of this person is kept for the block",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The value is no longer accepted, as a document that is in another contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -15898,6 +16216,26 @@
           }
         }
       },
+      "AssignContactBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "assignee_id"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AssignLabelsBody": {
         "type": "object",
         "description": "Ids of labels; the ones in neither list stay as they are",
@@ -18558,7 +18896,7 @@
       },
       "ContactOriginDto": {
         "type": "object",
-        "description": "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value",
+        "description": "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ",
         "required": [
           "ownership",
           "changed_by_others"
@@ -18586,6 +18924,15 @@
           },
           "ownership": {
             "$ref": "#/components/schemas/OwnershipDto"
+          },
+          "repeated": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RepeatedContactDto"
+            }
           }
         }
       },
@@ -18663,6 +19010,34 @@
           "person",
           "company"
         ]
+      },
+      "ContactVersionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ContactVersionResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ContactVersionDto"
+          }
+        }
       },
       "ContactsDto": {
         "type": "object",
@@ -20689,11 +21064,10 @@
       },
       "FollowUpBody": {
         "type": "object",
-        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member, and the contact takes part in the deal",
+        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal",
         "required": [
           "action",
           "due_on",
-          "assignee_id",
           "contact_id"
         ],
         "properties": {
@@ -20702,7 +21076,10 @@
             "maxLength": 200
           },
           "assignee_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "contact_id": {
@@ -20729,9 +21106,35 @@
           }
         }
       },
+      "FollowUpContactDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartyAccessDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "FollowUpDto": {
         "type": "object",
-        "description": "assignee is null when who was in charge is no longer in the workspace",
+        "description": "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal",
         "required": [
           "id",
           "action",
@@ -20753,7 +21156,7 @@
             ]
           },
           "contact": {
-            "$ref": "#/components/schemas/FollowUpPersonDto"
+            "$ref": "#/components/schemas/FollowUpContactDto"
           },
           "deal": {
             "oneOf": [
@@ -22329,6 +22732,62 @@
           "broker",
           "agency"
         ]
+      },
+      "OwnershipReviewDto": {
+        "type": "object",
+        "description": "owner_id is the member who says they brought the contact. older_contact_id: a contact the agency already had, with the same CPF, CNPJ or WhatsApp",
+        "required": [
+          "contact_id",
+          "name",
+          "owner_id",
+          "registered_at",
+          "is_repeated"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_repeated": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "older_contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OwnershipReviewListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnershipReviewDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
       },
       "PageMeta": {
         "type": "object",
@@ -24098,6 +24557,37 @@
           }
         }
       },
+      "RepeatedContactDto": {
+        "type": "object",
+        "description": "owner_id is the member who brought the contact; null when it is of the agency. assignee_id is the member in charge",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "ReplaceLeadFormKeyBody": {
         "type": "object",
         "required": [
@@ -24226,6 +24716,22 @@
           }
         }
       },
+      "RestoreContactDataBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "block"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/DataBlockDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "RevealBody": {
         "type": "object",
         "properties": {
@@ -24305,6 +24811,18 @@
         "properties": {
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "ReviewOwnershipBody": {
+        "type": "object",
+        "description": "is_repeated is what the list showed. If it is no longer so, the contact comes back to the list",
+        "required": [
+          "is_repeated"
+        ],
+        "properties": {
+          "is_repeated": {
+            "type": "boolean"
           }
         }
       },

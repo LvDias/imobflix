@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::stored;
-use crate::application::repositories::traits::{ContactOrigin, KeptValue};
+use crate::application::repositories::traits::{ContactOrigin, KeptValue, RepeatedContact};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, DataBlock};
 use crate::enterprise::value_objects::Ownership;
@@ -13,8 +13,7 @@ use crate::enterprise::value_objects::Ownership;
 const EMPTIED: &str =
     "Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.";
 const DISCARDED: &str = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
-const OTHER_OWNER: &str =
-    "Estes cadastros têm origens diferentes. Mude quem trouxe o cliente antes de unir.";
+const OTHER_OWNER: &str = "Só dá para unir cadastros trazidos pela mesma pessoa, ou os dois da imobiliária. Mantenha os dois.";
 
 fn context(contact_id: Uuid, block: DataBlock) -> String {
     format!("customers.kept_value:{contact_id}:{}", block.as_str())
@@ -53,7 +52,7 @@ async fn owner_of(
     .await?)
 }
 
-async fn record(
+pub async fn record(
     conn: &mut PgConnection,
     contact: &Contact,
     block: DataBlock,
@@ -288,6 +287,28 @@ pub async fn list_kept(
         .collect()
 }
 
+pub async fn find_kept(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    contact: &Contact,
+    block: DataBlock,
+    member_id: Uuid,
+) -> Result<Option<Value>, UseCaseError> {
+    let value: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT kept_value FROM customers.contact_data_facts WHERE workspace_id = $1 \
+         AND contact_id = $2 AND block = $3 AND member_id = $4 AND kept_value IS NOT NULL",
+    )
+    .bind(contact.workspace_id())
+    .bind(contact.id())
+    .bind(block.as_str())
+    .bind(member_id)
+    .fetch_optional(conn)
+    .await?;
+    value
+        .map(|value| decrypted(encryption, contact.id(), block, &value))
+        .transpose()
+}
+
 pub async fn erase_kept_before(
     conn: &mut PgConnection,
     limit: OffsetDateTime,
@@ -329,9 +350,36 @@ pub async fn origin_of(
     .bind(scope.workspace_id())
     .bind(contact_id)
     .bind(member_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
+    let repeated = if scope.only_member().is_none() {
+        let rows: Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT other.id, other.name, other.owner_member_id, other.assignee_member_id FROM customers.contacts own \
+             JOIN customers.contacts other ON other.workspace_id = own.workspace_id \
+             AND other.document = own.document AND other.id <> own.id \
+             WHERE own.workspace_id = $1 AND own.id = $2 AND other.deleted_at IS NULL \
+             AND other.transferred_at IS NULL ORDER BY other.created_at, other.id LIMIT 20",
+        )
+        .bind(scope.workspace_id())
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?;
+        let repeated = rows
+            .into_iter()
+            .map(
+                |(id, name, owner_member_id, assignee_member_id)| RepeatedContact {
+                    assignee_member_id,
+                    id,
+                    name,
+                    owner_member_id,
+                },
+            );
+        Some(repeated.collect())
+    } else {
+        None
+    };
     Ok(Some(ContactOrigin {
+        repeated,
         ownership: stored("contacts.ownership", Ownership::parse(&ownership))?,
         owner_member_id,
         assignee_member_id,

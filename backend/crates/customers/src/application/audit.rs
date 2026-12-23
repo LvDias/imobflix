@@ -30,14 +30,42 @@ pub fn contact_revealed(
         .into_event(actor.workspace_id())
 }
 
+pub fn contact_assigned(
+    actor: &Actor,
+    contact_id: Uuid,
+    before: Option<Uuid>,
+    after: Option<Uuid>,
+) -> Result<OutboxEvent, UseCaseError> {
+    let [before, after] = [before, after].map(|member| member.map(|id| id.to_string()));
+    let changes = AuditChanges::new()
+        .value("previous_assignee_member_id", before)
+        .value("assignee_member_id", after);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn ownership_reviewed(
+    actor: &Actor,
+    contact_id: Uuid,
+    as_repeated: bool,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("ownership_reviewed_as_repeated", as_repeated);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 pub fn contact_merged(
     actor: &Actor,
     before: &Contact,
     after: &Contact,
     removed: &Contact,
+    new_assignee: Option<Uuid>,
 ) -> Result<[OutboxEvent; 2], UseCaseError> {
-    let kept =
+    let mut kept =
         contact_changes(Some(before), after).value("merged_contact_id", removed.id().to_string());
+    if let Some(member_id) = new_assignee {
+        kept = kept.value("assignee_member_id", member_id.to_string());
+    }
     let gone = AuditChanges::new().value("merged_into_id", after.id().to_string());
     let event = |action, id, changes| {
         AuditEntry::new(actor, action, "contact", id, changes).into_event(actor.workspace_id())
