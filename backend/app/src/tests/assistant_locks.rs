@@ -467,13 +467,18 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
         .only_the_owner("DELETE /books/{book_id}", &other, json!({}))
         .await;
 
+    let book = json!({ "action_id": new_id(), "name": "Filial", "kind": "business" });
+    let branch = scene.only_the_owner("POST /books", "/books", book).await;
     let (company, personal) = (id(&company).to_string(), id(&personal).to_string());
     scene.personal_book = Some(personal.clone());
     let of_company = format!("/books/{company}");
     let of_personal = format!("/books/{personal}");
+    let branch = id(&branch).to_string();
+    let of_branch = format!("/books/{branch}");
     let catalogs = [
         scene.get(&format!("{of_company}/catalog")).await,
         scene.get(&format!("{of_personal}/catalog")).await,
+        scene.get(&format!("{of_branch}/catalog")).await,
     ];
     let category = |book: usize, group: &str| {
         let categories = catalogs[book]["categories"].as_array().unwrap().iter();
@@ -710,10 +715,12 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
         .await;
-    let uri = format!("{of_personal}/reserve");
-    scene
-        .only_the_owner("PUT /books/{book_id}/reserve", &uri, json!({ "months": 6 }))
-        .await;
+    for book in [&of_company, &of_personal] {
+        let uri = format!("{book}/reserve");
+        scene
+            .only_the_owner("PUT /books/{book_id}/reserve", &uri, json!({ "months": 6 }))
+            .await;
+    }
 
     let ofx = "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20260110<TRNAMT>1500.00<FITID>A1<MEMO>Pix</STMTTRN></OFX>";
     let uri = format!(
@@ -803,73 +810,74 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
         .await;
 
     let side = |book: &str, category: Value| json!({ "book": book, "category": category });
-    let transfer = json!({
-        "action_id": new_id(), "date": "2026-01-10", "amount": 5_000, "status": "settled",
-        "description": "Retirada", "sender": side(&company, category(0, "withdrawal")),
-        "receiver": side(&personal, category(1, "income")),
-    });
-    let made = scene
-        .only_the_owner("POST /transfers", "/transfers", transfer)
-        .await;
-    let uri = format!("/transfers/{}", id(&made));
-    let kept = |side: &Value| {
-        let entry = &side["entry"];
-        json!({
-            "description": entry["description"], "category": entry["category"]["id"],
-            "subcategory": null, "account": null, "note": null,
-        })
-    };
-    let same = json!({
-        "version": made["version"], "date": "2026-01-10", "amount": 5_000, "status": "settled",
-        "sender": kept(&made["sender"]), "receiver": kept(&made["receiver"]), "expense": null,
-    });
-    let made = scene
-        .only_the_owner("PUT /transfers/{id}", &uri, same.clone())
-        .await;
-    let change = with(
-        &same,
-        json!({ "version": made["version"], "amount": 6_000 }),
-    );
-    let made = scene
-        .only_the_owner("PUT /transfers/{id}", &uri, change)
-        .await;
-    let uri = format!("{uri}?version={}", made["version"].as_str().unwrap());
-    scene
-        .only_the_owner("DELETE /transfers/{id}", &uri, json!({}))
-        .await;
-
-    let mut alone = Vec::new();
-    for (book, uri, group) in [
-        (0, &of_company, "withdrawal"),
-        (1, &of_personal, "income"),
-        (0, &of_company, "withdrawal"),
-    ] {
-        let body =
-            json!({ "action_id": new_id(), "category": category(book, group), "account": null });
-        let uri = format!("{uri}/entries");
+    for (place, other, of_other) in [(2, &branch, &of_branch), (1, &personal, &of_personal)] {
+        let transfer = json!({
+            "action_id": new_id(), "date": "2026-01-10", "amount": 5_000, "status": "settled",
+            "description": "Retirada", "sender": side(&company, category(0, "withdrawal")),
+            "receiver": side(other, category(place, "income")),
+        });
         let made = scene
-            .only_the_owner(register, &uri, with(&entry, body))
+            .only_the_owner("POST /transfers", "/transfers", transfer)
             .await;
-        let book = [&company, &personal][book];
-        alone.push(json!({ "book": book, "id": made[0]["id"], "version": made[0]["version"] }));
+        let uri = format!("/transfers/{}", id(&made));
+        let kept = |side: &Value| {
+            let entry = &side["entry"];
+            json!({
+                "description": entry["description"], "category": entry["category"]["id"],
+                "subcategory": null, "account": null, "note": null,
+            })
+        };
+        let same = json!({
+            "version": made["version"], "date": "2026-01-10", "amount": 5_000, "status": "settled",
+            "sender": kept(&made["sender"]), "receiver": kept(&made["receiver"]), "expense": null,
+        });
+        let made = scene
+            .only_the_owner("PUT /transfers/{id}", &uri, same.clone())
+            .await;
+        let change = with(
+            &same,
+            json!({ "version": made["version"], "amount": 6_000 }),
+        );
+        let made = scene
+            .only_the_owner("PUT /transfers/{id}", &uri, change)
+            .await;
+        let uri = format!("{uri}?version={}", made["version"].as_str().unwrap());
+        scene
+            .only_the_owner("DELETE /transfers/{id}", &uri, json!({}))
+            .await;
+
+        let mut alone = Vec::new();
+        for (book, uri, group) in [
+            (0, &of_company, "withdrawal"),
+            (place, of_other, "income"),
+            (0, &of_company, "withdrawal"),
+        ] {
+            let body = json!({ "action_id": new_id(), "category": category(book, group), "account": null });
+            let uri = format!("{uri}/entries");
+            let made = scene
+                .only_the_owner(register, &uri, with(&entry, body))
+                .await;
+            let book = if book == 0 { &company } else { other };
+            alone.push(json!({ "book": book, "id": made[0]["id"], "version": made[0]["version"] }));
+        }
+        let pair = json!({ "entry": alone[0], "counterpart": alone[1] });
+        let made = scene.only_the_owner("POST /pairs", "/pairs", pair).await;
+        let uri = format!(
+            "/transfers/{}/pair?version={}",
+            id(&made),
+            made["version"].as_str().unwrap()
+        );
+        scene
+            .only_the_owner("DELETE /transfers/{id}/pair", &uri, json!({}))
+            .await;
+        let missing = json!({
+            "action_id": new_id(), "description": "Outro lado", "entry": alone[2],
+            "side": side(other, category(place, "income")),
+        });
+        scene
+            .only_the_owner("POST /missing-sides", "/missing-sides", missing)
+            .await;
     }
-    let pair = json!({ "entry": alone[0], "counterpart": alone[1] });
-    let made = scene.only_the_owner("POST /pairs", "/pairs", pair).await;
-    let uri = format!(
-        "/transfers/{}/pair?version={}",
-        id(&made),
-        made["version"].as_str().unwrap()
-    );
-    scene
-        .only_the_owner("DELETE /transfers/{id}/pair", &uri, json!({}))
-        .await;
-    let missing = json!({
-        "action_id": new_id(), "description": "Outro lado", "entry": alone[2],
-        "side": side(&personal, category(1, "income")),
-    });
-    scene
-        .only_the_owner("POST /missing-sides", "/missing-sides", missing)
-        .await;
     let expense = json!({
         "action_id": new_id(), "book": company, "date": "2026-01-10", "amount": 700,
         "status": "settled", "description": "Papelaria",
@@ -877,9 +885,13 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
         "receiver": { "category": category(0, "contribution") },
     });
     let uri = "/personal-money-expenses";
-    scene
-        .only_the_owner(&format!("POST {uri}"), uri, expense)
-        .await;
+    let route = format!("POST {uri}");
+    let paid = side(&personal, category(1, "expense"));
+    let paid = json!({ "action_id": new_id(), "sender": paid });
+    let paid = with(&expense, paid);
+    for expense in [expense, paid] {
+        scene.only_the_owner(&route, uri, expense).await;
+    }
 
     let writes: BTreeSet<String> = operations()
         .into_iter()

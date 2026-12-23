@@ -45,5 +45,5 @@ pub async fn call(
         .await
         .map_err(|error| internal(error.to_string()))?;
     let body = serde_json::from_slice(&body).map_err(|error| internal(error.to_string()))?;
-    Ok(tool.answer(&body))
+    Ok(tool.answer(input, &body))
 }

@@ -186,8 +186,12 @@ impl Tool {
         Ok(ToolRequest { path, query })
     }
 
-    pub fn answer(&self, body: &Value) -> Value {
-        without_numbers((self.cut)(body))
+    pub fn answer(&self, input: &Value, body: &Value) -> Value {
+        let mut answer = without_numbers((self.cut)(body));
+        if let (Some(link), Some(place)) = (answer["link"].as_str(), book_and_period(input)) {
+            answer["link"] = json!(format!("{link}?{place}"));
+        }
+        answer
     }
 }
 
@@ -203,6 +207,16 @@ impl ToolRequest {
             false => format!("{}?{}", self.path, query.join("&")),
         }
     }
+}
+
+fn book_and_period(input: &Value) -> Option<String> {
+    let book = Uuid::parse_str(input["book_id"].as_str()?).ok()?;
+    let period = match (input["year"].as_u64(), input["month"].as_u64()) {
+        (Some(year), Some(month)) => format!("&ano={year}&mes={month}"),
+        (Some(year), None) => format!("&ano={year}&mes=todos"),
+        (None, _) => String::new(),
+    };
+    Some(format!("livro={book}{period}"))
 }
 
 fn encoded(value: &str) -> String {

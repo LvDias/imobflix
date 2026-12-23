@@ -37,7 +37,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_entries",
-            "Lançamentos de um livro, com o total do filtro inteiro. Valores em centavos de real, sempre positivos: group diz se entrou ou saiu.",
+            "Lançamentos de um livro. total conta todos os do filtro, inclusive cancelados; totals soma só realizados e pendentes. Para filtrar por mês, informe também o ano. Valores em centavos de real, sempre positivos: group diz se entrou ou saiu.",
             "/api/finance/books/{book_id}/entries",
             LIST,
             &[
@@ -59,7 +59,7 @@ pub fn tools() -> Vec<Tool> {
                 Field::Choice(
                     "status",
                     &["settled", "pending", "cancelled", "counted"],
-                    "settled: realizados; pending: pendentes; counted: os dois.",
+                    "settled: realizados; pending: pendentes; counted: os dois; cancelled: cancelados, que não entram em nenhuma soma.",
                 ),
                 Field::Id(
                     "category",
@@ -98,7 +98,13 @@ pub fn tools() -> Vec<Tool> {
 }
 
 fn books(body: &Value) -> Value {
-    json!({ "books": rows(body, |book| pick(book, &["id", "name"])), "link": "/financeiro" })
+    let books = rows(body, |book| {
+        let mut cut = pick(book, &["id", "name"]);
+        let id = book["id"].as_str().unwrap_or_default();
+        cut.insert("link".into(), json!(format!("/financeiro?livro={id}")));
+        cut
+    });
+    json!({ "books": books })
 }
 
 fn opening_balance(balance: &Value) -> Value {
@@ -207,4 +213,74 @@ fn monthly_totals(body: &Value) -> Value {
         "opening_balance": opening_balance(&body["data"]["opening_balance"]),
         "link": "/financeiro/fluxo-de-caixa",
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOOK_ID: &str = "019b0000-0000-7000-8000-000000000001";
+
+    fn tool(name: &str) -> Tool {
+        tools().into_iter().find(|tool| tool.name == name).unwrap()
+    }
+
+    #[test]
+    fn the_link_opens_the_same_book_and_period() {
+        for (name, period, link) in [
+            (
+                "read_period_summary",
+                json!({ "year": 2026, "month": 1 }),
+                "/financeiro?livro=ID&ano=2026&mes=1",
+            ),
+            (
+                "list_entries",
+                json!({ "year": 2026 }),
+                "/financeiro/lancamentos?livro=ID&ano=2026&mes=todos",
+            ),
+            (
+                "list_entries",
+                json!({}),
+                "/financeiro/lancamentos?livro=ID",
+            ),
+            (
+                "read_budgets",
+                json!({ "year": 2026, "month": 12 }),
+                "/financeiro/metas?livro=ID&ano=2026&mes=12",
+            ),
+            (
+                "read_monthly_totals",
+                json!({ "year": 2026 }),
+                "/financeiro/fluxo-de-caixa?livro=ID&ano=2026&mes=todos",
+            ),
+        ] {
+            let mut input = period;
+            input["book_id"] = json!(BOOK_ID);
+            let answer = tool(name).answer(&input, &json!({}));
+            assert_eq!(answer["link"], json!(link.replace("ID", BOOK_ID)), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_period_that_is_missing_or_out_of_range_is_refused() {
+        let summary = tool("read_period_summary");
+        let request = |year: Value, month: Value| {
+            summary
+                .request(&json!({ "book_id": BOOK_ID, "year": year, "month": month }))
+                .is_ok()
+        };
+        assert!(request(json!(2026), json!(12)));
+        for (year, month) in [
+            (Value::Null, json!(1)),
+            (json!(2026), Value::Null),
+            (json!(1899), json!(1)),
+            (json!(2200), json!(1)),
+            (json!(2026), json!(0)),
+            (json!(2026), json!(13)),
+            (json!("2026"), json!(1)),
+        ] {
+            assert!(!request(year.clone(), month.clone()), "{year} {month}");
+        }
+        assert!(tool("list_entries").request(&json!({})).is_err());
+    }
 }
