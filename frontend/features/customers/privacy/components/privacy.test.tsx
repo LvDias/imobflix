@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { useComparison, type Contact } from "../api/use-privacy";
@@ -189,6 +189,53 @@ describe("merging", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, "Cadastros unidos."));
     expect(sent).toEqual([[beatriz.id, { version: 7, other_id: bia.id, other_version: 3 }]]);
+  });
+
+  describe("when the person in charge of the discarded one changes", () => {
+    const inCharge = (assignee_id: string | null, owner_id: string | null = null) => ({
+      origin: { ownership: owner_id ? ("broker" as const) : ("agency" as const), owner_id, assignee_id, changed_by_others: [] },
+    });
+    const caio = member("caio", "Caio Teste");
+    const notice = /deixa(r)? de ver este cliente/;
+    const compare = async (kept: Partial<Contact>, discarded: Partial<Contact>) => {
+      people = { [bia.id]: { ...bia, ...kept }, [beatriz.id]: { ...beatriz, ...discarded } };
+      open();
+      await toResult();
+    };
+
+    it("says who stops seeing the customer, before and in the confirmation", async () => {
+      serveMembers([caio, member("davi", "Davi Teste")]);
+      await compare(inCharge("davi"), inCharge("caio"));
+      const text = "Caio Teste, responsável pelo cadastro descartado, deixa de ver este cliente.";
+      const result = screen.getByRole("region", { name: "Resultado" });
+      await waitFor(() => expect(result).toHaveTextContent(text));
+      await userEvent.click(screen.getByRole("radio", { name: /Beatriz/ }));
+      expect(result).toHaveTextContent("Davi Teste, responsável pelo cadastro descartado");
+      await userEvent.click(screen.getByRole("radio", { name: /Bia/ }));
+      await press("Unir cadastros");
+      expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(new RegExp(text));
+    });
+
+    it("warns without the name while the members are not known", async () => {
+      server.use(http.get("*/api/members", () => refuse(500)));
+      await compare(inCharge("davi"), inCharge("caio"));
+      expect(screen.getByRole("region", { name: "Resultado" })).toHaveTextContent(
+        "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.",
+      );
+    });
+
+    it.each([
+      ["an individual account", {}, {}, caio],
+      ["the one that stays has nobody and inherits", inCharge(null), inCharge("caio"), caio],
+      ["it is the same person", inCharge("caio"), inCharge("caio"), caio],
+      ["they brought the customer", inCharge("davi", "caio"), inCharge("caio", "caio"), caio],
+      ["they see everything as admin", inCharge("davi"), inCharge("caio"), { ...caio, role: "admin" as const }],
+      ["they see everything as owner", inCharge("davi"), inCharge("caio"), { ...caio, role: "owner" as const }],
+    ])("says nothing when nobody loses access: %s", async (_, kept, discarded, person) => {
+      serveMembers([person, member("davi", "Davi Teste")]);
+      await compare(kept, discarded);
+      await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
+    });
   });
 
   it("tells the two apart when the name and the WhatsApp are the same", async () => {
