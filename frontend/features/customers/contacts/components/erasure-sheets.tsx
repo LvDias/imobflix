@@ -130,7 +130,9 @@ function ContestForm({ request, onDone }: FormProps) {
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">
           Pedido: apagar {erasedItem(request)}
-          {request.contact_name && ` de ${request.contact_name}`}.
+          {request.contact_name &&
+            `${request.block || request.document_id ? " de" : ","} ${request.contact_name}`}
+          .
         </p>
         <p>Não dá para retirar nem mudar a contestação.</p>
         <div id={effectId} role="status" tabIndex={-1}>
