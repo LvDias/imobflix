@@ -441,6 +441,18 @@ describe("exporting", () => {
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, window.location.href])).not.toContain("529.982");
   });
 
+  it.each([
+    [1, "1 arquivo de negócio removido não pode ser aberto aqui. Fale com o suporte."],
+    [3, "3 arquivos de negócios removidos não podem ser abertos aqui. Fale com o suporte."],
+  ])("says that %i files of removed deals cannot be opened", async (files_of_removed_deals, text) => {
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals } })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const notice = await screen.findByText(text);
+    expect(notice.closest("[tabindex]")).toHaveFocus();
+  });
+
   it("has its own text for the limit of the hour", async () => {
     server.use(
       http.post("*/api/contacts/:id/exports", () => refuse(429, { code: "rate_limited" }, { "Retry-After": "600" })),
@@ -513,7 +525,9 @@ describe("anonymizing", () => {
     expect(removed).toHaveTextContent("Casa Exemplo");
     expect(within(removed).queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByText(/já saiu não aparecem aqui/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Apaga de vez/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /Apaga de vez.*Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro\./,
+    );
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));

@@ -1,13 +1,13 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    PrivacyRepository, SharedDeal,
+    PrivacyRepository, RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -85,7 +85,30 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             activities: Vec::new(),
             follow_ups: Vec::new(),
             documents: Vec::new(),
+            files_of_removed_deals: 0,
         })
+    }
+
+    async fn list_removed(
+        &self,
+        scope: Scope,
+        text: Option<&str>,
+        _page: PageRequest,
+    ) -> Result<(Vec<RemovedContact>, u64), UseCaseError> {
+        let removed: Vec<RemovedContact> = self
+            .contacts()
+            .into_iter()
+            .filter(|contact| contact.workspace_id() == scope.workspace_id())
+            .filter(|contact| text.is_none_or(|text| contact.data().name.contains(text)))
+            .map(|contact| RemovedContact {
+                id: contact.id(),
+                name: contact.data().name.clone(),
+                whatsapp_last_digits: None,
+                removed_at: OffsetDateTime::UNIX_EPOCH,
+            })
+            .collect();
+        let total = removed.len() as u64;
+        Ok((removed, total))
     }
 
     async fn list_shared_deals(

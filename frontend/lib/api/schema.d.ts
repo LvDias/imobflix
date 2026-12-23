@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRemovedContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/searches": {
         parameters: {
             query?: never;
@@ -3281,6 +3297,8 @@ export interface components {
             contact: components["schemas"]["ExportedContactDto"];
             deals: components["schemas"]["ExportedDto_ExportedDealDto"][];
             files: components["schemas"]["ExportedDto_ContactDocumentDto"][];
+            /** @description How many of files are still stored with a removed deal: they cannot be opened. */
+            files_of_removed_deals: number;
             follow_ups: components["schemas"]["ExportedDto_ExportedFollowUpDto"][];
             kept_values?: components["schemas"]["KeptValueDto"][];
             labels: components["schemas"]["ExportedDto_LabelTagDto"][];
@@ -4787,6 +4805,19 @@ export interface components {
         };
         RegisteredStatementResponse: {
             data: components["schemas"]["RegisteredStatementDto"];
+        };
+        RemovedContactDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            removed_at: string;
+            /** @description The last 4 digits, to tell two people with the same name apart. */
+            whatsapp_last_digits?: string | null;
+        };
+        RemovedContactListResponse: {
+            data: components["schemas"]["RemovedContactDto"][];
+            meta: components["schemas"]["PageMeta"];
         };
         ReopenDealBody: {
             reason: string;
@@ -6866,6 +6897,58 @@ export interface operations {
             };
         };
     };
+    listRemovedContacts: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                /** @description Name or WhatsApp, whole or in part. */
+                text?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed from the list, with the data still stored; the last removed first. Without the anonymized and the merged ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedContactListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field text, page or per_page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     searchContacts: {
         parameters: {
             query?: never;
@@ -7159,7 +7242,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Erased for good. getContact then answers only the name Pessoa removida and anonymized_on */
+            /** @description Erased for good, also when it was already removed from the list. getContact then answers only the name Pessoa removida and anonymized_on */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -7356,7 +7439,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Everything kept about this person, with unmasked documents. Writes an audit record */
+            /** @description Everything kept about this person, also when removed from the list, with unmasked documents. Writes an audit record */
             200: {
                 headers: {
                     [name: string]: unknown;

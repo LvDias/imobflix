@@ -1,13 +1,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use shared_kernel::PageMeta;
 use time::{Date, OffsetDateTime};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, KeptValue,
     SharedDeal,
 };
+use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::enterprise::entities::{Contact, DealEnding};
 use crate::infra::http::activity::dto::DealLinkDto;
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto};
@@ -372,6 +374,8 @@ pub struct ContactExportDto {
     activities: Vec<ExportedDto<ExportedActivityDto>>,
     follow_ups: Vec<ExportedDto<ExportedFollowUpDto>>,
     files: Vec<ExportedDto<ContactDocumentDto>>,
+    /// How many of files are still stored with a removed deal: they cannot be opened.
+    files_of_removed_deals: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     kept_values: Vec<KeptValueDto>,
@@ -415,8 +419,54 @@ impl From<ContactExport> for ContactExportResponse {
                 activities: exported(export.activities, Into::into),
                 follow_ups: exported(export.follow_ups, Into::into),
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
+                files_of_removed_deals: export.files_of_removed_deals,
                 files: exported(export.documents, |document| (&document).into()),
             },
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListRemovedContactsQuery {
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+    /// Name or WhatsApp, whole or in part.
+    #[param(max_length = 200)]
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RemovedContactDto {
+    id: Uuid,
+    name: String,
+    /// The last 4 digits, to tell two people with the same name apart.
+    whatsapp_last_digits: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    removed_at: OffsetDateTime,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RemovedContactListResponse {
+    data: Vec<RemovedContactDto>,
+    meta: PageMeta,
+}
+
+impl From<ListRemovedContactsResponse> for RemovedContactListResponse {
+    fn from(listed: ListRemovedContactsResponse) -> Self {
+        let data = listed
+            .data
+            .into_iter()
+            .map(|contact| RemovedContactDto {
+                id: contact.id,
+                name: contact.name,
+                whatsapp_last_digits: contact.whatsapp_last_digits,
+                removed_at: contact.removed_at,
+            })
+            .collect();
+        Self {
+            data,
+            meta: listed.meta,
         }
     }
 }

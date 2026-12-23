@@ -109,7 +109,7 @@ Taken by the developer of the task; all reversible.
 6. **The export includes what was removed and is still in the database,** marked `is_removed`: it is a copy of what exists.
 7. **Activities have a version,** sent back on every edit, so a form opened before the erasure cannot write the text back.
 8. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name. The contact keeps its id, so the masked values can still be linked to the record. [confirmar]
-9. **LGPD pending, for Luan:** a contact removed with "Remover" (criterion 11) keeps its data in the database and is out of C8. Consequence: **whoever was removed before cannot be anonymized through the screen.**
+9. **A contact removed with "Remover" (criterion 11) keeps its data in the database** until an owner or admin anonymizes it, and the text of "Remover" says so. They find it in a list of removed customers, and export or anonymize it with the same rules. Nothing is erased by itself or by date, and nothing brings the record back. Approved by the Maestro on 2026-12-23; until then, whoever was removed could not be anonymized.
 
 Taken by the developer of the task; all reversible, except for what was already merged or erased:
 

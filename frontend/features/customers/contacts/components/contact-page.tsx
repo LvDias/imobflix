@@ -18,7 +18,7 @@ import { ActivitySheet } from "@/features/customers/shared/components/activity-s
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
-import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
@@ -189,6 +189,7 @@ function Privacy({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [failure, setFailure] = useState<Error>();
   const { remove } = useContactWrites();
+  const canManage = useCanManagePrivacy();
 
   async function confirmRemoval() {
     setFailure(undefined);
@@ -223,7 +224,11 @@ function Privacy({
           </Button>
         }
         title={`Remover ${contact.name}?`}
-        description="O cadastro sai das listas."
+        description={`O cadastro sai das listas, mas os dados continuam guardados. ${
+          canManage
+            ? "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos."
+            : "Só o titular e os administradores podem apagar de vez."
+        }`}
         confirmLabel="Remover"
         onConfirm={() => void confirmRemoval()}
         headingRef={headingRef}

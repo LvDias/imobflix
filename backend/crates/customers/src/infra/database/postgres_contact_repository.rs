@@ -114,7 +114,7 @@ fn birthdays() -> String {
     )
 }
 
-fn phone_digits(text: &str) -> Option<String> {
+pub(super) fn phone_digits(text: &str) -> Option<String> {
     let phone = text
         .chars()
         .all(|c| c.is_ascii_digit() || matches!(c, '+' | ' ' | '-' | '.' | '(' | ')'));

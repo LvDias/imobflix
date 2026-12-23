@@ -1665,6 +1665,88 @@
         }
       }
     },
+    "/api/contacts/removed": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listRemovedContacts",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Name or WhatsApp, whole or in part.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed from the list, with the data still stored; the last removed first. Without the anonymized and the merged ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedContactListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:manage or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field text, page or per_page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/searches": {
       "post": {
         "tags": [
@@ -2032,7 +2114,7 @@
         },
         "responses": {
           "204": {
-            "description": "Erased for good. getContact then answers only the name Pessoa removida and anonymized_on"
+            "description": "Erased for good, also when it was already removed from the list. getContact then answers only the name Pessoa removida and anonymized_on"
           },
           "401": {
             "description": "Not logged in",
@@ -2288,7 +2370,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Everything kept about this person, with unmasked documents. Writes an audit record",
+            "description": "Everything kept about this person, also when removed from the list, with unmasked documents. Writes an audit record",
             "content": {
               "application/json": {
                 "schema": {
@@ -19150,7 +19232,8 @@
           "deals",
           "activities",
           "follow_ups",
-          "files"
+          "files",
+          "files_of_removed_deals"
         ],
         "properties": {
           "activities": {
@@ -19179,6 +19262,11 @@
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ContactDocumentDto"
             }
+          },
+          "files_of_removed_deals": {
+            "type": "integer",
+            "description": "How many of files are still stored with a removed deal: they cannot be opened.",
+            "minimum": 0
           },
           "follow_ups": {
             "type": "array",
@@ -24966,6 +25054,52 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RegisteredStatementDto"
+          }
+        }
+      },
+      "RemovedContactDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "removed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "removed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "whatsapp_last_digits": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last 4 digits, to tell two people with the same name apart."
+          }
+        }
+      },
+      "RemovedContactListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedContactDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
           }
         }
       },

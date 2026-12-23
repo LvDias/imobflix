@@ -81,6 +81,18 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
       route.fulfill({ status, headers, json: { error: { code: "error", field: null, message: "Erro", ...error } } });
     if (path === "me" || path.startsWith("finance")) return route.fallback();
     if (path === "contacts") return list([...people.values()].filter(({ anonymized_on }) => !anonymized_on));
+    if (path === "contacts/removed") {
+      return list(
+        [bia, { ...other, name: longName, whatsapp: "" }]
+          .filter(({ id }) => !people.get(id)?.anonymized_on)
+          .map(({ id, name, whatsapp }) => ({
+            id,
+            name,
+            whatsapp_last_digits: whatsapp.slice(-4) || null,
+            removed_at: "2026-12-23T15:00:00Z",
+          })),
+      );
+    }
     if (path === "contacts/matches") {
       return route.fulfill({
         json: { data: [{ id: other.id, name: other.name, whatsapp: bia.whatsapp, reasons: ["whatsapp"] }] },
@@ -233,6 +245,42 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const width of [320, 360, 768, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the removed customers have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await serve(context);
+      await open(page, "/clientes/removidos", width, colorScheme);
+      const erase = page.getByRole("button", { name: `Anonimizar ${longName}, WhatsApp final 0000` });
+      await expect(erase).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await expectAccessible(page, width);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/removidos-${width}-${colorScheme}.png`, fullPage: true });
+      await erase.press("Enter");
+      await expect(page.getByRole("dialog").getByText(/com outro cadastro/)).toBeVisible();
+      await expectNothingCut(page);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("a removed customer is found and anonymized without leaving the name in the address", async ({ page, context }) => {
+  await serve(context);
+  await open(page, "/clientes", 1280);
+  await page.getByRole("link", { name: "Clientes removidos" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clientes removidos" })).toBeVisible();
+  const searched = page.waitForRequest((request) => request.url().includes("/contacts/removed?text="));
+  await page.getByRole("searchbox").fill("inventada");
+  await searched;
+  await expect(page).toHaveURL("/clientes/removidos");
+  await page.getByRole("button", { name: `Anonimizar ${longName}, WhatsApp final 0000` }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  await page.getByRole("dialog").getByRole("button", { name: "Anonimizar" }).click();
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+  await expect(page).toHaveURL("/clientes/removidos");
+  await expect(page.getByRole("button", { name: /^Anonimizar/ })).toHaveCount(1);
+  await expect(page.getByText("final 0000")).toHaveCount(0);
+});
 
 for (const width of [768, 1024]) {
   test(`everything fits at ${width}px`, async ({ page, context }) => {

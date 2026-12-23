@@ -20,7 +20,7 @@ import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { anonymizeContact, useAnonymizationPreview, type Retention } from "../api/use-privacy";
 import { DealTabLink } from "./deal-tab-link";
-import { useFinalWrite } from "./use-final-write";
+import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
 
 type SharedDeal = components["schemas"]["SharedDealDto"];
 
@@ -31,7 +31,7 @@ function retentionText({ closed_on, allowed_on }: Retention) {
   return `Este cliente participou de um negócio fechado em ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
 }
 
-type Props = { contact: Person; onExport?: () => void };
+type Props = { contact: Person; list?: CustomerList; onExport?: () => void };
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
@@ -63,14 +63,14 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-function Anonymization({ contact, onExport, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
+function Anonymization({ contact, list = customers, onExport, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
   const query = useAnonymizationPreview(contact.id);
   const [retention, setRetention] = useState<Retention>();
 
   if (retention) return <Notice title="Ainda não é possível anonimizar">{retentionText(retention)}</Notice>;
   if (isMissing(query.error)) {
     return (
-      <Notice title="Não encontramos este cliente">Ele pode ter sido removido ou unido a outro cadastro.</Notice>
+      <Notice title="Não encontramos este cliente">{list.gone}</Notice>
     );
   }
   if (!query.data) {
@@ -86,6 +86,7 @@ function Anonymization({ contact, onExport, busyRef }: Props & { busyRef: React.
   return (
     <AnonymizeForm
       contact={contact}
+      list={list}
       deals={query.data.deals_with_other_people}
       onExport={onExport}
       onRetained={setRetention}
@@ -96,17 +97,19 @@ function Anonymization({ contact, onExport, busyRef }: Props & { busyRef: React.
 
 function AnonymizeForm({
   contact,
+  list,
   deals,
   onExport,
   onRetained,
   busyRef,
 }: Props & {
+  list: CustomerList;
   deals: SharedDeal[];
   onRetained: (retention: Retention) => void;
   busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
-  const { pending, run } = useFinalWrite("Anonimizar", busyRef);
+  const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
   const { errors, isDirty } = form.formState;
@@ -126,7 +129,7 @@ function AnonymizeForm({
       async () => {
         const { retention } = await anonymizeContact(contact.id, name);
         if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };
-        return { path: "/clientes", notice: "Dados apagados." };
+        return { path: list.path, notice: "Dados apagados." };
       },
       (error) => {
         if (!showFieldFailure(form, error)) setFailure(error);
@@ -176,6 +179,9 @@ function AnonymizeForm({
           </div>
         )}
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
+        <p id={`${id}-again`}>
+          Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.
+        </p>
         <p>
           <strong className="font-semibold">Não dá para desfazer.</strong> Se a pessoa pediu uma cópia, exporte antes.
         </p>
@@ -199,7 +205,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

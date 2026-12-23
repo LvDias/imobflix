@@ -1,17 +1,20 @@
 use async_trait::async_trait;
-use shared_kernel::{Encryption, OutboxEvent, UseCaseError, clock, outbox};
+use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::contacts::STILL_STORED;
 use super::postgres_contact_document_repository::ContactDocumentRow;
+use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
 use super::{contacts, data_facts, deals, leads};
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, SharedDeal,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
+    SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument};
@@ -60,6 +63,7 @@ struct DocumentRow {
     #[sqlx(flatten)]
     document: ContactDocumentRow,
     is_removed: bool,
+    is_out_of_reach: bool,
 }
 
 async fn lock_unchanged(
@@ -310,7 +314,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
-        let contact = contacts::find(&mut tx, &self.encryption, scope, id)
+        let contact = contacts::find_even_removed(&mut tx, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let merged_contacts =
@@ -403,7 +407,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let documents: Vec<DocumentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT f.id, f.workspace_id, f.contact_id, f.deal_id, f.kind, f.file_name, f.storage_key, \
              f.content_type, f.size_bytes, f.created_at, f.deleted_at IS NOT NULL \
-             OR (f.contact_id IS NULL AND d.deleted_at IS NOT NULL) AS is_removed \
+             OR (f.contact_id IS NULL AND d.deleted_at IS NOT NULL) AS is_removed, \
+             f.deleted_at IS NULL AND f.contact_id IS NULL AND d.deleted_at IS NOT NULL AS is_out_of_reach \
              FROM customers.contact_documents f \
              LEFT JOIN customers.deals d ON d.workspace_id = f.workspace_id AND d.id = f.deal_id \
              WHERE f.workspace_id = $1 \
@@ -457,6 +462,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     is_removed: row.is_removed,
                 })
                 .collect(),
+            files_of_removed_deals: documents.iter().filter(|row| row.is_out_of_reach).count(),
             documents: documents
                 .into_iter()
                 .map(|row| {
@@ -472,13 +478,64 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         Ok(export)
     }
 
+    async fn list_removed(
+        &self,
+        scope: Scope,
+        text: Option<&str>,
+        page: PageRequest,
+    ) -> Result<(Vec<RemovedContact>, u64), UseCaseError> {
+        let sees = sees_contact("contacts", 4);
+        let filtered = format!(
+            "FROM customers.contacts WHERE workspace_id = $1 AND deleted_at IS NOT NULL \
+             AND {STILL_STORED} AND ($2::text IS NULL \
+             OR strpos(name_key, (SELECT customers.search_key($2))) > 0 \
+             OR strpos(whatsapp, $3) > 0) AND {sees}"
+        );
+        let digits = text.and_then(phone_digits);
+        let mut conn = self.pool.acquire().await?;
+        let total: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {filtered}")))
+                .bind(scope.workspace_id())
+                .bind(text)
+                .bind(&digits)
+                .bind(scope.only_member())
+                .fetch_one(&mut *conn)
+                .await?;
+        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at {filtered} \
+                 ORDER BY deleted_at DESC, id DESC LIMIT $5 OFFSET $6"
+            )))
+            .bind(scope.workspace_id())
+            .bind(text)
+            .bind(&digits)
+            .bind(scope.only_member())
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&mut *conn)
+            .await?;
+        let removed = removed
+            .into_iter()
+            .map(
+                |(id, name, whatsapp_last_digits, removed_at)| RemovedContact {
+                    id,
+                    name,
+                    whatsapp_last_digits,
+                    removed_at,
+                },
+            )
+            .collect();
+        Ok((removed, total.unsigned_abs()))
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError> {
         let workspace_id = scope.workspace_id();
-        self.find(scope, id)
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let deals: Vec<(Uuid, Option<String>, bool)> =
@@ -489,7 +546,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             )))
             .bind(workspace_id)
             .bind(id)
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *conn)
             .await?;
         Ok(deals
             .into_iter()
@@ -514,7 +571,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let sees = sees_contact("contacts", 4);
         let same_name: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT name_key = customers.search_key($3) FROM customers.contacts \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND {sees} FOR UPDATE"
+             WHERE workspace_id = $1 AND id = $2 AND {STILL_STORED} AND {sees} FOR UPDATE"
         )))
         .bind(workspace_id)
         .bind(id)

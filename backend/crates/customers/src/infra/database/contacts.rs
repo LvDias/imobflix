@@ -260,8 +260,30 @@ pub async fn find(
     scope: Scope,
     id: Uuid,
 ) -> Result<Option<Contact>, UseCaseError> {
+    find_where(conn, encryption, scope, id, "deleted_at IS NULL").await
+}
+
+/// Removed from the screens, but with the data still stored. A merged one goes with the other.
+pub const STILL_STORED: &str = "merged_into_id IS NULL AND anonymized_at IS NULL";
+
+pub async fn find_even_removed(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    scope: Scope,
+    id: Uuid,
+) -> Result<Option<Contact>, UseCaseError> {
+    find_where(conn, encryption, scope, id, STILL_STORED).await
+}
+
+async fn find_where(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    scope: Scope,
+    id: Uuid,
+    condition: &str,
+) -> Result<Option<Contact>, UseCaseError> {
     let sees = sees_contact("contacts", 3);
-    let sql = format!("{SELECT} AND id = $2 AND deleted_at IS NULL AND {sees}");
+    let sql = format!("{SELECT} AND id = $2 AND {condition} AND {sees}");
     sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
         .bind(scope.workspace_id())
         .bind(id)

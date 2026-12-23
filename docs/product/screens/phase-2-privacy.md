@@ -32,6 +32,8 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 
 Below, "Arquivos desta pessoa": the list with "Abrir", as in the record; the JSON lists them but does not contain them. Text: "A exportação fica registrada na auditoria.".
 
+When `files_of_removed_deals` is above zero, the sheet stays open after the download and says, with focus: "{N} arquivos de negócios removidos não podem ser abertos aqui. Fale com o suporte.", or "1 arquivo de negócio removido não pode ser aberto aqui. Fale com o suporte.".
+
 Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the sheet during the preparation cancels it.
 
 ## Anonimizar
@@ -41,7 +43,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 - "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
 - When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos e arquivos ficam; confira se citam quem pediu." and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.".
-- Always, one sentence: "Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.".
+- Always, one sentence: "Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.". Then "Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.": erasing one record does not erase the other. It is linked to the field by `aria-describedby`.
 - "Não dá para desfazer. Se a pessoa pediu uma cópia, exporte antes." with the link "Exportar dados".
 - Field "Digite {nome} para confirmar". Case, accents and extra spaces do not matter; pasting is allowed. Wrong: "O nome não confere.". The button is never disabled for this; the error appears on submit.
 - Destructive button "Anonimizar" / "Anonimizando…". No second dialog: typing the name is the confirmation. Success: `/clientes`, toast "Dados apagados.".
@@ -49,6 +51,16 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 **Closed deal under 5 years (409).** The form gives way to: "Ainda não é possível anonimizar", "Este cliente participou de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.", "Entendi". **[confirmar]** the period with the legal review; until then the text does not cite a law.
 
 **An anonymized record** opened by an old link or from a deal: `h1` "Pessoa removida", text "Os dados foram apagados a pedido, em 22/12/2026.", and only its deals. No editing, no buttons.
+
+## Clientes removidos (`/clientes/removidos`)
+
+For when a person who was removed asks for their data, or asks to erase it. Owner and admin only. There is no way to bring a customer back. In Clientes, the link "Clientes removidos" comes after the list and also below the empty states.
+
+- "← Clientes", `h1` "Clientes removidos", "Eles saíram das listas, mas os dados continuam guardados até alguém anonimizar.".
+- Search "Buscar por nome ou WhatsApp", whole or part. **What is typed never goes to the address of the page**: it names somebody who may ask to be forgotten. Only `pagina` does. What may be a CPF or CNPJ, even half of one, is not sent: "Aqui não dá para buscar por CPF, CNPJ ou só uma parte do telefone. Digite o telefone inteiro, com o DDD entre parênteses.".
+- 20 per page, last removed first. The name is not a link: the record no longer opens. ≥ md: table "Nome", "WhatsApp" ("final 1234"), "Removido em" and the buttons "Exportar dados" and "Anonimizar". 360 px: cards. The accessible name of each button says the person and the end of the WhatsApp, or the day of the removal when there is none.
+- **Empty:** "Nenhum cliente removido", "Quando alguém remover um cliente, ele aparece aqui.". **Nothing found:** "Nenhum cliente removido com esta busca", "Se ele foi unido a outro cadastro, procure em Clientes.", "Limpar busca". **Error:** "Não foi possível carregar os clientes removidos.".
+- The two sheets are the ones above, with these differences: anonymizing returns to this list; a 404 says "Não encontramos este cliente. Os dados dele podem já ter sido apagados." and the list is read again; the export has no "Arquivos desta pessoa".
 
 ## States
 

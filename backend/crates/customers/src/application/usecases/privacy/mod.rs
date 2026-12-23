@@ -1,6 +1,7 @@
 pub mod anonymize;
 pub mod erase_kept_values;
 pub mod export;
+pub mod list_removed;
 pub mod merge;
 pub mod preview_anonymization;
 

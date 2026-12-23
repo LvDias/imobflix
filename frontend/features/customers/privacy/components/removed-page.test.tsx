@@ -1,0 +1,179 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import type { RemovedContact } from "../api/use-privacy";
+import { RemovedPage } from "./removed-page";
+
+const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
+
+const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
+const bia: RemovedContact = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  name: "Bia Inventada",
+  whatsapp_last_digits: "1234",
+  // Already the next day in UTC.
+  removed_at: "2026-12-24T01:00:00Z",
+};
+const caio: RemovedContact = { ...bia, id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Caio Exemplo", whatsapp_last_digits: null };
+
+let people: RemovedContact[];
+let asked: string[];
+const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+const refuse = (status: number) =>
+  HttpResponse.json({ error: { code: "error", field: null, message: "Erro" } }, { status });
+
+const open = (searchParams = "", permissions = owner) =>
+  renderSignedIn(
+    <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
+      <RemovedPage />
+    </NuqsTestingAdapter>,
+    permissions,
+  );
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+
+afterEach(() => vi.unstubAllGlobals());
+
+beforeEach(() => {
+  people = [bia, caio];
+  asked = [];
+  onUrlUpdate.mockReset();
+  replaceDocument.mockReset();
+  Element.prototype.scrollIntoView = vi.fn();
+  server.use(
+    http.get("*/api/contacts/removed", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
+    }),
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [] } })),
+    http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
+  );
+});
+
+it("tells the people apart, without a link to a record that no longer opens", async () => {
+  open();
+  const [, first, second] = await screen.findAllByRole("row");
+  expect(first).toHaveTextContent("Bia InventadaWhatsApp com final 123423/12/2026");
+  expect(second).toHaveTextContent("Caio ExemploNão informado23/12/2026");
+  expect(screen.getByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exportar dados de Caio Exemplo, removido em 23/12/2026" })).toBeInTheDocument();
+  expect(within(screen.getByRole("table")).queryByRole("link")).not.toBeInTheDocument();
+  expect(asked).toEqual(["?page=1&per_page=20"]);
+});
+
+it("never puts what is searched in the address, and goes back to the first page", async () => {
+  open("?pagina=2");
+  await screen.findByRole("table");
+  people = [];
+  await userEvent.type(screen.getByRole("searchbox"), "bia inventada");
+  expect(await screen.findByText("Nenhum cliente removido com esta busca")).toBeInTheDocument();
+  expect(asked.at(-1)).toBe("?text=bia%20inventada&page=1&per_page=20");
+  for (const [{ queryString }] of onUrlUpdate.mock.calls) expect(queryString).not.toMatch(/bia/i);
+  await press("Limpar busca");
+  expect(screen.getByRole("searchbox")).toHaveFocus();
+  expect(screen.getByRole("searchbox")).toHaveValue("");
+});
+
+it("does not send a CPF, and searches the whole WhatsApp", async () => {
+  open();
+  await screen.findByRole("table");
+  await userEvent.type(screen.getByRole("searchbox"), "529.982.247-25");
+  expect(await screen.findByText(/não dá para buscar por CPF, CNPJ ou só uma parte do telefone/)).toBeInTheDocument();
+  // Longer than the wait of the field and the way to the API.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(asked).toHaveLength(1);
+  await userEvent.clear(screen.getByRole("searchbox"));
+  await userEvent.type(screen.getByRole("searchbox"), "(62) 99999-1234");
+  await waitFor(() => expect(new URLSearchParams(asked.at(-1)).get("text")).toBe("(62) 99999-1234"));
+});
+
+it("anonymizes and comes back to this list", async () => {
+  open();
+  await press("Anonimizar Bia Inventada, WhatsApp final 1234");
+  await userEvent.type(await screen.findByLabelText("Digite Bia Inventada para confirmar"), "bia inventada");
+  await press("Anonimizar");
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes/removidos", "Dados apagados."));
+});
+
+it("reads the list again after finding out that the person was already erased", async () => {
+  server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(404)));
+  open();
+  await press("Anonimizar Bia Inventada, WhatsApp final 1234");
+  expect(await screen.findByText("Os dados dele podem já ter sido apagados.")).toBeInTheDocument();
+  people = [caio];
+  await press("Entendi");
+  await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+});
+
+it("reads the list again also when the export finds nobody", async () => {
+  server.use(http.post("*/api/contacts/:id/exports", () => refuse(404)));
+  open();
+  await press("Exportar dados de Bia Inventada, WhatsApp final 1234");
+  await press("Baixar arquivo");
+  expect(await screen.findByText(/^Não encontramos este cliente/)).toBeInTheDocument();
+  people = [caio];
+  await press("Cancelar");
+  await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+});
+
+it("does not say that nobody was removed before the answer comes", async () => {
+  open("?pagina=2");
+  await screen.findByRole("table");
+  people = [];
+  await userEvent.type(screen.getByRole("searchbox"), "ninguém");
+  await screen.findByText("Nenhum cliente removido com esta busca");
+  people = [bia];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.get("*/api/contacts/removed", async () => {
+      await held;
+      return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: 1 } });
+    }),
+  );
+  await press("Limpar busca");
+  await waitFor(() => expect(screen.queryByText("Nenhum cliente removido com esta busca")).not.toBeInTheDocument());
+  expect(screen.queryByText("Nenhum cliente removido")).not.toBeInTheDocument();
+  release();
+  expect(await screen.findByText("Bia Inventada")).toBeInTheDocument();
+});
+
+it("exports from inside the other sheet, without the files, and returns to the row", async () => {
+  open();
+  await press("Anonimizar Bia Inventada, WhatsApp final 1234");
+  await press("Exportar dados");
+  const sheet = await screen.findByRole("dialog", { name: "Exportar dados de Bia Inventada" });
+  expect(within(sheet).queryByText("Arquivos desta pessoa")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  await press("Cancelar");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toHaveFocus(),
+  );
+});
+
+it("says that nobody was removed, that the page does not exist and that it failed", async () => {
+  people = [];
+  const { unmount } = open();
+  expect(await screen.findByText("Nenhum cliente removido")).toBeInTheDocument();
+  unmount();
+  server.use(
+    http.get("*/api/contacts/removed", () => HttpResponse.json({ data: [], meta: { page: 9, per_page: 20, total: 2 } })),
+  );
+  const past = open("?pagina=9");
+  expect(await screen.findByText("Esta página não existe")).toBeInTheDocument();
+  past.unmount();
+  server.use(http.get("*/api/contacts/removed", () => refuse(422)));
+  open();
+  expect(await screen.findByText("Não foi possível carregar os clientes removidos.")).toBeInTheDocument();
+});
+
+it("asks nothing for who cannot erase", async () => {
+  open("", ["customer:read", "customer:write", "customer:document"]);
+  expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(asked).toEqual([]);
+});
