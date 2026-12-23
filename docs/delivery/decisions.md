@@ -2,6 +2,20 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Departure of a broker (T6, plan)
+
+No code yet. **Assumed by the Maestro; Luan may revisit:**
+
+- **The departure writes in `auth` and `customers` in one transaction,** the only exception to events between modules, and not a precedent (`docs/adr/0003-departure-transaction.md`).
+- **One path for everyone:** each customer who leaves is copied to an encrypted package, and from there to the individual account. Who has no account only stops at the package. The files are copied twice for it.
+- **"Entregue ao corretor" appears at the departure,** or when the hold ends, and not when the copy ends. The original is only erased with the copy checked.
+- **The other deals of a held customer** leave the agency at the departure and arrive together with the customer. The preview tells the broker.
+- **A customer the broker had already removed from the list stays** among the removed. Before confirming, the preview says how many they are and that they do not go.
+- **A WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data.
+- **The terms are in one place each,** easy to change: the waiting time without an account and the 30 days of the original are not decided for good.
+
+The open questions for Luan and for the legal review block turning agencies on, not building.
+
 ## 2026-12-23 — Protection of the broker's customer (T5)
 
 **Assumed by the Maestro; Luan may revisit:**
