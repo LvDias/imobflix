@@ -6,7 +6,15 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 
 pub type OpenRoutes = &'static [(&'static str, &'static str)];
 
-pub const OPEN: OpenRoutes = &[];
+pub const OPEN: OpenRoutes = &[
+    ("GET", "/api/contacts"),
+    ("GET", "/api/contacts/{id}"),
+    ("GET", "/api/contacts/{id}/timeline"),
+    ("GET", "/api/deals"),
+    ("GET", "/api/deals/{id}"),
+    ("GET", "/api/follow-ups"),
+    ("GET", "/api/stages"),
+];
 
 pub fn close(api: Router, open: OpenRoutes) -> Router {
     api.layer(middleware::from_fn_with_state(open, refuse_other_channels))

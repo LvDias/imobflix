@@ -9,7 +9,7 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-const ONLY_THE_ROUTE_LOCK: [&str; 14] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 14] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -53,7 +53,7 @@ fn operations() -> Vec<(String, String)> {
     found
 }
 
-fn with_ids(path: &str) -> String {
+pub(super) fn with_ids(path: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let part = |part: &str| match part {
         "{channel}" => "email".into(),
@@ -65,7 +65,7 @@ fn with_ids(path: &str) -> String {
     path.split('/').map(part).collect::<Vec<_>>().join("/")
 }
 
-fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
+pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
     let auth = auth_context(
         pool.clone(),
         Arc::new(InMemoryEmailGateway::default()),
@@ -85,7 +85,7 @@ fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api = http::routes(pool.clone(), &auth, customers);
+    let api = http::routes_without_the_lock(pool.clone(), &auth, customers);
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
@@ -96,7 +96,7 @@ async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {
     without_the_route_lock(pool, actor.unwrap()).layer(Extension(user))
 }
 
-async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
+pub(super) async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     let session_id = sqlx::query_scalar(
         "SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
     )
@@ -110,7 +110,7 @@ async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     }
 }
 
-async fn stored(pool: &PgPool) -> String {
+pub(super) async fn stored(pool: &PgPool) -> String {
     sqlx::query_scalar(
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
@@ -198,12 +198,20 @@ async fn every_route_is_closed_to_a_channel_that_is_not_the_web(pool: PgPool) {
     for channel in [Channel::Assistant, Channel::Mcp, Channel::Extension] {
         let permissions = all.map(str::to_string).to_vec();
         let actor = Actor::new(ana.user_id, ana.workspace_id, permissions, channel);
-        let closed = router.clone().layer(Extension(actor));
-        let hidden = [("GET".to_string(), "/api/openapi.json".to_string())];
-        for (method, path) in operations().into_iter().chain(hidden) {
-            let answer = call(&closed, "", &method, &with_ids(&path), json!({})).await;
-            assert_eq!(answer.0, 403, "{channel:?} {method} {path} {}", answer.1);
-            assert_eq!(answer.1["error"]["code"], "forbidden");
+        for (router, open) in [
+            (&router, &[][..]),
+            (&assistant_reading::api(&pool), channel_routes::OPEN),
+        ] {
+            let closed = router.clone().layer(Extension(actor.clone()));
+            let hidden = [("GET".to_string(), "/api/openapi.json".to_string())];
+            for (method, path) in operations().into_iter().chain(hidden) {
+                if open.contains(&(method.as_str(), path.as_str())) {
+                    continue;
+                }
+                let answer = call(&closed, "", &method, &with_ids(&path), json!({})).await;
+                assert_eq!(answer.0, 403, "{channel:?} {method} {path} {}", answer.1);
+                assert_eq!(answer.1["error"]["code"], "forbidden");
+            }
         }
     }
     assert_eq!(before, stored(&pool).await);
