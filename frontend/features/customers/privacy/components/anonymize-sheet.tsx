@@ -122,7 +122,7 @@ function AnonymizeForm({
   const submit = form.handleSubmit(({ name }) => {
     setFailure(undefined);
     return run(
-      [contact.id],
+      { id: contact.id, reason: "anonymized" },
       async () => {
         const { retention } = await anonymizeContact(contact.id, name);
         if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };

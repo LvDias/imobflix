@@ -58,7 +58,7 @@ All reversible. frontend-dev.
 - **The confirmation of a merge says "cadastro atual" and "outro cadastro",** with name, WhatsApp, e-mail and number of deals, because two records of one person often have the same name and WhatsApp.
 - **The comparison shows "Primeiro contato em",** not the registration date, which the API does not return.
 - **Two RGs with the same ending look the same in the comparison:** the screen only has the masked numbers. The one that stays is never changed. If only the other one has the issuer, the comparison says "Completado com o outro cadastro", but the API brings it only when the numbers are really the same.
-- **Anonymizing reloads every tab of the browser that shows the person,** and what was being typed there is lost. A merge reloads only the ones that show the discarded record.
+- **Anonymizing reloads every tab of the browser that shows the person,** and what was being typed there is lost. A merge reloads only a tab on the page of the discarded record; the others refresh and keep the text. If that refresh fails, they show the old data until the next one.
 - **Different CPF or CNPJ already show in the comparison** that the merge will be refused; the API decides.
 - **While a merge or an erasure is being sent, the sheet does not close:** it can no longer be cancelled.
 - **The address of the exported file is dropped 40 seconds after the download starts,** because Safari may read it only after asking the person.

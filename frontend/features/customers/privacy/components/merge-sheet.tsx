@@ -198,7 +198,7 @@ function ResultStep({
   function merge(kept: Contact, discarded: Contact) {
     setFailure(undefined);
     void run(
-      [discarded.id],
+      { id: discarded.id, reason: "merged" },
       async () => {
         const { oppositeIn } = await mergeContacts(kept, discarded);
         if (oppositeIn) return { text: oppositeSides, show: () => fail({ text: oppositeSides, deal: oppositeIn }) };

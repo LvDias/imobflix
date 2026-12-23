@@ -485,6 +485,18 @@ describe("anonymizing", () => {
   });
 });
 
+it.each([403, 429])("keeps the name typed when anonymizing is refused with %s", async (status) => {
+  server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(status)));
+  open();
+  await press("Anonimizar");
+  const field = await screen.findByLabelText(/^Digite/);
+  await userEvent.type(field, "Bia Inventada");
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+  expect(await within(screen.getByRole("dialog")).findByRole("alert")).toBeInTheDocument();
+  expect(field).toHaveValue("Bia Inventada");
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
 describe("who left while it was being sent", () => {
   async function leaveDuring(status: number, body?: object) {
     const { held, release } = hold();
@@ -516,7 +528,8 @@ describe("who left while it was being sent", () => {
     rerender(leaveTo(<ShowsBeatriz />));
     await screen.findByText("Beatriz Inventada");
     release();
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", "Cadastros unidos."));
+    expect(await screen.findByText("Cadastros unidos.")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("is told what failed and why", async () => {
@@ -534,14 +547,14 @@ describe("other tabs", () => {
   it("reloads a page that shows the person", async () => {
     open(beatriz);
     await screen.findByRole("region", { name: "Resultado" });
-    otherTab.postMessage([bia.id]);
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
   it("only forgets what is kept when the page shows something else", async () => {
     const { client } = open();
     client.setQueryData(["customers", "contact", bia.id], bia);
-    otherTab.postMessage([bia.id]);
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
     expect(replaceDocument).not.toHaveBeenCalled();
   });
@@ -549,7 +562,7 @@ describe("other tabs", () => {
   it("opens the next page as a new document, without showing the old ones", async () => {
     const { client, rerender } = open();
     client.setQueryData(["customers", "contact", bia.id], bia);
-    otherTab.postMessage([bia.id]);
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
     route.path = "/clientes";
     rerender(<ErasureWatch>Bia Inventada</ErasureWatch>);
@@ -563,15 +576,34 @@ describe("other tabs", () => {
     await screen.findByRole("region", { name: "Resultado" });
     await press("Unir cadastros");
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
-    expect(await heard).toEqual([beatriz.id]);
+    expect(await heard).toEqual({ id: beatriz.id, reason: "merged" });
     otherTab.onmessage = null;
+  });
+
+  it("refreshes a page that shows the discarded record, without reloading it", async () => {
+    const { client } = open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    client.setQueryData(["customers", "contact", beatriz.id], beatriz);
+    client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: beatriz.name });
+    otherTab.postMessage({ id: beatriz.id, reason: "merged" });
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", beatriz.id])).toBeUndefined());
+    expect(client.getQueryData(["finance", "commissions", "all", 1])).toBeUndefined();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("reloads the page of the discarded record itself", async () => {
+    window.history.replaceState(null, "", `/clientes/${beatriz.id}`);
+    open();
+    otherTab.postMessage({ id: beatriz.id, reason: "merged" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, undefined));
+    window.history.replaceState(null, "", "/");
   });
 
   it("forgets the commissions, which show the name of the buyer", async () => {
     const { client } = open();
     client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
     client.setQueryData(["finance", "commission-count"], 2);
-    otherTab.postMessage([bia.id]);
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(client.getQueryData(["finance", "commissions", "all", 1])).toBeUndefined());
     expect(client.getQueryData(["finance", "commission-count"])).toBe(2);
   });
@@ -583,7 +615,7 @@ describe("other tabs", () => {
     await press("Anonimizar");
     await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
-    expect(await heard).toEqual([bia.id]);
+    expect(await heard).toEqual({ id: bia.id, reason: "anonymized" });
     expect(replaceDocument).toHaveBeenCalledWith("/clientes", { warning: expect.stringContaining("Não encontramos") });
     otherTab.onmessage = null;
   });
@@ -594,7 +626,7 @@ describe("other tabs", () => {
     await press("Anonimizar");
     await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
-    expect(await heard).toEqual([bia.id]);
+    expect(await heard).toEqual({ id: bia.id, reason: "anonymized" });
     otherTab.onmessage = null;
   });
 });

@@ -82,13 +82,14 @@ function ExportForm({
     setFailure(undefined);
     try {
       const content = await exportContact(contactId, attempt.signal);
-      if (attempt.signal.aborted) return;
-      download(content);
-      toast.success("Arquivo baixado.");
+      if (!attempt.signal.aborted) {
+        download(content);
+        toast.success("Arquivo baixado.");
+      }
     } catch (error) {
-      if (attempt.signal.aborted) return;
-      if (error instanceof Error) setFailure(exportFailure(error));
+      if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error));
     }
+    if (runningRef.current !== attempt) return;
     runningRef.current = undefined;
     setPending(false);
   }

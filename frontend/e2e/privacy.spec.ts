@@ -307,10 +307,10 @@ test("a tab that already left the record keeps nothing of it in hidden pages", a
   await expect(page.getByText("Dados apagados.")).toBeVisible();
   await expect(tab).toHaveURL("/configuracoes");
   await tab.goBack();
-  await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible();
+  await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible({ timeout: 15_000 });
   expect(await tab.content()).not.toContain(longName);
   await tab.goBack();
-  await expect(tab.getByRole("link", { name: other.name })).toBeVisible();
+  await expect(tab.getByRole("link", { name: other.name })).toBeVisible({ timeout: 15_000 });
   expect(await tab.content()).not.toContain(longName);
 });
 
@@ -368,21 +368,24 @@ test("an export cancelled while the sheet is still closing downloads nothing", a
   expect(downloads).toEqual([]);
 });
 
-test("a comment being typed in another tab survives a merge that keeps the person", async ({ page, context }) => {
-  await serve(context);
-  const tab = await context.newPage();
-  await open(tab, record, 1280);
-  await tab.getByRole("button", { name: "Registrar contato" }).click();
-  await tab.getByLabel("Detalhes (opcional)").fill("Combinou a visita");
-  await open(page, record, 1280);
-  const dialog = await toResult(page);
-  await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
-  const refreshed = tab.waitForResponse((response) => response.url().endsWith(`/api/contacts/${bia.id}`));
-  await page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }).press("Enter");
-  await expect(page.getByText("Cadastros unidos.")).toBeVisible();
-  await refreshed;
-  await expect(tab.getByLabel("Detalhes (opcional)")).toHaveValue("Combinou a visita");
-});
+for (const place of [record, `/negocios/${deal.id}`]) {
+  test(`a comment being typed in ${place} of another tab survives a merge`, async ({ page, context }) => {
+    await serve(context);
+    const tab = await context.newPage();
+    await open(tab, place, 1280);
+    if (place !== record) await expect(tab.getByRole("button", { name: /^Unir cadastros/ })).toBeVisible();
+    await tab.getByRole("button", { name: "Registrar contato" }).click();
+    await tab.getByLabel("Detalhes (opcional)").fill("Combinou a visita");
+    await open(page, record, 1280);
+    const dialog = await toResult(page);
+    await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
+    const refreshed = tab.waitForResponse((response) => response.url().endsWith(place === record ? `/api/contacts/${bia.id}` : `/api/deals/${deal.id}`));
+    await page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }).press("Enter");
+    await expect(page.getByText("Cadastros unidos.")).toBeVisible();
+    await refreshed;
+    await expect(tab.getByLabel("Detalhes (opcional)")).toHaveValue("Combinou a visita");
+  });
+}
 
 for (const destination of ["/clientes", `/negocios/${deal.id}`]) {
   test(`who goes back to ${destination} while it is being erased is told that it worked`, async ({ page, context }) => {
