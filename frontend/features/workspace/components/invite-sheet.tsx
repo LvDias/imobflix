@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -48,9 +48,10 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
     defaultValues: { email: "" },
   });
   const { errors } = formState;
+  const formRef = useRef<HTMLFormElement>(null);
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
-  const submit = handleSubmit(async (values) => {
+  const submit = (event: React.FormEvent) => handleSubmit(async (values) => {
     try {
       await mutateAsync(values);
     } catch (failure) {
@@ -61,11 +62,12 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
       return;
     }
     toast.success(`Convite enviado para ${values.email}.`);
-    onDone();
-  });
+    // A late answer must not close a sheet opened after this one was discarded.
+    if (formRef.current) onDone();
+  })(event);
 
   return (
-    <form noValidate method="post" onSubmit={submit} className="space-y-6">
+    <form ref={formRef} noValidate method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
       {error && !field && <ActionFailure error={error} onReload={onDone} />}
       <FormField label="E-mail" error={errors.email?.message}>
         {(props) => (
