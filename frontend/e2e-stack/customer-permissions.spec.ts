@@ -12,6 +12,7 @@ import {
   newPhone,
   region,
   send,
+  shownAccount,
   signUpOwner,
   test,
   type Schemas,
@@ -141,7 +142,12 @@ test("an assistant gets no fee from the API and is refused what the role does no
       expect((await call(assistant, method, path, body)).status, `${method} ${path}`).toBe(403);
     }
     const upload = await assistant.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${contactId}`, {
-      headers: { Origin: webUrl, "X-File-Name": "contrato.pdf", "Content-Type": "application/octet-stream" },
+      headers: {
+        Origin: webUrl,
+        "X-File-Name": "contrato.pdf",
+        "Content-Type": "application/octet-stream",
+        ...(await shownAccount(assistant)),
+      },
       data: Buffer.from("%PDF-1.7"),
     });
     expect(upload.status()).toBe(403);

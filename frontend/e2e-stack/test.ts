@@ -54,9 +54,17 @@ function watch(context: BrowserContext) {
   return problems;
 }
 
+/** The account a page opened now would show, which every write must say. */
+export async function shownAccount(context: BrowserContext): Promise<Record<string, string>> {
+  const response = await context.request.fetch(`${webUrl}/api/me`);
+  const account = response.ok() ? ((await response.json()) as Schemas["CurrentUserResponseBody"]).data.workspace : null;
+  return account ? { "X-Workspace-Id": account.id } : {};
+}
+
 /** A request with the cookies of the context, as a same-origin page would send it. */
 export async function call<Body = unknown>(context: BrowserContext, method: string, path: string, data?: unknown) {
-  const response = await context.request.fetch(`${webUrl}/api${path}`, { method, data, headers: { Origin: webUrl } });
+  const headers = { Origin: webUrl, ...(method !== "GET" && (await shownAccount(context))) };
+  const response = await context.request.fetch(`${webUrl}/api${path}`, { method, data, headers });
   const text = await response.text();
   return { status: response.status(), body: (text ? JSON.parse(text) : undefined) as Body };
 }
