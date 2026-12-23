@@ -14,6 +14,7 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
+import { ChangedByOthers } from "./changed-by-others";
 import { ContactTags } from "./contact-tags";
 import {
   AddressForm,
@@ -149,6 +150,12 @@ export function DocumentsSection(section: Section) {
     >
       {(edit) => (
         <>
+          <ChangedByOthers
+            contact={contact}
+            blocks={["document", "rg"]}
+            headingId={section.id}
+            onRestored={() => setSaves(saves + 1)}
+          />
           {numbers.map(({ name, label, saved }) =>
             saved ? (
               <SensitiveField
@@ -190,6 +197,7 @@ export function PersonalSection(section: Section) {
   const years = typeof age === "number" && `${age} ${age === 1 ? "ano" : "anos"}`;
   return (
     <EditableSection {...section} form={(props) => <PersonalForm {...props} />}>
+      <ChangedByOthers contact={section.contact} blocks={["birth_date", "marital_status", "profession"]} headingId={section.id} />
       <Values>
         <Value label="Nascimento">{birth_date && [formatDay(birth_date), years].filter(Boolean).join(" · ")}</Value>
         <Value label="Estado civil">{marital_status && maritalStatusLabels[marital_status]}</Value>
@@ -203,6 +211,7 @@ export function AddressSection(section: Section) {
   const { zip_code, street, number, complement, district, city, state } = section.contact;
   return (
     <EditableSection {...section} form={(props) => <AddressForm {...props} />}>
+      <ChangedByOthers contact={section.contact} blocks={["address"]} headingId={section.id} />
       <Values>
         <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
         <Value label="Rua">{street}</Value>

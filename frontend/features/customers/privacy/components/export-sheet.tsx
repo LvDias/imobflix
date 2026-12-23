@@ -6,6 +6,7 @@ import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { useFiles } from "@/features/customers/shared/api/use-files";
+import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -24,12 +25,19 @@ function download(content: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
 }
 
-function exportFailure(error: Error) {
+function exportFailure(error: Error, inAgency: boolean) {
   if (!(error instanceof ApiError)) return "Não foi possível preparar o arquivo. Tente de novo.";
   if (error.status === 429) {
     const minutes = Math.ceil((error.retryAfter ?? 0) / 60);
-    const wait = minutes > 0 ? `Tente de novo em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.` : "Tente de novo mais tarde.";
-    return `Você chegou ao limite de 10 exportações por hora. ${wait}`;
+    const hours = Math.ceil(minutes / 60);
+    const time =
+      inAgency && minutes >= 60
+        ? `${hours} ${hours === 1 ? "hora" : "horas"}`
+        : `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+    const wait = minutes > 0 ? `Tente de novo em ${time}.` : "Tente de novo mais tarde.";
+    return inAgency
+      ? `Você chegou ao limite de exportações, de 10 por hora e 50 por dia. ${wait}`
+      : `Você chegou ao limite de 10 exportações por hora. ${wait}`;
   }
   if (error.status === 404) return "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.";
   if (error.status === 403) return failureText(error);
@@ -62,6 +70,7 @@ function ExportForm({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, reload } = useFiles({ contact_id: contactId });
+  const inAgency = useIsInAgency();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
 
@@ -87,7 +96,7 @@ function ExportForm({
         toast.success("Arquivo baixado.");
       }
     } catch (error) {
-      if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error));
+      if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency));
     }
     if (runningRef.current !== attempt) return;
     runningRef.current = undefined;

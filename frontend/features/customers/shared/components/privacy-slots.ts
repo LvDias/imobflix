@@ -10,6 +10,6 @@ export type MergeSheetType = React.ComponentType<{
 
 export type PrivacyActionsType = React.ComponentType<{
   contact: Person;
-  mergeWith: Person | undefined;
+  mergeWith: (Person & { opener?: HTMLElement }) | undefined;
   onMergeClosed: () => void;
 }>;

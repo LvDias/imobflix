@@ -18,7 +18,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 - `h1`: main customer's name; under it, the property or "Imóvel não informado".
 - Stage as `Badge`, highlights as on the board, `LabelBadge` list with "Editar etiquetas".
 - Actions: "Mover para" (same sheet as the board, with Fechado and Perdido) and, for an open deal, "Fechar negócio" (`deal:close` only). In a closed deal: "Reabrir". In a lost one: "Mover para" with the open stages.
-- "Pode ser repetido", when marked: `Alert` "Há outros clientes com este WhatsApp. Veja se é a mesma pessoa." with the matches as links, "Não é repetido" (removes the mark) and, for owner and admin, "Unir cadastros" (`phase-2-privacy.md`). For the others: "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros."
+- "Pode ser repetido", when marked: `Alert` "Há outros clientes com este WhatsApp. Veja se é a mesma pessoa." with the matches as links, "Não é repetido" (removes the mark) and, for owner and admin, "Unir cadastros" (`phase-2-privacy.md`). For the others: "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros." In an agency the last sentence is another one (`phase-4-customer-ownership.md`).
 
 ## Sections
 
@@ -36,7 +36,7 @@ Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase
 
 ### Responsáveis e data
 
-- "Responsáveis": names, "Editar" opens `MemberPicker`. None: "Sem responsável".
+- "Responsáveis": names, "Editar" opens `MemberPicker`. None: "Sem responsável". In an agency, adding a broker says that the record does not go along (`phase-4-customer-ownership.md`).
 - "Prazo": `DateField`, "Sem prazo" when empty, "Atrasado" when past.
 
 ### Imóvel e valores

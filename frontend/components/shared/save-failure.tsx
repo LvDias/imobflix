@@ -24,15 +24,20 @@ export function SaveFailure({
   error,
   staleText = staleVersion,
   onReload,
+  children,
 }: {
   error: Error;
   staleText?: string;
   onReload?: () => Promise<unknown>;
+  children?: React.ReactNode;
 }) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
     <div ref={focusOnMount} tabIndex={-1}>
-      <FormAlert>{stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}</FormAlert>
+      <FormAlert>
+        {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
+        {children}
+      </FormAlert>
     </div>
   );
 }

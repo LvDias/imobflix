@@ -60,7 +60,7 @@ function Actions({ start }: { start?: Person }) {
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person) =>
+const open = (start?: Person, kind?: "individual" | "agency") =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -69,6 +69,7 @@ const open = (start?: Person) =>
       <Toaster />
     </>,
     owner,
+    kind,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -257,6 +258,34 @@ describe("merging", () => {
     });
   });
 
+  it("refuses two origins before asking", async () => {
+    serveMembers([member("caio", "Caio Teste")]);
+    const from = (owner_id: string | null) => ({
+      origin: { ownership: owner_id ? ("broker" as const) : ("agency" as const), owner_id, changed_by_others: [] },
+    });
+    people = { [bia.id]: { ...bia, ...from("caio") }, [beatriz.id]: { ...beatriz, ...from(null) } };
+    open(beatriz, "agency");
+    const title = "Estes cadastros têm origens diferentes e não podem ser unidos.";
+    expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
+    expect(await screen.findByText("Bia Inventada: trazido por Caio Teste.")).toBeInTheDocument();
+    expect(screen.getByText("Beatriz Inventada: da imobiliária.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
+    await press("Voltar");
+    expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
+  });
+
+  it("says why the API refused, and keeps the choice", async () => {
+    const message = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
+    server.use(http.post("*/api/contacts/:id/merge", () => refuse(409, { code: "refused", message })));
+    open(beatriz);
+    await userEvent.click(await screen.findByRole("radio", { name: /Beatriz/ }));
+    await press("Unir cadastros");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/Um dos cadastros mudou/)).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Beatriz/ })).toBeChecked();
+  });
+
   it("tells the two apart when the name and the WhatsApp are the same", async () => {
     people[beatriz.id] = { ...beatriz, name: bia.name, whatsapp: bia.whatsapp };
     open(beatriz);
@@ -419,6 +448,25 @@ describe("exporting", () => {
       await screen.findByText("Você chegou ao limite de 10 exportações por hora. Tente de novo em 10 minutos."),
     ).toBeInTheDocument();
     expect(click).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["600", "Tente de novo em 10 minutos."],
+    ["3600", "Tente de novo em 1 hora."],
+    ["14500", "Tente de novo em 5 horas."],
+    [undefined, "Tente de novo mais tarde."],
+  ])("in an agency, has one text for the two limits (%s s)", async (seconds, wait) => {
+    server.use(
+      http.post("*/api/contacts/:id/exports", () =>
+        refuse(429, { code: "rate_limited" }, seconds ? { "Retry-After": seconds } : {}),
+      ),
+    );
+    open(undefined, "agency");
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    expect(
+      await screen.findByText(`Você chegou ao limite de exportações, de 10 por hora e 50 por dia. ${wait}`),
+    ).toBeInTheDocument();
   });
 
   it("downloads nothing after the sheet is closed", async () => {

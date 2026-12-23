@@ -1,6 +1,6 @@
 # Privacy: merge, export, anonymize
 
-Uses `phase-2-shared.md`. Criteria 11, 69 to 72. Owner and admin only (`customer:manage`); for the others the buttons are not rendered. They start at "Dados e privacidade", the last section of the customer's record.
+Uses `phase-2-shared.md`. Criteria 11, 69 to 72. Owner and admin only (`customer:manage`); for the others the buttons are not rendered. In an agency, a broker also merges two customers they brought, and there are refusals and an export limit of its own: `phase-4-customer-ownership.md`. They start at "Dados e privacidade", the last section of the customer's record.
 
 ## Unir cadastros
 

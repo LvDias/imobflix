@@ -32,7 +32,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Follow-ups:** three groups with `h2` and number: "Atrasados", "Hoje", "Próximos". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Late and today come whole; "Próximos" has 20 and "Carregar mais".
 
-**Sem responsável:** text "Estes follow-ups eram de quem saiu da conta.". In an agency, where a merge or a change of the person in charge also leaves them there, "Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente.". Each item has "Passar para…" (`MemberPicker`, one). Toast "Follow-up passado para {nome}.".
+**Sem responsável:** text "Estes follow-ups eram de quem saiu da conta.". In an agency, where a merge or a change of the person in charge also leaves them there, "Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio.", and a help text says who can receive it (`phase-4-customer-ownership.md`). Each item has "Passar para…" (`MemberPicker`, one). Toast "Follow-up passado para {nome}.".
 
 **Aniversários:** next 30 days, grouped by day: "Hoje", "Amanhã", "25/12, sexta-feira". Each: name (link), WhatsApp, "faz 42 anos". A person born on February 29 shows "nasceu em 29/02" in common years. Empty: icon `Cake`, "Nenhum aniversário nos próximos 30 dias", "Preencha a data de nascimento dos clientes para ver aqui.".
 
