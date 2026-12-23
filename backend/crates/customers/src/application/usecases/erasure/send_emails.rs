@@ -17,10 +17,10 @@ impl SendErasureEmailsUseCase {
         while let Some(email) = self.requests.claim_email(now).await? {
             match self.mailer.send_erasure(&email).await {
                 Ok(()) | Err(UseCaseError::NotFound(_)) => {
-                    self.requests.email_sent(&email, now).await?;
+                    self.requests.email_sent(&email.to, now).await?;
                 }
                 Err(error) => {
-                    tracing::warn!(id = %email.id, %error, "erasure e-mail was not sent, will retry");
+                    tracing::warn!(id = %email.to.id, %error, "erasure e-mail was not sent, will retry");
                 }
             }
         }

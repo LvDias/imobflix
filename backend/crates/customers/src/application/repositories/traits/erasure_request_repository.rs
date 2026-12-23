@@ -4,9 +4,10 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::Erased;
-use crate::application::ports::OwnerNoticeEmail;
+use crate::application::ports::{ErasureEmail, OwnerNoticeEmail};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget, ErasureTerms};
+use crate::enterprise::value_objects::DocumentKind;
 
 /// The written request of the person concerned, already in the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +32,11 @@ pub enum OpenErasure {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErasureAnswer {
-    Contest { reason: String },
+    Contest {
+        reason: String,
+        /// What the broker read: with the document there, contesting stops nothing.
+        saw_document: bool,
+    },
     Attach(ErasureAttachment),
     Cancel,
 }
@@ -63,6 +68,8 @@ pub type SettledAudit<'a> =
 pub struct ErasureRequestFilter {
     pub status: Option<ErasureStatus>,
     pub contact_id: Option<Uuid>,
+    /// The reader can still contest it, or it was contested and waits for their document.
+    pub is_answerable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +91,8 @@ pub struct ListedErasure {
     pub attached_by: Option<Uuid>,
     pub retained_until: Option<Date>,
     pub closed_at: Option<OffsetDateTime>,
+    pub closed_by: Option<Uuid>,
+    pub document_kind: Option<DocumentKind>,
 }
 
 #[async_trait]
@@ -95,6 +104,14 @@ pub trait ErasureRequestRepository: Send + Sync {
         now: OffsetDateTime,
         audit: ErasureRequestAudit<'_>,
     ) -> Result<OpenErasure, UseCaseError>;
+
+    /// Answers as attaching now would, before the file is stored.
+    async fn check_attachment(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ErasureTerms, UseCaseError>;
 
     async fn answer(
         &self,
@@ -110,6 +127,7 @@ pub trait ErasureRequestRepository: Send + Sync {
         scope: Scope,
         filter: ErasureRequestFilter,
         page: PageRequest,
+        now: OffsetDateTime,
     ) -> Result<(Vec<ListedErasure>, u64), UseCaseError>;
 
     /// The key of the written request, once its opening is in the audit.
@@ -121,10 +139,7 @@ pub trait ErasureRequestRepository: Send + Sync {
     ) -> Result<String, UseCaseError>;
 
     /// The next e-mail of its own to send now, held for a while against another process.
-    async fn claim_email(
-        &self,
-        now: OffsetDateTime,
-    ) -> Result<Option<OwnerNoticeEmail>, UseCaseError>;
+    async fn claim_email(&self, now: OffsetDateTime) -> Result<Option<ErasureEmail>, UseCaseError>;
 
     async fn email_sent(
         &self,

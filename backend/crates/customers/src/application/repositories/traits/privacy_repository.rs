@@ -160,6 +160,9 @@ pub trait PrivacyRepository: Send + Sync {
         page: PageRequest,
     ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
 
+    /// Then erasing takes a request, with time to contest.
+    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
+
     async fn list_shared_deals(
         &self,
         scope: Scope,

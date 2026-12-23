@@ -78,24 +78,25 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 
 ## Asking to erase the customer of a broker
 
-`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there. Who brought the customer, and an individual account, still erase at once.
+`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there. An individual account, and an owner or admin who brought the customer themselves, still erase at once (a broker never could: 403).
 
 | Step | Who | What |
 |---|---|---|
 | Ask (`reason`, current password, optional file) | owner or admin, never the broker of the request | the whole customer, a block of data or a file |
-| Contest | the broker of the request, up to `contest_until` | without the written request of the person by `attach_until`, it falls |
-| Attach the written request | owner or admin | ends nothing by itself: the days to contest still run |
-| Cancel | owner or admin | nothing is erased |
+| Contest (`is_attached`: what the page showed) | the broker of the request, up to `contest_until` | without the written request of the person by `attach_until`, it falls. With it, contesting stops nothing; if it was attached after the page was read, 409 `conflict` |
+| Attach the written request | owner or admin, with the current password after `contest_until` | while the days to contest run, nothing is erased; after them, it is erased within the hour |
+| Cancel | owner or admin | nothing is erased, and the file is dropped: only an open or applied request keeps it, as the proof |
 
 - The two numbers are `DAYS_TO_CONTEST` and `DAYS_TO_ATTACH` in `entities/erasure_request.rs`, **provisional** until the legal review and Luan. The last day of each term counts whole.
 - `infra/jobs.rs` runs every hour in every API. `settle` locks the contact and the request, checks everything again and applies once. One that fails does not stop the others.
 - One place erases, `infra/database/erasure.rs`, for the button and for the routine.
-- After a request falls, a new one for the same target needs the file from the start.
-- A deal closed in the last 5 years keeps the data: nothing is opened (200 with the two dates), and a deal closed meanwhile makes the request wait (`retained_until`).
-- While one is open, merging and removing the customer are refused, also for the broker.
+- After a request about the customer was contested and fell or was cancelled, any new one about the same customer needs the file from the start. Otherwise cancelling and asking again would wear the broker out.
+- A deal closed in the last 5 years keeps the data, the whole customer or one item alike: nothing is opened (200 with the two dates), and a deal closed meanwhile makes the request wait (`retained_until`).
+- While one is open, merging and removing the customer are refused, also for the broker. One that only waits for the 5 years does not stop removing: it is applied to a removed customer too.
+- Erasing the whole customer, by the button or by the routine, cancels its other open requests in the same transaction, with nobody in `cancelled_by_member_id`, and tells who asked that the data was erased.
 - A wrong current password counts as a failed sign-in.
 - The broker never opens the file, only learns that it was attached and by whom. Opening it is in the audit and shares the limit of customer files. The file goes to the folder `erasure-requests`; the cleanup deletes only what no request points to.
-- The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one.
+- The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one. It goes out only while a request of that day can still be contested.
 
 ## Telling who brought the customer
 

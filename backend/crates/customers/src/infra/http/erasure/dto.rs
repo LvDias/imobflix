@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
-use crate::infra::http::options::{DataBlockDto, ErasureStatusDto, iso_date};
+use crate::infra::http::options::{DataBlockDto, DocumentKindDto, ErasureStatusDto, iso_date};
 
 #[derive(ToSchema)]
 #[schema(
@@ -23,6 +23,17 @@ pub struct RequestErasureBody {
     document_id: Option<Uuid>,
     #[schema(value_type = Option<String>, format = Binary)]
     file: Option<Vec<u8>>,
+}
+
+#[derive(ToSchema)]
+#[schema(
+    description = "file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. current_password only after contest_until (attach_needs_password)"
+)]
+#[allow(dead_code)]
+pub struct AttachErasureBody {
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+    current_password: Option<String>,
 }
 
 #[derive(Default)]
@@ -72,6 +83,8 @@ impl ErasureForm {
 pub struct ContestErasureBody {
     #[schema(max_length = 500)]
     pub reason: String,
+    /// Whether the page said that the written request was attached. 409 conflict when that changed: contesting no longer stops it.
+    pub is_attached: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -115,6 +128,8 @@ pub struct ListErasuresQuery {
     #[param(inline)]
     pub status: Option<ErasureStatusDto>,
     pub contact_id: Option<Uuid>,
+    /// What waits for the reader: they can still contest, or have to attach the document.
+    pub answerable: Option<bool>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }
@@ -127,7 +142,7 @@ pub struct ErasureListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "The ids of people are of members. Without block and document_id, the whole customer. contact_name and both reasons are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day"
+    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day"
 )]
 struct ErasureDto {
     id: Uuid,
@@ -158,8 +173,12 @@ struct ErasureDto {
     retained_until: Option<Date>,
     #[serde(with = "time::serde::rfc3339::option")]
     closed_at: Option<OffsetDateTime>,
+    closed_by_id: Option<Uuid>,
+    document_kind: Option<DocumentKindDto>,
     can_contest: bool,
     can_attach: bool,
+    /// Attaching now erases soon after, so it takes current_password.
+    attach_needs_password: bool,
     can_cancel: bool,
     can_open_document: bool,
 }
@@ -194,8 +213,11 @@ impl ErasureListResponse {
                     attached_by_id: listed.attached_by,
                     retained_until: listed.retained_until,
                     closed_at: listed.closed_at,
+                    closed_by_id: listed.closed_by,
+                    document_kind: listed.document_kind.map(Into::into),
                     can_contest: view.can_contest,
                     can_attach: view.can_attach,
+                    attach_needs_password: view.attaching_takes_the_password,
                     can_cancel: view.can_cancel,
                     can_open_document: view.can_open_document,
                 }

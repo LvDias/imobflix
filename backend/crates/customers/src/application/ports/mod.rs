@@ -7,5 +7,5 @@ mod password_check;
 
 pub use limits::{Limit, Limits, SiteFormLimits};
 pub use member_directory::{Member, MemberDirectory};
-pub use owner_notice_mailer::{OwnerNoticeEmail, OwnerNoticeMailer};
+pub use owner_notice_mailer::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 pub use password_check::PasswordCheck;

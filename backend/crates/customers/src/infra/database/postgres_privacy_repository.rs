@@ -159,7 +159,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let mut tx = self.pool.begin().await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
-        refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id]).await?;
+        refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =
@@ -479,6 +479,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             )
             .collect();
         Ok((removed, total.unsigned_abs()))
+    }
+
+    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::is_brought_by_another(&mut conn, scope, id).await
     }
 
     async fn list_shared_deals(

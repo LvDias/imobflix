@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::list::{ListOwnerNoticesRequest, ListOwnerNoticesUseCase};
 use super::mark_seen::{MarkOwnerNoticesSeenRequest, MarkOwnerNoticesSeenUseCase};
 use super::send_emails::SendOwnerNoticeEmailsUseCase;
-use crate::application::ports::{OwnerNoticeEmail, OwnerNoticeMailer};
+use crate::application::ports::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use crate::application::repositories::fakes::InMemoryOwnerNoticeRepository;
 use crate::application::repositories::traits::NoticeReader;
 use crate::test_support::actor;
@@ -66,8 +66,8 @@ impl OwnerNoticeMailer for Mailer {
         Ok(())
     }
 
-    async fn send_erasure(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError> {
-        self.send(email).await
+    async fn send_erasure(&self, email: &ErasureEmail) -> Result<(), UseCaseError> {
+        self.send(&email.to).await
     }
 }
 

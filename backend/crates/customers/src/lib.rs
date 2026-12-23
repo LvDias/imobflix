@@ -4,8 +4,8 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck,
-    SiteFormLimits,
+    ErasureEmail, Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer,
+    PasswordCheck, SiteFormLimits,
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;

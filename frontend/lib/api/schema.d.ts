@@ -2779,6 +2779,11 @@ export interface components {
             data: components["schemas"]["AgencyRuleDto"];
         };
         AnonymizationPreviewDto: {
+            /**
+             * Format: date
+             * @description The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
+             */
+            contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
         };
         AnonymizationPreviewResponse: {
@@ -2854,6 +2859,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** @description file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. current_password only after contest_until (attach_needs_password) */
+        AttachErasureBody: {
+            current_password?: string | null;
+            /** Format: binary */
+            file: string;
         };
         AuditRecordDto: {
             action: string;
@@ -3595,6 +3606,8 @@ export interface components {
             data: components["schemas"]["ContactsDto"];
         };
         ContestErasureBody: {
+            /** @description Whether the page said that the written request was attached. 409 conflict when that changed: contesting no longer stops it. */
+            is_attached: boolean;
             reason: string;
         };
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
@@ -3929,8 +3942,10 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. contact_name and both reasons are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day */
         ErasureDto: {
+            /** @description Attaching now erases soon after, so it takes current_password. */
+            attach_needs_password: boolean;
             /** Format: date */
             attach_until?: string | null;
             /** Format: date-time */
@@ -3947,6 +3962,8 @@ export interface components {
             /** Format: date-time */
             closed_at?: string | null;
             /** Format: uuid */
+            closed_by_id?: string | null;
+            /** Format: uuid */
             contact_id: string;
             contact_name?: string | null;
             contest_reason?: string | null;
@@ -3958,6 +3975,7 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             document_id?: string | null;
+            document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** Format: uuid */
             id: string;
             reason?: string | null;
@@ -9519,6 +9537,8 @@ export interface operations {
             query?: {
                 status?: "open" | "applied" | "cancelled" | "fallen";
                 contact_id?: string;
+                /** @description What waits for the reader: they can still contest, or have to attach the document. */
+                answerable?: boolean;
                 page?: number;
                 per_page?: number;
             };
@@ -9575,14 +9595,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Raw bytes of the written request: PDF, JPG, PNG or WebP up to 20 MB */
         requestBody: {
             content: {
-                "application/octet-stream": string;
+                "multipart/form-data": components["schemas"]["AttachErasureBody"];
             };
         };
         responses: {
-            /** @description Attached. The days to contest still run */
+            /** @description Attached. While the days to contest run nothing is erased; after them, it is erased within the hour */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -9625,8 +9644,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field file */
+            /** @description Field file or current_password */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9817,7 +9845,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: late, already contested, or no longer open */
+            /** @description conflict: the document was attached after the page was read. refused, with the message to show: late, already contested, or no longer open */
             409: {
                 headers: {
                     [name: string]: unknown;

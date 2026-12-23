@@ -4638,6 +4638,15 @@
             }
           },
           {
+            "name": "answerable",
+            "in": "query",
+            "description": "What waits for the reader: they can still contest, or have to attach the document.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -4720,11 +4729,10 @@
           }
         ],
         "requestBody": {
-          "description": "Raw bytes of the written request: PDF, JPG, PNG or WebP up to 20 MB",
           "content": {
-            "application/octet-stream": {
+            "multipart/form-data": {
               "schema": {
-                "type": "string"
+                "$ref": "#/components/schemas/AttachErasureBody"
               }
             }
           },
@@ -4732,7 +4740,7 @@
         },
         "responses": {
           "204": {
-            "description": "Attached. The days to contest still run"
+            "description": "Attached. While the days to contest run nothing is erased; after them, it is erased within the hour"
           },
           "401": {
             "description": "Not logged in",
@@ -4775,7 +4783,17 @@
             }
           },
           "422": {
-            "description": "Field file",
+            "description": "Field file or current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -5004,7 +5022,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: late, already contested, or no longer open",
+            "description": "conflict: the document was attached after the page was read. refused, with the message to show: late, already contested, or no longer open",
             "content": {
               "application/json": {
                 "schema": {
@@ -17637,6 +17655,14 @@
           "deals_with_other_people"
         ],
         "properties": {
+          "contest_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request."
+          },
           "deals_with_other_people": {
             "type": "array",
             "items": {
@@ -17900,6 +17926,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "AttachErasureBody": {
+        "type": "object",
+        "description": "file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. current_password only after contest_until (attach_needs_password)",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "type": "string",
+            "format": "binary"
           }
         }
       },
@@ -20720,9 +20765,14 @@
       "ContestErasureBody": {
         "type": "object",
         "required": [
-          "reason"
+          "reason",
+          "is_attached"
         ],
         "properties": {
+          "is_attached": {
+            "type": "boolean",
+            "description": "Whether the page said that the written request was attached. 409 conflict when that changed: contesting no longer stops it."
+          },
           "reason": {
             "type": "string",
             "maxLength": 500
@@ -22016,7 +22066,7 @@
       },
       "ErasureDto": {
         "type": "object",
-        "description": "The ids of people are of members. Without block and document_id, the whole customer. contact_name and both reasons are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day",
+        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day",
         "required": [
           "id",
           "contact_id",
@@ -22027,10 +22077,15 @@
           "contest_until",
           "can_contest",
           "can_attach",
+          "attach_needs_password",
           "can_cancel",
           "can_open_document"
         ],
         "properties": {
+          "attach_needs_password": {
+            "type": "boolean",
+            "description": "Attaching now erases soon after, so it takes current_password."
+          },
           "attach_until": {
             "type": [
               "string",
@@ -22085,6 +22140,13 @@
             ],
             "format": "date-time"
           },
+          "closed_by_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "contact_id": {
             "type": "string",
             "format": "uuid"
@@ -22122,6 +22184,16 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "document_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",

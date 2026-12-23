@@ -4,8 +4,9 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::hold_facts;
+use super::owner_notices::tell_member;
 use crate::application::repositories::traits::Erased;
-use crate::enterprise::entities::DataBlock;
+use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
 const OPEN_ERASURE: &str =
     "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele.";
@@ -77,6 +78,7 @@ pub async fn erase(
         .bind(deal_ids)
         .fetch_all(&mut *conn)
         .await?;
+    cancel_requests(conn, workspace_id, id, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
     let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
@@ -98,6 +100,32 @@ pub async fn erase(
         contact_document_ids,
         storage_keys,
     })
+}
+
+/// What the other open requests asked for is gone with the customer.
+async fn cancel_requests(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let asked_by: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = $3, \
+         attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL, \
+         attached_by_member_id = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
+         RETURNING requested_by_member_id",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?;
+    for member_id in asked_by {
+        let about = (OwnerNoticeKind::ErasureApplied, None);
+        tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
+    }
+    Ok(())
 }
 
 pub async fn erase_contact(
@@ -248,13 +276,16 @@ pub async fn refuse_open_erasure(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_ids: &[Uuid],
+    also_retained: bool,
 ) -> Result<(), UseCaseError> {
     let is_open: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests \
-         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open')",
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open' \
+         AND ($3 OR retained_until IS NULL))",
     )
     .bind(workspace_id)
     .bind(contact_ids)
+    .bind(also_retained)
     .fetch_one(conn)
     .await?;
     if is_open {

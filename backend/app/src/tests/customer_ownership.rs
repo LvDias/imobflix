@@ -237,7 +237,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "POST",
             "/api/erasure-requests/{id}/contest",
             at("/api/erasure-requests/{id}/contest", erasure),
-            json!({ "reason": "x" }),
+            json!({ "reason": "x", "is_attached": true }),
         ),
         (
             "POST",

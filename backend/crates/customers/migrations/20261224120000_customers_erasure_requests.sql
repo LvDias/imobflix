@@ -27,7 +27,7 @@ CREATE TABLE customers.erasure_requests (
     attached_at TIMESTAMPTZ,
     attached_by_member_id UUID,
     -- A deal closed after the request keeps the data: from this day on it is applied.
-    retained_until DATE CHECK (retained_until IS NULL OR target = 'contact'),
+    retained_until DATE,
     closed_at TIMESTAMPTZ,
     cancelled_by_member_id UUID,
     CONSTRAINT erasure_requests_one_target CHECK (
@@ -45,8 +45,12 @@ CREATE TABLE customers.erasure_requests (
         AND (attachment_key IS NULL) = (attachment_sha256 IS NULL)
     ),
     CONSTRAINT erasure_requests_open_is_not_closed CHECK ((status = 'open') = (closed_at IS NULL)),
+    -- Cancelled with nobody here: the system did, because the customer was erased another way.
     CONSTRAINT erasure_requests_cancelled_by_someone CHECK (
-        (status = 'cancelled') = (cancelled_by_member_id IS NOT NULL)
+        status = 'cancelled' OR cancelled_by_member_id IS NULL
+    ),
+    CONSTRAINT erasure_requests_cancelled_keeps_no_document CHECK (
+        status <> 'cancelled' OR attachment_key IS NULL
     ),
     CONSTRAINT erasure_requests_applied_contested_has_the_document CHECK (
         status <> 'applied' OR contested_at IS NULL OR attached_at IS NOT NULL

@@ -2,10 +2,9 @@ mod dto;
 
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::multipart::{MultipartError, MultipartRejection};
-use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Query, Request, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -14,11 +13,10 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    ContestErasureBody, ErasureDocumentResponse, ErasureForm, ErasureListResponse,
-    ListErasuresQuery, RequestErasureBody, RequestErasureResponseDto,
+    AttachErasureBody, ContestErasureBody, ErasureDocumentResponse, ErasureForm,
+    ErasureListResponse, ListErasuresQuery, RequestErasureBody, RequestErasureResponseDto,
 };
 use super::contact::contact_id;
-use super::contact_document::unreadable_file;
 use crate::application::repositories::traits::ErasureRequestFilter;
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
@@ -71,6 +69,7 @@ pub fn router(context: &CustomersContext) -> Router {
         }),
         answer: Arc::new(AnswerErasureUseCase {
             requests,
+            passwords: context.passwords.clone(),
             storage: context.storage.clone(),
         }),
     };
@@ -87,7 +86,7 @@ pub fn router(context: &CustomersContext) -> Router {
         .route("/erasure-requests/{id}/contest", post(contest_erasure))
         .route(
             "/erasure-requests/{id}/attachment",
-            post(attach_erasure).layer(DefaultBodyLimit::max(MAX_FILE_BYTES)),
+            post(attach_erasure).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + MAX_TEXT_BYTES)),
         )
         .route("/erasure-requests/{id}/cancel", post(cancel_erasure))
         .with_state(state)
@@ -106,7 +105,11 @@ fn unreadable_form(error: MultipartError) -> UseCaseError {
     }
 }
 
-async fn read_form(mut form: Multipart) -> Result<ErasureForm, UseCaseError> {
+async fn read_form(
+    form: Result<Multipart, MultipartRejection>,
+) -> Result<ErasureForm, UseCaseError> {
+    let mut form =
+        form.map_err(|_| UseCaseError::validation("file", "O envio falhou. Tente de novo."))?;
     let mut read = ErasureForm::default();
     while let Some(field) = form.next_field().await.map_err(unreadable_form)? {
         let name = field.name().unwrap_or_default().to_owned();
@@ -144,8 +147,6 @@ async fn request_erasure(
 ) -> Result<(StatusCode, Json<RequestErasureResponseDto>), UseCaseError> {
     let contact_id = contact_id(id)?;
     actor.require("customer:manage")?;
-    let form =
-        form.map_err(|_| UseCaseError::validation("file", "O envio falhou. Tente de novo."))?;
     let form = read_form(form).await?;
     let request = RequestErasureRequest {
         contact_id,
@@ -183,7 +184,7 @@ async fn answer(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not the broker of the request, or not an agency", body = ErrorBody),
         (status = 404, description = "Not found, or of another broker", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: late, already contested, or no longer open", body = ErrorBody),
+        (status = 409, description = "conflict: the document was attached after the page was read. refused, with the message to show: late, already contested, or no longer open", body = ErrorBody),
         (status = 422, description = "Field reason", body = ErrorBody),
     )
 )]
@@ -195,8 +196,11 @@ async fn contest_erasure(
 ) -> Result<StatusCode, UseCaseError> {
     let id = request_id(id)?;
     let Json(body) = body?;
-    let reason = body.reason;
-    answer(state, actor, id, ErasureReply::Contest { reason }).await
+    let reply = ErasureReply::Contest {
+        reason: body.reason,
+        saw_document: body.is_attached,
+    };
+    answer(state, actor, id, reply).await
 }
 
 #[utoipa::path(
@@ -205,28 +209,34 @@ async fn contest_erasure(
     tag = "contact",
     operation_id = "attachErasureDocument",
     params(("id" = Uuid, Path)),
-    request_body(content = String, content_type = "application/octet-stream", description = "Raw bytes of the written request: PDF, JPG, PNG or WebP up to 20 MB"),
+    request_body(content = AttachErasureBody, content_type = "multipart/form-data"),
     responses(
-        (status = 204, description = "Attached. The days to contest still run"),
+        (status = 204, description = "Attached. While the days to contest run nothing is erased; after them, it is erased within the hour"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not owner or admin, the broker of the request, or not an agency", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "refused, with the message to show: late, already attached, or no longer open", body = ErrorBody),
-        (status = 422, description = "Field file", body = ErrorBody),
+        (status = 422, description = "Field file or current_password", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
 )]
 async fn attach_erasure(
     State(state): State<ErasureState>,
     actor: Actor,
+    client_ip: ClientIp,
     id: Result<Path<Uuid>, PathRejection>,
-    request: Request,
+    form: Result<Multipart, MultipartRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     let id = request_id(id)?;
     actor.require("customer:manage")?;
-    let file: Result<Bytes, BytesRejection> = Bytes::from_request(request, &state).await;
-    let file = file.map_err(unreadable_file)?.into();
-    answer(state, actor, id, ErasureReply::Attach { file }).await
+    let form = read_form(form).await?;
+    let reply = ErasureReply::Attach {
+        file: form.file.unwrap_or_default(),
+        current_password: form.current_password,
+        ip_subject: client_ip.limit_subject(),
+    };
+    answer(state, actor, id, reply).await
 }
 
 #[utoipa::path(
@@ -275,6 +285,7 @@ async fn list_erasures(
     let filter = ErasureRequestFilter {
         status: query.status.map(Into::into),
         contact_id: query.contact_id,
+        is_answerable: query.answerable.unwrap_or(false),
     };
     let response = state.list.handle(&actor, filter, page).await?;
     Ok(Json(ErasureListResponse::new(response.data, response.meta)))

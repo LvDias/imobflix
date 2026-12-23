@@ -92,7 +92,7 @@ fn document_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseErr
         .map_err(|_| UseCaseError::NotFound("contact document"))
 }
 
-pub fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
+fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         UploadedFile::too_large()
     } else {

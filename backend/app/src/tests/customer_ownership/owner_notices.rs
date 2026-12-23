@@ -15,7 +15,7 @@ fn kinds(notices: &[Value]) -> Vec<&str> {
     kinds.map(Option::unwrap).collect()
 }
 
-async fn edit(router: &Router, session: &str, uri: &str, body: Value) {
+pub(super) async fn edit(router: &Router, session: &str, uri: &str, body: Value) {
     let body = with_version(router, session, uri, body).await;
     let (status, answer) = call(router, session, "PATCH", uri, body).await;
     assert_eq!(status, 200, "{uri} {answer}");

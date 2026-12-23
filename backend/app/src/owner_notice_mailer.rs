@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{OwnerNoticeEmail, OwnerNoticeMailer};
+use customers::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
 
@@ -17,6 +17,7 @@ impl EmailOwnerNoticeMailer {
         &self,
         email: &OwnerNoticeEmail,
         subject: &str,
+        path: &str,
         text: impl FnOnce(&str, &str) -> String + Send,
     ) -> Result<(), UseCaseError> {
         let (to, account): (String, String) = sqlx::query_as(
@@ -29,10 +30,7 @@ impl EmailOwnerNoticeMailer {
         .fetch_optional(&self.pool)
         .await?
         .ok_or(UseCaseError::NotFound("member"))?;
-        let link = format!(
-            "{}/clientes/avisos?conta={}",
-            self.web_url, email.workspace_id
-        );
+        let link = format!("{}{path}?conta={}", self.web_url, email.workspace_id);
         let message = EmailMessage {
             id: email.id,
             to,
@@ -46,29 +44,35 @@ impl EmailOwnerNoticeMailer {
 #[async_trait]
 impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
     async fn send(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError> {
-        self.deliver(email, "Avisos sobre clientes", |account, link| {
-            format!(
-                "Na conta {account}, há avisos novos sobre clientes que você trouxe ou sobre \
-                 pedidos para mudar quem trouxe um cliente.\n\n\
-                 Veja em:\n{link}\n\n\
-                 Você recebe no máximo um e-mail destes por dia em cada conta.\n"
-            )
-        })
-        .await
-    }
-
-    async fn send_erasure(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError> {
         self.deliver(
             email,
-            "Pedido para apagar dados de um cliente",
+            "Avisos sobre clientes",
+            "/clientes/avisos",
             |account, link| {
                 format!(
-                    "Na conta {account}, pediram para apagar dados de um cliente que você trouxe. \
-                 O prazo para contestar já está correndo.\n\n\
-                 Veja em:\n{link}\n"
+                    "Na conta {account}, há avisos novos sobre clientes que você trouxe ou sobre \
+                 pedidos para mudar quem trouxe um cliente ou apagar dados dele.\n\n\
+                 Veja em:\n{link}\n\n\
+                 Você recebe no máximo um e-mail destes por dia em cada conta.\n"
                 )
             },
         )
+        .await
+    }
+
+    async fn send_erasure(&self, email: &ErasureEmail) -> Result<(), UseCaseError> {
+        let until = email.contest_until;
+        let (day, month) = (until.day(), u8::from(until.month()));
+        let until = format!("{day:02}/{month:02}/{}", until.year());
+        let subject = "Pedido para apagar dados de um cliente";
+        self.deliver(&email.to, subject, "/clientes/apagamentos", |account, link| {
+            format!(
+                "Na conta {account}, pediram para apagar dados de um cliente que você trouxe.\n\n\
+                 Você pode contestar até o fim do dia {until}. Se não contestar, os dados são \
+                 apagados depois dessa data, e não dá para desfazer.\n\n\
+                 Veja em:\n{link}\n"
+            )
+        })
         .await
     }
 }

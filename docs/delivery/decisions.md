@@ -38,10 +38,15 @@ Requests to erase a customer (T5c), **taken by the developer; the Maestro and Lu
 - **Nothing is erased before the days to contest end,** even with the written request already attached or the request already contested. Otherwise contesting early would hurry the erasure.
 - **The request keeps the broker of the moment it was made.** If the origin changes, the terms stay with that person.
 - **A deal closed meanwhile makes the request wait** for the 5 years, instead of falling.
-- **An open request also stops the broker from removing the customer,** or the record would leave the list while someone waits for the answer. Who brought the customer can still erase at once.
+- **The 5 years of a closed deal also hold one item or one file,** as they hold the whole customer. Decided by the Maestro, until the legal review answers **[confirmar]**.
+- **A request that was contested and then cancelled counts as one that fell:** the next one about that customer needs the written request.
+- **A cancelled request drops its document.** Only an open or applied one keeps it. For how long to keep the one of an applied request depends on the legal review **[confirmar]**.
+- **Attaching after the days to contest takes the current password,** because it erases within the hour. Decided by the Maestro.
+- **Contesting says whether the page showed the document,** and is refused when that changed. Decided by the Maestro.
+- **An open request also stops the broker from removing the customer,** or the record would leave the list while someone waits for the answer. An owner or admin who brought the customer can still erase at once, and the open request ends with it.
 - **The audit of an erasure applied by the routine names who asked,** through the channel `system`.
 - **Who asked is warned 2 days before the term of the written request ends.** Applied or fallen, both sides are told.
-- **With an unreadable database, the open requests are cancelled** in the name of who asked, and have to be made again with a whole new term.
+- **With an unreadable database, the open requests are cancelled** by the system, and have to be made again with a whole new term.
 
 Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
 

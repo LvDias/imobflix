@@ -168,14 +168,15 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
 DO $$ BEGIN
     IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
         UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
-               cancelled_by_member_id = requested_by_member_id WHERE status = 'open';
+               attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
+               attached_by_member_id = NULL WHERE status = 'open';
     END IF;
 END $$;
 SQL

@@ -93,6 +93,11 @@ impl ErasureTerms {
         }
     }
 
+    /// Then attaching erases at the next run of the routine, as asking for it does.
+    pub fn attaching_takes_the_password(&self, now: OffsetDateTime) -> bool {
+        clock::business_date(now) > self.contest_until
+    }
+
     pub fn can_attach(&self, now: OffsetDateTime) -> bool {
         !self.is_attached
             && self

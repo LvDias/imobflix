@@ -7,9 +7,10 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
-    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, SharedDeal,
+    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
+use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
 use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
 use crate::infra::http::activity::dto::DealLinkDto;
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto};
@@ -132,6 +133,10 @@ struct SharedDealDto {
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
+    /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    contest_until: Option<Date>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -139,9 +144,10 @@ pub struct AnonymizationPreviewResponse {
     data: AnonymizationPreviewDto,
 }
 
-impl From<Vec<SharedDeal>> for AnonymizationPreviewResponse {
-    fn from(deals: Vec<SharedDeal>) -> Self {
-        let deals_with_other_people = deals
+impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
+    fn from(preview: PreviewAnonymizationResponse) -> Self {
+        let deals_with_other_people = preview
+            .deals
             .into_iter()
             .map(|deal| SharedDealDto {
                 id: deal.id,
@@ -152,6 +158,7 @@ impl From<Vec<SharedDeal>> for AnonymizationPreviewResponse {
         Self {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
+                contest_until: preview.contest_until,
             },
         }
     }

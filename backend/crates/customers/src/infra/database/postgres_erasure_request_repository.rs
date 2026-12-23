@@ -12,7 +12,7 @@ use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
 use super::scope::sees_contact;
 use super::stored;
-use crate::application::ports::OwnerNoticeEmail;
+use crate::application::ports::{ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
     Erased, ErasureAnswer, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
     ErasureRequestRepository, ExportedErasureRequest, ListedErasure, NewErasureRequest,
@@ -23,12 +23,12 @@ use crate::enterprise::entities::{
     AgencyMember, DataBlock, ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms,
     OwnerNoticeKind,
 };
-use crate::enterprise::value_objects::retention;
+use crate::enterprise::value_objects::{DocumentKind, retention};
 
 const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha.";
 const ALREADY_OPEN: &str = "Já existe um pedido aberto para apagar isto.";
 const NEEDS_THE_DOCUMENT: &str =
-    "O pedido anterior caiu sem o documento. Anexe o pedido escrito da pessoa para pedir de novo.";
+    "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo.";
 const NO_LONGER_OPEN: &str = "Este pedido não vale mais.";
 const TOO_LATE_TO_CONTEST: &str = "O prazo para contestar terminou.";
 const ALREADY_CONTESTED: &str = "Você já contestou este pedido.";
@@ -154,6 +154,7 @@ struct ListedRow {
     #[sqlx(flatten)]
     request: ShownRow,
     contact_name: String,
+    document_kind: Option<String>,
     sees: bool,
 }
 
@@ -176,6 +177,7 @@ struct ShownRow {
     attached_by_member_id: Option<Uuid>,
     retained_until: Option<Date>,
     closed_at: Option<OffsetDateTime>,
+    cancelled_by_member_id: Option<Uuid>,
 }
 
 impl TryFrom<ListedRow> for ListedErasure {
@@ -207,6 +209,12 @@ impl TryFrom<ListedRow> for ListedErasure {
             attached_by: shown.attached_by_member_id,
             retained_until: shown.retained_until,
             closed_at: shown.closed_at,
+            closed_by: shown.cancelled_by_member_id.filter(|_| sees),
+            document_kind: row
+                .document_kind
+                .filter(|_| sees)
+                .map(|kind| stored("contact_documents.kind", DocumentKind::parse(&kind)))
+                .transpose()?,
         })
     }
 }
@@ -271,6 +279,50 @@ async fn reserve_email(
     Ok(())
 }
 
+async fn lock_to_answer(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    who: AgencyMember,
+    is_contest: bool,
+) -> Result<RequestRow, UseCaseError> {
+    let not_found = || UseCaseError::NotFound("erasure_request");
+    // The contact first, as every other write does. It may be gone already.
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT c.id FROM customers.contacts c JOIN customers.erasure_requests r \
+         ON r.workspace_id = c.workspace_id AND r.contact_id = c.id \
+         WHERE r.workspace_id = $1 AND r.id = $2 FOR UPDATE OF c",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(not_found)?;
+    let row = lock_request(conn, workspace_id, id).await?;
+    let is_broker = who.id == row.broker_member_id;
+    if !is_broker && !who.is_manager {
+        return Err(not_found());
+    }
+    if is_broker != is_contest {
+        return Err(UseCaseError::Forbidden);
+    }
+    let status = ErasureStatus::parse(&row.status);
+    if stored("erasure_requests.status", status)? != ErasureStatus::Open {
+        return refuse(NO_LONGER_OPEN);
+    }
+    Ok(row)
+}
+
+fn refuse_attachment(terms: ErasureTerms, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    if terms.is_attached {
+        return refuse(ALREADY_ATTACHED);
+    }
+    if !terms.can_attach(now) {
+        return refuse(TOO_LATE_TO_ATTACH);
+    }
+    Ok(())
+}
+
 fn member_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
     scope.agency_member().ok_or(UseCaseError::Forbidden)
 }
@@ -312,24 +364,23 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         if !is_of_broker(&mut tx, workspace_id, contact_id, broker, target).await? {
             return refuse(NOT_NEEDED);
         }
-        if target == ErasureTarget::Contact {
-            let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
-            if let Some(closed_on) = closed_on
-                && clock::business_date(now) < retention::may_erase_from(closed_on)
-            {
-                return Ok(OpenErasure::Retained { closed_on });
-            }
+        let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
+        let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
+        if let Some(closed_on) = closed_on
+            && clock::business_date(now) < retention::may_erase_from(closed_on)
+        {
+            return Ok(OpenErasure::Retained { closed_on });
         }
-        let fell_before: bool = sqlx::query_scalar(
+        let was_contested: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM customers.erasure_requests \
-             WHERE workspace_id = $1 AND contact_id = $2 AND status = 'fallen')",
+             WHERE workspace_id = $1 AND contact_id = $2 AND contested_at IS NOT NULL \
+             AND status IN ('fallen', 'cancelled'))",
         )
         .bind(workspace_id)
         .bind(contact_id)
         .fetch_one(&mut *tx)
         .await?;
-        if fell_before && attachment.is_none() {
+        if was_contested && attachment.is_none() {
             return refuse(NEEDS_THE_DOCUMENT);
         }
         let id = Uuid::now_v7();
@@ -393,6 +444,19 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         Ok(OpenErasure::Opened(id))
     }
 
+    async fn check_attachment(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ErasureTerms, UseCaseError> {
+        let who = member_of(scope)?;
+        let mut tx = self.pool.begin().await?;
+        let row = lock_to_answer(&mut tx, scope.workspace_id(), id, who, false).await?;
+        refuse_attachment(row.terms(), now)?;
+        Ok(row.terms())
+    }
+
     async fn answer(
         &self,
         scope: Scope,
@@ -403,39 +467,23 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
     ) -> Result<(), UseCaseError> {
         let who = member_of(scope)?;
         let workspace_id = scope.workspace_id();
-        let not_found = || UseCaseError::NotFound("erasure_request");
         let mut tx = self.pool.begin().await?;
-        // The contact first, as every other write does. It may be gone already.
-        sqlx::query_scalar::<_, Uuid>(
-            "SELECT c.id FROM customers.contacts c JOIN customers.erasure_requests r \
-             ON r.workspace_id = c.workspace_id AND r.contact_id = c.id \
-             WHERE r.workspace_id = $1 AND r.id = $2 FOR UPDATE OF c",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(not_found)?;
-        let row = lock_request(&mut tx, workspace_id, id).await?;
-        let is_broker = who.id == row.broker_member_id;
-        if !is_broker && !who.is_manager {
-            return Err(not_found());
-        }
-        if is_broker != matches!(answer, ErasureAnswer::Contest { .. }) {
-            return Err(UseCaseError::Forbidden);
-        }
-        let status = ErasureStatus::parse(&row.status);
-        if stored("erasure_requests.status", status)? != ErasureStatus::Open {
-            return refuse(NO_LONGER_OPEN);
-        }
+        let is_contest = matches!(answer, ErasureAnswer::Contest { .. });
+        let row = lock_to_answer(&mut tx, workspace_id, id, who, is_contest).await?;
         let terms = row.terms();
         let (told, kind) = match &answer {
-            ErasureAnswer::Contest { reason } => {
+            ErasureAnswer::Contest {
+                reason,
+                saw_document,
+            } => {
                 if terms.is_contested() {
                     return refuse(ALREADY_CONTESTED);
                 }
                 if !terms.can_contest(now) {
                     return refuse(TOO_LATE_TO_CONTEST);
+                }
+                if *saw_document != terms.is_attached {
+                    return Err(UseCaseError::Conflict("erasure_request".into()));
                 }
                 sqlx::query(
                     "UPDATE customers.erasure_requests SET contested_at = $3, contested_by_member_id = $4, \
@@ -455,12 +503,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 )
             }
             ErasureAnswer::Attach(file) => {
-                if terms.is_attached {
-                    return refuse(ALREADY_ATTACHED);
-                }
-                if !terms.can_attach(now) {
-                    return refuse(TOO_LATE_TO_ATTACH);
-                }
+                refuse_attachment(terms, now)?;
                 sqlx::query(
                     "UPDATE customers.erasure_requests SET attachment_key = $3, attachment_sha256 = $4, \
                      attached_at = $5, attached_by_member_id = $6 WHERE workspace_id = $1 AND id = $2",
@@ -478,7 +521,9 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             ErasureAnswer::Cancel => {
                 sqlx::query(
                     "UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = $3, \
-                     cancelled_by_member_id = $4 WHERE workspace_id = $1 AND id = $2",
+                     cancelled_by_member_id = $4, attachment_key = NULL, attachment_sha256 = NULL, \
+                     attached_at = NULL, attached_by_member_id = NULL \
+                     WHERE workspace_id = $1 AND id = $2",
                 )
                 .bind(workspace_id)
                 .bind(id)
@@ -506,12 +551,18 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         scope: Scope,
         filter: ErasureRequestFilter,
         page: PageRequest,
+        now: OffsetDateTime,
     ) -> Result<(Vec<ListedErasure>, u64), UseCaseError> {
         const SHOWN: &str = "FROM customers.erasure_requests r JOIN customers.contacts c \
              ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
              WHERE r.workspace_id = $1 AND ($2::uuid IS NULL OR r.broker_member_id = $2) \
-             AND ($3::text IS NULL OR r.status = $3) AND ($4::uuid IS NULL OR r.contact_id = $4)";
-        member_of(scope)?;
+             AND ($3::text IS NULL OR r.status = $3) AND ($4::uuid IS NULL OR r.contact_id = $4) \
+             AND (NOT $5 OR (r.status = 'open' AND CASE \
+                 WHEN r.broker_member_id = $6 THEN r.contested_at IS NULL AND r.contest_until >= $7 \
+                 ELSE $2 IS NULL AND r.contested_at IS NOT NULL AND r.attached_at IS NULL \
+                     AND r.attach_until >= $7 END))";
+        let who = member_of(scope)?;
+        let today = clock::business_date(now);
         let status = filter.status.map(ErasureStatus::as_str);
         let mut conn = self.pool.acquire().await?;
         let total: i64 =
@@ -520,18 +571,26 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 .bind(scope.only_member())
                 .bind(status)
                 .bind(filter.contact_id)
+                .bind(filter.is_answerable)
+                .bind(who.id)
+                .bind(today)
                 .fetch_one(&mut *conn)
                 .await?;
         let sees = sees_contact("c", 2);
         let rows: Vec<ListedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.*, c.name AS contact_name, \
+             (SELECT f.kind FROM customers.contact_documents f \
+              WHERE f.workspace_id = r.workspace_id AND f.id = r.document_id) AS document_kind, \
              coalesce(c.deleted_at IS NULL AND {sees}, false) AS sees \
-             {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $5 OFFSET $6"
+             {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $8 OFFSET $9"
         )))
         .bind(scope.workspace_id())
         .bind(scope.only_member())
         .bind(status)
         .bind(filter.contact_id)
+        .bind(filter.is_answerable)
+        .bind(who.id)
+        .bind(today)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -573,28 +632,36 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         Ok(key)
     }
 
-    async fn claim_email(
-        &self,
-        now: OffsetDateTime,
-    ) -> Result<Option<OwnerNoticeEmail>, UseCaseError> {
-        let claimed: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+    async fn claim_email(&self, now: OffsetDateTime) -> Result<Option<ErasureEmail>, UseCaseError> {
+        let claimed: Option<(Uuid, Uuid, Uuid, Date)> = sqlx::query_as(
             "UPDATE customers.erasure_request_emails AS email SET attempts = attempts + 1, \
              next_attempt_at = $1 + \
              least(interval '5 minutes' * power(2, least(email.attempts, 4)), interval '1 hour') \
-             WHERE id = (SELECT id FROM customers.erasure_request_emails \
-             WHERE sent_at IS NULL AND next_attempt_at <= $1 ORDER BY next_attempt_at, id LIMIT 1 \
-             FOR UPDATE SKIP LOCKED) RETURNING id, workspace_id, member_id",
+             WHERE id = (SELECT id FROM customers.erasure_request_emails waiting \
+             WHERE sent_at IS NULL AND next_attempt_at <= $1 AND EXISTS ( \
+                 SELECT FROM customers.erasure_requests r WHERE r.workspace_id = waiting.workspace_id \
+                 AND r.contact_id = waiting.contact_id AND r.status = 'open' AND r.contested_at IS NULL \
+                 AND r.contest_until >= $2 \
+                 AND (r.created_at AT TIME ZONE 'America/Sao_Paulo')::date = waiting.day) \
+             ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, workspace_id, member_id, \
+             (SELECT min(r.contest_until) FROM customers.erasure_requests r \
+              WHERE r.workspace_id = email.workspace_id AND r.contact_id = email.contact_id \
+              AND r.status = 'open' AND r.contested_at IS NULL AND r.contest_until >= $2)",
         )
         .bind(now)
+        .bind(clock::business_date(now))
         .fetch_optional(&self.pool)
         .await?;
-        Ok(
-            claimed.map(|(id, workspace_id, member_id)| OwnerNoticeEmail {
-                id,
-                workspace_id,
-                member_id,
-            }),
-        )
+        Ok(claimed.map(
+            |(id, workspace_id, member_id, contest_until)| ErasureEmail {
+                to: OwnerNoticeEmail {
+                    id,
+                    workspace_id,
+                    member_id,
+                },
+                contest_until,
+            },
+        ))
     }
 
     /// The daily e-mail does not tell the same request again.
@@ -684,36 +751,28 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             ErasureStep::Fall => ErasureStatus::Fallen,
             ErasureStep::Apply => ErasureStatus::Applied,
         };
-        let erased = match target {
-            _ if status == ErasureStatus::Fallen || is_anonymized => Erased::default(),
-            ErasureTarget::Contact => {
-                let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-                let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
-                if let Some(from) = closed_on.map(retention::may_erase_from)
-                    && clock::business_date(now) < from
-                {
-                    sqlx::query(
-                        "UPDATE customers.erasure_requests SET retained_until = $3 \
-                         WHERE workspace_id = $1 AND id = $2",
-                    )
-                    .bind(workspace_id)
-                    .bind(id)
-                    .bind(from)
-                    .execute(&mut *tx)
-                    .await?;
-                    tx.commit().await?;
-                    return Ok(None);
-                }
-                erase(&mut tx, workspace_id, contact_id, &deal_ids, now).await?
+        let is_erasing = status == ErasureStatus::Applied && !is_anonymized;
+        let mut deal_ids = Vec::new();
+        if is_erasing {
+            deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
+            let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
+            if let Some(from) = closed_on.map(retention::may_erase_from)
+                && clock::business_date(now) < from
+            {
+                sqlx::query(
+                    "UPDATE customers.erasure_requests SET retained_until = $3 \
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(id)
+                .bind(from)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                return Ok(None);
             }
-            ErasureTarget::Block(block) => {
-                erase_block(&mut tx, workspace_id, contact_id, block, now).await?;
-                Erased::default()
-            }
-            ErasureTarget::File(document_id) => {
-                erase_file(&mut tx, workspace_id, document_id, now).await?
-            }
-        };
+        }
+        // Before erasing, which cancels the other requests of the customer.
         sqlx::query(
             "UPDATE customers.erasure_requests SET status = $3, closed_at = $4 \
              WHERE workspace_id = $1 AND id = $2",
@@ -724,6 +783,19 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        let erased = match target {
+            _ if !is_erasing => Erased::default(),
+            ErasureTarget::Contact => {
+                erase(&mut tx, workspace_id, contact_id, &deal_ids, now).await?
+            }
+            ErasureTarget::Block(block) => {
+                erase_block(&mut tx, workspace_id, contact_id, block, now).await?;
+                Erased::default()
+            }
+            ErasureTarget::File(document_id) => {
+                erase_file(&mut tx, workspace_id, document_id, now).await?
+            }
+        };
         let kind = match status {
             ErasureStatus::Applied => OwnerNoticeKind::ErasureApplied,
             _ => OwnerNoticeKind::ErasureFallen,

@@ -1,4 +1,6 @@
-use shared_kernel::Actor;
+use std::sync::Arc;
+
+use shared_kernel::{Actor, InMemoryStorage, Storage};
 use time::Duration;
 
 use super::super::erasure::refuse_open_erasure;
@@ -6,6 +8,7 @@ use super::super::{PostgresContactRepository, contacts};
 use super::*;
 use crate::application::audit::{erasure_request_event, erasure_settled};
 use crate::application::repositories::traits::{ContactRepository, ErasureAttachment};
+use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::enterprise::entities::Contact;
 use crate::enterprise::value_objects::{Origin, Ownership};
 use crate::test_support::{actor, broker, encryption, full_contact_data, insert_deal};
@@ -54,6 +57,7 @@ fn file() -> ErasureAttachment {
 fn contest() -> ErasureAnswer {
     ErasureAnswer::Contest {
         reason: "Ela não pediu isso.".into(),
+        saw_document: false,
     }
 }
 
@@ -94,6 +98,24 @@ impl Scene {
         let audit = |change| erasure_request_event(who, "answer", change);
         let answered = self.repository.answer(who.into(), id, answer, now, &audit);
         answered.await.map_err(told)
+    }
+
+    async fn sent_file(&self, storage_key: &str) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
+             storage_key, content_type, size_bytes, created_at, updated_at, sender_member_id) \
+             VALUES ($1, $2, $3, 'identity', 'rg.pdf', $4, 'application/pdf', 1, now(), now(), $5)",
+        )
+        .bind(id)
+        .bind(self.ana.workspace_id())
+        .bind(self.contact_id)
+        .bind(storage_key)
+        .bind(self.bia.agency_member_id())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
     }
 
     async fn count(&self, sql: &'static str) -> i64 {
@@ -251,20 +273,7 @@ async fn one_item_needs_a_request_only_when_the_broker_recorded_it(pool: PgPool)
     .execute(&scene.pool)
     .await
     .unwrap();
-    let sent = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
-         storage_key, content_type, size_bytes, created_at, updated_at, sender_member_id) \
-         VALUES ($1, $2, $3, 'identity', 'rg.pdf', 'contact-documents/a.pdf', 'application/pdf', 1, \
-         now(), now(), $4)",
-    )
-    .bind(sent)
-    .bind(ana.workspace_id())
-    .bind(scene.contact_id)
-    .bind(sender)
-    .execute(&scene.pool)
-    .await
-    .unwrap();
+    let sent = scene.sent_file("contact-documents/a.pdf").await;
     for target in [rg, ErasureTarget::File(sent), ErasureTarget::Contact] {
         scene.open(ana, target, None, now).await.unwrap();
         let again = scene.open(ana, target, None, now).await;
@@ -451,6 +460,32 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
     assert_eq!(scene.settle(id, due).await, None);
     assert_eq!(scene.count(ERASED).await, 0);
     assert!(scene.repository.list_due(due).await.unwrap().is_empty());
+    let written = "SELECT (SELECT count(*) FROM customers.erasure_requests) \
+         + (SELECT count(*) FROM customers.owner_notices) \
+         + (SELECT count(*) FROM customers.erasure_request_emails)";
+    let before = scene.count(written).await;
+    let sent = scene.sent_file("contact-documents/a.pdf").await;
+    let kept = Err(closed_on.to_string());
+    for target in [whole, ErasureTarget::File(sent)] {
+        assert_eq!(scene.open(&scene.ana, target, None, due).await, kept);
+    }
+    assert_eq!(scene.count(written).await, before);
+    scene.run("DELETE FROM customers.contact_documents").await;
+    scene
+        .run("UPDATE customers.deals SET deleted_at = now()")
+        .await;
+    let contacts = PostgresContactRepository::new(scene.pool.clone(), encryption());
+    let change = ErasureChange {
+        request_id: id,
+        contact_id: scene.contact_id,
+        target: whole,
+    };
+    let removed = erasure_request_event(&scene.bia, "test", change).unwrap();
+    let bia: Scope = (&scene.bia).into();
+    contacts
+        .remove(bia, scene.contact_id, removed)
+        .await
+        .unwrap();
     let from = retention::may_erase_from(closed_on);
     let allowed = now + (from - closed_on);
     assert_eq!(scene.repository.list_due(allowed).await.unwrap(), [id]);
@@ -480,7 +515,7 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
     let mut conn = scene.pool.acquire().await.unwrap();
     let ids = [Uuid::now_v7(), scene.contact_id];
     let workspace_id = scene.ana.workspace_id();
-    let refused = refuse_open_erasure(&mut conn, workspace_id, &ids).await;
+    let refused = refuse_open_erasure(&mut conn, workspace_id, &ids, true).await;
     assert_eq!(refused.unwrap_err().status(), 409);
 
     let cancel = ErasureAnswer::Cancel;
@@ -489,4 +524,147 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
         .remove(bia, scene.contact_id, event())
         .await
         .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn cancelling_after_a_contest_does_not_start_over_without_the_document(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now, whole) = (&scene.ana, clock::now(), ErasureTarget::Contact);
+    let id = scene.open(ana, whole, None, now).await.unwrap();
+    let cancel = || ErasureAnswer::Cancel;
+    scene.answer(ana, id, cancel(), now).await.unwrap();
+    let id = scene.open(ana, whole, None, now).await.unwrap();
+    scene.answer(&scene.bia, id, contest(), now).await.unwrap();
+    scene.answer(ana, id, cancel(), now).await.unwrap();
+
+    let refused = scene.open(ana, whole, None, now).await;
+    assert_eq!(refused, Err(NEEDS_THE_DOCUMENT.to_string()));
+    let id = scene.open(ana, whole, Some(file()), now).await.unwrap();
+    scene.answer(ana, id, cancel(), now).await.unwrap();
+    let kept = "SELECT count(*) FROM customers.erasure_requests WHERE attachment_key IS NOT NULL \
+         OR attachment_sha256 IS NOT NULL OR attached_at IS NOT NULL";
+    assert_eq!(
+        scene.count(kept).await,
+        0,
+        "a request that did not go on keeps no document"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_contest_that_did_not_read_about_the_document_is_a_conflict(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let id = scene
+        .open(ana, ErasureTarget::Contact, None, now)
+        .await
+        .unwrap();
+    let attach = ErasureAnswer::Attach(file());
+    scene.answer(ana, id, attach, now).await.unwrap();
+    let blind = scene.answer(&scene.bia, id, contest(), now).await;
+    assert_eq!(blind, Err("409".to_string()));
+    let contested =
+        "SELECT count(*) FROM customers.erasure_requests WHERE contested_at IS NOT NULL";
+    assert_eq!(scene.count(contested).await, 0);
+    let aware = ErasureAnswer::Contest {
+        reason: "Ela não pediu isso.".into(),
+        saw_document: true,
+    };
+    scene.answer(&scene.bia, id, aware, now).await.unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn erasing_the_customer_ends_every_other_request(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let whole = scene
+        .open(ana, ErasureTarget::Contact, None, now)
+        .await
+        .unwrap();
+    let sent = scene.sent_file("contact-documents/a.pdf").await;
+    let later = now + Duration::days(2);
+    let item = ErasureTarget::File(sent);
+    let item = scene.open(ana, item, Some(file()), later).await.unwrap();
+    let due = Scene::after_contest(now);
+    scene.settle(whole, due).await.unwrap();
+
+    assert_eq!(scene.status(whole).await, "applied");
+    assert_eq!(scene.status(item).await, "cancelled");
+    let late = scene.answer(&scene.bia, item, contest(), due).await;
+    assert_eq!(late, Err(NO_LONGER_OPEN.to_string()));
+    let text = "SELECT count(*) FROM customers.erasure_requests \
+         WHERE reason IS NOT NULL OR contest_reason IS NOT NULL OR attachment_key IS NOT NULL";
+    assert_eq!(scene.count(text).await, 0);
+    let after = due + Duration::days(30);
+    assert!(scene.repository.list_due(after).await.unwrap().is_empty());
+    let fell = "SELECT count(*) FROM customers.owner_notices WHERE kind = 'erasure_fallen'";
+    assert_eq!(scene.count(fell).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn one_file_leaves_the_record_and_the_bucket_and_the_others_stay(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let workspace_id = ana.workspace_id();
+    let [gone, kept] = ["contact-documents/a.pdf", "contact-documents/b.pdf"];
+    let storage = Arc::new(InMemoryStorage::default());
+    for key in [gone, kept] {
+        let stored = storage.put(workspace_id, key, vec![1], "application/pdf");
+        stored.await.unwrap();
+    }
+    let sent = scene.sent_file(gone).await;
+    scene.sent_file(kept).await;
+    let target = ErasureTarget::File(sent);
+    let id = scene.open(ana, target, None, now).await.unwrap();
+    let routine = SettleErasuresUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        storage: storage.clone(),
+    };
+    routine.handle(now).await.unwrap();
+    assert!(storage.get(workspace_id, gone).is_some());
+    routine.handle(Scene::after_contest(now)).await.unwrap();
+
+    assert_eq!(scene.status(id).await, "applied");
+    assert!(storage.get(workspace_id, gone).is_none());
+    assert!(storage.get(workspace_id, kept).is_some());
+    let live: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_key FROM customers.contact_documents WHERE deleted_at IS NULL",
+    )
+    .fetch_all(&scene.pool)
+    .await
+    .unwrap();
+    assert_eq!(live, [kept]);
+    let emptied = "SELECT count(*) FROM customers.contact_documents WHERE file_name = ''";
+    assert_eq!(scene.count(emptied).await, 1);
+    assert_eq!(scene.count(ERASED).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_request_that_fails_does_not_hold_the_others(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let now = clock::now();
+    let whole = ErasureTarget::Contact;
+    let failing = scene.open(&scene.ana, whole, None, now).await.unwrap();
+    let other = self::scene(scene.pool.clone(), Ownership::Broker).await;
+    let next = other.open(&other.ana, whole, None, now).await.unwrap();
+    for sql in [
+        "CREATE FUNCTION public.refuse() RETURNS trigger LANGUAGE plpgsql AS \
+         'BEGIN RAISE EXCEPTION ''broken''; END'",
+        "CREATE TRIGGER broken BEFORE UPDATE ON customers.contacts FOR EACH ROW \
+         WHEN (OLD.anonymized_at IS NULL AND OLD.version = 1 AND NEW.anonymized_at IS NOT NULL \
+         AND OLD.notes = 'broken') EXECUTE FUNCTION public.refuse()",
+    ] {
+        scene.run(sql).await;
+    }
+    sqlx::query("UPDATE customers.contacts SET notes = 'broken' WHERE id = $1")
+        .bind(scene.contact_id)
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let routine = SettleErasuresUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        storage: Arc::new(InMemoryStorage::default()),
+    };
+    routine.handle(Scene::after_contest(now)).await.unwrap();
+    assert_eq!(scene.status(failing).await, "open");
+    assert_eq!(scene.status(next).await, "applied");
 }

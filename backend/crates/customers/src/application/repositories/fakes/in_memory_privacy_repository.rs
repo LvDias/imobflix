@@ -114,6 +114,10 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok((removed, total))
     }
 
+    async fn is_brought_by_another(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,

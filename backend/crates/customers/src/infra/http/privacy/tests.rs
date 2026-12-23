@@ -229,7 +229,10 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     let anonymize = format!("/contacts/{}/anonymize", ana.id());
     let (status, preview) = send(&app, &manager, "GET", &anonymize, json!({})).await;
     assert_eq!(status, 200);
-    assert_eq!(preview["data"], json!({ "deals_with_other_people": [] }));
+    assert_eq!(
+        preview["data"],
+        json!({ "deals_with_other_people": [], "contest_until": null })
+    );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);
 
