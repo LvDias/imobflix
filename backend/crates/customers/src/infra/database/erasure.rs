@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use shared_kernel::UseCaseError;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
@@ -66,6 +68,7 @@ pub async fn erase(
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
+    knows_already: &[Uuid],
     now: OffsetDateTime,
 ) -> Result<Erased, UseCaseError> {
     let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -78,7 +81,7 @@ pub async fn erase(
         .bind(deal_ids)
         .fetch_all(&mut *conn)
         .await?;
-    cancel_requests(conn, workspace_id, id, now).await?;
+    let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
     let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
@@ -96,36 +99,43 @@ pub async fn erase(
     .into_iter()
     .unzip();
     Ok(Erased {
+        erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,
         storage_keys,
     })
 }
 
-/// What the other open requests asked for is gone with the customer.
+/// What the other open requests asked for is gone with the customer. Each side hears it once.
 async fn cancel_requests(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
+    knows_already: &[Uuid],
     now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
-    let asked_by: Vec<Uuid> = sqlx::query_scalar(
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let cancelled: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
         "UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = $3, \
          attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL, \
          attached_by_member_id = NULL \
          WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
-         RETURNING requested_by_member_id",
+         RETURNING id, broker_member_id, requested_by_member_id",
     )
     .bind(workspace_id)
     .bind(contact_id)
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
-    for member_id in asked_by {
+    let sides: BTreeSet<Uuid> = cancelled
+        .iter()
+        .flat_map(|(_, broker, asked_by)| [*broker, *asked_by])
+        .filter(|member| !knows_already.contains(member))
+        .collect();
+    for member_id in sides {
         let about = (OwnerNoticeKind::ErasureApplied, None);
         tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
     }
-    Ok(())
+    Ok(cancelled.into_iter().map(|(id, ..)| id).collect())
 }
 
 pub async fn erase_contact(

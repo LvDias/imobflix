@@ -41,6 +41,8 @@ pub struct Erased {
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
+    /// The other open requests about the customer, which ended with it.
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

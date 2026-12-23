@@ -156,10 +156,14 @@ pub fn contact_anonymized(
     erased: &Erased,
 ) -> Result<OutboxEvent, UseCaseError> {
     let ids = |ids: &[Uuid]| ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-    let changes = AuditChanges::new()
+    let mut changes = AuditChanges::new()
         .value("anonymized", true)
         .value("deal_ids", ids(&erased.deal_ids))
         .value("contact_document_ids", ids(&erased.contact_document_ids));
+    if !erased.erasure_request_ids.is_empty() {
+        let cancelled = ids(&erased.erasure_request_ids);
+        changes = changes.value("cancelled_erasure_request_ids", cancelled);
+    }
     AuditEntry::new(actor, AuditAction::Deleted, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }

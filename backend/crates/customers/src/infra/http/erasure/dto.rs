@@ -55,7 +55,8 @@ impl ErasureForm {
             "reason" => "reason",
             "current_password" => "current_password",
             "block" | "document_id" => "target",
-            _ => return Ok(()),
+            // Ignored, a misspelled item would ask for the whole customer.
+            _ => return Err(UseCaseError::validation("target", "Escolha o que apagar.")),
         };
         let text = String::from_utf8(bytes)
             .map_err(|_| UseCaseError::validation(field, "Este texto não pôde ser lido."))?;

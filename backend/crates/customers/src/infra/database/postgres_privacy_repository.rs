@@ -552,7 +552,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         if !same_name {
             return Ok(AnonymizeResult::OtherName);
         }
-        let erased = erase(&mut tx, workspace_id, id, &deal_ids, now).await?;
+        let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
+        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

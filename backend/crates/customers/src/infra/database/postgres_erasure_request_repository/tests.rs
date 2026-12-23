@@ -591,8 +591,17 @@ async fn erasing_the_customer_ends_every_other_request(pool: PgPool) {
     let later = now + Duration::days(2);
     let item = ErasureTarget::File(sent);
     let item = scene.open(ana, item, Some(file()), later).await.unwrap();
+    let other = scene.sent_file("contact-documents/b.pdf").await;
+    let other = ErasureTarget::File(other);
+    let other = scene.open(ana, other, None, later).await.unwrap();
+    let contested = scene.answer(&scene.bia, other, contest(), later).await;
+    contested.unwrap();
     let due = Scene::after_contest(now);
-    scene.settle(whole, due).await.unwrap();
+    let settled = scene.settle(whole, due).await.unwrap();
+    let mut ended = settled.erased.erasure_request_ids;
+    ended.sort_unstable();
+    assert_eq!(ended, [item, other]);
+    assert_eq!(scene.status(other).await, "cancelled");
 
     assert_eq!(scene.status(whole).await, "applied");
     assert_eq!(scene.status(item).await, "cancelled");
@@ -700,4 +709,103 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     }
     let stored = storage.list(ana.workspace_id(), "erasure-requests").await;
     assert!(stored.unwrap().is_empty());
+}
+
+impl Scene {
+    /// An item contested without the document, and the whole customer, both due at the same run.
+    async fn item_and_whole(&self, now: OffsetDateTime) -> (Uuid, Uuid, OffsetDateTime) {
+        let sent = self.sent_file("contact-documents/a.pdf").await;
+        let item = ErasureTarget::File(sent);
+        let item = self.open(&self.ana, item, None, now).await.unwrap();
+        self.answer(&self.bia, item, contest(), now).await.unwrap();
+        let terms = ErasureTerms::starting(now, false).contested(now);
+        let same_day = (0..30)
+            .map(|days| now + Duration::days(days))
+            .find(|day| {
+                Some(ErasureTerms::starting(*day, false).contest_until) == terms.attach_until
+            })
+            .unwrap();
+        let whole = ErasureTarget::Contact;
+        let whole = self.open(&self.ana, whole, None, same_day).await.unwrap();
+        (item, whole, Self::after_contest(same_day))
+    }
+
+    async fn run_routine(&self, now: OffsetDateTime) {
+        let routine = SettleErasuresUseCase {
+            requests: Arc::new(PostgresErasureRequestRepository::new(self.pool.clone())),
+            storage: Arc::new(InMemoryStorage::default()),
+        };
+        routine.handle(now).await.unwrap();
+    }
+
+    async fn told_of(&self, kind: &str) -> Vec<Uuid> {
+        sqlx::query_scalar(
+            "SELECT member_id FROM customers.owner_notices WHERE kind = $1 ORDER BY member_id",
+        )
+        .bind(kind)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    fn both_sides(&self) -> Vec<Uuid> {
+        let mut sides = [&self.ana, &self.bia].map(|side| side.agency_member_id().unwrap());
+        sides.sort_unstable();
+        sides.to_vec()
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn nobody_hears_that_it_fell_when_the_same_run_erases_the_customer(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (item, whole, due) = scene.item_and_whole(clock::now()).await;
+    scene.run_routine(due).await;
+
+    assert_eq!(scene.status(whole).await, "applied");
+    assert_eq!(scene.status(item).await, "cancelled");
+    assert_eq!(scene.told_of("erasure_fallen").await, Vec::<Uuid>::new());
+    assert_eq!(scene.told_of("erasure_applied").await, scene.both_sides());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_same_holds_when_the_customer_was_asked_first_and_the_routine_is_late(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let whole = ErasureTarget::Contact;
+    let whole = scene.open(ana, whole, None, now).await.unwrap();
+    let sent = scene.sent_file("contact-documents/a.pdf").await;
+    let later = now + Duration::DAY;
+    let item = ErasureTarget::File(sent);
+    let item = scene.open(ana, item, None, later).await.unwrap();
+    let contested = scene.answer(&scene.bia, item, contest(), later).await;
+    contested.unwrap();
+    scene.run_routine(now + Duration::days(40)).await;
+
+    assert_eq!(scene.status(whole).await, "applied");
+    assert_eq!(scene.status(item).await, "cancelled");
+    assert_eq!(scene.told_of("erasure_fallen").await, Vec::<Uuid>::new());
+    assert_eq!(scene.told_of("erasure_applied").await, scene.both_sides());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_item_falls_when_a_closed_deal_holds_the_customer(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (item, whole, due) = scene.item_and_whole(clock::now()).await;
+    let mut conn = scene.pool.acquire().await.unwrap();
+    let scope: Scope = (&scene.ana).into();
+    let contact = contacts::find(&mut conn, &encryption(), scope, scene.contact_id)
+        .await
+        .unwrap()
+        .unwrap();
+    insert_deal(&scene.pool, &[&contact]).await;
+    scene
+        .run("UPDATE customers.deals SET closing_id = id, closed_on = current_date")
+        .await;
+    scene.run_routine(due).await;
+
+    assert_eq!(scene.status(whole).await, "open");
+    assert_eq!(scene.status(item).await, "fallen");
+    assert_eq!(scene.told_of("erasure_fallen").await, scene.both_sides());
+    assert_eq!(scene.told_of("erasure_applied").await, Vec::<Uuid>::new());
+    assert_eq!(scene.count(ERASED).await, 0);
 }

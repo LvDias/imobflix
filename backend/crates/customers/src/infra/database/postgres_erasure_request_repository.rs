@@ -696,12 +696,13 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         Ok(())
     }
 
+    /// Whole customers first: erasing one ends its other requests, which would fall in the same run.
     async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(sqlx::query_scalar(
             "SELECT id FROM customers.erasure_requests WHERE status = 'open' AND ( \
              (contest_until < $1 AND (retained_until IS NULL OR retained_until <= $1)) \
              OR (attach_until IS NOT NULL AND attached_at IS NULL AND term_told_at IS NULL)) \
-             ORDER BY contest_until, id",
+             ORDER BY target <> 'contact', contest_until, id",
         )
         .bind(clock::business_date(now))
         .fetch_all(&self.pool)
@@ -783,10 +784,19 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        let both_sides = [row.broker_member_id, row.requested_by_member_id];
         let erased = match target {
             _ if !is_erasing => Erased::default(),
             ErasureTarget::Contact => {
-                erase(&mut tx, workspace_id, contact_id, &deal_ids, now).await?
+                erase(
+                    &mut tx,
+                    workspace_id,
+                    contact_id,
+                    &deal_ids,
+                    &both_sides,
+                    now,
+                )
+                .await?
             }
             ErasureTarget::Block(block) => {
                 erase_block(&mut tx, workspace_id, contact_id, block, now).await?;
@@ -800,7 +810,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             ErasureStatus::Applied => OwnerNoticeKind::ErasureApplied,
             _ => OwnerNoticeKind::ErasureFallen,
         };
-        for member_id in [row.broker_member_id, row.requested_by_member_id] {
+        for member_id in both_sides {
             let about = (kind, None);
             tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
         }
