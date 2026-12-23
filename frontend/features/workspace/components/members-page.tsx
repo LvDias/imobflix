@@ -9,10 +9,12 @@ import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
 import { useInvitations, useMembers } from "../api/use-people";
+import { AgencyRuleSection } from "./agency-rule-section";
 import { InvitationList } from "./invitation-list";
 import { InviteSheet } from "./invite-sheet";
 import { MemberList } from "./member-list";
 import { PeopleSection, usePage } from "./people-section";
+import type { Role } from "./roles";
 
 export function MembersPage() {
   const user = useCurrentUser().data;
@@ -36,6 +38,9 @@ export function MembersPage() {
         before={<SettingsBackLink />}
         actions={canManage && <InviteSheet kind={kind} isOwner={isOwner} />}
       />
+      {kind === "agency" && workspace && (
+        <AgencyRuleSection role={workspace.role as Role} hasTeam={(members.data?.meta.total ?? 0) > 1} />
+      )}
       <PeopleSection
         title="Pessoas na conta"
         headingRef={headingRef}

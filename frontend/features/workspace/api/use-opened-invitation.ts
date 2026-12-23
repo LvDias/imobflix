@@ -39,8 +39,8 @@ export function useOpenedInvitation(userId: string | null | undefined) {
 
 export function useAcceptInvitation() {
   return useMutation({
-    mutationFn: async () => {
-      const { data, error, response } = await api.POST("/api/opened-invitation/accept");
+    mutationFn: async (rule: components["schemas"]["RuleAnswerBody"] | undefined) => {
+      const { data, error, response } = await api.POST("/api/opened-invitation/accept", rule && { body: { rule } });
       if (!data) throw new ApiError(response, error);
       return data.data;
     },

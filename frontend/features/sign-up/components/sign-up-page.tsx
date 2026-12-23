@@ -1,12 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleAlert, ExternalLink, Info } from "lucide-react";
+import { ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
@@ -16,10 +17,7 @@ import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
-import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { legalVersion, marketingConsentText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
@@ -210,40 +208,6 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
         </SubmitButton>
       </fieldset>
     </form>
-  );
-}
-
-function CheckboxRow({
-  label,
-  hint,
-  error,
-  ...props
-}: React.ComponentProps<typeof Checkbox> & { label: string; hint?: string; error?: string }) {
-  const id = useId();
-  const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
-  return (
-    <div>
-      <Label htmlFor={id} className="min-h-11 leading-snug font-normal">
-        <Checkbox
-          {...props}
-          id={id}
-          aria-invalid={Boolean(error)}
-          aria-describedby={describedBy || undefined}
-        />
-        {label}
-      </Label>
-      {hint && (
-        <p id={`${id}-hint`} className="pl-7 text-sm text-muted-foreground">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <FieldError id={`${id}-error`} role={undefined} className="flex items-start gap-1.5">
-          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{error}</span>
-        </FieldError>
-      )}
-    </div>
   );
 }
 

@@ -14,7 +14,7 @@ export const fail = (status: number, field: string | null = null, message = "Err
     { status, headers: retryAfter ? { "Retry-After": String(retryAfter) } : {} },
   );
 
-export const signedIn = (workspace: User["workspace"] = null) =>
+export const signedIn = (workspace: User["workspace"] = null, workspaces?: User["workspaces"]) =>
   http.get("*/api/me", () =>
     HttpResponse.json({
       data: {
@@ -24,6 +24,7 @@ export const signedIn = (workspace: User["workspace"] = null) =>
         phone: "+5511912345678",
         agency_creation_enabled: false,
         workspace,
+        workspaces,
       },
     }),
   );

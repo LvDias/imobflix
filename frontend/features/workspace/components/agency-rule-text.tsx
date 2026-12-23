@@ -86,7 +86,8 @@ function VersionOne({ holdDays, heading }: { holdDays: number; heading: Heading 
 
 const versions: Record<number, typeof VersionOne | undefined> = { 1: VersionOne };
 
-export const knowsRuleVersion = (version: number) => version in versions;
+// The only version this page asks anyone to accept. The API refuses it once it asks for another one.
+export const ruleTextVersion = 1;
 
 export function AgencyRuleText({
   version,

@@ -119,7 +119,7 @@ describe("SessionGuard", () => {
 
   it("opens only the security pages to who has no active account", async () => {
     const workspaces = [{ id: "0193e0a0-0000-7000-8000-000000000003", name: "Conta Exemplo", kind: "individual" as const, role: "owner" as const }];
-    const security = ["/configuracoes/seguranca", "/configuracoes/seguranca/atividade"];
+    const security = ["/configuracoes/seguranca", "/configuracoes/seguranca/atividade", "/configuracoes/seguranca/regras-aceitas"];
     const open: string[] = [];
     for (const accounts of [[], workspaces]) {
       server.use(

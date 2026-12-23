@@ -105,8 +105,14 @@ describe("InvitationPage", () => {
     ["assistant", "/"],
     ["broker", "/configuracoes/perfil?etapa=identificacao"],
   ] as const)("accepts as %s only on click and goes to %s", async (role, path) => {
-    const accepted = vi.fn(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role } }));
-    server.use(http.get(url, () => invitation({ role })), accept(accepted));
+    const accepted = vi.fn();
+    server.use(
+      http.get(url, () => invitation({ role })),
+      http.post(`${url}/accept`, async ({ request }) => {
+        accepted(await request.text());
+        return HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role } });
+      }),
+    );
     renderPage(<InvitationPage />);
     const button = await screen.findByRole("button", { name: "Aceitar convite" });
     expect(accepted).not.toHaveBeenCalled();
@@ -114,7 +120,7 @@ describe("InvitationPage", () => {
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledWith(path, "Agora você participa da conta Corretora Exemplo."),
     );
-    expect(accepted).toHaveBeenCalledOnce();
+    expect(accepted.mock.calls).toEqual([[""]]);
   });
 
   it("forgets the invitation with Agora não", async () => {
@@ -151,5 +157,79 @@ describe("InvitationPage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Este convite não vale mais" })).toBeInTheDocument();
     expect(screen.getByText("Peça um novo a quem convidou você.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aceitar convite" })).not.toBeInTheDocument();
+  });
+
+  describe("to an agency", () => {
+    const rule = { text_version: 1, hold_days: 90 };
+    const agency = (terms: OpenedInvitation["rule"] = rule) =>
+      http.get(url, () => invitation({ workspace_kind: "agency", role: "broker", rule: terms }));
+    const box = (days = "90 dias") =>
+      screen.findByRole("checkbox", { name: `Li e aceito esta regra. O prazo dos negócios retidos é de ${days}.` });
+    const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+    const sent = () => {
+      const bodies: unknown[] = [];
+      const record = (respond: () => Response) =>
+        http.post(`${url}/accept`, async ({ request }) => {
+          bodies.push(await request.json());
+          return respond();
+        });
+      return { bodies, record };
+    };
+    const joined = () => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "broker" } });
+
+    it("joins only with the box ticked, and sends what the page showed", async () => {
+      const { bodies, record } = sent();
+      server.use(agency(), record(joined));
+      renderPage(<InvitationPage />);
+      expect(await box()).not.toBeChecked();
+      expect(screen.getByRole("heading", { level: 2, name: "Negócios retidos: até 90 dias" })).toBeInTheDocument();
+      await click("Aceitar convite");
+      expect(await box()).toHaveFocus();
+      expect(await box()).toHaveAccessibleDescription("Marque a caixa para aceitar o convite.");
+      expect(bodies).toEqual([]);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(bodies).toEqual([{ rule: { accepted: true, text_version: 1, hold_days: 90 } }]);
+    });
+
+    it("shows the new deadline, unticked, when it changed while the page was open", async () => {
+      const { bodies, record } = sent();
+      server.use(
+        agency(),
+        record(() => {
+          server.use(agency({ text_version: 1, hold_days: 30 }), record(joined));
+          return fail(422, "hold_days");
+        }),
+      );
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      expect(await box("30 dias")).not.toBeChecked();
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("A regra mudou. Leia de novo antes de aceitar.");
+      expect(alert.parentElement).toHaveFocus();
+      await userEvent.click(await box("30 dias"));
+      await click("Aceitar convite");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(bodies.at(-1)).toEqual({ rule: { accepted: true, text_version: 1, hold_days: 30 } });
+    });
+
+    it("asks to reload, and accepts nothing, when the API wants a text this page does not have", async () => {
+      server.use(agency({ text_version: 2, hold_days: 90 }));
+      renderPage(<InvitationPage />);
+      expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar convite" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Agora não" })).toBeInTheDocument();
+    });
+
+    it("says why nobody joins an agency without a deadline", async () => {
+      server.use(agency(null), accept(() => fail(409, null, "Esta imobiliária ainda não definiu o prazo.", "refused")));
+      renderPage(<InvitationPage />);
+      await click("Aceitar convite");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Esta imobiliária ainda não definiu o prazo.");
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
   });
 });
