@@ -38,7 +38,9 @@ use crate::infra::database::{
 };
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
+use crate::infra::http::member::RoleDto;
 use crate::infra::http::session_cookies::{REFRESH_COOKIE, clear_session_cookies, session_cookies};
+use crate::infra::http::workspace::WorkspaceKindDto;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -68,6 +70,7 @@ struct SessionState {
     end_all: Arc<EndAllSessionsUseCase>,
     secrets: Arc<dyn Secrets>,
     keys: AccessTokenKeys,
+    agency_creation_enabled: bool,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -106,6 +109,7 @@ pub fn router(context: &AuthContext) -> Router {
         end_all: Arc::new(EndAllSessionsUseCase::new(sessions, memberships)),
         secrets: context.secrets.clone(),
         keys: context.config.access_token_keys.clone(),
+        agency_creation_enabled: context.config.agency_creation_enabled,
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -165,6 +169,8 @@ impl From<Member> for CurrentUserWorkspaceDto {
 struct OwnWorkspaceDto {
     id: Uuid,
     name: String,
+    kind: WorkspaceKindDto,
+    role: RoleDto,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -173,19 +179,21 @@ struct CurrentUserDto {
     name: String,
     email: String,
     phone: String,
+    agency_creation_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
 }
 
-impl From<GetCurrentUserResponse> for CurrentUserDto {
-    fn from(response: GetCurrentUserResponse) -> Self {
+impl CurrentUserDto {
+    fn new(response: GetCurrentUserResponse, agency_creation_enabled: bool) -> Self {
         let user = response.data;
         Self {
             id: user.id(),
             name: user.name().to_string(),
             email: user.email().address().to_string(),
             phone: user.phone().as_e164().to_string(),
+            agency_creation_enabled,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -193,6 +201,8 @@ impl From<GetCurrentUserResponse> for CurrentUserDto {
                 .map(|membership| OwnWorkspaceDto {
                     id: membership.member.workspace_id(),
                     name: membership.workspace_name,
+                    kind: membership.workspace_kind.into(),
+                    role: membership.member.role().into(),
                 })
                 .collect(),
         }
@@ -387,7 +397,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -401,7 +411,7 @@ async fn get_current_user(
     };
     let response = state.get_current_user.handle(&user, request).await?;
     Ok(Json(CurrentUserResponseBody {
-        data: response.into(),
+        data: CurrentUserDto::new(response, state.agency_creation_enabled),
     }))
 }
 

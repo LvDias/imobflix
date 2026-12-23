@@ -20,7 +20,7 @@ vi.mock("@/lib/session", async (original) => ({
 const url = "*/api/opened-invitation";
 const invitation = (changes: Partial<OpenedInvitation> = {}) =>
   HttpResponse.json({
-    data: { workspace_name: "Corretora Exemplo", role: "assistant", viewer: "recipient", ...changes },
+    data: { workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
   });
 const accept = (respond: () => Response) => http.post(`${url}/accept`, respond);
 const title = "Convite para Corretora Exemplo";

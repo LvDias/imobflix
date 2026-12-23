@@ -45,7 +45,8 @@ impl RegisterInvitationUseCase {
         let manager = require_manager(actor, self.membership_repository.as_ref()).await?;
         let email = Email::parse(&request.email)?;
         let role = Role::parse(&request.role)?;
-        manager.ensure_can_assign(role)?;
+        manager.member.ensure_can_assign(role)?;
+        manager.workspace_kind.ensure_accepts_role(role)?;
         let workspace_id = actor.workspace_id();
         let workspace = workspace_of(self.workspace_repository.as_ref(), workspace_id).await?;
         if self

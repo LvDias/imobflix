@@ -45,7 +45,8 @@ const heading = (page: Page, name: string) => page.getByRole("heading", { level:
 
 async function comeBackUntilAt(page: Page, address: string) {
   await expect(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    // As in the browser: it starts at the document, where PersonWatch listens, and bubbles to the window.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     await expect(page).toHaveURL(address, { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
 }

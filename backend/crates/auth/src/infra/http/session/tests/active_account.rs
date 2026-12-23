@@ -113,7 +113,7 @@ async fn the_single_account_is_recorded_on_the_first_use_and_survives_the_rotati
     assert_eq!(me["data"]["workspace"]["id"], json!(workspace));
     assert_eq!(
         me["data"]["workspaces"],
-        json!([{ "id": workspace, "name": "Conta Inventada" }])
+        json!([{ "id": workspace, "name": "Conta Inventada", "kind": "individual", "role": "owner" }])
     );
 }
 

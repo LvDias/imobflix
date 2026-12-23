@@ -201,7 +201,7 @@ async fn update_member(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or the owner's or the caller's own membership", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Changed by someone else meanwhile", body = ErrorBody),
+        (status = 409, description = "Changed by someone else meanwhile, or a member of an agency, who cannot be removed yet (refused)", body = ErrorBody),
     )
 )]
 async fn remove_member(

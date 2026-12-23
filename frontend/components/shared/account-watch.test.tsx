@@ -46,7 +46,7 @@ beforeEach(() => {
   );
 });
 
-async function openPage(sheet?: React.ReactNode) {
+async function openPage(sheet?: React.ReactNode, account = "conta-a") {
   vi.doMock("@/lib/session", async (original) => ({
     ...(await original<typeof import("@/lib/session")>()),
     replaceDocument,
@@ -88,7 +88,7 @@ async function openPage(sheet?: React.ReactNode) {
       </PersonWatch>
     </QueryClientProvider>,
   );
-  await screen.findByText(/Dado de conta-a/);
+  await screen.findByText(new RegExp(`Dado de ${account}`));
   await userEvent.type(screen.getByLabelText("Anotação"), "Ligar amanhã");
   return { read, write, client, takeLostAccount };
 }
@@ -350,4 +350,67 @@ it("switches after renewing an expired session, warns the other tabs and drops t
   await waitFor(() => expect(heard).toHaveBeenCalledOnce());
   expect(heard.mock.calls[0][0].data).toBe("account");
   otherTab.close();
+});
+
+// Answers each read with what was true when it started; the first one waits to be released.
+function holdFirstRead() {
+  const held = { reads: 0, release: () => {} };
+  server.use(
+    http.get("*/api/me", async () => {
+      held.reads += 1;
+      const data = current;
+      if (held.reads === 1) await new Promise<void>((resolve) => (held.release = resolve));
+      return HttpResponse.json({ data });
+    }),
+  );
+  return held;
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+
+it("decides with a read that starts after the person came back, not with one already on its way", async () => {
+  const { client } = await openPage();
+  const held = holdFirstRead();
+  void client.refetchQueries({ queryKey: ["current-user"] });
+  await waitFor(() => expect(held.reads).toBe(1));
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await settle();
+  held.release();
+  expect(await notice()).toHaveTextContent("Esta página é da conta Conta A");
+  expect(screen.getByLabelText("Anotação")).toHaveValue("Ligar amanhã");
+});
+
+it("opens in the new account when it changed before the first answer", async () => {
+  const held = holdFirstRead();
+  const opened = openPage(undefined, "conta-b");
+  await waitFor(() => expect(held.reads).toBe(1));
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await settle();
+  held.release();
+  await opened;
+  await settle();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(asked.every(({ shown }) => shown === "conta-b")).toBe(true);
+});
+
+it.each([false, true])("reads once for the events of one return, stopped or not: %s", async (stopFirst) => {
+  await openPage();
+  if (stopFirst) {
+    current = at("conta-b");
+    fireEvent.focus(window);
+    await notice();
+  }
+  let reads = 0;
+  server.use(
+    http.get("*/api/me", () => {
+      reads += 1;
+      return HttpResponse.json({ data: current });
+    }),
+  );
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  fireEvent.focus(window);
+  fireEvent(window, new Event("pageshow"));
+  await settle();
+  expect(reads).toBe(1);
 });

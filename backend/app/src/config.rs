@@ -69,6 +69,9 @@ impl Config {
                     development,
                 )?,
                 web_url: web_url.clone(),
+                agency_creation_enabled: agency_creation_enabled(
+                    env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
+                )?,
             },
             gateways,
             storage: storage(&web_url, development)?,
@@ -231,6 +234,14 @@ fn phone_code_budget(
     })
 }
 
+fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("" | "false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(_) => Err("AGENCY_CREATION_ENABLED must be true or false".to_string()),
+    }
+}
+
 fn web_url(value: &str, development: bool) -> Result<String, String> {
     if !is_origin(value, development) {
         return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
@@ -342,6 +353,17 @@ mod tests {
         assert!(phone_code_budget(None, None, "a@example.com", false).is_ok());
         for development in [true, false] {
             assert!(phone_code_budget(None, None, "alertas", development).is_err());
+        }
+    }
+
+    #[test]
+    fn agencies_are_off_unless_turned_on_exactly() {
+        for value in [None, Some(""), Some("false")] {
+            assert_eq!(agency_creation_enabled(value), Ok(false), "{value:?}");
+        }
+        assert_eq!(agency_creation_enabled(Some("true")), Ok(true));
+        for value in ["1", "TRUE", "on", " true"] {
+            assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
         }
     }
 

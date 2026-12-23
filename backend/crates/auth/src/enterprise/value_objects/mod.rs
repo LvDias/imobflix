@@ -10,6 +10,7 @@ mod profile_options;
 pub mod profile_text;
 mod rate_limit;
 mod role;
+mod workspace_kind;
 
 pub use contact_address::{ContactAddress, ContactChannel};
 pub use device::Device;
@@ -26,3 +27,4 @@ pub use profile_options::{
 pub use rate_limit::{LimitWindow, RateLimit, longest_wait};
 pub use role::Role;
 pub use shared_kernel::{Document, DocumentType};
+pub use workspace_kind::WorkspaceKind;

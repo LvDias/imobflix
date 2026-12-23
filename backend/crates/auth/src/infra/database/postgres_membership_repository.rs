@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Membership, MembershipRepository};
 use crate::enterprise::entities::{Member, MemberData};
-use crate::enterprise::value_objects::Role;
+use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 pub struct PostgresMembershipRepository {
     pool: PgPool,
@@ -25,6 +25,7 @@ struct MemberRow {
     role: String,
     finance_granted: bool,
     workspace_name: String,
+    workspace_kind: String,
 }
 
 impl TryFrom<MemberRow> for Membership {
@@ -42,6 +43,8 @@ impl TryFrom<MemberRow> for Membership {
                 },
             ),
             workspace_name: row.workspace_name,
+            workspace_kind: WorkspaceKind::parse(&row.workspace_kind)
+                .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))?,
         })
     }
 }
@@ -51,7 +54,7 @@ impl MembershipRepository for PostgresMembershipRepository {
     async fn list(&self, user_id: Uuid) -> Result<Vec<Membership>, UseCaseError> {
         sqlx::query_as::<_, MemberRow>(
             "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, \
-             w.name AS workspace_name \
+             w.name AS workspace_name, w.kind AS workspace_kind \
              FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
              WHERE m.user_id = $1 AND m.deleted_at IS NULL ORDER BY lower(w.name), w.id",
         )
