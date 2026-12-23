@@ -459,7 +459,8 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 11] = [
+const SEARCHES: [(&str, &str, &str); 12] = [
+    ("GET", "/api/contacts/removed", "/api/contacts/removed"),
     ("GET", "/api/contacts", "/api/contacts?text=reservado"),
     ("GET", "/api/contacts/birthdays", "/api/contacts/birthdays"),
     (

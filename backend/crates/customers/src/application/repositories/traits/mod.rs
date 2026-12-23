@@ -29,7 +29,8 @@ pub use lead_repository::LeadRepository;
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, SharedDeal,
+    ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, RemovedContact,
+    SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

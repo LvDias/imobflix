@@ -271,3 +271,180 @@ async fn the_loss_reason_is_exported_only_when_nobody_else_is_in_the_deal(pool: 
     assert_eq!(reasons, [&json!("price"), &Value::Null]);
     assert_eq!(export["data"]["deals"][1]["has_other_people"], true);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgPool) {
+    let storage = Arc::new(InMemoryStorage::default());
+    let app = app(&pool, storage.clone()).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let key = "contact-documents/a.pdf";
+    let stored = storage.put(workspace_id, key, vec![1], "application/pdf");
+    stored.await.unwrap();
+    sqlx::query(
+        "INSERT INTO customers.contact_documents (id, workspace_id, deal_id, kind, file_name, storage_key, \
+         content_type, size_bytes, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'cpf', 'cpf.pdf', $4, 'application/pdf', 1, now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(deal.id())
+    .bind(key)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let uri = |contact: &Contact, action: &str| format!("/contacts/{}{action}", contact.id());
+    let removed = async |query: &str| {
+        let uri = format!("/contacts/removed{query}");
+        let (status, listed) = send(&app, &manager, "GET", &uri, json!({})).await;
+        assert_eq!(status, 200, "{listed}");
+        let names = listed["data"].as_array().unwrap().iter();
+        let names: Vec<Value> = names.map(|contact| contact["name"].clone()).collect();
+        (names, listed["meta"]["total"].clone())
+    };
+    assert_eq!(removed("").await, (vec![], json!(0)));
+    for contact in [&ana, &bia] {
+        let (status, _) = send(&app, &manager, "DELETE", &uri(contact, ""), json!({})).await;
+        assert!(status < 300, "{status}");
+    }
+
+    let whatsapp = ana.data().whatsapp.as_e164();
+    let (_, listed) = send(&app, &manager, "GET", "/contacts/removed", json!({})).await;
+    let shown = &listed["data"][1];
+    assert_eq!(shown["id"], json!(ana.id()));
+    let last = &whatsapp[whatsapp.len() - 4..];
+    assert_eq!(shown["whatsapp_last_digits"], last);
+    assert_eq!(shown.as_object().unwrap().len(), 4, "nothing else is shown");
+    let ana_name = json!(ana.data().name);
+    let only_ana = (vec![ana_name.clone()], json!(1));
+    let whole = format!("?text={}", whatsapp.trim_start_matches('+'));
+    assert_eq!(removed("?text=ANA%20inv").await, only_ana);
+    let by_phone = removed(&whole).await;
+    assert!(by_phone.0.contains(&ana_name), "{by_phone:?}");
+    assert_eq!(removed("?text=ninguem").await, (vec![], json!(0)));
+    assert_eq!(
+        removed("?per_page=1").await,
+        (vec![json!("Bia Inventada")], json!(2))
+    );
+    assert_eq!(
+        removed("?per_page=1&page=2").await,
+        (vec![ana_name], json!(2))
+    );
+
+    let (status, export) = send(&app, &manager, "POST", &uri(&ana, "/exports"), json!({})).await;
+    assert_eq!(status, 200, "{export}");
+    assert_eq!(export["data"]["contact"]["rg"], "1234567");
+    assert_eq!(export["data"]["files_of_removed_deals"], 1);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%' || $1 || '%' \
+         AND payload::text LIKE '%export%'",
+    )
+    .bind(ana.id().to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    let anonymize = uri(&ana, "/anonymize");
+    let (status, _) = send(&app, &manager, "GET", &anonymize, json!({})).await;
+    assert_eq!(status, 200);
+    let (status, _) = send(&app, &manager, "POST", &anonymize, json!({ "name": "Bia" })).await;
+    assert_eq!(status, 422);
+    for (method, action, body) in [
+        ("GET", "", json!({})),
+        ("PATCH", "", json!({ "version": 2, "notes": "x" })),
+        ("DELETE", "", json!({})),
+        ("GET", "/timeline", json!({})),
+        ("POST", "/reveals", json!({ "field": "document" })),
+    ] {
+        let (status, _) = send(&app, &manager, method, &uri(&ana, action), body).await;
+        assert_eq!(status, 404, "{method} {action}");
+    }
+    assert!(storage.get(workspace_id, key).is_some());
+
+    let name = json!({ "name": ana.data().name });
+    let (one, other) = tokio::join!(
+        send(&app, &manager, "POST", &anonymize, name.clone()),
+        send(&app, &manager, "POST", &anonymize, name),
+    );
+    let mut answers = [one.0, other.0];
+    answers.sort_unstable();
+    assert_eq!(answers, [204, 404]);
+    assert!(storage.get(workspace_id, key).is_none());
+    assert_eq!(removed("").await, (vec![json!("Bia Inventada")], json!(1)));
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM customers.contacts WHERE id = $1 AND (document IS NOT NULL OR whatsapp <> '')",
+    )
+    .bind(ana.id())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    let (_, list) = send(&app, &manager, "GET", "/contacts", json!({})).await;
+    assert_eq!(list["meta"]["total"], 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_customer_keeps_every_rule_of_the_erasure(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let kept = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let merged = insert_contact(&pool, workspace_id, "Bia I.").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    sqlx::query(
+        "UPDATE customers.deals SET closing_id = id, closed_on = current_date, deleted_at = now() \
+         WHERE id = $1",
+    )
+    .bind(deal.id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let uri = |contact: &Contact, action: &str| format!("/contacts/{}{action}", contact.id());
+    let body = json!({ "version": 1, "other_id": merged.id(), "other_version": 1 });
+    let (status, _) = send(&app, &manager, "POST", &uri(&kept, "/merge"), body).await;
+    assert_eq!(status, 200);
+    let (status, _) = send(&app, &manager, "DELETE", &uri(&ana, ""), json!({})).await;
+    assert!(status < 300, "{status}");
+
+    let list = async |who: &Actor| {
+        let (status, listed) = send(&app, who, "GET", "/contacts/removed", json!({})).await;
+        (status, listed["meta"]["total"].clone())
+    };
+    let broker = actor(
+        workspace_id,
+        &["customer:read", "customer:write", "customer:document"],
+    );
+    let stranger = actor(Uuid::now_v7(), MANAGER);
+    assert_eq!(list(&manager).await, (200, json!(1)), "not the merged one");
+    assert_eq!(list(&broker).await.0, 403);
+    assert_eq!(list(&stranger).await, (200, json!(0)));
+    for (who, contact, expected) in [
+        (&broker, &ana, 403),
+        (&stranger, &ana, 404),
+        (&manager, &merged, 404),
+    ] {
+        let name = json!({ "name": contact.data().name });
+        for (method, action) in [
+            ("POST", "/exports"),
+            ("GET", "/anonymize"),
+            ("POST", "/anonymize"),
+        ] {
+            let uri = uri(contact, action);
+            let (status, _) = send(&app, who, method, &uri, name.clone()).await;
+            assert_eq!(status, expected, "{method} {action}");
+        }
+    }
+    let name = json!({ "name": ana.data().name });
+    let (status, refused) = send(&app, &manager, "POST", &uri(&ana, "/anonymize"), name).await;
+    let code = &refused["error"]["code"];
+    assert_eq!((status, code), (409, &json!("retention_period")));
+}

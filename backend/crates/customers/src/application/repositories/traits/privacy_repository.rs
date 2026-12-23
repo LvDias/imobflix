@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use serde_json::Value;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
@@ -98,6 +98,15 @@ pub struct ContactExport {
     pub activities: Vec<Exported<ExportedActivity>>,
     pub follow_ups: Vec<Exported<ExportedFollowUp>>,
     pub documents: Vec<Exported<ContactDocument>>,
+    /// Still stored, but no screen opens them.
+    pub files_of_removed_deals: usize,
+}
+
+pub struct RemovedContact {
+    pub id: Uuid,
+    pub name: String,
+    pub whatsapp_last_digits: Option<String>,
+    pub removed_at: OffsetDateTime,
 }
 
 #[async_trait]
@@ -114,6 +123,14 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
         audit: OutboxEvent,
     ) -> Result<ContactExport, UseCaseError>;
+
+    /// Removed and not erased yet, the last one first. Without the merged ones.
+    async fn list_removed(
+        &self,
+        scope: Scope,
+        text: Option<&str>,
+        page: PageRequest,
+    ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
 
     async fn list_shared_deals(
         &self,

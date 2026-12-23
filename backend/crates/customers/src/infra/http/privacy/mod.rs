@@ -4,20 +4,20 @@ mod tests;
 
 use std::sync::Arc;
 
-use axum::extract::rejection::{JsonRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
     AnonymizationPreviewResponse, AnonymizeContactBody, AnonymizeContactErrorBody,
-    ContactExportResponse, MergeContactsBody, MergeContactsErrorBody, MergedContactDto,
-    MergedContactResponse,
+    ContactExportResponse, ListRemovedContactsQuery, MergeContactsBody, MergeContactsErrorBody,
+    MergedContactDto, MergedContactResponse, RemovedContactListResponse,
 };
 use super::activity::dto::DealLinkDto;
 use super::contact::contact_id;
@@ -25,6 +25,9 @@ use crate::application::usecases::privacy::anonymize::{
     AnonymizeAttempt, AnonymizeContactRequest, AnonymizeContactUseCase,
 };
 use crate::application::usecases::privacy::export::{ExportContactRequest, ExportContactUseCase};
+use crate::application::usecases::privacy::list_removed::{
+    ListRemovedContactsRequest, ListRemovedContactsUseCase,
+};
 use crate::application::usecases::privacy::merge::{
     MergeAttempt, MergeContactsRequest, MergeContactsUseCase,
 };
@@ -39,7 +42,8 @@ use crate::infra::database::PostgresPrivacyRepository;
     merge_contacts,
     export_contact,
     preview_anonymization,
-    anonymize_contact
+    anonymize_contact,
+    list_removed_contacts
 ))]
 pub struct ApiDoc;
 
@@ -49,6 +53,7 @@ struct PrivacyState {
     export: Arc<ExportContactUseCase>,
     preview: Arc<PreviewAnonymizationUseCase>,
     anonymize: Arc<AnonymizeContactUseCase>,
+    list_removed: Arc<ListRemovedContactsUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -57,6 +62,7 @@ pub fn router(context: &CustomersContext) -> Router {
         context.encryption.clone(),
     ));
     Router::new()
+        .route("/contacts/removed", get(list_removed_contacts))
         .route("/contacts/{id}/merge", post(merge_contacts))
         .route("/contacts/{id}/exports", post(export_contact))
         .route(
@@ -69,6 +75,7 @@ pub fn router(context: &CustomersContext) -> Router {
                 privacy.clone(),
                 context.limits.clone(),
             )),
+            list_removed: Arc::new(ListRemovedContactsUseCase::new(privacy.clone())),
             preview: Arc::new(PreviewAnonymizationUseCase::new(privacy.clone())),
             anonymize: Arc::new(AnonymizeContactUseCase::new(
                 privacy,
@@ -135,7 +142,7 @@ async fn merge_contacts(
     operation_id = "exportContact",
     params(("id" = Uuid, Path)),
     responses(
-        (status = 200, description = "Everything kept about this person, with unmasked documents. Writes an audit record", body = ContactExportResponse),
+        (status = 200, description = "Everything kept about this person, also when removed from the list, with unmasked documents. Writes an audit record", body = ContactExportResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage and customer:document, or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
@@ -187,7 +194,7 @@ async fn preview_anonymization(
     params(("id" = Uuid, Path)),
     request_body = AnonymizeContactBody,
     responses(
-        (status = 204, description = "Erased for good. getContact then answers only the name Pessoa removida and anonymized_on"),
+        (status = 204, description = "Erased for good, also when it was already removed from the list. getContact then answers only the name Pessoa removida and anonymized_on"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
@@ -217,4 +224,31 @@ async fn anonymize_contact(
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
     })
+}
+
+#[utoipa::path(
+    get,
+    path = "/contacts/removed",
+    tag = "contact",
+    operation_id = "listRemovedContacts",
+    params(ListRemovedContactsQuery),
+    responses(
+        (status = 200, description = "Removed from the list, with the data still stored; the last removed first. Without the anonymized and the merged ones", body = RemovedContactListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 422, description = "Field text, page or per_page", body = ErrorBody),
+    )
+)]
+async fn list_removed_contacts(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    query: Result<Query<ListRemovedContactsQuery>, QueryRejection>,
+) -> Result<Json<RemovedContactListResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let request = ListRemovedContactsRequest {
+        text: query.text,
+        page: PageRequest::new(query.page, query.per_page)?,
+    };
+    let response = state.list_removed.handle(&actor, request).await?;
+    Ok(Json(response.into()))
 }

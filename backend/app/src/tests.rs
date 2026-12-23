@@ -556,6 +556,7 @@ fn openapi_documents_every_route() {
         "/api/contacts/searches",
         "/api/contacts/matches",
         "/api/contacts/birthdays",
+        "/api/contacts/removed",
         "/api/contacts/{id}",
         "/api/contacts/{id}/reveals",
         "/api/stages/{id}",

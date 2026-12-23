@@ -12,10 +12,12 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
 | `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
+| `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`; the last removed first |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
 - **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
+- **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above; every other route answers 404, and nothing brings it back. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
 
 ## Every table of `customers` with data of the person
 
@@ -58,6 +60,5 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - In a deal where everybody was anonymized, a new description, contract link or reference typed afterwards is accepted, and nothing erases it anymore. An old form gets 409.
 - The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.
 - In a removed deal, the erasure may delete text that speaks of the other person.
-- A contact removed with "Remover" cannot be anonymized through the screen (pending, `delivery/decisions.md`).
 - A name typed in the search of Clientes is in the address (`?busca=`), so it stays in the history of the browser after the person is anonymized or merged.
 - Backups keep the data until they expire.
