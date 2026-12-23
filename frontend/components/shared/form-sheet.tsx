@@ -23,8 +23,8 @@ const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, title: "" });
 
 function lateText(error: Error) {
-  if (!(error instanceof ApiError) || error.status !== 409) return failureText(error);
-  return error.detail?.code === "refused" ? error.detail.message : changeNotSaved;
+  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
+  return stale ? changeNotSaved : failureText(error);
 }
 
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.

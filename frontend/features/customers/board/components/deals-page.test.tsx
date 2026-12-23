@@ -224,6 +224,30 @@ describe("DealsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("gives the reason of a refused move, in the sheet and after it was closed", async () => {
+    const { held, release } = heldRequest();
+    let late = false;
+    server.use(
+      http.post("*/api/deals/:id/place", async () => {
+        if (late) await held;
+        return HttpResponse.json({ error: { code: "refused", message: "Este negócio já foi fechado.", field: null } }, { status: 409 });
+      }),
+    );
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const sheet = screen.getByRole("dialog");
+    const send = () => userEvent.click(within(sheet).getByRole("button", { name: "Mover" }));
+    await send();
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Este negócio já foi fechado.");
+    late = true;
+    await send();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText("Este negócio já foi fechado.")).toBeInTheDocument();
+  });
+
   it("says that a move failed after its sheet was closed", async () => {
     const { release, fail } = heldRequest();
     server.use(http.post("*/api/deals/:id/place", fail));
