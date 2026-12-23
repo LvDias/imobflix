@@ -341,6 +341,33 @@ it("leaves the focus where the person went while the form was turned off", async
   expect(edit).toHaveFocus();
 });
 
+it("keeps the focus on the switch when someone else had already turned the form off", async () => {
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => {
+      forms = [{ ...site, is_active: false, version: 3 }];
+      return refuse(409, "conflict");
+    }),
+  );
+  open();
+  await userEvent.click(await button("Desligar Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+  await waitFor(async () => expect(await button("Ligar Página inicial")).toHaveFocus());
+});
+
+it("goes to the title when someone else had already removed the form", async () => {
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => {
+      forms = [];
+      return refuse(404, "not_found");
+    }),
+  );
+  open();
+  await userEvent.click(await button("Desligar Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+  expect(await screen.findByText("Nenhum formulário ainda")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Seus formulários" })).toHaveFocus());
+});
+
 it("changes the key and opens the new code", async () => {
   open();
   await userEvent.click(await button("Trocar chave Página inicial"));

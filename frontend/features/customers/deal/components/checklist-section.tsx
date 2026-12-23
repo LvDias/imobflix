@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -81,6 +81,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                   <ItemRow
                     key={item.id}
                     item={item}
+                    headingRef={headingRef}
                     isFirst={index === 0}
                     isLast={index === items.length - 1}
                     onTick={(done) => void change({ id: item.id, done }).catch(reportFailure)}
@@ -117,6 +118,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
 
 function ItemRow({
   item,
+  headingRef,
   isFirst,
   isLast,
   onTick,
@@ -125,6 +127,7 @@ function ItemRow({
   onRemove,
 }: {
   item: ChecklistItem;
+  headingRef: React.RefObject<HTMLElement | null>;
   isFirst: boolean;
   isLast: boolean;
   onTick: (done: boolean) => void;
@@ -135,6 +138,7 @@ function ItemRow({
   const { text, done } = item;
   const id = useId();
   const rowRef = useRef<HTMLLIElement>(null);
+  useLandingAfterRow(rowRef, headingRef);
   const [showsOptions, setShowsOptions] = useState(false);
   const [editing, setEditing] = useState<ChecklistItem>();
 

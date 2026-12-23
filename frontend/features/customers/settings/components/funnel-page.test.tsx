@@ -268,6 +268,19 @@ it("shows only the lists to who can only read, and nothing without customers", a
   expect(screen.getByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
 });
 
+it.each(["move", "rename"])("goes to the next stage when someone else had already removed the one to %s", async (action) => {
+  const gone = () => {
+    stages = stages.filter(({ id }) => id !== "visita");
+    return refuse(404, "not_found", "Registro não encontrado.");
+  };
+  server.use(http.put("*/api/stages/order", gone), http.patch("*/api/stages/:id", gone));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button(action === "move" ? "Descer Visita" : "Renomear Visita"));
+  if (action === "rename") await userEvent.type(await screen.findByLabelText("Nome da etapa"), " nova{Enter}");
+  await waitFor(() => expect(stageNames()).toEqual(["Novo", "Em contato", "Papelada", "Fechado", "Perdido"]));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Subir Papelada" }).closest("li")).toHaveFocus());
+});
+
 it("creates a label with a name and a color", async () => {
   let sent: unknown;
   server.use(
