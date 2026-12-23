@@ -527,6 +527,30 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Lista" })).toHaveAttribute("href", expect.stringContaining("responsavel=eu"));
   });
 
+  it("never says that a filter is off while its options load, or when they fail", async () => {
+    const { held, release } = heldRequest();
+    let failing = false;
+    server.use(
+      http.get("*/api/labels", async () => {
+        await held;
+        return failing
+          ? error({ status: 404, code: "not_found", message: "x" })
+          : HttpResponse.json({ data: [{ id: labelId, name: "Urgente", color: "red", contacts: 0, deals: 1 }] });
+      }),
+    );
+    const { unmount } = open(`?etiqueta=${labelId}`);
+    const label = () => screen.getByRole("combobox", { name: "Etiqueta" });
+    await waitFor(() => expect(label()).toHaveDisplayValue("Carregando…"));
+    release();
+    await waitFor(() => expect(label()).toHaveDisplayValue("Urgente"));
+    unmount();
+    failing = true;
+    open(`?etiqueta=${labelId}`);
+    await waitFor(() => expect(label()).toHaveDisplayValue("Não carregado"));
+    await userEvent.selectOptions(label(), "Todas");
+    expect(label()).toHaveDisplayValue("Todas");
+  });
+
   it("loads 30 more, keeps them after a refresh and puts the focus on the first new card", async () => {
     columns[0] = column("novo", "new", Array.from({ length: 65 }, (_, index) => deal(`${index}`, "novo")), "Novo");
     open();

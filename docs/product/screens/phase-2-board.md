@@ -24,6 +24,7 @@ See every deal by stage, move it, and find what is late or stopped.
 | "Etapa" (list only) | `etapa` | select |
 
 - **≥ lg:** all in one row. **< lg:** search visible, plus the button "Filtros" ("Filtros (2)" when active), which opens a `Sheet` with the rest and "Ver resultados" / "Limpar filtros".
+- While the options of a filter load, the chosen one says "Carregando…"; if they fail, "Não carregado". It never shows "Todos" with a filter on.
 - After a change, one polite message: "12 negócios encontrados.".
 
 ## Board layout
