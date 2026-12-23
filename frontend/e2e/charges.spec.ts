@@ -1,0 +1,219 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, financeBooks, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+type Charge = Schemas["ChargeDto"];
+
+const path = "/financeiro/avisos";
+const longName = "Mensalidade do sistema de gestão com um nome bastante comprido";
+
+const charge = (id: string, name: string, changes: Partial<Charge> = {}): Charge => ({
+  id,
+  book_id: "empresa",
+  version: 1,
+  name,
+  payment_method: "pix",
+  amount: 15_000,
+  frequency: "monthly",
+  due_day: 10,
+  notice_day: 5,
+  category: { id: "escritorio", name: "Escritório" },
+  responsible: { id: "ana", name: "Ana Exemplo" },
+  is_active: true,
+  notify: true,
+  status: "up_to_date",
+  late_count: 0,
+  late_total: 0,
+  paid_until: "2026-12-10",
+  next_due_date: "2027-01-10",
+  next_notice_date: "2027-01-05",
+  external_reference: null,
+  ...changes,
+});
+
+const late = { status: "late", late_count: 3, late_total: 45_000, next_due_date: "2026-10-10" } as const;
+
+const charges = [
+  charge("aluguel", "Aluguel", late),
+  charge("sistema", longName, { ...late, amount: 99_999_999_999, late_count: 1, late_total: 99_999_999_999, notify: false }),
+  charge("internet", "Internet", { status: "due", next_due_date: "2026-12-22" }),
+  charge("anuidade", "Anuidade do CRECI", { frequency: "yearly", month: 1, responsible: null }),
+  charge("antiga", "Sala antiga", { ...late, is_active: false }),
+  charge("site", "Site antigo", { ...late, status: "ended", ended_on: "2026-12-20", next_due_date: null }),
+];
+
+const payments: Schemas["ChargePaymentDto"][] = [
+  { id: "p2", due_date: "2026-09-10", date: "2026-09-09", amount: 15_000, entry_id: "e2", entry_status: "settled" },
+  { id: "p1", due_date: "2026-08-10", date: "2026-08-10", amount: 15_000, entry_id: "e1", entry_status: "settled" },
+];
+
+const catalog: Schemas["CatalogDto"] = {
+  accounts: [],
+  cards: [{ id: "azul", name: "Cartão Azul", limit: 500_000, closing_day: 5, due_day: 12, version: 1 }],
+  categories: [{ id: "escritorio", name: "Escritório", group: "expense", version: 1 }],
+  subcategories: [],
+  ids_with_entries: [],
+};
+
+async function open(
+  page: Page,
+  address: string,
+  width: number,
+  colorScheme: "light" | "dark" = "light",
+  listed: Charge[] = charges,
+) {
+  const [company, personal] = financeBooks.map(({ id, name }) => ({ id, name }));
+  let shown = listed;
+  await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
+  await page.route("**/api/finance/books/empresa/**", (route) => {
+    const request = route.request();
+    const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
+    if (resource === "catalog") return route.fulfill({ json: { data: catalog } });
+    if (resource === "charges") {
+      return route.fulfill({
+        json: {
+          data: shown,
+          totals: { late: { charges: 2, amount: 100_000_044_999 }, late_deactivated: { charges: 1, amount: 45_000 } },
+          responsibles: [{ id: "ana", name: "Ana Exemplo", is_current_user: true }],
+        } satisfies Schemas["ChargeListResponse"],
+      });
+    }
+    if (request.method() === "POST") {
+      shown = shown.map((one) => (one.id === "aluguel" ? charge("aluguel", "Aluguel") : one));
+      return route.fulfill({ status: 201, json: { data: charge("aluguel", "Aluguel") } });
+    }
+    return route.fulfill({ json: { data: listed[0], payments } });
+  });
+  await page.route("**/api/finance/charge-notices?*", (route) =>
+    route.fulfill({
+      json: {
+        data: shown
+          .filter(({ status, is_active }) => is_active && (status === "late" || status === "due"))
+          .map((one) => ({ book: company, charge: one })),
+        meta: { page: 1, per_page: 5, total: 7 },
+        books: [
+          { book: company, count: 7 },
+          { book: personal, count: 0 },
+        ],
+      } satisfies Schemas["ChargeNoticeListResponse"],
+    }),
+  );
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(address);
+  await expect(page.locator("h1")).toBeVisible();
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const at = `${width}px ${colorScheme}`;
+
+    test(`the charges have no axe violations at ${at}`, async ({ page }) => {
+      await open(page, path, width, colorScheme);
+      await expect(page).toHaveTitle(`Avisos · Financeiro · ${brandName}`);
+      await expect(page.getByRole("heading", { name: "Atrasado (2)" })).toBeVisible();
+      await button(page, "Mostrar encerradas (1)").click();
+      await expect(page.getByText("Encerrada em 20/12/2026 · R$ 450,00 em atraso")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the sheets of a charge have no axe violations at ${at}`, async ({ page }) => {
+      await open(page, path, width, colorScheme);
+      await button(page, "Nova cobrança").click();
+      const sheet = page.getByRole("dialog", { name: "Nova cobrança" });
+      await sheet.getByRole("radio", { name: "Anual" }).check();
+      await sheet.getByLabel("Forma").selectOption({ label: "Cartão de crédito" });
+      await sheet.getByLabel("Dia do vencimento").fill("30");
+      await sheet.getByLabel("Dia do aviso").fill("31");
+      await sheet.getByLabel("Dia do aviso").press("Enter");
+      await expect(sheet.getByText("Preencha este campo.").first()).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await button(page, "Descartar").click();
+
+      await button(page, "Aluguel").click();
+      await expect(page.getByRole("dialog", { name: "Aluguel" }).getByText("Vencimento de 10/09/2026", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+      await button(page, "Encerrar").click();
+      await expect(page.getByRole("alertdialog", { name: "Encerrar a cobrança?" })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar" }).click();
+      await expect(button(page, "Encerrar")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+
+      await button(page, "Registrar pagamento de Aluguel").click();
+      await expect(page.getByText("É o mais antigo em aberto.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the empty page and the block of Início have no axe violations at ${at}`, async ({ page }) => {
+      await open(page, path, width, colorScheme, []);
+      await expect(page.getByText("Nenhuma cobrança cadastrada")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.unrouteAll();
+      await open(page, "/", width, colorScheme);
+      const block = page.getByRole("region", { name: "Cobranças a vencer (7)" });
+      await expect(block.getByRole("listitem")).toHaveCount(3);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+for (const width of [768, 1024, 1280]) {
+  test(`every charge fits and can be paid without scrolling sideways at ${width}px`, async ({ page }) => {
+    await open(page, path, width);
+    const pay = button(page, `Registrar pagamento de ${longName}`);
+    await pay.scrollIntoViewIfNeeded();
+    await expect(pay).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("table")).toHaveCount(width === 1280 ? 4 : 0);
+    const cut = await page.locator("main :is(td, th, li, [data-slot=table-container])").evaluateAll((elements) =>
+      elements.filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.textContent),
+    );
+    expect(cut).toEqual([]);
+  });
+}
+
+test("Início is not left with only its title for who has no book", async ({ page }) => {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { data: { ...owner, workspace: { ...owner.workspace, permissions: ["finance:access"] } } },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await expect(page.getByText("Nada para mostrar no Início ainda.")).toBeVisible();
+  await expectAccessible(page, 360);
+});
+
+test("a payment by keyboard keeps the focus in the page", async ({ page }) => {
+  await open(page, path, 360);
+  const pay = button(page, "Registrar pagamento de Aluguel");
+  await pay.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pay).toBeFocused();
+  await page.keyboard.press("Enter");
+  await sheet.getByLabel("Valor pago em reais").press("Enter");
+  await expect(page.getByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Resumo" })).toBeFocused();
+});
+
+test("the sheet of a charge leads to its payment and gives the focus back", async ({ page }) => {
+  await open(page, path, 360);
+  const name = button(page, "Anuidade do CRECI");
+  await name.click();
+  await button(page, "Registrar pagamento").click();
+  const sheet = page.getByRole("dialog", { name: "Registrar pagamento de Anuidade do CRECI" });
+  await expect(sheet.getByText("Vencimento de 10/01/2027")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(name).toBeFocused();
+});

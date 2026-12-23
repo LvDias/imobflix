@@ -62,7 +62,7 @@ async function serve(page: Page, { contacts = 1 } = {}) {
     const url = new URL(request.url());
     const path = url.pathname.replace("/api/", "");
     const id = path.split("/")[1];
-    if (path === "me") return route.fallback();
+    if (path === "me" || path === "finance/charge-notices") return route.fallback();
     if (path === "members") {
       const members = [caio, ana].map((member) => ({
         ...member,
@@ -179,7 +179,7 @@ test("switching the view keeps the focus and the person, and more items take the
 
 test("the agenda is closed to who cannot read customers", async ({ page }) => {
   await page.route("**/api/me", (route) =>
-    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions: ["finance:access"] } } } }),
+    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions: [] } } } }),
   );
   await open(page, "/agenda", 360);
   await expect(page.getByText("Você não tem permissão para ver esta página.")).toBeVisible();

@@ -1,5 +1,7 @@
 "use client";
 
+import { House } from "lucide-react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PlaceholderPage } from "@/components/shared/placeholder-page";
 import { useCurrentUser } from "@/lib/session";
@@ -22,10 +24,21 @@ export function HomePage({ entries, start }: { entries: HomeEntry[]; start: Reac
       <PageHeader title="Início" description={today.format(new Date())} />
       {start}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="min-w-0">{first.block}</div>
+        <div className="peer min-w-0 empty:hidden">{first.block}</div>
+        {others.length === 0 && (
+          <div className="hidden peer-empty:block lg:col-span-2">
+            <EmptyState
+              icon={House}
+              title="Nada para mostrar no Início ainda."
+              description="As cobranças a vencer aparecem aqui quando você tiver acesso a um livro."
+            />
+          </div>
+        )}
         <div className="min-w-0 space-y-6">
           {others.map(({ id, block }) => (
-            <div key={id}>{block}</div>
+            <div key={id} className="empty:hidden">
+              {block}
+            </div>
           ))}
         </div>
       </div>

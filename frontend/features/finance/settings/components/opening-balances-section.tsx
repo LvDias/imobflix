@@ -22,7 +22,7 @@ import {
 } from "../api/opening-balances";
 import { openingBalanceSchema } from "../schemas/settings";
 import { NewButton, Rows, RowsSkeleton } from "./rows";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 const signOptions = [
   { value: "positive", label: "Positivo" },

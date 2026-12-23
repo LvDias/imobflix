@@ -24,10 +24,10 @@ export type Removal = {
   run: () => Promise<unknown>;
 };
 
-const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
-const isStale = (error: Error) => isConflict(error) && error.detail?.code !== "refused";
+export const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
+export const isStale = (error: Error) => isConflict(error) && error.detail?.code !== "refused";
 
-function failureMessage(error: Error) {
+export function failureMessage(error: Error) {
   if (!isConflict(error)) return failureText(error);
   return isStale(error) ? staleVersion : (error.detail?.message ?? submitFailed);
 }
@@ -45,7 +45,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
 }: {
   form: UseFormReturn<Input, unknown, Output>;
   onSave: (values: Output) => Promise<Saved>;
-  done: string;
+  done: string | ((saved: Saved) => string);
   saveLabel?: string;
   removal?: Removal;
   headingRef: HeadingRef;
@@ -88,7 +88,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
       if (showFieldFailure(form, failure)) save.reset();
       return settleFailure(failure, nothingSaved);
     }
-    toast.success(done);
+    toast.success(typeof done === "string" ? done : done(saved));
     if (!isClosed()) onSaved(saved);
   };
 
@@ -140,7 +140,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
   );
 }
 
-function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
+export function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
   if (!isConflict(error)) return <SaveFailure error={error} />;
   return (
     <div ref={focusOnMount} tabIndex={-1}>

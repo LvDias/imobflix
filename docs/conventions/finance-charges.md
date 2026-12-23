@@ -22,7 +22,7 @@ Under `/finance/books/{book_id}/charges`:
 ## Rules
 
 - Money is in cents. `status` is `up_to_date`, `due`, `late` or `ended`, and is only about the dates: show a charge with `is_active` false apart. On the due date itself it is `due`, and `late` from the next day on.
-- Nothing about being late is stored. `ChargeData` computes it from `paid_until`, or from `starts_on` (the day of registration) when nothing was paid. Emptying `paid_until` in the form starts again from that day.
+- Nothing about being late is stored. `ChargeData` computes it from `paid_until`, or from `starts_on` (the day of registration) when nothing was paid. Emptying `paid_until` in the form starts again from the day it is emptied.
 - The next due date is the first one after `paid_until`. Moving the due day to later in a month already paid makes that month due again; the person corrects `paid_until` in the same form.
 - `totals.late` has the active charges, those with notices off included, and `totals.late_deactivated` the deactivated ones. Ended ones are in neither; each keeps its own `late_total`, frozen on `ended_on`.
 - `paid_until` cannot go behind the last recorded payment (422): undo the payment first.

@@ -1,0 +1,81 @@
+"use client";
+
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { businessDate } from "@/components/shared/business-date";
+import { DateField } from "@/components/shared/date-field";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormField } from "@/components/shared/form-field";
+import { formatMoney, parseMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { isConflict, RecordForm } from "../../shared/components/record-form";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { payCharge, type Charge } from "../api/charges";
+import { shownDate } from "../schedule";
+import { paymentSchema } from "../schemas/charge";
+import { LastPayments } from "./last-payments";
+
+const paid = ({ late_count, next_due_date }: Charge) =>
+  late_count > 0
+    ? `Pagamento registrado. Ainda há ${late_count} em atraso.`
+    : `Pagamento registrado. Próximo vencimento: ${shownDate(next_due_date ?? "")}.`;
+
+export function PaymentForm({
+  charge,
+  headingRef,
+  onClose,
+}: {
+  charge: Charge;
+  headingRef: HeadingRef;
+  onClose: () => void;
+}) {
+  const [refused, setRefused] = useState(false);
+  const form = useForm({
+    resolver: zodResolver(paymentSchema),
+    defaultValues: { amount: formatMoney(charge.amount), date: businessDate() },
+  });
+  const cents = parseMoney(useWatch({ control: form.control, name: "amount" }));
+  const dueDate = charge.next_due_date;
+  if (!dueDate) return null;
+
+  const amount = cents ? ` de R$ ${formatMoney(cents)}` : "";
+  const expense = charge.card ? `aguardando no ${charge.card.name}` : `${amount} em ${charge.category.name}`.trim();
+  return (
+    <RecordForm
+      form={form}
+      onSave={async (values) => {
+        setRefused(false);
+        try {
+          return await payCharge(charge, { ...values, due_date: dueDate });
+        } catch (error) {
+          setRefused(error instanceof Error && isConflict(error));
+          throw error;
+        }
+      }}
+      done={paid}
+      saveLabel="Registrar pagamento"
+      headingRef={headingRef}
+      onClose={onClose}
+    >
+      <div ref={focusOnMount} tabIndex={-1} className="text-sm">
+        <p className="font-semibold">Vencimento de {shownDate(dueDate)}</p>
+        {charge.late_count > 1 && <p className="text-muted-foreground">É o mais antigo em aberto.</p>}
+      </div>
+      <FormField label="Valor pago em reais" error={form.formState.errors.amount?.message}>
+        {(control) => <MoneyField {...control} {...form.register("amount")} />}
+      </FormField>
+      <Controller
+        control={form.control}
+        name="date"
+        render={({ field, fieldState }) => (
+          <DateField {...field} label="Data do pagamento" error={fieldState.error?.message} />
+        )}
+      />
+      <p className="text-sm wrap-anywhere text-muted-foreground">
+        Cria um gasto {expense} e passa ao próximo vencimento.
+      </p>
+      {refused && <LastPayments charge={charge} />}
+    </RecordForm>
+  );
+}

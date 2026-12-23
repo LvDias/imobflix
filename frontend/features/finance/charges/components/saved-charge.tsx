@@ -1,0 +1,112 @@
+"use client";
+
+import { useRef } from "react";
+import Link from "next/link";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatMoney } from "@/components/shared/money";
+import { Button } from "@/components/ui/button";
+import { ExternalReference } from "../../shared/components/external-reference";
+import { WriteFailure } from "../../shared/components/record-form";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { endCharge, setChargeActive, undoPayment, type Charge } from "../api/charges";
+import { shownDate } from "../schedule";
+import { LastPayments } from "./last-payments";
+import { useChargeAction } from "./use-charge-action";
+
+const wideButton = "h-11 w-full";
+
+function endingText({ late_total }: Charge) {
+  const late = late_total > 0 ? ` Há R$ ${formatMoney(late_total)} em atraso, que ficam só no histórico.` : "";
+  return `Ela para de somar hoje e sai dos totais.${late} Não dá para reabrir. Os pagamentos já registrados continuam.`;
+}
+
+export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?: () => void; onClose: () => void }) {
+  const { element, act, error, inInvoice, pending, reloadAndClose } = useChargeAction(onClose);
+  const { href } = useFinanceAddress();
+  const headingRef = useRef<HTMLDivElement>(null);
+  const ended = charge.status === "ended";
+  return (
+    <div ref={element} className="space-y-6 border-t pt-6">
+      <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
+        {error && <WriteFailure error={error} onReload={reloadAndClose} />}
+        {inInvoice && (
+          <Link
+            href={href("/financeiro/cartoes", { livro: charge.book_id, cartao: charge.card?.id ?? null })}
+            className="inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-4"
+          >
+            Ver as faturas
+          </Link>
+        )}
+      </div>
+      {onPay && (
+        <Button type="button" variant="outline" className={wideButton} onClick={onPay}>
+          Registrar pagamento
+        </Button>
+      )}
+      <LastPayments
+        charge={charge}
+        undo={(payment) => (
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="outline" className={wideButton} aria-disabled={pending}>
+                Desfazer último pagamento
+              </Button>
+            }
+            title="Desfazer o último pagamento?"
+            description={`O gasto de R$ ${formatMoney(payment.amount)} será excluído e a cobrança volta ao vencimento de ${shownDate(payment.due_date)}.`}
+            confirmLabel="Desfazer pagamento"
+            onConfirm={() =>
+              void act({
+                run: () => undoPayment(charge, payment.id),
+                done: "Pagamento desfeito.",
+                onCard: Boolean(charge.card) && payment.entry_status === "settled",
+              })
+            }
+            headingRef={headingRef}
+          />
+        )}
+      />
+      {!ended && (
+        <div className="space-y-2 border-t pt-6">
+          {charge.is_active ? (
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="outline" className={wideButton} aria-disabled={pending}>
+                  Desativar
+                </Button>
+              }
+              title="Desativar a cobrança?"
+              description="Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar."
+              confirmLabel="Desativar cobrança"
+              onConfirm={() => void act({ run: () => setChargeActive(charge, false), done: "Cobrança desativada." })}
+              headingRef={headingRef}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className={wideButton}
+              aria-disabled={pending}
+              onClick={() => void act({ run: () => setChargeActive(charge, true), done: "Cobrança reativada." })}
+            >
+              Reativar
+            </Button>
+          )}
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="destructive" className={wideButton} aria-disabled={pending}>
+                Encerrar
+              </Button>
+            }
+            title="Encerrar a cobrança?"
+            description={endingText(charge)}
+            confirmLabel="Encerrar cobrança"
+            onConfirm={() => void act({ run: () => endCharge(charge), done: "Cobrança encerrada." })}
+            headingRef={headingRef}
+          />
+        </div>
+      )}
+      <ExternalReference text={charge.external_reference} />
+    </div>
+  );
+}

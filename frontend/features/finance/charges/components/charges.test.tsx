@@ -1,0 +1,647 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import { HomePage } from "@/features/home/components/home-page";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { ChargesPage } from "./charges-page";
+import { ChargesBlock } from "./home-block";
+
+type Schemas = components["schemas"];
+type Charge = Schemas["ChargeDto"];
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/financeiro/avisos",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const inBook = "*/api/finance/books/empresa";
+const book = { id: "empresa", name: "Empresa Exemplo" };
+
+const charge = (id: string, changes: Partial<Charge> = {}): Charge => ({
+  id,
+  book_id: "empresa",
+  version: 3,
+  name: id,
+  payment_method: "pix",
+  amount: 15_000,
+  frequency: "monthly",
+  due_day: 10,
+  notice_day: 5,
+  category: { id: "escritorio", name: "Escritório" },
+  responsible: { id: "ana", name: "Ana Exemplo" },
+  is_active: true,
+  notify: true,
+  status: "up_to_date",
+  late_count: 0,
+  late_total: 0,
+  paid_until: "2026-12-10",
+  next_due_date: "2027-01-10",
+  next_notice_date: "2027-01-05",
+  ...changes,
+});
+const late = { status: "late", late_count: 3, late_total: 45_000, paid_until: "2026-09-10", next_due_date: "2026-10-10" } as const;
+
+let charges: Charge[];
+let payments: Schemas["ChargePaymentDto"][];
+let responsibles: Schemas["ChargeResponsibleDto"][];
+let catalog: Schemas["CatalogDto"];
+let notices: Schemas["ChargeNoticeListResponse"];
+let sent: { method: string; path: string; body: unknown }[];
+
+const showAt = (screenSize: "phone" | "desktop") =>
+  vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: screenSize === "desktop" }) as unknown as MediaQueryList,
+    );
+
+const refuse = (status: number, code: string, message = "Recusado", field: string | null = null) =>
+  HttpResponse.json({ error: { code, message, field } }, { status });
+
+const accept =
+  (changes: Partial<Charge> = {}) =>
+  async ({ request }: { request: Request }) => {
+    const text = await request.text();
+    sent.push({
+      method: request.method,
+      path: new URL(request.url).pathname.split("/charges")[1],
+      body: text ? JSON.parse(text) : null,
+    });
+    return HttpResponse.json({ data: charge("Aluguel", changes) });
+  };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+  showAt("phone");
+  sent = [];
+  charges = [charge("Aluguel", late)];
+  payments = [
+    { id: "p2", due_date: "2026-09-10", date: "2026-09-09", amount: 15_000, entry_id: "e2", entry_status: "settled" },
+    { id: "p1", due_date: "2026-08-10", date: "2026-08-10", amount: 14_000, entry_id: "e1", entry_status: "settled" },
+  ];
+  responsibles = [
+    { id: "bia", name: "Bia Exemplo", is_current_user: false },
+    { id: "ana", name: "Ana Exemplo", is_current_user: true },
+  ];
+  catalog = {
+    accounts: [],
+    cards: [{ id: "azul", name: "Cartão Azul", limit: 500_000, closing_day: 5, due_day: 12, version: 1 }],
+    categories: [
+      { id: "vendas", name: "Vendas diretas", group: "income", version: 1 },
+      { id: "escritorio", name: "Escritório", group: "expense", version: 1 },
+      { id: "marketing", name: "Marketing", group: "expense", version: 1 },
+    ],
+    subcategories: [
+      { id: "sala", name: "Sala comercial", category: "escritorio", version: 1 },
+      { id: "geral", name: "Geral", category: null, version: 1 },
+    ],
+    ids_with_entries: [],
+  };
+  notices = {
+    data: [{ book, charge: charge("Aluguel", late) }],
+    meta: { page: 1, per_page: 5, total: 1 },
+    books: [{ book, count: 1 }],
+  };
+  return () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  };
+});
+
+function open(page: React.ReactNode, search = "?livro=empresa") {
+  const sum = (active: boolean) => {
+    const counted = charges.filter((one) => one.status !== "ended" && one.is_active === active && one.late_count > 0);
+    return { charges: counted.length, amount: counted.reduce((total, one) => total + one.late_total, 0) };
+  };
+  server.use(
+    http.get("*/api/me", () =>
+      HttpResponse.json({
+        data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access", "finance:manage"] } },
+      }),
+    ),
+    http.get("*/api/finance/books", () =>
+      HttpResponse.json({ data: [{ ...book, kind: "business", version: 1, member_ids: [] }] }),
+    ),
+    http.get(`${inBook}/catalog`, () => HttpResponse.json({ data: catalog })),
+    http.get(`${inBook}/charges`, () =>
+      HttpResponse.json({ data: charges, totals: { late: sum(true), late_deactivated: sum(false) }, responsibles }),
+    ),
+    http.get(`${inBook}/charges/:id`, () => HttpResponse.json({ data: charges[0], payments })),
+    http.get("*/api/finance/charge-notices", () => HttpResponse.json(notices)),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <NuqsTestingAdapter searchParams={search} hasMemory>
+        {page}
+      </NuqsTestingAdapter>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+}
+
+const openPage = () => open(<ChargesPage />);
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const confirm = async (name: string) =>
+  userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
+const type = async (label: string | RegExp, value: string) => {
+  const field = await screen.findByLabelText(label);
+  await userEvent.clear(field);
+  if (value) await userEvent.type(field, value);
+};
+const region = (name: string) => screen.findByRole("region", { name });
+
+describe("Avisos", () => {
+  it("groups the charges, keeps the totals apart and hides the ended ones", async () => {
+    charges = [
+      charge("Aluguel", late),
+      charge("Internet", { status: "due", next_due_date: "2026-12-22", notify: false }),
+      charge("Anuidade", { frequency: "yearly", month: 1, responsible: null }),
+      charge("Sala antiga", { ...late, is_active: false }),
+      charge("Site", { status: "ended", ended_on: "2026-12-20", next_due_date: null, late_count: 1, late_total: 15_000 }),
+    ];
+    openPage();
+    const overdue = await region("Atrasado (1)");
+    expect(overdue).toHaveTextContent("3 em atraso · R$ 450,00");
+    expect(overdue).toHaveTextContent("Venceu em 10/10/2026 · Mensal");
+    const due = await region("Avisar (1)");
+    expect(due).toHaveTextContent("Vence hoje");
+    expect(within(due).getByText("Sem aviso")).toBeInTheDocument();
+    const upToDate = await region("Em dia (1)");
+    expect(within(upToDate).getByText("Sem responsável")).toBeInTheDocument();
+    expect(within(upToDate).getByText("Os avisos vão para o titular.")).toBeInTheDocument();
+    expect(within(upToDate).queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
+    expect(within(await region("Desativadas (1)")).getByText("Desativada")).toBeInTheDocument();
+    const summary = await region("Resumo");
+    expect(summary).toHaveTextContent("Em atrasoR$ 450,001 cobrança");
+    expect(summary).toHaveTextContent("Em atraso em cobranças desativadasR$ 450,001 cobrança. Fora do total acima.");
+    expect(screen.queryByText("Site")).not.toBeInTheDocument();
+    await press("Mostrar encerradas (1)");
+    expect(await region("Encerradas (1)")).toHaveTextContent("Encerrada em 20/12/2026 · R$ 150,00 em atraso");
+  });
+
+  it("uses a table from 1280 px on", async () => {
+    showAt("desktop");
+    openPage();
+    const table = await screen.findByRole("table", { name: "Cobranças: Atrasado" });
+    expect(within(table).getAllByRole("columnheader").map(({ textContent }) => textContent)).toEqual([
+      "Cobrança",
+      "Situação",
+      "Próximo vencimento",
+      "Em atraso",
+      "Valor",
+      "Ações",
+    ]);
+    expect(within(table).getByRole("button", { name: "Registrar pagamento de Aluguel" })).toBeInTheDocument();
+  });
+
+  it("offers to register the first charge", async () => {
+    charges = [];
+    openPage();
+    expect(await screen.findByText("Nenhuma cobrança cadastrada")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Nova cobrança" })).toHaveLength(2);
+  });
+
+  it("says that nothing is late", async () => {
+    charges = [charge("Aluguel")];
+    openPage();
+    const summary = await region("Resumo");
+    expect(summary).toHaveTextContent("Em atrasoR$ 0,00Nada em atraso.");
+    expect(summary).not.toHaveTextContent("desativadas");
+  });
+
+  it("says when the charges cannot be loaded", async () => {
+    openPage();
+    server.use(http.get(`${inBook}/charges`, () => refuse(403, "forbidden")));
+    expect(await screen.findByText("Não foi possível carregar as cobranças.")).toBeInTheDocument();
+  });
+});
+
+describe("the charge form", () => {
+  it("registers a yearly charge on a card and says when it is due", async () => {
+    server.use(http.post(`${inBook}/charges`, accept()));
+    openPage();
+    await screen.findByText("Aluguel");
+    await press("Nova cobrança");
+    await type("Cobrança", "Anuidade do CRECI");
+    expect(screen.getByLabelText("Responsável")).toHaveValue("ana");
+    await type("Valor de referência em reais", "1234,5");
+    await userEvent.click(screen.getByRole("radio", { name: "Anual" }));
+    await userEvent.selectOptions(screen.getByLabelText("Mês"), "Janeiro");
+    await type("Dia do vencimento", "31");
+    expect(screen.getByText("Nos meses mais curtos, vale o último dia.")).toBeInTheDocument();
+    await type("Dia do aviso", "20");
+    expect(screen.getByText("Próximo vencimento: 31/01/2027. Aviso a partir de 20/01/2027.")).toBeInTheDocument();
+    const category = screen.getByLabelText("Categoria");
+    expect(within(category).queryByRole("option", { name: "Vendas diretas" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(category, "Escritório");
+    await userEvent.selectOptions(screen.getByLabelText("Subcategoria (opcional)"), "Sala comercial");
+    await userEvent.selectOptions(category, "Marketing");
+    expect(screen.getByLabelText("Subcategoria (opcional)")).toHaveValue("");
+    await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
+    await press("Salvar");
+    expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.selectOptions(screen.getByLabelText("Cartão"), "Cartão Azul");
+    await press("Salvar");
+    expect(await screen.findByText("Cobrança salva.")).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        method: "POST",
+        path: "",
+        body: {
+          action_id: expect.any(String),
+          name: "Anuidade do CRECI",
+          amount: 123_450,
+          frequency: "yearly",
+          month: 1,
+          due_day: 31,
+          notice_day: 20,
+          category: "marketing",
+          subcategory: null,
+          payment_method: "credit_card",
+          card: "azul",
+          responsible: "ana",
+          paid_until: null,
+          notify: true,
+        },
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows every missing field at once, the month and the card included", async () => {
+    openPage();
+    await screen.findByText("Aluguel");
+    await press("Nova cobrança");
+    await userEvent.click(await screen.findByRole("radio", { name: "Anual" }));
+    await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
+    await press("Salvar");
+    expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(7);
+    expect(screen.getByLabelText("Mês")).toBeInvalid();
+    expect(screen.getByLabelText("Cartão")).toBeInvalid();
+  });
+
+  it("warns that a charge starts late and that the notice falls in the month before", async () => {
+    openPage();
+    await screen.findByText("Aluguel");
+    await press("Nova cobrança");
+    await type("Dia do vencimento", "3");
+    await type("Dia do aviso", "28");
+    expect(screen.getByText("O aviso começa no mês anterior ao vencimento.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Pago até (opcional)"), "2026-10-03");
+    expect(await screen.findByText("Com esta data, a cobrança já começa com 2 em atraso.")).toBeInTheDocument();
+    expect(screen.getByText("Próximo vencimento: 03/11/2026. Aviso a partir de 28/10/2026.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Avisar" }));
+    expect(screen.getByText("Próximo vencimento: 03/11/2026.")).toBeInTheDocument();
+  });
+
+  it("changes a charge with its version and holds the other actions while it is not saved", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel`, accept()));
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByRole("button", { name: "Encerrar" })).toBeInTheDocument();
+    await type("Cobrança", "Aluguel da sala");
+    expect(screen.queryByRole("button", { name: "Encerrar" })).not.toBeInTheDocument();
+    await press("Salvar");
+    await screen.findByText("Cobrança salva.");
+    expect(sent[0]).toMatchObject({
+      method: "PUT",
+      path: "/Aluguel",
+      body: { version: 3, name: "Aluguel da sala", month: null, card: null, subcategory: null, paid_until: "2026-09-10" },
+    });
+  });
+
+  it("says that emptying the paid date starts again from today", async () => {
+    openPage();
+    await press("Aluguel");
+    const paidUntil = await screen.findByLabelText("Pago até (opcional)");
+    expect(paidUntil).toHaveAccessibleDescription(/Se ficar vazio, a conta recomeça de hoje\.$/);
+    await userEvent.clear(paidUntil);
+    expect(screen.getByText("Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027.")).toBeInTheDocument();
+  });
+
+  it("says that a charge without a paid date counts from its registration", async () => {
+    charges = [charge("Aluguel", { ...late, paid_until: null })];
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByLabelText("Pago até (opcional)")).toHaveAccessibleDescription(
+      /Se ficar vazio, a conta começa no dia do cadastro\.$/,
+    );
+    expect(screen.getByText("Próximo vencimento: 10/10/2026. Aviso a partir de 05/10/2026.")).toBeInTheDocument();
+    await type("Dia do vencimento", "12");
+    expect(screen.getByText("O próximo vencimento será contado a partir do dia do cadastro.")).toBeInTheDocument();
+  });
+
+  it("asks for another choice when the category or the person is gone", async () => {
+    charges = [charge("Aluguel", { category: { id: "velha", name: "Categoria velha" }, responsible: null })];
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByLabelText("Categoria")).toHaveValue("");
+    expect(screen.getByText("“Categoria velha” não está mais nos ajustes. Escolha outra opção.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Responsável")).toHaveValue("");
+    await press("Salvar");
+    expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(2);
+  });
+
+  it("shows on the field what the API refuses", async () => {
+    server.use(
+      http.put(`${inBook}/charges/Aluguel`, () => refuse(422, "validation", "Desfaça o pagamento primeiro.", "paid_until")),
+    );
+    openPage();
+    await press("Aluguel");
+    await type("Cobrança", "Outro nome");
+    await press("Salvar");
+    expect(await screen.findByLabelText("Pago até (opcional)")).toHaveAccessibleDescription(
+      /^Desfaça o pagamento primeiro\./,
+    );
+  });
+});
+
+describe("a payment", () => {
+  const openPayment = async () => {
+    openPage();
+    await press("Registrar pagamento de Aluguel");
+    return screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+  };
+
+  it("names the oldest due date and says what is still late", async () => {
+    server.use(http.post(`${inBook}/charges/Aluguel/payments`, accept({ ...late, late_count: 2 })));
+    const sheet = await openPayment();
+    expect(sheet).toHaveTextContent("Vencimento de 10/10/2026É o mais antigo em aberto.");
+    expect(sheet).toHaveTextContent("Cria um gasto de R$ 150,00 em Escritório e passa ao próximo vencimento.");
+    expect(within(sheet).getByLabelText("Data do pagamento")).toHaveValue("2026-12-22");
+    await type("Valor pago em reais", "160");
+    await press("Registrar pagamento");
+    expect(await screen.findByText("Pagamento registrado. Ainda há 2 em atraso.")).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        method: "POST",
+        path: "/Aluguel/payments",
+        body: { due_date: "2026-10-10", date: "2026-12-22", amount: 16_000 },
+      },
+    ]);
+  });
+
+  it("says the next due date and that a card expense waits", async () => {
+    charges = [charge("Aluguel", { ...late, late_count: 1, card: { id: "azul", name: "Cartão Azul" } })];
+    server.use(http.post(`${inBook}/charges/Aluguel/payments`, accept()));
+    const sheet = await openPayment();
+    expect(sheet).not.toHaveTextContent("É o mais antigo em aberto.");
+    expect(sheet).toHaveTextContent("Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento.");
+    await press("Registrar pagamento");
+    expect(await screen.findByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeInTheDocument();
+  });
+
+  it("never pays the next due date when someone else paid this one", async () => {
+    const dueDates: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async ({ request }) => {
+        dueDates.push(((await request.json()) as { due_date: string }).due_date);
+        charges = [charge("Aluguel", { ...late, version: 4, next_due_date: "2026-11-10" })];
+        return refuse(409, "refused", "Este vencimento já foi pago. Confira os últimos pagamentos.");
+      }),
+    );
+    const sheet = await openPayment();
+    await press("Registrar pagamento");
+    expect(await within(sheet).findByText(/Este vencimento já foi pago/)).toBeInTheDocument();
+    expect(await within(sheet).findByText("Vencimento de 10/09/2026")).toBeInTheDocument();
+    await press("Registrar pagamento");
+    await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
+  });
+
+  it("is sent once while the answer does not come", async () => {
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async (info) => {
+        await delay(50);
+        return accept()(info);
+      }),
+    );
+    const sheet = await openPayment();
+    await userEvent.dblClick(within(sheet).getByRole("button", { name: "Registrar pagamento" }));
+    await screen.findByText(/^Pagamento registrado/);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("opens from the sheet of a charge that is up to date", async () => {
+    charges = [charge("Aluguel")];
+    openPage();
+    await press("Aluguel");
+    await press("Registrar pagamento");
+    const sheet = await screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+    expect(sheet).toHaveTextContent("Vencimento de 10/01/2027");
+    expect(sheet).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+describe("a saved charge", () => {
+  it("lists the last payments and undoes only the first", async () => {
+    server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, accept()));
+    openPage();
+    await press("Aluguel");
+    const list = await region("Últimos pagamentos");
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    expect(within(list).getAllByRole("link")[0]).toHaveAttribute(
+      "href",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&busca=Aluguel",
+    );
+    await press("Desfazer último pagamento");
+    expect(
+      screen.getByText("O gasto de R$ 150,00 será excluído e a cobrança volta ao vencimento de 10/09/2026."),
+    ).toBeInTheDocument();
+    await confirm("Desfazer pagamento");
+    await screen.findByText("Pagamento desfeito.");
+    expect(sent).toEqual([{ method: "DELETE", path: "/Aluguel/payments/p2", body: null }]);
+  });
+
+  it("leads to the invoices when a paid one holds the expense", async () => {
+    const message = "Este gasto está em uma fatura paga. Desfaça o pagamento da fatura primeiro.";
+    charges = [charge("Aluguel", { payment_method: "credit_card", card: { id: "azul", name: "Cartão Azul" } })];
+    server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, () => refuse(409, "refused", message)));
+    openPage();
+    await press("Aluguel");
+    await press("Desfazer último pagamento");
+    await confirm("Desfazer pagamento");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver as faturas" })).toHaveAttribute(
+      "href",
+      "/financeiro/cartoes?livro=empresa&cartao=azul",
+    );
+  });
+
+  it("deactivates after a confirmation and activates again without one", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel/activation`, accept()));
+    openPage();
+    await press("Aluguel");
+    await press("Desativar");
+    charges = [charge("Aluguel", { is_active: false, version: 4 })];
+    await confirm("Desativar cobrança");
+    await screen.findByText("Cobrança desativada.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Aluguel");
+    await press("Reativar");
+    await screen.findByText("Cobrança reativada.");
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 3, is_active: false },
+      { version: 4, is_active: true },
+    ]);
+  });
+
+  it("ends with the late amount in the confirmation, and asks to reload a stale one", async () => {
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, () => refuse(409, "conflict")));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Há R$ 450,00 em atraso, que ficam só no histórico.");
+    await confirm("Encerrar cobrança");
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("does not lead to the invoices from a charge without a card", async () => {
+    server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, () => refuse(409, "refused", "Não é o último.")));
+    openPage();
+    await press("Aluguel");
+    await press("Desfazer último pagamento");
+    await confirm("Desfazer pagamento");
+    expect(await screen.findByText("Não é o último.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver as faturas" })).not.toBeInTheDocument();
+  });
+
+  it("closes and says so when the charge is gone", async () => {
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, () => refuse(404, "not_found")));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("tells a refusal that arrives after the sheet was closed", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/end`, async () => {
+        await answered;
+        return refuse(409, "refused", "Esta cobrança já foi encerrada.");
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText("Esta cobrança já foi encerrada.")).toBeInTheDocument();
+  });
+
+  it("reloads the charges after a refusal", async () => {
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/end`, () => {
+        charges = [charge("Aluguel", { ...late, version: 4, late_count: 4, late_total: 60_000 })];
+        return refuse(409, "refused", "Recusado agora.");
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    expect(await screen.findByText("Recusado agora.")).toBeInTheDocument();
+    expect(await screen.findByText("4 em atraso · R$ 600,00")).toBeInTheDocument();
+  });
+
+  it("sends an action once while the answer does not come", async () => {
+    charges = [charge("Aluguel", { is_active: false })];
+    let requests = 0;
+    server.use(
+      http.put(`${inBook}/charges/Aluguel/activation`, async () => {
+        requests += 1;
+        await delay(50);
+        return HttpResponse.json({ data: charge("Aluguel") });
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await userEvent.dblClick(await screen.findByRole("button", { name: "Reativar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requests).toBe(1);
+  });
+
+  it("ends for good, without a late amount in the confirmation", async () => {
+    charges = [charge("Aluguel")];
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, accept({ status: "ended" })));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent("em atraso");
+    await confirm("Encerrar cobrança");
+    await screen.findByText("Cobrança encerrada.");
+    expect(sent).toEqual([{ method: "POST", path: "/Aluguel/end", body: { version: 3 } }]);
+  });
+
+  it("only shows an ended charge, whose last payment can still be undone", async () => {
+    charges = [charge("Aluguel", { status: "ended", ended_on: "2026-12-20", next_due_date: null })];
+    openPage();
+    await press("Mostrar encerradas (1)");
+    await press("Aluguel");
+    const sheet = await screen.findByRole("dialog", { name: "Aluguel" });
+    expect(await within(sheet).findByRole("button", { name: "Desfazer último pagamento" })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /Registrar|Salvar|Desativar|Encerrar/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Cobranças a vencer", () => {
+  const openHome = () =>
+    open(
+      <HomePage start={null} entries={[{ id: "charges", permission: "finance:access", block: <ChargesBlock /> }]} />,
+      "",
+    );
+
+  it("shows the oldest of every book and pays from there", async () => {
+    notices.books.push({ book: { id: "pessoal", name: "Pessoal" }, count: 0 });
+    notices.meta.total = 7;
+    server.use(http.post(`${inBook}/charges/Aluguel/payments`, accept()));
+    openHome();
+    const block = await region("Cobranças a vencer (7)");
+    expect(within(block).getByRole("listitem")).toHaveTextContent("Venceu em 10/10/2026");
+    expect(within(block).getByText("Empresa Exemplo")).toBeInTheDocument();
+    expect(within(block).getByRole("link", { name: "Ver todos (7)" })).toHaveAttribute(
+      "href",
+      "/financeiro/avisos?livro=empresa",
+    );
+    await press("Registrar pagamento de Aluguel");
+    expect(await screen.findByText("Livro: Empresa Exemplo")).toBeInTheDocument();
+    notices = { ...notices, data: [], meta: { ...notices.meta, total: 0 } };
+    await press("Registrar pagamento");
+    expect(await screen.findByText("Nenhuma cobrança para ver agora.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Cobranças a vencer (0)" })).toHaveFocus());
+  });
+
+  it("fails on its own and loads again", async () => {
+    let fails = true;
+    openHome();
+    server.use(
+      http.get("*/api/finance/charge-notices", () => (fails ? refuse(403, "forbidden") : HttpResponse.json(notices))),
+    );
+    const block = await region("Cobranças a vencer");
+    expect(await within(block).findByRole("alert")).toHaveTextContent("Não foi possível carregar.");
+    fails = false;
+    await press("Tentar de novo");
+    expect(await region("Cobranças a vencer (1)")).toHaveTextContent("Aluguel");
+  });
+
+  it("is not there for who has no book", async () => {
+    notices = { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] };
+    openHome();
+    await screen.findByRole("region", { name: "Cobranças a vencer" });
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Cobranças/ })).not.toBeInTheDocument());
+  });
+});

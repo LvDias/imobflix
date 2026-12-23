@@ -22,7 +22,7 @@ Never miss a recurring bill, and record its payment in two taps.
 
 A charge whose person in charge lost access to the book shows `CircleAlert` "Sem responsável" and "Os avisos vão para o titular." (criterion 50). One with notices off shows `BellOff` "Sem aviso" and stays in the normal total.
 
-**Row:** name, badge, reference amount, "Vence em 10/01/2027", frequency. Atrasado also shows "3 em atraso · R$ 450,00". Actions: "Registrar pagamento" (not on Encerrada) and the name, which opens the sheet. 360 px: button full width under the text on Atrasado and Avisar; on Em dia and Desativadas it is inside the sheet, to keep the list short. ≥ md: table with "Cobrança", "Situação", "Próximo vencimento", "Em atraso", "Valor", actions.
+**Row:** name, badge, reference amount, "Vence em 10/01/2027", frequency. Atrasado also shows "3 em atraso · R$ 450,00". Actions: "Registrar pagamento" (not on Encerrada) and the name, which opens the sheet. 360 px: button full width under the text on Atrasado and Avisar; on Em dia and Desativadas it is inside the sheet, to keep the list short. The list goes up to 1279 px, because the table would scroll and hide the payment button. ≥ xl: table with "Cobrança", "Situação", "Próximo vencimento", "Em atraso", "Valor", actions.
 
 ## New or edit charge (sheet)
 

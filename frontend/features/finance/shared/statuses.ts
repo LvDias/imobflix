@@ -28,7 +28,7 @@ export const invoiceStatuses = status({
 });
 
 export const chargeStatuses = status({
-  upToDate: { label: "Em dia", icon: CircleCheck, tone: "success" },
+  up_to_date: { label: "Em dia", icon: CircleCheck, tone: "success" },
   due: { label: "Avisar", icon: Bell, tone: "warning" },
   late: { label: "Atrasado", icon: CircleAlert, tone: "destructive" },
   inactive: { label: "Desativada", icon: BellOff, tone: "muted" },

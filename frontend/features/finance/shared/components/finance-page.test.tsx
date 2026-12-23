@@ -8,7 +8,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { ApiError } from "@/lib/api/client";
 import { server } from "@/test/server";
 import { booksKey, financeKey, type Book } from "../api/use-books";
-import { chargeCountKey, commissionCountKey } from "../api/use-counts";
+import { commissionCountKey } from "../api/use-counts";
 import { FinanceBlock, keepWithinBook } from "./finance-block";
 import { FinancePage } from "./finance-page";
 
@@ -221,11 +221,22 @@ describe("FinanceNav", () => {
   };
 
   it("carries book and period and counts only what there is to see", async () => {
-    client.setQueryData(chargeCountKey("empresa"), 3);
+    server.use(
+      http.get("*/api/finance/charge-notices", () =>
+        HttpResponse.json({
+          data: [],
+          meta: { page: 1, per_page: 5, total: 4 },
+          books: [
+            { book: { id: "pessoal", name: "Pessoal" }, count: 1 },
+            { book: { id: "empresa", name: "Empresa Exemplo" }, count: 3 },
+          ],
+        }),
+      ),
+    );
     client.setQueryData(commissionCountKey, 0);
     open([company], "?livro=empresa&ano=2025&mes=2&categoria=c1");
     await screen.findByText("Resultado empresa 2");
-    expect(screen.getByRole("link", { name: "Avisos, 3 para ver" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Avisos, 3 para ver" })).toHaveAttribute(
       "href",
       "/financeiro/avisos?livro=empresa&ano=2025&mes=2",
     );

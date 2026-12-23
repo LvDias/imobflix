@@ -17,10 +17,10 @@ import { RecordSheet, type HeadingRef } from "../../shared/components/record-she
 import { removeCard, saveCard } from "../api/records";
 import { cardSchema } from "../schemas/settings";
 import { lastDigitsHelp } from "./accounts-section";
-import { ExternalReference } from "./external-reference";
+import { ExternalReference } from "../../shared/components/external-reference";
 import { removalOf } from "./removal";
 import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "./rows";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 type Props = { book: Book; headingRef: HeadingRef };
 

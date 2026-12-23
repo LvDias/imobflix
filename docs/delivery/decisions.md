@@ -303,7 +303,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 - **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
 - A person in two workspaces gets one e-mail from each, because an e-mail never mixes accounts.
-- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from that day.
+- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from the day it is emptied.
 - The next due date is always the first one after "pago até", also when the due day changes.
 - "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
 - A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
@@ -311,6 +311,18 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A payment on a credit card whose invoice is paid is undone only after the invoice, and one whose expense is paired with another book only after the pair.
 - The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
 - A charge is ended and never removed. Its book then cannot be removed either.
+
+### Charges screen (3W5), all reversible. frontend-dev.
+
+- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it has no link.
+- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início ainda."
+- While the form of a charge has unsaved changes, the actions on it (pay, undo, deactivate, end) give way to a sentence asking to save or cancel first: each of them closes the sheet and would drop what was typed.
+- When this due date was already paid by someone else, the payment sheet keeps the due date it was opened with and shows the last payments. A second click asks for the same due date and is refused again.
+- A category, subcategory or card that was removed, and a person who lost the book, come empty in the form with the reason, because the API does not take them back.
+- There is no address for one entry, so a payment links to Lançamentos of its month, searching for the name of the charge.
+- "Ver as faturas" appears on a refused undo when the charge has a card and the expense is settled: the API has one code for every refusal.
+- The table of charges starts at 1280 px. Below that the list is used, because the table would scroll and hide "Registrar pagamento".
+- When editing, emptying "Pago até" says that the count starts again from today, and a charge that never had it says that the count starts on the day of registration. Both are what the API does.
 
 ### Debts, assets and net worth (3B8), all reversible. backend-dev.
 

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
-import { expect, owner, test } from "./test";
+import { expect, financeBooks, owner, test } from "./test";
 
 const gallery = "/financeiro/componentes";
 
@@ -87,6 +87,19 @@ test("period and book live in the address, with the keyboard, and the back butto
 });
 
 test("navigation shows the counts and gives back the focus of Mais", async ({ page }) => {
+  const [company, personal] = financeBooks.map(({ id, name }) => ({ id, name }));
+  await page.route("**/api/finance/charge-notices?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [],
+        meta: { page: 1, per_page: 5, total: 4 },
+        books: [
+          { book: company, count: 3 },
+          { book: personal, count: 1 },
+        ],
+      },
+    }),
+  );
   await open(page, gallery, 360);
   const nav = page.getByRole("navigation", { name: "Financeiro" });
   await expect(nav.getByRole("link")).toHaveText(["Resumo", "Lançamentos", /^Avisos \(3\)/]);

@@ -16,7 +16,7 @@ import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { removeBook, saveBook, useFinanceMembers } from "../api/books";
 import { bookSchema } from "../schemas/settings";
 import { RowsSkeleton } from "./rows";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 type FinanceMember = NonNullable<ReturnType<typeof useFinanceMembers>["data"]>[number];
 type Props = { book: Book; headingRef: HeadingRef; onClose: () => void };

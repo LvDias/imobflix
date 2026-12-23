@@ -17,10 +17,10 @@ import { RecordForm } from "../../shared/components/record-form";
 import { RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { removeCategory, removeSubcategory, saveCategory, saveSubcategory } from "../api/records";
 import { categorySchema, hasRisk, subcategorySchema, type Risk } from "../schemas/settings";
-import { ExternalReference } from "./external-reference";
+import { ExternalReference } from "../../shared/components/external-reference";
 import { removalOf } from "./removal";
 import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "./rows";
-import { TextField } from "./text-field";
+import { TextField } from "../../shared/components/text-field";
 
 const risks: Record<Risk, string> = { high: "Alto", medium: "Médio", low: "Baixo" };
 const riskOptions = Object.entries(risks).map(([value, label]) => ({ value, label }));
