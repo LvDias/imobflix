@@ -36,12 +36,14 @@ export function MissingSideForm({
   company,
   personal,
   headingRef,
+  onCreated,
   onClose,
 }: {
   entry: Entry;
   company: Book;
   personal: Book;
   headingRef: HeadingRef;
+  onCreated: () => void;
   onClose: () => void;
 }) {
   const actionId = useActionId();
@@ -67,12 +69,13 @@ export function MissingSideForm({
   return (
     <RecordForm
       form={form}
-      onSave={(values) => {
+      onSave={async (values) => {
         const content = {
           description: values.description,
           side: { book: personal.id, ...sideOf(values, part) },
         };
-        return registerMissingSide(company.id, entry, { ...content, action_id: actionId(content) });
+        await registerMissingSide(company.id, entry, { ...content, action_id: actionId(content) });
+        onCreated();
       }}
       done="Lançamento criado e pareado."
       fieldNames={transferFieldNames}

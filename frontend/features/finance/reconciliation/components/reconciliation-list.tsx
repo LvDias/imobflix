@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, CircleCheck, Scale } from "lucide-react";
 import { cn } from "cn";
@@ -47,6 +47,15 @@ export function ReconciliationList({
     if (isPastEnd) void setAddress({ pagina: pages === 1 ? null : String(pages) }, { history: "replace" });
   }, [isPastEnd, pages, setAddress]);
 
+  const created = useRef<Missing>(null);
+  const keepFocus = useEffectEvent(() => {
+    if (!created.current) return;
+    const { entry, following } = created.current;
+    created.current = null;
+    if (!open) focusAfterRow(entry.id, following, headingRef);
+  });
+  useEffect(() => keepFocus(), [query.data]);
+
   const openPage = (next: number) => {
     void setAddress({ pagina: next === 1 ? null : String(next) }, { history: "push" });
     headingRef.current?.focus();
@@ -59,13 +68,16 @@ export function ReconciliationList({
         errorText="Não foi possível carregar a conciliação."
         skeleton={<CardsSkeleton />}
       >
-        {({ data, totals, paired: isPairedData }) => {
+        {({ data, totals, paired: loadedPaired, year: loadedYear }) => {
+          const isOtherYear = loadedYear !== year;
           if (totals.paired_count + totals.unpaired_count === 0) {
-            return (
+            return isOtherYear ? (
+              <CardsSkeleton />
+            ) : (
               <EmptyState
                 icon={Scale}
                 title={`Nenhuma retirada ou aporte em ${year}`}
-                description="Quando a empresa tiver uma retirada ou um aporte neste ano, o par aparece aqui."
+                description="Quando a empresa tiver uma retirada ou um aporte neste ano, ele aparece aqui para você parear."
               />
             );
           }
@@ -77,7 +89,7 @@ export function ReconciliationList({
                 <h2 ref={headingRef} tabIndex={-1} className="sr-only">
                   {paired ? "Lançamentos pareados" : "Lançamentos sem par"}
                 </h2>
-                {isPairedData !== paired || (data.length === 0 && total > 0) ? (
+                {loadedPaired !== paired || (data.length === 0 && (total > 0 || isOtherYear)) ? (
                   <CardsSkeleton />
                 ) : data.length === 0 ? (
                   <NothingHere paired={paired} year={year} />
@@ -136,6 +148,9 @@ export function ReconciliationList({
             company={company}
             personal={personal}
             headingRef={headingRef}
+            onCreated={() => {
+              created.current = missing;
+            }}
             onClose={() => setOpen(false)}
           />
         )}

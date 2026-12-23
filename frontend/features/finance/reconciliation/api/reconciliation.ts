@@ -24,7 +24,7 @@ export function useReconciliation(
     queryFn: async () => {
       const query = { company_book: companyId, personal_book: personalId, ...view, per_page: rowsPerPage };
       const body = await answeredBody(api.GET("/api/finance/reconciliation", { params: { query } }));
-      return { ...body, paired: view.paired };
+      return { ...body, paired: view.paired, year: view.year };
     },
     placeholderData: (previous, query) =>
       scope.every((part, index) => query?.queryKey[index] === part) ? previous : undefined,

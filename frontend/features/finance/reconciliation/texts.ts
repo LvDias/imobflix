@@ -6,7 +6,7 @@ export function dayDifference(from: string, to: string) {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / dayInMs);
   if (days === 0) return "no mesmo dia";
   const count = Math.abs(days);
-  return `${count} ${count === 1 ? "dia" : "dias"} ${days > 0 ? "depois" : "antes"}`;
+  return `${count}\u00a0${count === 1 ? "dia" : "dias"} ${days > 0 ? "depois" : "antes"}`;
 }
 
 export const oneOf: Record<EntryGroup, string> = {

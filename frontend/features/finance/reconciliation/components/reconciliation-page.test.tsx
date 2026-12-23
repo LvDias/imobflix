@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
+import { useQueryState } from "nuqs";
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -100,6 +102,15 @@ const pairOf = (item: Row, other: Entry): Row => ({
   counterpart: { transfer_id: "t1", transfer_version: "v1", book: { id: "pessoal", name: "Pessoal Exemplo" }, entry: other },
 });
 
+let setVer: (ver: string) => Promise<unknown>;
+function VerControl() {
+  const [, set] = useQueryState("ver");
+  useEffect(() => {
+    setVer = set;
+  }, [set]);
+  return null;
+}
+
 const write = async ({ request }: { request: Request }) => {
   const url = new URL(request.url);
   const text = await request.text();
@@ -121,7 +132,10 @@ const write = async ({ request }: { request: Request }) => {
   return HttpResponse.json({ data: { id: "t1", version: "v1" } });
 };
 
+let client: ReturnType<typeof createQueryClient>;
+
 function open(search = "?livro=empresa&ano=2026&mes=12") {
+  client = createQueryClient();
   server.use(
     http.get("*/api/me", () =>
       HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions } } }),
@@ -166,7 +180,7 @@ function open(search = "?livro=empresa&ano=2026&mes=12") {
     http.delete("*/api/finance/*", write),
   );
   return render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <NuqsTestingAdapter
         searchParams={search}
         hasMemory
@@ -175,6 +189,7 @@ function open(search = "?livro=empresa&ano=2026&mes=12") {
         }}
       >
         <ReconciliationPage />
+        <VerControl />
       </NuqsTestingAdapter>
       <Toaster />
     </QueryClientProvider>,
@@ -278,8 +293,8 @@ describe("lists", () => {
     expect(figure("Sem par (2)")).toBe("R$ 12.000,00");
     const suggestions = within(screen.getByRole("list", { name: "Mesmo valor, até 5 dias de diferença" }));
     expect(suggestions.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      expect.stringContaining("20/12/2026 · Outras receitas · 2 dias depois"),
-      expect.stringContaining("17/12/2026 · Outras receitas · 1 dia antes"),
+      expect.stringContaining("20/12/2026 · Outras receitas · 2\u00a0dias depois"),
+      expect.stringContaining("17/12/2026 · Outras receitas · 1\u00a0dia antes"),
     ]);
     expect(screen.getByText("Nenhum lançamento parecido no livro pessoal.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sem par (2)" })).toHaveAttribute("aria-current", "page");
@@ -335,8 +350,8 @@ describe("lists", () => {
   });
 
   it("counts days across months", () => {
-    expect(dayDifference("2026-12-30", "2027-01-02")).toBe("3 dias depois");
-    expect(dayDifference("2026-03-01", "2026-02-28")).toBe("1 dia antes");
+    expect(dayDifference("2026-12-30", "2027-01-02")).toBe("3\u00a0dias depois");
+    expect(dayDifference("2026-03-01", "2026-02-28")).toBe("1\u00a0dia antes");
     expect(dayDifference("2026-03-01", "2026-03-01")).toBe("no mesmo dia");
   });
 });
@@ -419,6 +434,92 @@ describe("pairing", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     release();
     await screen.findByText("Lançamentos pareados.");
+  });
+});
+
+describe("what changes behind the person", () => {
+  const reload = () => act(() => client.invalidateQueries({ queryKey: ["finance"] }));
+
+  it("leaves the focus where the person took it while the pairing had no answer", async () => {
+    const { promise, release } = hold();
+    held = promise;
+    open();
+    await press(/^Parear com Lançamento p1/);
+    const year = screen.getByLabelText("Ano");
+    act(() => year.focus());
+    release();
+    await waitFor(() => expect(screen.queryByText("Lançamento a")).not.toBeInTheDocument());
+    await delay(50);
+    expect(year).toHaveFocus();
+  });
+
+  it("undoes the pair that was on screen when the question opened", async () => {
+    paired = [pairOf(row("c"), personalEntry("p1", "2026-12-20"))];
+    open("?livro=empresa&ver=pareados");
+    await press("Desfazer par de Lançamento c, 18/12/2026");
+    const [item] = paired;
+    paired = [{ ...item, counterpart: { ...item.counterpart!, transfer_version: "v2" } }];
+    await reload();
+    expect(reads).toHaveLength(2);
+    await press("Desfazer par");
+    await waitFor(() => expect(sent.at(-1)?.path).toBe("transfers/t1/pair?version=v1"));
+  });
+
+  it("creates the side of the entry that was on screen when the sheet opened", async () => {
+    open();
+    await createFor("b");
+    await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue(income));
+    unpaired = [row("b", { entry: entry("b", { version: 9 }) })];
+    await reload();
+    expect(reads).toHaveLength(2);
+    await press("Criar e parear");
+    await waitFor(() => expect(sent.at(-1)?.body?.entry).toMatchObject({ id: "b", version: 3 }));
+  });
+
+  it.each([
+    ["Tudo conciliado em", "", true],
+    ["Nenhuma retirada ou aporte em", "", false],
+    ["Nenhum par em", "&ver=pareados", false],
+  ])("says '%s' only of a year that has loaded", async (text, view, hasPair) => {
+    unpaired = view ? [row("a")] : [];
+    paired = hasPair ? [pairOf(row("c"), personalEntry("p1", "2026-12-20"))] : [];
+    open(`?livro=empresa&ano=2026${view}`);
+    await screen.findByText(`${text} 2026`);
+    const { promise, release } = hold();
+    readHeld = promise;
+    await press("Ano anterior");
+    await waitFor(() => expect(reads.at(-1)?.year).toBe("2025"));
+    expect(screen.queryByText(new RegExp(text))).not.toBeInTheDocument();
+    release();
+    await screen.findByText(`${text} 2025`);
+  });
+
+  it("does not lose the focus when the sheet is closed before the answer", async () => {
+    const { promise, release } = hold();
+    held = promise;
+    unpaired = [row("b"), row("a")];
+    open();
+    await createFor("b");
+    await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue(income));
+    await press("Criar e parear");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    release();
+    await screen.findByText("Lançamento criado e pareado.");
+    await waitFor(async () => expect(await heading("a")).toHaveFocus());
+  });
+
+  it("does not show one list under the title of the other", async () => {
+    paired = [pairOf(row("c"), personalEntry("p1", "2026-12-20"))];
+    open();
+    await heading("a");
+    const { promise, release } = hold();
+    readHeld = promise;
+    await act(() => setVer("pareados"));
+    await screen.findByRole("heading", { level: 2, name: "Lançamentos pareados" });
+    expect(screen.queryByText("Lançamento a")).not.toBeInTheDocument();
+    release();
+    await heading("c");
   });
 });
 

@@ -101,7 +101,9 @@ export function ReconciliationPage() {
                   onChange={(id) => openBook({ pessoal: id })}
                 />
               </div>
-              <PeriodPicker kind="year" period={period} />
+              <div className="md:ml-auto md:shrink-0">
+                <PeriodPicker kind="year" period={period} />
+              </div>
             </>
           )
         }
