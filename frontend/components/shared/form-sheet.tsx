@@ -33,8 +33,12 @@ function lateText(error: Error) {
   return stale ? changeNotSaved : failureText(error);
 }
 
+// The request may have been done: the answer was lost.
+export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-export function useLateFailure() {
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
+export function useLateFailure(unconfirmed?: string) {
   const { open, title } = useContext(SheetState);
   const closed = useRef(false);
   useLayoutEffect(() => {
@@ -44,7 +48,8 @@ export function useLateFailure() {
     };
   }, [open]);
   return (error: unknown) => {
-    if (closed.current && error instanceof Error) {
+    if (closed.current && error instanceof Error && unconfirmed && isUnconfirmed(error)) toast.error(unconfirmed);
+    else if (closed.current && error instanceof Error) {
       toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
     }
     return closed.current;

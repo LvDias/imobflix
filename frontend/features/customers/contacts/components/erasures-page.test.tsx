@@ -1,12 +1,14 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
+import { ErasureSheet } from "./erasure-sheets";
 import { ErasuresPage } from "./erasures-page";
 import { list, refuse } from "./test-support";
 
@@ -204,6 +206,30 @@ describe("contesting", () => {
     expect(await screen.findByText("Contestação enviada.")).toBeInTheDocument();
     expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: false }]);
     await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
+  });
+
+  it("starts empty when it opens on another request before the last one left the screen", async () => {
+    rows = [row("1", { can_contest: true }), row("2", { can_contest: true, block: "rg" })];
+    function Two() {
+      const [at, setAt] = useState(0);
+      return (
+        <>
+          <button data-testid="next" onClick={() => setAt(1)} />
+          <ErasureSheet
+            acting={{ action: "contest", request: rows[at]! }}
+            rows={rows}
+            sheet={{ open: true, onOpenChange() {}, onCloseAutoFocus() {} }}
+            onDone={() => {}}
+          />
+        </>
+      );
+    }
+    renderSignedIn(<Two />, ["customer:read"], "agency");
+    await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    await userEvent.type(reason(), "Do primeiro");
+    fireEvent.click(screen.getByTestId("next"));
+    expect(await screen.findByText(/apagar RG/)).toBeInTheDocument();
+    expect(reason()).toHaveValue("");
   });
 
   it("says that a contest changes nothing when the document came after the page was read", async () => {

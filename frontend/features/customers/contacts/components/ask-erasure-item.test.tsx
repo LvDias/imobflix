@@ -92,6 +92,22 @@ it("asks to erase only the data that was emptied", async () => {
   expect(sent[0]).toMatch(/name="block"\s+profession/);
 });
 
+it("asks before losing what else was changed in the section", async () => {
+  show();
+  await press("Editar Sobre a pessoa");
+  await userEvent.selectOptions(await screen.findByLabelText(/^Estado civil/), "Solteiro(a)");
+  await userEvent.clear(screen.getByRole("textbox", { name: /^Profissão/ }));
+  await press("Salvar");
+  await press("Pedir para apagar profissão");
+  expect(await screen.findByRole("alertdialog", { name: "Descartar as outras mudanças?" })).toBeInTheDocument();
+  await press("Continuar editando");
+  expect(await screen.findByLabelText(/^Estado civil/)).toHaveDisplayValue("Solteiro(a)");
+  await press("Pedir para apagar profissão");
+  await press("Descartar e pedir");
+  const sheet = await screen.findByRole("dialog", { name: "Pedir para apagar dados" });
+  await waitFor(() => expect(within(sheet).getByRole("heading", { name: "Pedir para apagar dados" })).toHaveFocus());
+});
+
 it("offers nothing to a broker, nor what was already asked", async () => {
   const { unmount } = show(broker);
   await emptyProfession();

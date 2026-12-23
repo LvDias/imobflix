@@ -70,7 +70,7 @@ export function ErasureSheet({
   return (
     <FormSheet title={action === "contest" ? "Contestar o pedido" : "Anexar pedido escrito"} startsAtTitle {...sheet}>
       {current?.status !== "open" && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
-      <Form request={current ?? request} onDone={onDone} />
+      <Form key={request.id} request={current ?? request} onDone={onDone} />
     </FormSheet>
   );
 }
@@ -94,7 +94,9 @@ const contestSchema = z.object({ reason: text(500).refine((reason) => reason !==
 function ContestForm({ request, onDone }: FormProps) {
   const { contest, readAgain } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(
+    "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.",
+  );
   const afterRedraw = useAfterRedraw();
   const [checking, setChecking] = useState(true);
   const [refusedAsAttached, setRefusedAsAttached] = useState(false);
@@ -180,7 +182,9 @@ function ContestForm({ request, onDone }: FormProps) {
 function AttachForm({ request, onDone }: FormProps) {
   const { attach } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(
+    "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.",
+  );
   const afterRedraw = useAfterRedraw();
   const [passwordAsked, setPasswordAsked] = useState(false);
   const [progress, setProgress] = useState(0);

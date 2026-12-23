@@ -98,6 +98,33 @@ it.each([
   expect(screen.queryByRole("button", { name: "Pedir para apagar" })).not.toBeInTheDocument();
 });
 
+it("keeps Anonimizar when the page cannot know who reads", async () => {
+  server.use(http.get("*/api/members", () => refuse(500, "Não deu.")));
+  open({ owner_id: "ana" });
+  expect(await screen.findByRole("button", { name: "Anonimizar" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pedir para apagar" })).not.toBeInTheDocument();
+});
+
+it("does not say that it failed when the answer is lost behind a discarded sheet", async () => {
+  let lose = () => {};
+  server.use(
+    http.post("*/api/contacts/:id/erasure-requests", async () => {
+      await new Promise<void>((resolve) => (lose = resolve));
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  await press("Enviar pedido");
+  await press("Cancelar");
+  await press("Descartar");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  lose();
+  expect(await screen.findByText(/Não deu para confirmar se o pedido foi enviado. Confira na ficha/)).toBeInTheDocument();
+  expect(screen.queryByText(/falhou depois que você fechou/)).not.toBeInTheDocument();
+});
+
 it("offers no second request for the whole customer, and does for one after an item", async () => {
   earlier = [{ ...old, status: "open", block: "rg" }];
   const { unmount } = open();

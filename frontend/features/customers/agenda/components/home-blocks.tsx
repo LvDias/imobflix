@@ -80,7 +80,8 @@ export function ErasuresBlock() {
   if (!query.data || !total) return null;
   const rows = query.data.data
     .map((request) => ({ request, until: (request.can_contest ? request.contest_until : request.attach_until) ?? "" }))
-    .sort((a, b) => a.until.localeCompare(b.until));
+    .sort((a, b) => a.until.localeCompare(b.until))
+    .slice(0, 5);
   return (
     <HomeBlock
       title="Pedidos para apagar dados"

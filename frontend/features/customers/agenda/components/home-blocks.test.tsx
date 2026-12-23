@@ -160,7 +160,7 @@ describe("Início", () => {
     expect(asked).toEqual([]);
     individual.unmount();
     const none = home("agency");
-    await waitFor(() => expect(asked).toEqual(["?answerable=true&per_page=5"]));
+    await waitFor(() => expect(asked).toEqual(["?answerable=true&per_page=100"]));
     await screen.findByRole("region", { name: "Para hoje (2)" });
     expect(screen.queryByRole("region", { name: /apagar/ })).not.toBeInTheDocument();
     none.unmount();
@@ -171,6 +171,32 @@ describe("Início", () => {
     expect(first).toHaveTextContent("Apagar RGCliente que você não atende maisAnexar até 08/01/2027");
     expect(second).toHaveTextContent("Apagar todos os dados do clienteBia InventadaContestar até 09/01/2027");
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/apagamentos");
+  });
+
+  it("shows the five nearest terms, even when they are the oldest requests", async () => {
+    const row = (day: number) => ({
+      id: String(day),
+      status: "open",
+      contact_id: "bia",
+      contact_name: `Cliente ${day}`,
+      broker_id: "membro-ana",
+      requested_by_id: "membro-ana",
+      created_at: "2026-12-29T15:00:00Z",
+      contest_until: `2027-01-${10 + day}`,
+      can_contest: true,
+    });
+    server.use(
+      http.get("*/api/erasure-requests", ({ request }) => {
+        const size = Number(new URL(request.url).searchParams.get("per_page"));
+        const data = [9, 8, 7, 6, 5, 4, 3].map(row).slice(0, size);
+        return HttpResponse.json({ data, meta: { page: 1, per_page: size, total: 7 } });
+      }),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (7)" }));
+    expect(block.getAllByRole("link", { name: /^Cliente/ }).map(({ textContent }) => textContent)).toEqual(
+      [3, 4, 5, 6, 7].map((day) => `Cliente ${day}`),
+    );
   });
 
   it("names the customer in the link of a deal without a property", async () => {

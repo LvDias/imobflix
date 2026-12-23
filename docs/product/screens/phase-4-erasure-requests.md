@@ -40,6 +40,9 @@ An admin who is the broker of the request acts only as the broker.
 
 With an open request for the same item, the button is not there: the notice of section 3 is.
 
+- If something else was changed in the section, the button asks first: "Descartar as outras mudanças?", "Descartar e pedir", "Continuar editando".
+- While the page does not know who reads, neither button is there. If the members fail to load, "Anonimizar" is: the API refuses it when somebody else brought the customer, and the sheet then offers the request.
+
 ## 2. Asking: sheet "Pedir para apagar dados"
 
 `FormSheet`, destructive.
@@ -67,7 +70,7 @@ With an open request for the same item, the button is not there: the notice of s
 | 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi" |
 | 409 `refused`, needs the document | API message on the file, which becomes required, with focus. The reason stays |
 | 409 `refused`, others | API message; requests and record are read again behind the sheet |
-| 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo." |
+| 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.", in a notice if the sheet was discarded meanwhile. Contesting and attaching say the same of theirs, in that notice |
 
 ## 3. The notice in the record
 

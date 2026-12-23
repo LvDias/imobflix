@@ -9,7 +9,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -52,7 +52,7 @@ const schema = z.object({
   current_password: z.string().min(1, requiredField),
 });
 
-const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+const unconfirmed = "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.";
 // The API refuses another request without the document after one that was contested and did not erase.
 const needsDocument = (requests: ErasureRequest[]) =>
   requests.some(({ status, contested_at }) => contested_at && (status === "fallen" || status === "cancelled"));
@@ -62,6 +62,7 @@ export function AskErasureSheet({ control, ...asked }: Asked & { control: SheetC
   return (
     <FormSheet title="Pedir para apagar dados" startsAtTitle {...sheet}>
       <Ask
+        key={JSON.stringify(asked.item?.target)}
         {...asked}
         onDone={(id) => {
           landOn(() => document.getElementById(erasureHeadingId(id)));
@@ -135,7 +136,7 @@ function AskForm({
 }) {
   const id = useId();
   const { ask } = useErasureWrites();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(unconfirmed);
   const [failure, setFailure] = useState<Error>();
   const [progress, setProgress] = useState(0);
   const form = useForm({
@@ -185,9 +186,7 @@ function AskForm({
       {failure &&
         (isUnconfirmed(failure) ? (
           <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>
-              Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.
-            </FormAlert>
+            <FormAlert>{unconfirmed}</FormAlert>
           </div>
         ) : (
           <SaveFailure error={failure} />

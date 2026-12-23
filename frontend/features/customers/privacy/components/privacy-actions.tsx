@@ -26,7 +26,8 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
   const canExport = useCanSeeDocuments() && canManage;
   const brokerId = contact.origin?.owner_id;
   const reader = useCurrentMember(canManage && Boolean(brokerId));
-  const ofSomeoneElse = Boolean(brokerId) && brokerId !== reader.id;
+  // If the members fail, Anonimizar stays: the API refuses it for the customer of someone else, and the sheet then offers the request.
+  const ofSomeoneElse = Boolean(brokerId && reader.id && brokerId !== reader.id);
   const { data: openRequests } = useErasures({ contact_id: contact.id, status: "open" });
   const isAsked = openRequests?.data.some(({ block, document_id }) => !block && !document_id);
 
@@ -62,7 +63,7 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           Exportar dados
         </Button>
       )}
-      {canManage && ofSomeoneElse && !reader.isPending && !isAsked && (
+      {canManage && ofSomeoneElse && !isAsked && (
         <Button
           variant="outline"
           className={`${buttonClass} text-destructive`}
@@ -71,7 +72,7 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           Pedir para apagar
         </Button>
       )}
-      {canManage && !ofSomeoneElse && (
+      {canManage && !ofSomeoneElse && !(brokerId && reader.isPending) && (
         <Button
           variant="outline"
           className={`${buttonClass} text-destructive`}

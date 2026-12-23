@@ -33,13 +33,14 @@ export function useErasures(filters: { status?: ErasureStatus; contact_id?: stri
 }
 
 // What waits for the reader: to contest, or to attach the document after a contest.
+// shortcut: the API sends the newest first and Início shows the nearest terms, right up to 100 waiting; order by term in the API if one agency has more.
 export function useErasuresToAnswer() {
   return useQuery({
     queryKey: [...erasuresKey, "to-answer"],
     enabled: useReadsInAgency(),
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/erasure-requests", {
-        params: { query: { answerable: true, per_page: 5 } },
+        params: { query: { answerable: true, per_page: 100 } },
         signal,
       });
       if (!data) throw new ApiError(response, error);
