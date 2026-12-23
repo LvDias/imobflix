@@ -1,5 +1,5 @@
 import { authenticator, databaseDump, emailCode, newCpf, resetLimits, serviceLogs, whatsAppCode } from "./stack";
-import { auditRecords, button, call, expect, get, newPerson, signUp, signUpOwner, test } from "./test";
+import { auditRecords, button, call, expect, get, newPerson, signUp, signUpOwner, test, type Schemas } from "./test";
 
 test("changes are audited masked, and no secret or personal data reaches the tables or the logs", async ({
   page,
@@ -61,19 +61,23 @@ test("changes are audited masked, and no secret or personal data reaches the tab
   const phones = [ana.phone, next.phone];
   const personal = [ana.name, ana.email, next.email, guest.email, ...phones, ana.cpf, pix, account];
 
-  await test.step("the screen shows every change, masked", async () => {
+  await test.step("the screen shows every change of the account, masked, and the person has the rest", async () => {
     const done = async () => (await auditRecords(context)).map(({ action, entity }) => `${action} ${entity}`);
-    await expect.poll(async () => (await done()).length, { timeout: 20_000 }).toBe(9);
+    await expect.poll(async () => (await done()).length, { timeout: 20_000 }).toBe(3);
     expect.soft((await done()).toSorted()).toEqual([
       "created invitation",
       "created subscription",
-      "created two_factor",
       "created workspace",
-      "revealed profile",
-      "updated profile",
-      "updated user",
-      "updated user",
-      "updated user",
+    ]);
+    const own = await get<Schemas["SecurityEventDto"][]>(context, "/me/security-events");
+    expect.soft(own.map(({ event }) => event as string)).toEqual([
+      "two_factor_enabled",
+      "password_changed",
+      "phone_changed",
+      "email_changed",
+      "profile_revealed",
+      "bank_details_changed",
+      "session_started",
     ]);
     await page.goto("/configuracoes/auditoria");
     const details = button(page, /^Ver alterações/);
@@ -81,18 +85,23 @@ test("changes are audited masked, and no secret or personal data reaches the tab
     while ((await details.count()) > 0) await details.first().click();
     const text = await page.getByRole("main").innerText();
     expect(text).toContain(`•••••••••${ana.cpf.slice(-2)}`);
-    expect(text).toContain(`•••••••••${pix.slice(-2)}`);
     for (const value of [...secrets, ...personal]) expect(text).not.toContain(value);
   });
 
-  await test.step("neither the outbox nor the audit table has the values, and no table has the secrets", async () => {
+  await test.step("neither the outbox nor the records have the values, and no table has the secrets", async () => {
     const lines = databaseDump().split("\n");
-    const events = lines.filter((line) => /^INSERT INTO (kernel\.outbox|audit\.records) /.test(line)).join("\n");
-    expect(events).toContain("two_factor");
+    const events = lines.filter((line) => /^INSERT INTO (kernel\.outbox|audit\.records|auth\.person_events) /.test(line)).join("\n");
+    expect(events).toContain("two_factor_enabled");
+    expect(events).toContain("invitation");
     for (const value of [...secrets, ...personal]) expect(events, value).not.toContain(value);
-    const everything = lines.join("\n");
+    // The outbox keeps what it sent, so an event still on its way to the audit is here too.
+    const { id } = await get<{ id: string }>(context, "/me");
+    const queued = lines.filter((line) => line.startsWith("INSERT INTO kernel.outbox ") && line.includes(id));
+    expect(queued, "the workspace and the invitation").toHaveLength(2);
+    const everything = lines.filter((line) => !line.includes("._sqlx_migrations ")).join("\n");
     for (const value of [...secrets, pix, account]) expect(everything, value).not.toContain(value);
-    for (const code of [emailChange, phoneChange]) expect(everything).not.toMatch(new RegExp(`(?<![\\d.])${code}(?!\\d)`));
+    // A code is a word of its own: the same six digits do turn up inside a hash, an id or the time a migration took.
+    for (const code of [emailChange, phoneChange]) expect(everything).not.toMatch(new RegExp(`(?<![\\da-f.-])${code}(?![\\da-f-])`, "i"));
   });
 
   for (const service of ["api", "web", "caddy", "postgres"]) {

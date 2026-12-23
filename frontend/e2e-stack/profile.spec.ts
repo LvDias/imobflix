@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { bucketUrl } from "./stack";
-import { auditRecords, button, expect, heading, signUpOwner, test } from "./test";
+import { auditRecords, button, expect, get, heading, signUpOwner, test, type Schemas } from "./test";
 
 const fileInput = (page: Page, name: string) => page.getByRole("group", { name }).locator("input[type=file]");
 
@@ -12,14 +12,14 @@ async function loadedImage(page: Page, name: string) {
   return url as string;
 }
 
-test("photo and CRECI card go to the private bucket, and each reveal is audited", async ({ page, context, request }) => {
+test("photo and CRECI card go to the private bucket, and each reveal is in the record of the person", async ({ page, context, request }) => {
   const ana = await signUpOwner(context, "Ana");
   const cpf = ana.cpf.replace(/(...)(...)(...)(..)/, "$1.$2.$3-$4");
   await page.goto("/configuracoes/perfil?etapa=identificacao");
   const picture = await page.screenshot();
   const png = { name: "foto.png", mimeType: "image/png", buffer: picture };
   const reveals = async () =>
-    (await auditRecords(context)).filter(({ action }) => action.startsWith("reveal")).map(({ changes }) => changes);
+    (await get<Schemas["SecurityEventDto"][]>(context, "/me/security-events?per_page=100")).filter(({ event }) => event === "profile_revealed").length;
 
   await test.step("a file that only pretends to be an image is refused", async () => {
     await fileInput(page, "Foto de perfil").setInputFiles({ ...png, buffer: Buffer.from("not an image") });
@@ -36,10 +36,10 @@ test("photo and CRECI card go to the private bucket, and each reveal is audited"
 
   await test.step("the CPF comes masked from the workspace and is revealed on request", async () => {
     await expect(page.getByRole("main")).not.toContainText(cpf);
-    expect(await reveals()).toEqual([]);
+    expect(await reveals()).toBe(0);
     await button(page, "Mostrar CPF").click();
     await expect(page.getByText(cpf)).toBeVisible();
-    await expect.poll(reveals).toEqual([{ field: "document" }]);
+    expect(await reveals()).toBe(1);
     await button(page, "Ocultar CPF").click();
     await expect(page.getByText(cpf)).toHaveCount(0);
   });
@@ -53,8 +53,8 @@ test("photo and CRECI card go to the private bucket, and each reveal is audited"
     await expect(page.getByRole("img", { name: "Sua carteira do CRECI" })).toHaveCount(0);
     await button(page, "Ver foto").click();
     await loadedImage(page, "Sua carteira do CRECI");
-    await expect.poll(async () => (await reveals()).length).toBe(2);
-    expect(await reveals()).toContainEqual({ field: "creci_card" });
+    expect(await reveals()).toBe(2);
+    expect((await auditRecords(context)).filter(({ entity }) => entity === "profile")).toEqual([]);
   });
 
   await test.step("the CRECI stops missing once it is active", async () => {
