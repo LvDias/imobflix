@@ -111,7 +111,7 @@ function EntryTable({ entries, showFrom, caption }: Props & { caption: string })
             <TableHead className="pl-4">Data</TableHead>
             <TableHead>Descrição</TableHead>
             <TableHead>Categoria</TableHead>
-            <TableHead>Conta ou cartão</TableHead>
+            <TableHead className="max-xl:hidden">Conta ou cartão</TableHead>
             <TableHead>Situação</TableHead>
             <TableHead className="text-right">Valor</TableHead>
             <TableHead className="pr-4">
@@ -147,10 +147,11 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
             <span className="sr-only">{label}: </span>
             {entry.category.name}
             {entry.subcategory && <span className="block text-muted-foreground">{entry.subcategory.name}</span>}
+            {sourceName(entry) && <span className="block text-muted-foreground xl:hidden">{sourceName(entry)}</span>}
           </span>
         </div>
       </TableCell>
-      <TableCell className="min-w-24 wrap-anywhere whitespace-normal">{sourceName(entry) ?? "Sem conta"}</TableCell>
+      <TableCell className="min-w-24 wrap-anywhere whitespace-normal max-xl:hidden">{sourceName(entry) ?? "Sem conta"}</TableCell>
       <TableCell>
         <StatusBadge status={entryStatuses[entry.status]} />
       </TableCell>

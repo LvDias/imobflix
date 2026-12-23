@@ -125,7 +125,7 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
   await page.goto(`${path}${search}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Lançamentos" })).toBeVisible();
+  await expect(page.locator("h1", { hasText: "Lançamentos" })).toBeVisible();
   await expect(page).toHaveTitle(`Lançamentos · Financeiro · ${brandName}`);
 }
 

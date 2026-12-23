@@ -378,6 +378,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - `origem` in the address is `conta-{id}` or `cartao-{id}`, because the API has one filter for each and the address must work before the catalog arrives.
 - On the phone, "Marcar como efetivado" is a third line of the row, as text: an icon alone would take the width of the description.
 - The totals show the sign of each group, as Resumo does.
+- Below `xl`, the table shows the account or card under the category instead of in its own column, because the largest amount would not fit.
 - In the entry sheet, an entry of a paid invoice links to that invoice, and one paired by hand reads "Faz parte de uma transferência entre livros", because the transfer did not create it.
 - An entry of a card cannot be moved to another invoice with unsaved changes in the form: moving would make them out of date.
 - Editing a transfer changes both sides with one form. While the descriptions are equal there is one field; after a pairing that joined different ones there is one per side. An error of the API in `description` that does not say the side names the books it may be in, and one in `note` says to correct it in the entry.
