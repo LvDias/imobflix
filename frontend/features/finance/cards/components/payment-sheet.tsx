@@ -21,9 +21,9 @@ import { RecordForm } from "../../shared/components/record-form";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import { useActionId } from "../../shared/components/use-action-id";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { isRefusal } from "../../shared/invoice-texts";
 import { invoiceQuery, payInvoice, type Invoice, type InvoiceSummary } from "../api/invoices";
 import { paymentSchema } from "../schemas/payment";
-import { isRefusal } from "./texts";
 
 type Props = { book: Book; invoice: Invoice; headingRef: HeadingRef };
 

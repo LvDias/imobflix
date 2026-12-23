@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { Money } from "@/components/shared/money-text";
-import { entryGroups } from "../../shared/amounts";
-import type { Entry } from "../api/invoices";
+import { entryGroups } from "../amounts";
+import type { Entry } from "../api/entry-invoice";
 
 export const installmentText = ({ installment }: Entry) =>
   installment ? `${installment.number} de ${installment.count}` : undefined;

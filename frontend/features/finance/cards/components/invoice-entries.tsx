@@ -5,13 +5,13 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMediaQuery } from "@/lib/use-media-query";
+import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
+import { EntryAmount, installmentText } from "../../shared/components/entry-amount";
 import type { HeadingRef } from "../../shared/components/record-sheet";
+import { shortDate } from "../../shared/invoice-texts";
 import { entryStatuses } from "../../shared/statuses";
-import type { Entry } from "../api/invoices";
-import { EntryAmount, installmentText } from "./entry-amount";
 import { EntrySheet } from "./entry-sheet";
-import { shortDate } from "./texts";
 
 type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
 

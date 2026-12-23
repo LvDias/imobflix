@@ -6,7 +6,7 @@ import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import { undoPayment, type InvoicePayment } from "../api/invoices";
-import { actionFailure, shortDate } from "./texts";
+import { actionFailure, shortDate } from "../../shared/invoice-texts";
 
 const undoText = (count: number) =>
   count === 1

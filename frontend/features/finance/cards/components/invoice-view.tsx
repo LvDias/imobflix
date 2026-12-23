@@ -19,7 +19,7 @@ import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceEntries } from "./invoice-entries";
 import { PaymentSheet } from "./payment-sheet";
 import { Payments } from "./payments";
-import { invoiceDays, invoiceName, shortDate } from "./texts";
+import { invoiceDays, invoiceName, shortDate } from "../../shared/invoice-texts";
 
 export function InvoiceView({
   book,

@@ -15,11 +15,12 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { invoiceName, shortDate } from "../../shared/invoice-texts";
 import { capitalize } from "../../shared/periods";
 import { useCardUsage, type CardUsage } from "../api/invoices";
 import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceView } from "./invoice-view";
-import { cardDays, invoiceName, shortDate } from "./texts";
+import { cardDays } from "./texts";
 
 const cardsPath = "/financeiro/cartoes";
 const settingsPath = "/financeiro/ajustes";
