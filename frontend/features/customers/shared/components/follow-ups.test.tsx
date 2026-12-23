@@ -352,14 +352,17 @@ describe("follow-ups", () => {
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
   });
 
-  it.each([404, 409])("reloads the list when someone was faster (%s)", async (status) => {
+  it.each([
+    [404, "Este follow-up já foi concluído ou removido."],
+    [409, "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."],
+  ])("reloads the list when someone was faster (%s)", async (status, message) => {
     let listUpdated = () => {};
     const reload = vi.fn(() => new Promise<void>((resolve) => (listUpdated = resolve)));
     renderSignedIn(<Example change={{ reload, complete: () => Promise.reject(refusal(status)) }} />);
     await press(`Concluir: ${late.action}`);
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect((await screen.findAllByText("Este follow-up já foi concluído ou removido."))[0]).toBeInTheDocument();
+    expect((await screen.findAllByText(message))[0]).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     listUpdated();
     await closed();

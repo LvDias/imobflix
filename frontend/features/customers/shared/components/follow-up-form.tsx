@@ -53,7 +53,7 @@ export function FollowUpForm({
   keepsNobody?: boolean;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: () => void;
-  onGone?: () => Promise<void>;
+  onGone?: (error: unknown) => Promise<void>;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
@@ -97,7 +97,7 @@ export function FollowUpForm({
     try {
       await onSave({ ...values, assignee_id: assignee_id || null, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
-      if (onGone && isGone(error)) await onGone();
+      if (onGone && isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }

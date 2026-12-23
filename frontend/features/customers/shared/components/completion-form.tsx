@@ -27,7 +27,7 @@ export function CompletionForm({
 }: {
   onComplete: (result: FollowUpResult | null) => Promise<unknown>;
   onCompleted: (another: boolean) => void;
-  onGone: () => Promise<void>;
+  onGone: (error: unknown) => Promise<void>;
 }) {
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
@@ -43,7 +43,7 @@ export function CompletionForm({
     try {
       await onComplete(text ? { kind, text } : null);
     } catch (error) {
-      if (isGone(error)) await onGone();
+      if (isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
