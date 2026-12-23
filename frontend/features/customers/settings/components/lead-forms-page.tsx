@@ -35,6 +35,10 @@ const intentNotices = {
   buy: "A partir de agora, quem enviar entra como quem quer comprar, mesmo pelo código antigo. Copie e cole o novo agora.",
   sell: "A partir de agora, quem enviar entra como quem quer vender, mesmo pelo código antigo. Copie e cole o novo agora.",
 };
+const intentWhileOffNotices = {
+  buy: "O formulário está desligado. Quando você ligar, quem enviar entra como quem quer comprar, mesmo pelo código antigo. Copie e cole o novo antes de ligar.",
+  sell: "O formulário está desligado. Quando você ligar, quem enviar entra como quem quer vender, mesmo pelo código antigo. Copie e cole o novo antes de ligar.",
+};
 const missingForm = "Não encontramos este formulário na lista atual.";
 const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
 
@@ -42,8 +46,8 @@ type View = { kind: "editor"; form?: LeadForm; reloads: number } | { kind: "code
 
 function noticeAfter(before: LeadForm | undefined, saved: LeadForm) {
   if (!before) return createdNotice;
-  if (!saved.is_active) return changedWhileOffNotice;
-  return before.intent === saved.intent ? changedNotice : intentNotices[saved.intent];
+  if (before.intent !== saved.intent) return (saved.is_active ? intentNotices : intentWhileOffNotices)[saved.intent];
+  return saved.is_active ? changedNotice : changedWhileOffNotice;
 }
 
 function titleOf(view: View) {
@@ -71,28 +75,54 @@ function LeadForms() {
   const listRef = useRef<HTMLUListElement>(null);
   const { sheet, show } = useSheet(headingRef);
   const [view, setView] = useState<View>({ kind: "editor", reloads: 0 });
+  const shown = useRef<View>(undefined);
+
+  function change(next: View) {
+    shown.current = next;
+    setView(next);
+  }
 
   function open(button: HTMLElement, next: View) {
-    setView(next);
+    change(next);
     show(button);
+  }
+
+  function onOpenChange(next: boolean) {
+    if (!next) shown.current = undefined;
+    sheet.onOpenChange(next);
+  }
+
+  function showCode(button: HTMLElement | null, form: LeadForm, notice?: string) {
+    if (button && !shown.current) open(button, { kind: "code", form, notice });
+    else if (notice) {
+      toast.warning(
+        `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,
+        { duration: Infinity, action: { label: "Entendi", onClick: () => {} } },
+      );
+    }
   }
 
   function onSaved(saved: LeadForm) {
     const before = view.form;
     if (before && before.intent === saved.intent && before.consent_text === saved.consent_text) {
       toast.success("Formulário salvo.");
-      sheet.onOpenChange(false);
-    } else setView({ kind: "code", form: saved, notice: noticeAfter(before, saved) });
+      if (shown.current === view) onOpenChange(false);
+      return;
+    }
+    const notice = noticeAfter(before, saved);
+    if (shown.current === view) change({ kind: "code", form: saved, notice });
+    else toast.success(notice, { duration: 10_000 });
   }
 
   async function onReload() {
     const form = view.form && (await reload(view.form.id));
+    if (shown.current !== view) return;
     if (view.form && !form) {
-      sheet.onOpenChange(false);
+      onOpenChange(false);
       toast.error(missingForm);
       return;
     }
-    setView((current) => ({ kind: "editor", form, reloads: current.kind === "editor" ? current.reloads + 1 : 0 }));
+    change({ kind: "editor", form, reloads: view.kind === "editor" ? view.reloads + 1 : 0 });
   }
 
   const newForm = (
@@ -146,7 +176,7 @@ function LeadForms() {
                 form={form}
                 headingRef={headingRef}
                 onEdit={(button) => open(button, { kind: "editor", form, reloads: 0 })}
-                onShowCode={(button, saved, notice) => open(button, { kind: "code", form: saved, notice })}
+                onShowCode={showCode}
               />
             ))}
           </ul>
@@ -155,7 +185,7 @@ function LeadForms() {
           </LoadMore>
         </>
       )}
-      <FormSheet title={titleOf(view)} {...sheet}>
+      <FormSheet title={titleOf(view)} {...sheet} onOpenChange={onOpenChange}>
         {view.kind === "code" ? (
           <LeadFormCode form={view.form} notice={view.notice} />
         ) : (
@@ -175,7 +205,7 @@ function LeadFormCard({
   form: LeadForm;
   headingRef: React.RefObject<HTMLElement | null>;
   onEdit: (button: HTMLElement) => void;
-  onShowCode: (button: HTMLElement, form: LeadForm, notice?: string) => void;
+  onShowCode: (button: HTMLElement | null, form: LeadForm, notice?: string) => void;
 }) {
   const { name, intent, sites, is_active } = form;
   const id = useId();
@@ -221,7 +251,7 @@ function LeadFormCard({
       const closed = new Promise<void>((resolve) => (dialogClosed.current = resolve));
       const saved = await replaceKey(form);
       await closed;
-      if (keyRef.current) onShowCode(keyRef.current, saved, newKeyNotice);
+      onShowCode(keyRef.current, saved, newKeyNotice);
     });
 
   const hidden = <span className="sr-only">{name}</span>;

@@ -168,13 +168,104 @@ it("does not say that a form that is off keeps working", async () => {
   forms = [{ ...site, is_active: false }];
   open();
   await userEvent.click(await button("Editar Página inicial"));
-  await userEvent.click(await screen.findByRole("radio", { name: "Quero vender" }));
+  await userEvent.type(await screen.findByLabelText("Texto de autorização"), " Obrigado.");
   await userEvent.click(await button("Salvar"));
   expect(
     await screen.findByText(
       "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber.",
     ),
   ).toHaveFocus();
+});
+
+it("warns about the new intent before a form that is off is turned on", async () => {
+  forms = [{ ...site, is_active: false }];
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.click(await screen.findByRole("radio", { name: "Quero vender" }));
+  await userEvent.click(await button("Salvar"));
+  expect(
+    await screen.findByText(
+      "O formulário está desligado. Quando você ligar, quem enviar entra como quem quer vender, mesmo pelo código antigo. Copie e cole o novo antes de ligar.",
+    ),
+  ).toHaveFocus();
+});
+
+const gate = () => {
+  let release = () => {};
+  const opened = new Promise<void>((resolve) => (release = resolve));
+  return { opened, release };
+};
+const typeNewForm = async () => {
+  await userEvent.click(await button("Novo formulário"));
+  await userEvent.type(await screen.findByLabelText("Nome"), "Digitado");
+};
+const expectTyped = () => {
+  expect(screen.getByRole("dialog", { name: "Novo formulário" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Digitado");
+};
+
+it("keeps what is being typed when the code asked before arrives late", async () => {
+  open();
+  const show = await button("Ver código Página inicial");
+  const { opened, release } = gate();
+  let answered = false;
+  server.use(
+    http.get("*/api/lead-forms", async () => {
+      await opened;
+      answered = true;
+      return HttpResponse.json({ data: forms, meta: { page: 1, per_page: 20, total: 1 } });
+    }),
+  );
+  await userEvent.click(show);
+  await typeNewForm();
+  release();
+  await waitFor(() => expect(answered).toBe(true));
+  await waitFor(() => expect(show).toHaveAttribute("aria-disabled", "false"));
+  expectTyped();
+});
+
+it("keeps what is being typed and warns when a new key arrives late", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  const { opened, release } = gate();
+  server.use(
+    http.put("*/api/lead-forms/:id/key", async () => {
+      await opened;
+      return HttpResponse.json({ data: { ...site, version: 3 } });
+    }),
+  );
+  open();
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+  await typeNewForm();
+  release();
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith(
+      'A chave de Página inicial foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.',
+      expect.anything(),
+    ),
+  );
+  expectTyped();
+});
+
+it("keeps what is being typed when a save left behind arrives late", async () => {
+  const success = vi.spyOn(toast, "success");
+  const { opened, release } = gate();
+  server.use(
+    http.patch("*/api/lead-forms/:id", async () => {
+      await opened;
+      return HttpResponse.json({ data: { ...site, intent: "sell", version: 3 } });
+    }),
+  );
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.click(await screen.findByRole("radio", { name: "Quero vender" }));
+  await userEvent.click(await button("Salvar"));
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(await button("Descartar"));
+  await typeNewForm();
+  release();
+  await waitFor(() => expect(success).toHaveBeenCalled());
+  expectTyped();
 });
 
 it("offers the current version after a conflict", async () => {
