@@ -221,6 +221,17 @@ In "Editar" of the deal's people (`PeopleForm`), a `role="status"` region below 
 - For owner and admin, one more sentence: "Para dar acesso, troque o responsável na ficha do cliente." It is not a link: leaving would lose what was chosen. The customers are already links in the deal, behind the sheet.
 - It is information: it does not block "Salvar" and has no dialog. While members load there is no one to choose, so it needs no loading.
 
+## 9. Who came in only through the deal
+
+`access: "deal"` in a participant, and `restricted` in what is missing (criterion 21). The person reads the name and that something is missing, never what.
+
+- Text, wherever what is missing appears (deal, participants, "Fechar negócio"): "Falta dado do cliente. Fale com quem o atende."
+- The name is text, not a link, in the participants and in every follow-up (`contact.access`): the record answers 404 to this person.
+- "Fechar negócio" shows a block with the name and the text, without fields, and does not read the record. It counts as one item, and pressing the button takes the focus to it.
+- With `access: "full"`, or in an individual account, nothing changes.
+
+**Follow-up without anyone in charge.** "Editar" shows "Sem responsável" already chosen and saves `assignee_id: null`, so the text or the date can change alone. A new follow-up always asks for the person.
+
 ## Keyboard and screen readers
 
 - Order in the record: header, "Cadastro repetido", "Ir para", sections. The notice does not take the focus when the page opens.

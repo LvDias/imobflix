@@ -63,9 +63,13 @@ export function FollowUpItem({
           </time>
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-2">
-          <Link href={`/clientes/${contact.id}`} className="text-primary underline wrap-anywhere">
-            {contact.name}
-          </Link>
+          {contact.access === "deal" ? (
+            <span className="wrap-anywhere">{contact.name}</span>
+          ) : (
+            <Link href={`/clientes/${contact.id}`} className="text-primary underline wrap-anywhere">
+              {contact.name}
+            </Link>
+          )}
           {deal && <DealLink deal={deal} />}
         </p>
         {!reader.isPending && (!assignee || assignee.id !== reader.id) && (

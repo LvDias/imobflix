@@ -2,7 +2,7 @@ import type { Stage } from "@/features/customers/shared/api/use-stages";
 import type { Deal } from "../api/use-deal";
 
 type Missing = NonNullable<Deal["missing"]>;
-type PersonField = Missing["contacts"][number]["fields"][number];
+type PersonField = Exclude<Missing["contacts"][number]["fields"][number], "restricted">;
 
 export const dealFieldLabels = {
   property_title: "título do imóvel",

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { rowAfter } from "@/components/shared/focus-next";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import { useDealWrites, type Deal, type DealParty } from "../api/use-deal";
 import { DealSheet } from "./deal-sheet";
 import { EditButton } from "./edit-button";
@@ -114,7 +115,7 @@ export function PartiesSection({
 }
 
 function PartyRow({
-  party: { contact_id, is_main, name, role, whatsapp },
+  party: { access, contact_id, is_main, name, role, whatsapp },
   deal,
   headingRef,
   landingRef,
@@ -129,7 +130,8 @@ function PartyRow({
   const rowRef = useRef<HTMLLIElement>(null);
   const { update } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
-  const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields;
+  const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields ?? [];
+  const known = missing.filter((field) => field !== "restricted");
 
   async function remove() {
     const row = rowRef.current;
@@ -149,18 +151,21 @@ function PartyRow({
     <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
         <p className="flex flex-wrap items-center gap-2">
-          <Link href={`/clientes/${contact_id}`} className="min-w-0 font-semibold text-primary underline wrap-anywhere">
-            {name}
-          </Link>
+          {access === "deal" ? (
+            <span className="min-w-0 font-semibold wrap-anywhere">{name}</span>
+          ) : (
+            <Link href={`/clientes/${contact_id}`} className="min-w-0 font-semibold text-primary underline wrap-anywhere">
+              {name}
+            </Link>
+          )}
           {is_main && <Badge variant="secondary">Principal</Badge>}
         </p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
           <span>{partyRoleLabels[role]}</span>
           <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>
         </p>
-        {missing && missing.length > 0 && (
-          <p>Falta: {missing.map((field) => personFieldLabel(field, missing)).join(", ")}</p>
-        )}
+        {isRestricted(missing) && <RestrictedData />}
+        {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
       {!deal.closed_on && (
         <div className="flex flex-wrap gap-2">

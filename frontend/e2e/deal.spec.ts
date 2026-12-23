@@ -275,6 +275,24 @@ test("without the permissions there is no fee and no file", async ({ page }) => 
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
+    test(`in an agency, who only has the deal reads no data that is missing at ${width} px, ${colorScheme}`, async ({ page }) => {
+      await serve(page, {
+        parties: openDeal.parties.map((party) => ({ ...party, access: "deal" })),
+        missing: { deal: [], contacts: [{ contact_id: "bia", name: longName, fields: ["restricted"] }] },
+      });
+      await asAgency(page);
+      await open(page, width, colorScheme);
+      const text = "Falta dado do cliente. Fale com quem o atende.";
+      await expect(page.getByRole("region", { name: "Falta para fechar" }).getByText(text)).toBeVisible();
+      await expect(page.locator('a[href^="/clientes/"]')).toHaveCount(0);
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Fechar negócio" }).click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet.getByText(text)).toBeVisible();
+      await expect(sheet.getByLabel(/CPF|CNPJ|RG/)).toHaveCount(0);
+      await expectAccessible(page, width);
+    });
+
     test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {
       await serve(page, { assignees: [] });
       await asAgency(page);

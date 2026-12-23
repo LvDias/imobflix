@@ -217,6 +217,23 @@ describe("the open card", () => {
 });
 
 describe("what is missing", () => {
+  it("names no data and opens no record for who came in only through the deal", async () => {
+    deal = {
+      ...openDeal,
+      parties: openDeal.parties.map((party) => ({ ...party, access: party.is_main ? "deal" : "full" })),
+      missing: { deal: [], contacts: [{ ...bia, fields: ["restricted"] }] },
+    };
+    open();
+    const text = "Falta dado do cliente. Fale com quem o atende.";
+    const missing = await section("Falta para fechar");
+    expect(missing).toHaveTextContent(text);
+    const parties = await section("Participantes");
+    expect(parties).toHaveTextContent(text);
+    expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: new RegExp(bia.name) })).not.toBeInTheDocument();
+    for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
+  });
+
   it("is collapsed before Documentação and leads to each field", async () => {
     open();
     const block = within(await section("Falta para fechar"));
