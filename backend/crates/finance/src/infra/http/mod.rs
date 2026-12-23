@@ -1,5 +1,6 @@
 mod asset;
 mod book;
+mod budget;
 mod card_debt;
 mod catalog;
 mod charge;
@@ -12,6 +13,7 @@ mod position;
 #[cfg(test)]
 mod position_tests;
 mod report;
+mod reserve;
 #[cfg(test)]
 mod tests;
 
@@ -30,6 +32,7 @@ pub struct ApiDoc;
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = book::ApiDoc::openapi();
+        doc.merge(budget::ApiDoc::openapi());
         doc.merge(catalog::ApiDoc::openapi());
         doc.merge(charge::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
@@ -38,6 +41,7 @@ impl OpenApi for ApiDoc {
         doc.merge(card_debt::ApiDoc::openapi());
         doc.merge(loan::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
+        doc.merge(reserve::ApiDoc::openapi());
         doc
     }
 }
@@ -46,6 +50,7 @@ pub fn router(context: FinanceContext) -> Router {
     guarded(
         Router::new()
             .merge(book::router(&context))
+            .merge(budget::router(&context))
             .merge(catalog::router(&context))
             .merge(charge::router(&context))
             .merge(entry::router(&context))
@@ -53,7 +58,8 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(asset::router(&context))
             .merge(card_debt::router(&context))
             .merge(loan::router(&context))
-            .merge(report::router(&context)),
+            .merge(report::router(&context))
+            .merge(reserve::router(&context)),
     )
 }
 

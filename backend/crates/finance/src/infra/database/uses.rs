@@ -19,6 +19,7 @@ pub const CATEGORY_USES: &[&str] = &[
     "SELECT EXISTS (SELECT 1 FROM finance.entries WHERE workspace_id = $1 AND category_id = $2)",
     "SELECT EXISTS (SELECT 1 FROM finance.recurring_charges \
      WHERE workspace_id = $1 AND category_id = $2)",
+    "SELECT EXISTS (SELECT 1 FROM finance.budgets WHERE workspace_id = $1 AND category_id = $2)",
 ];
 
 pub async fn is_used(

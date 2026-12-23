@@ -306,6 +306,17 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A year with entries but no Receitas or Gastos shows "Sem receitas nem gastos em {ano}." in that chart.
 - "Novo lançamento" on Resumo leads to `/financeiro/lancamentos?novo=1` until the entry form exists (3W2). "Mais ações" comes with it.
 
+### Finance goals and reserve (3B7), all reversible. backend-dev.
+
+- Changing a goal in one month leaves a later change already made as it was: it holds until changed, and that change exists. Ending it drops the later ones too, because "from the chosen month on" has no end.
+- Removing a category does not end its goal: the past months keep it, and the person ends it when they want. A removed category does not accept a new goal.
+- A category that ever had a goal does not change group (409), as with entries: the goals of past months are of Gasto.
+- The month of the first counted Gasto is a complete month as soon as it is over, even if the expense was on its last day.
+- With no Gasto in the last 12 complete months the reserve goal is not calculated, instead of a goal of zero already reached.
+- The reserve sends how many months it covers, in halves, rounded down.
+- The reserve goal is rounded up to the cent, not half up: otherwise the screen could say "Meta atingida" and "Hoje cobre 2 meses e meio" for a goal of 3 months. The fictional year does not change.
+- For 3W6, assumed by the Maestro: the list says the next month in which a goal has an amount of its own, even an equal one, or ends, so that the screen does not promise "até você mudar" when a change already exists; and a reserve without a goal says why, no complete month yet or no Gasto in the last 12.
+
 ## 2026-12-21 — Phase 1 GO
 
 - **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.

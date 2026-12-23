@@ -4151,6 +4151,403 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/budgets": {
+      "get": {
+        "tags": [
+          "finance-budget"
+        ],
+        "operationId": "listFinanceBudgets",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 12,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The goals in force in the month, the highest percentage first, never paginated: one per category. Amounts in cents. amount is the limit; counted is every entry that is not cancelled and decides the status; settled is only what was settled. next_change_month (YYYY-MM) is the first later month with an amount of its own, even an equal one, or in which the goal ends, null when there is none. remaining is negative by the excess. percentage is cut to one decimal place. The outer amount and counted add up the categories with a goal. without_budget has the categories with spending and no goal; one removed cannot receive a goal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetMonthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid year or month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "finance-budget"
+        ],
+        "operationId": "registerFinanceBudget",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterBudgetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "In force from the month on, until changed. Repeating it with the same amount writes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The category already has a goal in this month, or something changed meanwhile: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a category that is not an active expense category of this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/budgets/{id}": {
+      "put": {
+        "tags": [
+          "finance-budget"
+        ],
+        "operationId": "updateFinanceBudget",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBudgetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new amount holds from the month on. Previous months keep theirs, and so does a later month that already had its own change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in a book the person can open, or no goal in this month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed it first: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance-budget"
+        ],
+        "operationId": "removeFinanceBudget",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 12,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ended from the month on, later changes included. Previous months keep their goal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in a book the person can open, or no goal in this month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed it first: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid version, year or month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/card-debts": {
       "get": {
         "tags": [
@@ -8049,6 +8446,156 @@
           },
           "422": {
             "description": "Invalid extra",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/reserve": {
+      "get": {
+        "tags": [
+          "finance-reserve"
+        ],
+        "operationId": "getFinanceReserve",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Today. Amounts in cents. saved is the low risk investments minus the low risk redemptions, settled and dated up to today, never below zero. months is the goal, 6 with version null while nobody typed it. target is null while it cannot be calculated, and missing_target says why: no_complete_month since the first expense, or no_recent_expense in the last 12. In it, amount is the goal, complete_months (1 to 12) says how many months formed average_expense, percentage is cut to one decimal place and covered_months is rounded down to half a month",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReserveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "finance-reserve"
+        ],
+        "operationId": "setFinanceReserveGoal",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReserveGoalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The reserve with the new goal. version is the one on the screen, null while nobody typed a goal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReserveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without finance:access or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person cannot open this book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "months is not from 1 to 60",
             "content": {
               "application/json": {
                 "schema": {
@@ -13129,6 +13676,134 @@
           }
         }
       },
+      "BudgetDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "category_id",
+          "version"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BudgetMonthDto": {
+        "type": "object",
+        "required": [
+          "amount",
+          "counted",
+          "budgets",
+          "without_budget"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetUseDto"
+            }
+          },
+          "counted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "without_budget": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategorySpendingDto"
+            }
+          }
+        }
+      },
+      "BudgetMonthResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BudgetMonthDto"
+          }
+        }
+      },
+      "BudgetResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BudgetDto"
+          }
+        }
+      },
+      "BudgetStatusDto": {
+        "type": "string",
+        "enum": [
+          "within_limit",
+          "attention",
+          "exceeded"
+        ]
+      },
+      "BudgetUseDto": {
+        "type": "object",
+        "required": [
+          "budget",
+          "spending",
+          "amount",
+          "remaining",
+          "percentage",
+          "status"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetDto"
+          },
+          "next_change_month": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "percentage": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/CategorySpendingDto"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BudgetStatusDto"
+          }
+        }
+      },
       "CardCustomerDto": {
         "type": "object",
         "required": [
@@ -13584,6 +14259,36 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CategoryDto"
+          }
+        }
+      },
+      "CategorySpendingDto": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "is_category_removed",
+          "counted",
+          "settled"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "counted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_category_removed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "settled": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -17117,6 +17822,13 @@
           "address"
         ]
       },
+      "MissingTargetDto": {
+        "type": "string",
+        "enum": [
+          "no_complete_month",
+          "no_recent_expense"
+        ]
+      },
       "MissingToCloseDto": {
         "type": "object",
         "required": [
@@ -18161,6 +18873,41 @@
           }
         }
       },
+      "RegisterBudgetBody": {
+        "type": "object",
+        "required": [
+          "category",
+          "year",
+          "month",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "external_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RegisterCardBody": {
         "type": "object",
         "required": [
@@ -18729,6 +19476,96 @@
           "sending_unavailable"
         ]
       },
+      "ReserveDto": {
+        "type": "object",
+        "required": [
+          "months",
+          "saved"
+        ],
+        "properties": {
+          "missing_target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MissingTargetDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "months": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReserveTargetDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ReserveResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReserveDto"
+          }
+        }
+      },
+      "ReserveTargetDto": {
+        "type": "object",
+        "required": [
+          "amount",
+          "missing",
+          "percentage",
+          "average_expense",
+          "complete_months",
+          "covered_months"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "average_expense": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "complete_months": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "covered_months": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percentage": {
+            "type": "string"
+          }
+        }
+      },
       "ResetPasswordBody": {
         "type": "object",
         "properties": {
@@ -19046,6 +19883,27 @@
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SetReserveGoalBody": {
+        "type": "object",
+        "required": [
+          "months"
+        ],
+        "properties": {
+          "months": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 60,
+            "minimum": 1
           },
           "version": {
             "type": [
@@ -20035,6 +20893,35 @@
             "type": "string"
           },
           "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateBudgetBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "year",
+          "month",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year": {
             "type": "integer",
             "format": "int32"
           }

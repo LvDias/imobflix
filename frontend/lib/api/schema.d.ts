@@ -582,6 +582,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceBudgets"];
+        put?: never;
+        post: operations["registerFinanceBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/budgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceBudget"];
+        post?: never;
+        delete: operations["removeFinanceBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/card-debts": {
         parameters: {
             query?: never;
@@ -1039,6 +1071,22 @@ export interface paths {
         };
         get: operations["simulateFinancePayoff"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/reserve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinanceReserve"];
+        put: operations["setFinanceReserveGoal"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2065,6 +2113,42 @@ export interface components {
         BookResponse: {
             data: components["schemas"]["BookDto"];
         };
+        BudgetDto: {
+            /** Format: uuid */
+            category_id: string;
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        BudgetMonthDto: {
+            /** Format: int64 */
+            amount: number;
+            budgets: components["schemas"]["BudgetUseDto"][];
+            /** Format: int64 */
+            counted: number;
+            without_budget: components["schemas"]["CategorySpendingDto"][];
+        };
+        BudgetMonthResponse: {
+            data: components["schemas"]["BudgetMonthDto"];
+        };
+        BudgetResponse: {
+            data: components["schemas"]["BudgetDto"];
+        };
+        /** @enum {string} */
+        BudgetStatusDto: "within_limit" | "attention" | "exceeded";
+        BudgetUseDto: {
+            /** Format: int64 */
+            amount: number;
+            budget: components["schemas"]["BudgetDto"];
+            next_change_month?: string | null;
+            percentage: string;
+            /** Format: int64 */
+            remaining: number;
+            spending: components["schemas"]["CategorySpendingDto"];
+            status: components["schemas"]["BudgetStatusDto"];
+        };
         CardCustomerDto: {
             /** Format: uuid */
             contact_id: string;
@@ -2191,6 +2275,16 @@ export interface components {
         };
         CategoryResponse: {
             data: components["schemas"]["CategoryDto"];
+        };
+        CategorySpendingDto: {
+            /** Format: uuid */
+            category_id: string;
+            /** Format: int64 */
+            counted: number;
+            is_category_removed: boolean;
+            name: string;
+            /** Format: int64 */
+            settled: number;
         };
         CategoryTotalDto: {
             /** Format: uuid */
@@ -3129,6 +3223,8 @@ export interface components {
         };
         /** @enum {string} */
         MissingPartyFieldDto: "document" | "rg" | "address";
+        /** @enum {string} */
+        MissingTargetDto: "no_complete_month" | "no_recent_expense";
         MissingToCloseDto: {
             contacts: components["schemas"]["MissingPartyDto"][];
             deal: components["schemas"]["MissingDealFieldDto"][];
@@ -3405,6 +3501,17 @@ export interface components {
             left_out_categories?: string[];
             name: string;
         };
+        RegisterBudgetBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            category: string;
+            external_reference?: string | null;
+            /** Format: int32 */
+            month: number;
+            /** Format: int32 */
+            year: number;
+        };
         RegisterCardBody: {
             /** Format: int64 */
             closing_day: number;
@@ -3540,6 +3647,31 @@ export interface components {
         };
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
+        ReserveDto: {
+            missing_target?: components["schemas"]["MissingTargetDto"] | null;
+            /** Format: int32 */
+            months: number;
+            /** Format: int64 */
+            saved: number;
+            target?: components["schemas"]["ReserveTargetDto"] | null;
+            /** Format: int32 */
+            version?: number | null;
+        };
+        ReserveResponse: {
+            data: components["schemas"]["ReserveDto"];
+        };
+        ReserveTargetDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            average_expense: number;
+            /** Format: int64 */
+            complete_months: number;
+            covered_months: string;
+            /** Format: int64 */
+            missing: number;
+            percentage: string;
+        };
         ResetPasswordBody: {
             password?: string;
             token?: string;
@@ -3630,6 +3762,12 @@ export interface components {
         SetOpeningBalanceBody: {
             /** Format: int64 */
             amount: number;
+            /** Format: int32 */
+            version?: number | null;
+        };
+        SetReserveGoalBody: {
+            /** Format: int32 */
+            months: number;
             /** Format: int32 */
             version?: number | null;
         };
@@ -3886,6 +4024,16 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        UpdateBudgetBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: int32 */
+            month: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            year: number;
         };
         UpdateCardBody: {
             /** Format: int64 */
@@ -7171,6 +7319,282 @@ export interface operations {
             };
         };
     };
+    listFinanceBudgets: {
+        parameters: {
+            query: {
+                year: number;
+                month: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The goals in force in the month, the highest percentage first, never paginated: one per category. Amounts in cents. amount is the limit; counted is every entry that is not cancelled and decides the status; settled is only what was settled. next_change_month (YYYY-MM) is the first later month with an amount of its own, even an equal one, or in which the goal ends, null when there is none. remaining is negative by the excess. percentage is cut to one decimal place. The outer amount and counted add up the categories with a goal. without_budget has the categories with spending and no goal; one removed cannot receive a goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid year or month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBudgetBody"];
+            };
+        };
+        responses: {
+            /** @description In force from the month on, until changed. Repeating it with the same amount writes nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The category already has a goal in this month, or something changed meanwhile: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a category that is not an active expense category of this book */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBudgetBody"];
+            };
+        };
+        responses: {
+            /** @description The new amount holds from the month on. Previous months keep theirs, and so does a later month that already had its own change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not in a book the person can open, or no goal in this month */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed it first: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceBudget: {
+        parameters: {
+            query: {
+                version: number;
+                year: number;
+                month: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended from the month on, later changes included. Previous months keep their goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not in a book the person can open, or no goal in this month */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed it first: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid version, year or month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listFinanceCardDebts: {
         parameters: {
             query?: never;
@@ -9965,6 +10389,126 @@ export interface operations {
                 };
             };
             /** @description Invalid extra */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getFinanceReserve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Today. Amounts in cents. saved is the low risk investments minus the low risk redemptions, settled and dated up to today, never below zero. months is the goal, 6 with version null while nobody typed it. target is null while it cannot be calculated, and missing_target says why: no_complete_month since the first expense, or no_recent_expense in the last 12. In it, amount is the goal, complete_months (1 to 12) says how many months formed average_expense, percentage is cut to one decimal place and covered_months is rounded down to half a month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReserveResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setFinanceReserveGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetReserveGoalBody"];
+            };
+        };
+        responses: {
+            /** @description The reserve with the new goal. version is the one on the screen, null while nobody typed a goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReserveResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without finance:access or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person cannot open this book */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description months is not from 1 to 60 */
             422: {
                 headers: {
                     [name: string]: unknown;
