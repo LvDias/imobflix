@@ -30,6 +30,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "assistant",
  "assistant_tools",
  "async-trait",
  "audit",
@@ -78,6 +79,22 @@ name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
+name = "assistant"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
 
 [[package]]
 name = "assistant_tools"

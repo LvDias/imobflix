@@ -1,0 +1,3 @@
+mod postgres_settings_repository;
+
+pub use postgres_settings_repository::PostgresSettingsRepository;

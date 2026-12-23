@@ -85,7 +85,7 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api = http::routes_without_the_lock(pool.clone(), &auth, customers);
+    let api = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
@@ -115,7 +115,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -313,6 +313,8 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
     let user = session_of(&pool, scene.ana.user_id).await;
     let actor = auth.assistant_actor(&user, scene.ana.workspace_id).await;
     let without_a_session = without_the_route_lock(&pool, actor.unwrap());
+    let choice = json!({ "enabled": true, "text_version": 1 });
+    let acceptance = json!({ "text_version": 1 });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -326,8 +328,12 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             continue;
         }
         let of_path = |(name, _): &&(&str, Value)| path.split('/').any(|part| part == *name);
-        let body = bodies.iter().find(of_path);
-        let body = body.map_or(json!({ "version": 1 }), |(_, body)| body.clone());
+        let body = match path.as_str() {
+            "/api/assistant" => Some(&choice),
+            "/api/assistant/acceptances" => Some(&acceptance),
+            _ => bodies.iter().find(of_path).map(|(_, body)| body),
+        };
+        let body = body.map_or(json!({ "version": 1 }), Value::clone);
         let before = stored(&pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),

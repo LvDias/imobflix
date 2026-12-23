@@ -21,6 +21,12 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - A personal book does not exist in the chat, not even for its owner: `BookAccess::open` and `BookAccess::list` leave it out for this channel, so it is in no list, total, notice or comparison, and its id answers as nonexistent. Half of a transfer with it shows only the side of the company, as "Transferência com outro livro", with amount and category; so does an expense paid with personal money. Known limit: what the person wrote in the book of the company (description, category, account) goes out even if it speaks of private life. **A route of finance that reaches a book by another way must not be opened.** The owner will be able to turn it on for their own conversations when the conversations exist.
 - A link opens the screen where the number can be checked, with the book and the period that were asked.
 
+## Turning it on
+
+- The server decides first: without `ANTHROPIC_API_KEY`, with a wrong variable or with the account out of `ASSISTANT_WORKSPACES`, every route of `crates/assistant` answers 404. A new use case starts with `AssistantConfig::require`.
+- Then the owner, with the current text: `account_choices` only grows and the last row counts. A higher `TEXT_VERSION` stops the chat for everybody (`new_text`) until the owner turns it on again. Then each person, in `person_acceptances`.
+- The text speaks of one model and how long Anthropic keeps the data. Another model in `ASSISTANT_MODEL` keeps the chat off: change `MODEL_OF_THE_TEXT`, the text and `TEXT_VERSION` together.
+
 ## Tests
 
 `app/src/tests/assistant_locks.rs` sends each documented write as the chat, without lock 1, and compares the whole database before and after. A new write of finance needs a case there, or the test fails: it goes first as the chat (403) and then as the owner (2xx), which proves that the body was valid. A write that can be saved without a difference is also sent with exactly what is stored. A write that names a personal book answers 404, because the book does not exist in the chat, so lock 3 is not reached there. Each of them also goes with books of the company only, and answers 403. The exception is an expense paid with personal money that names the personal book it came from: it exists only with one. When the owner can turn that book on, send them all with it on and expect 403.
