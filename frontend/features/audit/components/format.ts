@@ -38,6 +38,8 @@ const entityLabels: Record<string, string> = {
   "finance.asset": "Bem",
   "finance.statement_import": "Importação de extrato",
   "finance.commission": "Comissão",
+  "assistant.settings": "Ajuda com IA",
+  "assistant.acceptance": "Aceite da Ajuda com IA",
 };
 
 export const channelLabel = (channel: string) => channelLabels[channel] ?? channel;

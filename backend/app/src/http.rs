@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
@@ -14,6 +15,7 @@ use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::assistant_members::AuthAssistantMembers;
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
@@ -23,6 +25,7 @@ use crate::finance_members::AuthFinanceMembers;
     info(title = "Imobflix API"),
     paths(health),
     nest(
+        (path = "/api", api = assistant::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
@@ -32,8 +35,13 @@ use crate::finance_members::AuthFinanceMembers;
 )]
 pub struct ApiDoc;
 
-pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> Router {
-    let api = closed_api(pool, &auth, customers);
+pub fn router(
+    pool: PgPool,
+    auth: AuthContext,
+    customers: CustomersContext,
+    assistant: Option<AssistantConfig>,
+) -> Router {
+    let api = closed_api(pool, &auth, customers, assistant);
     Router::new()
         .nest("/api", auth::protect(api, &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -41,8 +49,16 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         .layer(middleware::map_response(no_store))
 }
 
-pub fn closed_api(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
-    channel_routes::close(routes(pool, auth, customers), channel_routes::OPEN)
+pub fn closed_api(
+    pool: PgPool,
+    auth: &AuthContext,
+    customers: CustomersContext,
+    assistant: Option<AssistantConfig>,
+) -> Router {
+    channel_routes::close(
+        routes(pool, auth, customers, assistant),
+        channel_routes::OPEN,
+    )
 }
 
 #[cfg(test)]
@@ -50,21 +66,33 @@ pub fn routes_without_the_lock(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
+    assistant: Option<AssistantConfig>,
 ) -> Router {
-    routes(pool, auth, customers)
+    routes(pool, auth, customers, assistant)
 }
 
-fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
+fn routes(
+    pool: PgPool,
+    auth: &AuthContext,
+    customers: CustomersContext,
+    assistant: Option<AssistantConfig>,
+) -> Router {
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
         .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())));
+    let assistant = AssistantContext {
+        pool: pool.clone(),
+        config: assistant,
+        members: Arc::new(AuthAssistantMembers(auth.clone())),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
+        .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
