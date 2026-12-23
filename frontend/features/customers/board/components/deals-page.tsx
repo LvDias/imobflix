@@ -64,7 +64,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
       await placeDeal(deal, { stage_id: stage.id, place });
     } catch (error) {
       landing.current = deal.stage_id;
-      if (!isStale(error) && !isRemoved(error)) throw error instanceof Error ? new Error(moveFailureText(error)) : error;
+      if (!isStale(error) && !isRemoved(error)) throw error;
       await refresh();
       if (error instanceof Error) toast.error(moveFailureText(error));
       return;

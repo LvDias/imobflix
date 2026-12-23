@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -73,6 +73,7 @@ export function DealForm<Input extends FieldValues, Output>({
   const { reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const { isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -87,7 +88,7 @@ export function DealForm<Input extends FieldValues, Output>({
         return;
       }
       if (error instanceof ApiError && error.status === 404) void reload().catch(() => {});
-      if (!showFieldFailure(form, error, fieldNames?.()) && error instanceof Error) setFailure(error);
+      if (!saidLate(error) && !showFieldFailure(form, error, fieldNames?.()) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success("Dados salvos.");

@@ -5,6 +5,7 @@ import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/test
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { Column } from "../api/use-deals";
 import { DealsPage, type EndingRequest } from "./deals-page";
@@ -221,6 +222,53 @@ describe("DealsPage", () => {
     await send();
     expect(await screen.findByText("Este negócio foi removido.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("gives the reason of a refused move, in the sheet and after it was closed", async () => {
+    const { held, release } = heldRequest();
+    let late = false;
+    server.use(
+      http.post("*/api/deals/:id/place", async () => {
+        if (late) await held;
+        return HttpResponse.json({ error: { code: "refused", message: "Este negócio já foi fechado.", field: null } }, { status: 409 });
+      }),
+    );
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const sheet = screen.getByRole("dialog");
+    const send = () => userEvent.click(within(sheet).getByRole("button", { name: "Mover" }));
+    await send();
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Este negócio já foi fechado.");
+    late = true;
+    await send();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText("Este negócio já foi fechado.")).toBeInTheDocument();
+  });
+
+  it("says that a move failed after its sheet was closed", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.post("*/api/deals/:id/place", fail));
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const title = "Mover negócio de Cliente a";
+    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
+  });
+
+  it("says that a new deal failed after being discarded", async () => {
+    const { release, fail } = heldRequest();
+    server.use(
+      http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id, name: "Bia Inventada" } })),
+      http.post("*/api/deals", fail),
+    );
+    open("?novo=1&cliente=0193e0a0-0000-7000-8000-0000000000b1");
+    const sheet = await screen.findByRole("dialog", { name: "Novo negócio" });
+    await within(sheet).findByText("Bia Inventada");
+    await userEvent.click(within(sheet).getByRole("radio", { name: "Vender" }));
+    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release });
   });
 
   it("hands closing, losing and reopening to who mounts them", async () => {

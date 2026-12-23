@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,6 +30,7 @@ export function CompletionForm({
   onGone: () => Promise<void>;
 }) {
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const form = useForm<CompletionValues>({
     resolver: zodResolver(completionSchema),
     defaultValues: { text: "", kind: "note", another: false },
@@ -43,7 +44,7 @@ export function CompletionForm({
       await onComplete(text ? { kind, text } : null);
     } catch (error) {
       if (isGone(error)) await onGone();
-      else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     onCompleted(another);

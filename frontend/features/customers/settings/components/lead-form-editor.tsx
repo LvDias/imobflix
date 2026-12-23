@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TagField } from "@/components/shared/tag-field";
@@ -28,6 +28,7 @@ export function LeadFormEditor({
 }) {
   const { create, update } = useLeadFormWrites();
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const form = useForm<z.input<typeof leadFormSchema>, unknown, z.output<typeof leadFormSchema>>({
     resolver: zodResolver(leadFormSchema),
     defaultValues: {
@@ -45,7 +46,7 @@ export function LeadFormEditor({
     try {
       onSaved(await (leadForm ? update(leadForm, values) : create(values)));
     } catch (error) {
-      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
     }
   });
 

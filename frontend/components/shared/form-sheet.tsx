@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -11,11 +12,38 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { failureText } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
+import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
+const SheetState = createContext({ open: true, title: "" });
+
+function lateText(error: Error) {
+  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
+  return stale ? changeNotSaved : failureText(error);
+}
+
+// Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
+export function useLateFailure() {
+  const { open, title } = useContext(SheetState);
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = !open;
+    return () => {
+      closed.current = true;
+    };
+  }, [open]);
+  return (error: unknown) => {
+    if (closed.current && error instanceof Error) {
+      toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
+    }
+    return closed.current;
+  };
+}
 
 export function FormSheet({
   trigger,
@@ -72,7 +100,9 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
-          <DirtyRef value={dirty}>{children}</DirtyRef>
+          <SheetState value={{ open, title }}>
+            <DirtyRef value={dirty}>{children}</DirtyRef>
+          </SheetState>
         </div>
         <LeaveDialog
           open={asking}

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
 import { MembersPage } from "./members-page";
@@ -323,6 +324,27 @@ describe("closing a sheet", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(second).toBeInTheDocument();
     expect(within(second).getByRole("radio", { name: /^Administrador/ })).toBeChecked();
+  });
+});
+
+describe("a request that fails after its sheet was discarded", () => {
+  it("says that the invitation was not sent", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.post("*/api/invitations", fail));
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    await expectFailureAfterDiscarding(sheet, { send: "Enviar convite", title: "Convidar pessoa", release });
+  });
+
+  it("says that the role was not changed", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.patch("*/api/members/:id", fail));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    await expectFailureAfterDiscarding(sheet, { title: "Bia Exemplo", release });
   });
 });
 

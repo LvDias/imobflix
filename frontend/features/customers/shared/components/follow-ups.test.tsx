@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { FollowUpItem } from "./follow-up-item";
@@ -29,10 +30,12 @@ function Example({
   change = {},
   fixed,
   items = [late, next],
+  handOver,
 }: {
   change?: Partial<FollowUpSource>;
   fixed?: React.ComponentProps<typeof FollowUpProvider>["fixed"];
   items?: FollowUp[];
+  handOver?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(items);
@@ -61,7 +64,7 @@ function Example({
       <NewFollowUpButton />
       <ul>
         {shown.map((followUp) => (
-          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} />
+          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} handOver={handOver} />
         ))}
       </ul>
       <Toaster />
@@ -231,6 +234,21 @@ describe("follow-ups", () => {
     listUpdated();
     await closed();
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["Concluir", "Concluir follow-up", "Concluir", false],
+    ["Editar", "Editar follow-up", "Salvar", true],
+    ["Passar", "Passar follow-up", "Salvar", true],
+  ])("says that %s failed after being discarded", async (action, title, send, asks) => {
+    const { held, release } = heldRequest();
+    const fail = () => held.then(() => Promise.reject(new Error("rede")));
+    renderSignedIn(<Example change={{ complete: fail, update: fail }} handOver />);
+    await press(new RegExp(`^${action}.*: ${late.action}`));
+    const sheet = await screen.findByRole("dialog");
+    if (action === "Editar") await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
+    if (action === "Passar") await userEvent.click(await within(sheet).findByRole("radio", { name: /Ana Exemplo/ }));
+    await expectFailureAfterDiscarding(sheet, { send, asks, title, release });
   });
 
   it("stays open when the network fails", async () => {

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { ActivitySheet, type SaveActivity } from "./activity-sheet";
 import { refusal, renderSignedIn } from "./test-support";
 
@@ -63,6 +64,13 @@ describe("ActivitySheet", () => {
     await save();
     expect(await screen.findByText("Informe um horário válido.")).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("says that it failed after being discarded", async () => {
+    const { held, release } = heldRequest();
+    await start(() => held.then(() => Promise.reject(new Error("rede"))));
+    await userEvent.type(screen.getByLabelText("Detalhes (opcional)"), "Ligou de volta");
+    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Registrar contato", release });
   });
 
   it("puts what the API refuses on the field", async () => {

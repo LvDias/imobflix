@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { components } from "@/lib/api/schema";
 import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { suggestedConsent } from "../schemas/lead-form";
 import { LeadFormsPage } from "./lead-forms-page";
@@ -286,6 +287,15 @@ it("keeps what is being typed when a save left behind arrives late", async () =>
   release();
   await waitFor(() => expect(success).toHaveBeenCalled());
   expectTyped();
+});
+
+it("says that it failed after being discarded", async () => {
+  const { release, fail } = heldRequest();
+  server.use(http.patch("*/api/lead-forms/:id", fail));
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.click(await screen.findByRole("radio", { name: "Quero vender" }));
+  await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Editar formulário", release });
 });
 
 it("offers the current version after a conflict", async () => {

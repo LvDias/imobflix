@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export function NewContactForm({
   const id = useId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const { create, changeLabels } = useContactWrites();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof newContactSchema>>({
@@ -64,7 +65,7 @@ export function NewContactForm({
           ));
         onCreated(contact.id, labelsSaved);
       } catch (error) {
-        if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+        if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
     });
 

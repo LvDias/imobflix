@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -59,6 +59,7 @@ function ManageForm({
 }: ManageProps & { onClose: () => void; onGone: () => void }) {
   const checkboxId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const saidLate = useLateFailure();
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
@@ -75,16 +76,14 @@ function ManageForm({
     if (formRef.current) onClose();
   };
   const fail = (failure: unknown) => {
-    if (!(failure instanceof ApiError)) return;
-    if (failure.status === 404) {
+    if (failure instanceof ApiError && failure.status === 404) {
       toast.error("Esta pessoa já não faz parte da conta.");
       onGone();
       close();
-    }
-    if (failure.status === 403) {
+    } else if (failure instanceof ApiError && failure.status === 403) {
       toast.error(failureText(failure));
       close();
-    }
+    } else saidLate(failure);
   };
 
   const save = (event: React.FormEvent) => handleSubmit(async (values) => {

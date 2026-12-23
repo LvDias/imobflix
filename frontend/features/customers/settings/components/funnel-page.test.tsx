@@ -5,6 +5,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "sonner";
 import type { components } from "@/lib/api/schema";
 import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { FunnelPage } from "./funnel-page";
 
@@ -309,6 +310,15 @@ it("sends only what changed in a label and asks before discarding", async () => 
   await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(sent).toEqual({ color: "pink" }));
+});
+
+it("says that a label failed after being discarded", async () => {
+  const { release, fail } = heldRequest();
+  server.use(http.patch("*/api/labels/:id", fail));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Editar VIP"));
+  await userEvent.click(await screen.findByRole("radio", { name: "Rosa" }));
+  await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Editar etiqueta", release });
 });
 
 it("says how many use a label before removing it", async () => {
