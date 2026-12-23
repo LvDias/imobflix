@@ -38,24 +38,45 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
         .fetch_one(&pool)
         .await
         .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, include_str!("restore/after.sql")).await;
+    for has_hold_facts in [true, false] {
+        go_back(&pool, &current, has_hold_facts).await;
+    }
+}
+
+async fn go_back(pool: &PgPool, current: &str, has_hold_facts: bool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
-    run(&pool, &format!("CREATE DATABASE {name}")).await;
+    run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
     migrate_to_one_account(&restored).await;
-    for side in [&pool, &restored] {
-        run(side, include_str!("restore/backup.sql")).await;
+    if !has_hold_facts {
+        run(&restored, "DROP TABLE customers.hold_facts").await;
     }
-    run(&pool, include_str!("restore/after.sql")).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
 
-    let lost = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lost = run(&restored, &KEEP.replace("imobflix_before", current)).await;
     let mut lost: Vec<String> = lost.iter().map(|row| row.get("lost")).collect();
     lost.sort();
     lost.dedup();
     let wrong = run(&restored, include_str!("restore/expected.sql")).await;
     let wrong: Vec<String> = wrong.iter().map(|row| row.get("what")).collect();
+    if has_hold_facts {
+        let facts: Vec<(String, bool, bool)> = sqlx::query_as(
+            "SELECT reason, activity_id IS NULL, ended_at IS NULL FROM customers.hold_facts ORDER BY reason",
+        )
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+        let [ended, live] = [("documentation", true, false), ("proposal", true, true)];
+        assert_eq!(
+            facts,
+            [ended, live].map(|fact| (fact.0.into(), fact.1, fact.2))
+        );
+    }
     restored.close().await;
-    run(&pool, &format!("DROP DATABASE {name}")).await;
+    run(pool, &format!("DROP DATABASE {name}")).await;
 
     assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(

@@ -130,6 +130,16 @@ CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,
 CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
 CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+-- What holds a deal at a departure. A version from before this table has no place for it.
+DO $$ BEGIN
+    IF to_regclass('customers.hold_facts') IS NOT NULL THEN
+        DELETE FROM customers.hold_facts;
+        INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at, ended_at, ended_by_member_id)
+        SELECT w.id, w.workspace_id, w.deal_id, w.member_id, w.reason, a.id, w.recorded_at, w.ended_at, w.ended_by_member_id
+          FROM was_customers.hold_facts w JOIN customers.deals d ON d.id = w.deal_id
+          LEFT JOIN customers.activities a ON a.id = w.activity_id;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');

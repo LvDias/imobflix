@@ -388,6 +388,23 @@ pub async fn hold_parties(
     }
 }
 
+pub async fn is_brought_by_another(
+    conn: &mut PgConnection,
+    scope: Scope,
+    id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let owner: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+    )
+    .bind(scope.workspace_id())
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(owner
+        .flatten()
+        .is_some_and(|owner| scope.agency_member_id() != Some(owner)))
+}
+
 pub async fn hold_unchanged(
     conn: &mut PgConnection,
     workspace_id: Uuid,

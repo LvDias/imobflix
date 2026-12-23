@@ -223,6 +223,11 @@ impl ContactRepository for PostgresContactRepository {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
+        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+            return Err(UseCaseError::Refused(
+                "Este cliente foi trazido por outra pessoa. Só ela pode remover.".into(),
+            ));
+        }
         let in_use: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM customers.deal_parties p \
                  JOIN customers.deals d ON d.workspace_id = p.workspace_id AND d.id = p.deal_id \

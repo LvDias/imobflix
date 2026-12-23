@@ -2,6 +2,25 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Protection of the broker's customer (T5)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The list of `activities.kind` becomes wider** for the requests of T5b: the new list contains the whole old one, no row changes, and the migration gives up quickly if the table is busy.
+- **T5 is merged only after Luan publishes `main` and after T4b.** Until he does, `main` stays at `9bbec37`.
+- **The agency offers a customer only to who already attends them.** Offering to anyone else would show the customer to someone who does not see them.
+- **When a broker passes the customer to the agency and was in charge of them, they stay in charge.**
+- **Without another owner or admin to answer, a request is refused** with "Precisa de outro administrador para responder".
+- **Erasing data at the request of the person is immediate when who asks is who brought the customer,** as today. For a broker's customer, owner and admin open a request with a term.
+- **What a colleague does to the customer also tells the broker,** not only what owner and admin do.
+
+Taken by the developer of the task (T5a); reversible:
+
+- **Closing a deal does not end what holds it.** Reopening it into an open stage does, as taking it out of Documentação.
+- **The proposal that completes a follow-up also holds the deal,** because the person recorded it.
+- **A merge that would make a deal follow a customer of another owner is refused,** like the same change made by hand.
+- **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

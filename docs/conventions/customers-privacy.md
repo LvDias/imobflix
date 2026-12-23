@@ -39,6 +39,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
 | `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
 | `deal_checklist_items` | no | only with nobody else in the deal | same rule: text erased and removed |
+| `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.

@@ -5,13 +5,15 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::scope::{sees_contact, sees_deal};
-use super::{activities, contacts, stored};
+use super::{activities, contacts, hold_facts, stored};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, Closing, Deal, DealData, DealEnding, DealParty,
     HistoryChange, Property,
 };
-use crate::enterprise::value_objects::{Fee, FeePercentage, LossReason, PartyRole, PropertyUse};
+use crate::enterprise::value_objects::{
+    Fee, FeePercentage, LossReason, PartyRole, PropertyUse, StageKind,
+};
 
 #[derive(sqlx::FromRow)]
 struct DealRow {
@@ -250,7 +252,7 @@ pub async fn insert(
 ) -> Result<(), UseCaseError> {
     let data = deal.data();
     contacts::hold(conn, scope, &contact_ids(&data.parties)).await?;
-    hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
+    let (_, stage_kind) = hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
     let columns = ClosingColumns::from(data);
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
@@ -285,6 +287,7 @@ pub async fn insert(
     .await?;
     insert_parties(conn, deal).await?;
     insert_assignees(conn, deal).await?;
+    hold_facts::stage_reached(conn, scope, deal.id(), None, stage_kind, now).await?;
     write_history(conn, deal, vec![HistoryChange::DealCreated], author_id, now).await
 }
 
@@ -306,12 +309,15 @@ pub async fn update(
     if parties_changed {
         let [old, new] = [before.data(), data].map(|data| contact_ids(&data.parties));
         contacts::hold_parties(conn, scope, &old, &new).await?;
+        refuse_main_of_another_owner(conn, before, after).await?;
     }
+    let mut kinds = None;
     if before.data().stage_id != data.stage_id {
-        let from = stage_name(conn, workspace_id, before.data().stage_id).await?;
-        let to = hold_stage(conn, workspace_id, data.stage_id).await?;
+        let (from, from_kind) = named_stage(conn, workspace_id, before.data().stage_id).await?;
+        let (to, to_kind) = hold_stage(conn, workspace_id, data.stage_id).await?;
+        kinds = Some([from_kind, to_kind]);
         if outcome.is_none() {
-            history.insert(0, HistoryChange::StageChanged { from, to });
+            history.insert(0, HistoryChange::StageChanged { from, to, kinds });
         }
     }
     history.extend(outcome);
@@ -371,14 +377,25 @@ pub async fn update(
         .await?;
         insert_assignees(conn, after).await?;
     }
+    if let Some([from, to]) = kinds {
+        hold_facts::stage_reached(conn, scope, before.id(), Some(from), to, now).await?;
+    }
     write_history(conn, after, history, author_id, now).await
 }
 
 pub async fn remove(
     conn: &mut PgConnection,
+    scope: Scope,
     deal: &Deal,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    if let Some(main) = deal.main_contact_id()
+        && contacts::is_brought_by_another(conn, scope, main).await?
+    {
+        return Err(UseCaseError::Refused(
+            "O cliente deste negócio foi trazido por outra pessoa. Só ela pode remover.".into(),
+        ));
+    }
     let removed = sqlx::query(
         "UPDATE customers.deals SET deleted_at = $4, updated_at = $4, version = version + 1 \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
@@ -387,10 +404,38 @@ pub async fn remove(
     .bind(deal.id())
     .bind(deal.version())
     .bind(now)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
     if removed.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("deal".into()));
+    }
+    let by = scope.agency_member_id();
+    hold_facts::end_all(conn, deal.workspace_id(), &[deal.id()], by, now).await
+}
+
+async fn refuse_main_of_another_owner(
+    conn: &mut PgConnection,
+    before: &Deal,
+    after: &Deal,
+) -> Result<(), UseCaseError> {
+    let mains = [before.main_contact_id(), after.main_contact_id()];
+    if mains[0] == mains[1] {
+        return Ok(());
+    }
+    let owners: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT coalesce(owner_member_id::text, '')) FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2)",
+    )
+    .bind(before.workspace_id())
+    .bind(mains)
+    .fetch_one(conn)
+    .await?;
+    if owners > 1 {
+        return Err(UseCaseError::Refused(
+            "O cliente principal deste negócio não pode passar a ser um cliente de outra origem. \
+             Crie outro negócio para esse cliente."
+                .into(),
+        ));
     }
     Ok(())
 }
@@ -403,6 +448,7 @@ pub async fn save_merged_parties(
     author_id: Uuid,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    refuse_main_of_another_owner(conn, before, after).await?;
     let updated = sqlx::query(
         "UPDATE customers.deals SET version = $4, updated_at = $5 \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
@@ -457,30 +503,36 @@ async fn hold_stage(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage_id: Uuid,
-) -> Result<String, UseCaseError> {
-    sqlx::query_scalar(
-        "SELECT name FROM customers.stages \
+) -> Result<(String, StageKind), UseCaseError> {
+    let stage = sqlx::query_as(
+        "SELECT name, kind FROM customers.stages \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE",
     )
     .bind(workspace_id)
     .bind(stage_id)
     .fetch_optional(conn)
     .await?
-    .ok_or(UseCaseError::NotFound("stage"))
+    .ok_or(UseCaseError::NotFound("stage"))?;
+    named_kind(stage)
 }
 
-async fn stage_name(
+fn named_kind((name, kind): (String, String)) -> Result<(String, StageKind), UseCaseError> {
+    Ok((name, stored("stages.kind", StageKind::parse(&kind))?))
+}
+
+async fn named_stage(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage_id: Uuid,
-) -> Result<String, UseCaseError> {
-    Ok(
-        sqlx::query_scalar("SELECT name FROM customers.stages WHERE workspace_id = $1 AND id = $2")
-            .bind(workspace_id)
-            .bind(stage_id)
-            .fetch_one(conn)
-            .await?,
+) -> Result<(String, StageKind), UseCaseError> {
+    let stage = sqlx::query_as(
+        "SELECT name, kind FROM customers.stages WHERE workspace_id = $1 AND id = $2",
     )
+    .bind(workspace_id)
+    .bind(stage_id)
+    .fetch_one(conn)
+    .await?;
+    named_kind(stage)
 }
 
 async fn insert_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
@@ -652,7 +704,8 @@ mod tests {
             [
                 HistoryChange::StageChanged {
                     from: "Novo".into(),
-                    to: "Visita".into()
+                    to: "Visita".into(),
+                    kinds: Some([StageKind::New, StageKind::Open]),
                 },
                 HistoryChange::ValueChanged {
                     from: None,

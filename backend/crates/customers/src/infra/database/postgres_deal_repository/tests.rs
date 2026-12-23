@@ -304,13 +304,21 @@ async fn a_removed_deal_leaves_the_board_and_keeps_its_contact(pool: PgPool) {
     let intruder = Deal::restore(deal.id(), Uuid::now_v7(), 1, deal.data().clone());
     let refused = scene
         .repository
-        .remove(&intruder, &scene.event(&deal))
+        .remove(
+            Scope::everything_in(intruder.workspace_id()),
+            &intruder,
+            &scene.event(&deal),
+        )
         .await;
     assert_eq!(refused.unwrap_err().status().as_u16(), 409);
 
     scene
         .repository
-        .remove(&deal, &scene.event(&deal))
+        .remove(
+            Scope::everything_in(deal.workspace_id()),
+            &deal,
+            &scene.event(&deal),
+        )
         .await
         .unwrap();
 
@@ -325,7 +333,14 @@ async fn a_removed_deal_leaves_the_board_and_keeps_its_contact(pool: PgPool) {
             .await,
         1
     );
-    let again = scene.repository.remove(&deal, &scene.event(&deal)).await;
+    let again = scene
+        .repository
+        .remove(
+            Scope::everything_in(deal.workspace_id()),
+            &deal,
+            &scene.event(&deal),
+        )
+        .await;
     assert_eq!(again.unwrap_err().status().as_u16(), 409);
     assert_eq!(scene.count("kernel.outbox").await, 1);
 }

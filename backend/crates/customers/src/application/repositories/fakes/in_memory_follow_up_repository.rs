@@ -138,6 +138,7 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
 
     async fn complete(
         &self,
+        _scope: Scope,
         completed: &FollowUp,
         result: Option<&Activity>,
         events: &[OutboxEvent],

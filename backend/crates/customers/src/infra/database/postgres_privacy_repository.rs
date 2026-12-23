@@ -10,7 +10,7 @@ use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, data_facts, deals, leads};
+use super::{contacts, data_facts, deals, hold_facts, leads};
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
@@ -214,7 +214,7 @@ async fn erase_deals(
             .execute(&mut *conn)
             .await?;
     }
-    Ok(())
+    hold_facts::end_all(conn, workspace_id, ids, None, now).await
 }
 
 #[async_trait]
@@ -260,7 +260,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     property_title: deal.data().property.title.clone(),
                 });
             };
-            deals::save_merged_parties(
+            let saved = deals::save_merged_parties(
                 &mut tx,
                 &deal,
                 &merged,
@@ -268,7 +268,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 author_id,
                 now,
             )
-            .await?;
+            .await;
+            if matches!(saved, Err(UseCaseError::Refused(_)))
+                && deals::find(&mut tx, scope, deal_id).await?.is_none()
+            {
+                return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+            }
+            saved?;
             outbox::publish(&mut tx, &deal_audit(&deal, &merged)?).await?;
         }
         sqlx::query(

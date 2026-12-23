@@ -71,6 +71,10 @@ const TREATED: &[(&str, &str)] = &[
         "action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
     ),
     (
+        "hold_facts",
+        "activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id",
+    ),
+    (
         "labels",
         "color created_at deleted_at id name name_key updated_at workspace_id",
     ),
@@ -335,7 +339,14 @@ async fn a_merge_moves_everything_and_a_closing_keeps_its_data(pool: PgPool) {
     closed(&pool, &sold, date!(2026 - 12 - 22)).await;
     let gone = insert_deal(&pool, &[&removed]).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let before = deal(&pool, &sold).await;
 
@@ -449,7 +460,14 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
     let gone = insert_deal(&pool, &[&last]).await;
     fill(&pool, &last, &gone).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let untouched = dump(&pool, elsewhere).await;
     merge(&repository, &second, &first).await.unwrap();
@@ -721,7 +739,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
     anonymize(&repository, &ana, NOW).await.unwrap();
 
     for (before, after, audit) in &records {
-        let refused = activities.update(before, after, audit).await;
+        let refused = activities.update(None, before, after, audit).await;
         assert_eq!(refused.unwrap_err().status(), 409);
     }
     let changed = lead.item.updated(lead.item.data().clone()).unwrap();
@@ -875,7 +893,14 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
         .await
         .unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     merge(&repository, &ana, &old).await.unwrap();
     let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "export").unwrap();
@@ -985,7 +1010,14 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
     fill(&pool, &ana, &shared).await;
     fill(&pool, &ana, &gone).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let preview = repository

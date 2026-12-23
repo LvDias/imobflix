@@ -9,7 +9,7 @@ use super::stored;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange,
 };
-use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind, StageKind};
 
 pub const COLUMNS: &str = "id, workspace_id, version, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
 
@@ -38,6 +38,8 @@ enum Details {
     Change {
         from: String,
         to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kinds: Option<[String; 2]>,
     },
     User {
         user_id: Uuid,
@@ -106,11 +108,12 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 kind: "deal_created",
                 ..base
             },
-            HistoryChange::StageChanged { from, to } => Self {
+            HistoryChange::StageChanged { from, to, kinds } => Self {
                 kind: "stage_changed",
                 details: Some(Details::Change {
                     from: from.clone(),
                     to: to.clone(),
+                    kinds: kinds.map(|kinds| kinds.map(|kind| kind.as_str().into())),
                 }),
                 ..base
             },
@@ -150,6 +153,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 Details::Change {
                     from: from.as_str().into(),
                     to: to.as_str().into(),
+                    kinds: None,
                 },
             ),
             HistoryChange::DealClosed { sale_value_cents } => Self {
@@ -223,10 +227,16 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
     let details = row.details.as_ref().map(|details| &details.0);
     let change = match (row.kind.as_str(), details) {
         ("deal_created", None) => HistoryChange::DealCreated,
-        ("stage_changed", Some(Details::Change { from, to })) => HistoryChange::StageChanged {
-            from: from.clone(),
-            to: to.clone(),
-        },
+        ("stage_changed", Some(Details::Change { from, to, kinds })) => {
+            HistoryChange::StageChanged {
+                from: from.clone(),
+                to: to.clone(),
+                kinds: match kinds {
+                    Some([from, to]) => Some([StageKind::parse(from)?, StageKind::parse(to)?]),
+                    None => None,
+                },
+            }
+        }
         (
             "value_changed",
             Some(Details::Values {
@@ -251,7 +261,7 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             contact_id: row.contact_id?,
             role: PartyRole::parse(role)?,
         },
-        ("party_role_changed", Some(Details::Change { from, to })) => {
+        ("party_role_changed", Some(Details::Change { from, to, .. })) => {
             HistoryChange::PartyRoleChanged {
                 contact_id: row.contact_id?,
                 from: PartyRole::parse(from)?,
@@ -352,6 +362,12 @@ mod tests {
             HistoryChange::StageChanged {
                 from: "Novo".into(),
                 to: "Visita".into(),
+                kinds: None,
+            },
+            HistoryChange::StageChanged {
+                from: "Visita".into(),
+                to: "Documentação".into(),
+                kinds: Some([StageKind::Open, StageKind::Documentation]),
             },
             HistoryChange::ValueChanged {
                 from: None,

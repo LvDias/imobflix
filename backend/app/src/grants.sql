@@ -47,6 +47,7 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.lead_submissions
     TO imobflix_app;
 GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
     customers.deal_parties,
     customers.deal_assignees,

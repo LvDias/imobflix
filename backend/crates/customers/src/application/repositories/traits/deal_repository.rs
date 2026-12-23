@@ -59,5 +59,10 @@ pub trait DealRepository: Send + Sync {
         author_id: Uuid,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(&self, deal: &Deal, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        scope: Scope,
+        deal: &Deal,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 }

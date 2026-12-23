@@ -223,7 +223,7 @@ impl TimelineContentDto {
     fn history(change: HistoryChange, name: String) -> Self {
         let change = match change {
             HistoryChange::DealCreated => TimelineChangeDto::DealCreated,
-            HistoryChange::StageChanged { from, to } => {
+            HistoryChange::StageChanged { from, to, .. } => {
                 TimelineChangeDto::StageChanged { from, to }
             }
             HistoryChange::ValueChanged { from, to } => {

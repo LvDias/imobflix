@@ -34,6 +34,28 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 - `origin.repeated` in `getContact`: other contacts with the same document; the same WhatsApp alone does not count, because families share it. It never goes to a broker, not even empty.
 - Exports: 10 per person per hour and, in an agency, 50 per day. The numbers are constants in `usecases/privacy/export.rs`.
 
+## What holds a deal at a departure
+
+`customers.hold_facts` (criterion 42), only in an agency. **What is not written there cannot be recovered later.** One place writes it: `infra/database/hold_facts.rs`, inside the transaction of the change. A new way of moving a deal or recording a proposal has to go through `deals::update`, `deals::insert` or `activity_changed`.
+
+| Who does what | Fact |
+|---|---|
+| A person records a proposal in a deal, also when completing a follow-up, or turns their own record into one | `proposal`, with the time of now, never the typed one |
+| A person creates, moves or reopens a deal into a stage of kind `documentation` | `documentation` |
+| Closing the deal, or between two stages of that kind (today an account has only one) | nothing |
+| The author removes their proposal or turns it into something else | ends that fact |
+| Correcting a proposal that stays one, or anyone else editing or removing it | nothing |
+| Taking the deal out of Documentação, or reopening a closed one into an open stage | ends the `documentation` ones |
+| Perdido, or removing the deal | ends all |
+| Anonymizing that erases the deal | ends all, with nobody in `ended_by_member_id` |
+
+- An ending by another person replaces the one by who recorded the fact, and never the contrary. Only a fact that is live, or ended by its own member in the 30 days before, counts at the departure (T6).
+- `stage_changed` in the history keeps the kinds of both stages, because names change. Rows from before have none.
+
+## What only who brought the customer does
+
+Removing the customer, or a deal whose main customer they brought, is 409 `refused` for everybody else, owner and admin too. Nobody makes the main customer of a deal someone of another owner, not even through a merge: the deal follows that customer.
+
 ## One CPF per person
 
 | Index | Refuses the same document twice |

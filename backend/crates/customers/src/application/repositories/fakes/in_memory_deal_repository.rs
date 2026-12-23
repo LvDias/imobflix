@@ -128,7 +128,12 @@ impl DealRepository for InMemoryDealRepository {
         Ok(())
     }
 
-    async fn remove(&self, deal: &Deal, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        _scope: Scope,
+        deal: &Deal,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         self.replace(deal, None)?;
         self.events.lock().unwrap().push(event.clone());
         Ok(())

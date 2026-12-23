@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::text::{self, LONG, MIN_YEAR};
-use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind, StageKind};
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum HistoryChange {
@@ -13,6 +13,7 @@ pub enum HistoryChange {
     StageChanged {
         from: String,
         to: String,
+        kinds: Option<[StageKind; 2]>,
     },
     ValueChanged {
         from: Option<i64>,
