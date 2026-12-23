@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeftRight } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,24 +12,32 @@ import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useAllMembers, useCurrentMember } from "@/features/customers/shared/api/use-members";
-import { seesEverything, type Member, type Origin } from "@/features/customers/shared/api/use-ownership";
-import { useRequestWrites } from "@/features/customers/shared/api/use-ownership-requests";
+import type { Origin } from "@/features/customers/shared/api/use-ownership";
+import { useRequestWrites, type RequestAction } from "@/features/customers/shared/api/use-ownership-requests";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
+import { replaceDocument } from "@/lib/session";
 import type { Contact } from "../api/use-contacts";
+import { AcceptRequest, requestAlertId } from "./accept-request";
+import { repeatedNoticeId } from "./repeated-notice";
+import { RequestConsequences } from "./request-consequences";
 import { SectionSheet } from "./section-form";
 
 const noticeId = "pedido-aberto";
 const changedText = "O cliente mudou. Confira e tente de novo.";
+const changedWhileReading = "O cliente mudou. Leia de novo antes de aceitar.";
+const recordLost = "Pedido aceito. O cliente agora é da imobiliária, e você não vê mais o cadastro.";
 const isConflict = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
@@ -48,24 +56,35 @@ export function OwnershipRequestPart({
   const asking = useSheet(headingRef);
   const canManage = useCanManagePrivacy();
   const reader = useCurrentMember();
-  const [failure, setFailure] = useState<Error>();
+  const [failure, setFailure] = useState<Error | string>();
   const broker = brokerOf(origin);
   const request = origin.open_request;
   const canAsk = canManage || (broker !== undefined && broker === reader.id);
   return (
     <>
       {failure && (
-        <div key={failure.message} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{isConflict(failure) ? changedText : failureText(failure)}</FormAlert>
+        <div key={typeof failure === "string" ? failure : failure.message} id={requestAlertId} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>
+            {typeof failure === "string" ? failure : isConflict(failure) ? changedText : failureText(failure)}
+            {request && origin.repeated?.length && failure instanceof ApiError && failure.detail?.code === "refused" ? (
+              <Button
+                variant="outline"
+                className="mt-2 h-11 text-foreground md:h-9"
+                onClick={() => document.getElementById(repeatedNoticeId)?.focus()}
+              >
+                Ver cadastro repetido
+              </Button>
+            ) : null}
+          </FormAlert>
         </div>
       )}
       {request && (
         <RequestNotice
           key={request.id}
-          contactId={contact.id}
+          contact={contact}
+          origin={origin}
           request={request}
           broker={broker}
-          readerId={reader.id}
           headingRef={headingRef}
           onFailure={setFailure}
         />
@@ -101,44 +120,64 @@ export function OwnershipRequestPart({
   );
 }
 
-type Action = "refuse" | "cancel";
-const done: Record<Action, string> = { refuse: "Pedido recusado.", cancel: "Pedido cancelado." };
+const done: Record<RequestAction, string> = {
+  accept: "Pedido aceito.",
+  refuse: "Pedido recusado.", cancel: "Pedido cancelado.",
+};
 
 function RequestNotice({
-  contactId,
+  contact,
+  origin,
   request,
   broker,
-  readerId,
   headingRef,
   onFailure,
 }: {
-  contactId: string;
+  contact: Contact;
+  origin: Origin;
   request: NonNullable<Origin["open_request"]>;
   broker: string | undefined;
-  readerId: string | undefined;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
-  onFailure: (failure: Error | undefined) => void;
+  onFailure: (failure: Error | string | undefined) => void;
 }) {
-  const writes = useRequestWrites(contactId);
-  const [pending, setPending] = useState<Action>();
+  const writes = useRequestWrites(contact.id);
+  const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
   const name = broker && <MemberName id={broker} />;
 
-  async function end(action: Action) {
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
+  async function end(action: RequestAction, write: () => Promise<unknown>, losesRecord = false) {
     landingRef.current = headingRef.current;
     setPending(action);
     onFailure(undefined);
     try {
-      await writes[action](request.id);
-      toast.success(done[action]);
+      await write();
+      if (!losesRecord) {
+        toast.success(done[action]);
+        await writes.readAgain();
+      } else if (here.current) {
+        // A new document: nothing of the customer stays in memory, and no "not found" shows in between.
+        replaceDocument("/clientes", { warning: recordLost });
+        return;
+      } else {
+        toast.warning(recordLost, lastingNotice);
+        void writes.readAgain();
+      }
     } catch (error) {
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
       if (error instanceof Error) onFailure(error);
-      setPending(undefined);
     }
+    setPending(undefined);
   }
 
-  const trigger = (action: Action, label: string, busy: string) => (
+  const trigger = (action: RequestAction, label: string, busy: string) => (
     <Button
       variant="outline"
       className="h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto"
@@ -158,15 +197,35 @@ function RequestNotice({
         <h3 id={noticeId} tabIndex={-1} className="font-semibold wrap-anywhere">
           Pedido para passar o cliente para {request.to === "agency" ? "a imobiliária" : name}
         </h3>
+        <p className="wrap-anywhere">
+          <MemberName id={request.requested_by_id} /> pediu em {formatDay(localDateTime(request.created_at).date)}.
+        </p>
+        {request.reason && <p className="whitespace-pre-wrap wrap-anywhere">Motivo: {request.reason}</p>}
         {request.can_answer ? (
           <p>Nada muda até você responder.</p>
         ) : (
           <p className="wrap-anywhere">
-            Esperando a resposta de {request.can_cancel && broker === readerId ? "outro administrador ou do titular" : name}.
+            Esperando a resposta de {request.requested_by_id === broker ? "outro administrador ou do titular" : name}.
             Nada muda até lá.
           </p>
         )}
         <div className="flex flex-col gap-2 empty:hidden md:flex-row">
+          {request.can_answer && (
+            <AcceptRequest
+              contact={contact}
+              origin={origin}
+              brokerId={broker}
+              pending={Boolean(pending)}
+              accepting={pending === "accept"}
+              readAgain={writes.readAgain}
+              onOpen={() => onFailure(undefined)}
+              onAccept={(version, losesRecord) =>
+                void end("accept", () => writes.accept(request.id, version), losesRecord)
+              }
+              onChanged={() => onFailure(changedWhileReading)}
+              headingRef={headingRef}
+            />
+          )}
           {request.can_answer && (
             <ConfirmDialog
               trigger={trigger("refuse", "Recusar", "Recusando…")}
@@ -174,7 +233,7 @@ function RequestNotice({
               description="Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois."
               confirmLabel="Recusar pedido"
               destructive={false}
-              onConfirm={() => void end("refuse")}
+              onConfirm={() => void end("refuse", () => writes.refuse(request.id))}
               headingRef={headingRef}
             />
           )}
@@ -186,7 +245,7 @@ function RequestNotice({
               confirmLabel="Cancelar pedido"
               cancelLabel="Voltar"
               destructive={false}
-              onConfirm={() => void end("cancel")}
+              onConfirm={() => void end("cancel", () => writes.cancel(request.id))}
               headingRef={headingRef}
             />
           )}
@@ -262,64 +321,5 @@ function AskForm({ contact, origin, onSaved }: { contact: Contact; origin: Origi
         </form>
       )}
     </div>
-  );
-}
-
-// Whoever brought the customer stops seeing it on giving it to the agency, unless in charge of it.
-export const losesOnGiving = (origin: Origin, broker: Member) =>
-  origin.ownership === "broker" && broker.id !== origin.assignee_id && !seesEverything(broker);
-
-export function RequestConsequences({ origin, broker }: { origin: Origin; broker: Member }) {
-  const { name, is_current_user: isReader } = broker;
-  const items: React.ReactNode[] = [];
-  if (origin.ownership === "agency") {
-    if (isReader) {
-      items.push(
-        "Você passa a ser quem trouxe este cliente. Se sair da imobiliária, ele vai com você, pela regra que você aceitou.",
-      );
-    } else {
-      items.push(
-        `${name} passa a ser quem trouxe este cliente. Se sair da imobiliária, o cliente vai junto, pela regra da imobiliária.`,
-        `Só ${name} vai poder remover o cliente e os negócios dele.`,
-      );
-    }
-  } else {
-    if (losesOnGiving(origin, broker)) {
-      const inCharge = origin.assignee_id ? "Outra pessoa é a responsável por ele." : "Ninguém é responsável por ele.";
-      items.push(
-        isReader ? (
-          <>
-            <strong className="font-semibold">Você deixa de ver este cliente na hora.</strong> {inCharge} Você continua
-            vendo os negócios de que cuida, mas perde os follow-ups sem negócio.
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold">{name} deixa de ver este cliente na hora,</strong> porque não é responsável
-            por ele. Continua vendo os negócios de que cuida, mas perde os follow-ups sem negócio.
-          </>
-        ),
-      );
-    } else if (broker.id === origin.assignee_id) {
-      items.push(
-        isReader
-          ? "Você continua como responsável e continua vendo o cadastro."
-          : `${name} continua como responsável.`,
-      );
-    }
-    items.push(
-      isReader
-        ? "Os valores que você podia recuperar com “Voltar ao meu valor” são apagados."
-        : `${name} não pode mais voltar aos valores que tinha preenchido.`,
-      isReader
-        ? "Se você sair da imobiliária, o cliente fica nela."
-        : `Se ${name} sair da imobiliária, o cliente fica nela.`,
-    );
-  }
-  return (
-    <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
-      {items.map((item, index) => (
-        <li key={index}>{item}</li>
-      ))}
-    </ul>
   );
 }

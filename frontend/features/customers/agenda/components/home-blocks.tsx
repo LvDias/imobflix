@@ -10,9 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
+import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
+import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
   homeItems,
@@ -29,6 +32,39 @@ function BlockLink({ href, children }: { href: string; children: string }) {
     <Button asChild variant="outline" className="h-11 md:h-9">
       <Link href={href}>{children}</Link>
     </Button>
+  );
+}
+
+// Only when there is something to answer: loading or failing must not push the day's work around.
+export function RequestsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useRequestsToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Pedidos para responder"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/pedidos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((request) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <Link
+              href={`/clientes/${request.contact_id}#atendimento`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"
+            >
+              {request.contact_name}
+            </Link>
+            <p><RequestChange request={request} /></p>
+            <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
   );
 }
 

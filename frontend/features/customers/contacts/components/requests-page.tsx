@@ -25,6 +25,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
+import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -196,11 +197,6 @@ function Customer({ row }: RowProps) {
   );
 }
 
-function Change({ row }: RowProps) {
-  if (row.to === "broker") return <>Da imobiliária para <MemberName id={row.broker_id} /></>;
-  return <>De <MemberName id={row.broker_id} /> para a imobiliária</>;
-}
-
 function Asked({ row }: RowProps) {
   return <><MemberName id={row.requested_by_id} /> pediu em {day(row.created_at)}</>;
 }
@@ -251,7 +247,7 @@ function RequestList({ rows }: { rows: OwnershipRequest[] }) {
         <li key={row.id}>
           <Card className="gap-3 p-4">
             <Customer row={row} />
-            <p className="text-sm wrap-anywhere"><Change row={row} /></p>
+            <p className="text-sm wrap-anywhere"><RequestChange request={row} /></p>
             <p className="text-sm wrap-anywhere"><Asked row={row} /></p>
             <Reason row={row} />
             <div className="text-sm wrap-anywhere"><Situation row={row} /></div>
@@ -281,12 +277,12 @@ function RequestTable({ rows }: { rows: OwnershipRequest[] }) {
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow key={row.id} className="*:align-top">
               <TableCell className="min-w-48 space-y-1 whitespace-normal">
                 <Customer row={row} />
                 <Reason row={row} />
               </TableCell>
-              <TableCell className="min-w-32 whitespace-normal wrap-anywhere"><Change row={row} /></TableCell>
+              <TableCell className="min-w-32 whitespace-normal wrap-anywhere"><RequestChange request={row} /></TableCell>
               <TableCell className="min-w-32 whitespace-normal wrap-anywhere"><Asked row={row} /></TableCell>
               <TableCell className="min-w-32 whitespace-normal wrap-anywhere"><Situation row={row} /></TableCell>
               <TableCell><AnswerLink row={row} /></TableCell>

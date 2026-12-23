@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { useCurrentUser } from "@/lib/session";
 import { answer } from "./answer";
-import { useOwnershipWrites } from "./use-ownership";
+import { useIsInAgency, useOwnershipWrites } from "./use-ownership";
 
 type Schemas = components["schemas"];
 
 export type OwnershipRequest = Schemas["OwnershipRequestDto"];
 export type RequestStatus = Schemas["RequestStatusDto"];
 type Contact = Schemas["ContactDto"];
+type Refusal = ConstructorParameters<typeof ApiError>[1];
 
 export const requestsPerPage = 20;
 
@@ -27,28 +29,43 @@ export function useOwnershipRequests(status: RequestStatus | undefined, page: nu
   });
 }
 
-const refusePath = "/api/ownership-requests/{id}/refuse";
-const cancelPath = "/api/ownership-requests/{id}/cancel";
+// The open requests that wait for the answer of the reader.
+export function useRequestsToAnswer() {
+  const { data: user } = useCurrentUser();
+  const inAgency = useIsInAgency();
+  return useQuery({
+    queryKey: ["customers", "ownership-requests", "to-answer"],
+    enabled: inAgency && Boolean(user?.workspace?.permissions.includes("customer:read")),
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/ownership-requests", {
+        params: { query: { answerable: true, per_page: 5 } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+  });
+}
+
+export type RequestAction = "accept" | "refuse" | "cancel";
 
 export function useRequestWrites(contactId: string) {
   const queryClient = useQueryClient();
   const { readAgain } = useOwnershipWrites();
 
-  async function end(path: typeof refusePath | typeof cancelPath, id: string) {
-    const { error, response } = await api.POST(path, { params: { path: { id } } });
+  const queryKey = ["customers", "contact", contactId];
+
+  async function done(request: Promise<{ error?: Refusal; response: Response }>) {
+    const { error, response } = await request;
     if (!response.ok) throw new ApiError(response, error);
-    const queryKey = ["customers", "contact", contactId];
-    await queryClient.cancelQueries({ queryKey });
-    queryClient.setQueryData<Contact>(
-      queryKey,
-      (contact) =>
-        contact?.origin ? { ...contact, origin: { ...contact.origin, open_request: null } } : contact,
-    );
-    void readAgain(contactId);
   }
 
   return {
-    readAgain: () => readAgain(contactId),
+    // The version it is in after the reading.
+    async readAgain() {
+      await readAgain(contactId);
+      return queryClient.getQueryData<Contact>(queryKey)?.version;
+    },
     async ask(reason: string) {
       await answer(
         api.POST("/api/contacts/{id}/ownership-requests", {
@@ -58,7 +75,9 @@ export function useRequestWrites(contactId: string) {
       );
       await readAgain(contactId);
     },
-    refuse: (id: string) => end(refusePath, id),
-    cancel: (id: string) => end(cancelPath, id),
+    accept: (id: string, version: number) =>
+      done(api.POST("/api/ownership-requests/{id}/accept", { params: { path: { id } }, body: { version } })),
+    refuse: (id: string) => done(api.POST("/api/ownership-requests/{id}/refuse", { params: { path: { id } } })),
+    cancel: (id: string) => done(api.POST("/api/ownership-requests/{id}/cancel", { params: { path: { id } } })),
   };
 }

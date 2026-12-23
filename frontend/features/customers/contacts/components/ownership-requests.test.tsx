@@ -14,6 +14,8 @@ import { ContactsPage } from "./contacts-page";
 import { RequestsPage } from "./requests-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
 
+const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/clientes" }));
 
 type Schemas = components["schemas"];
@@ -24,17 +26,29 @@ const broker = ["customer:read", "customer:write", "customer:document"];
 const manager = [...broker, "customer:manage"];
 const ofCaio: Origin = { ownership: "broker", owner_id: "caio", assignee_id: "caio", changed_by_others: [] };
 const ofAgency: Origin = { ownership: "agency", owner_id: null, assignee_id: "caio", changed_by_others: [] };
-const open = { id: "pedido", to: "agency", can_answer: false, can_cancel: false } as const;
+const open = {
+  id: "pedido",
+  to: "agency",
+  can_answer: false,
+  can_cancel: false,
+  requested_by_id: "ana",
+  reason: null,
+  created_at: "2026-12-23T15:00:00Z",
+} as const;
 let origin: Origin;
+let version: number;
 let sent: unknown[];
 
-const team = (reader: string) =>
+let reader: string;
+const team = (current: string) => {
+  reader = current;
   serveMembers([
     { ...member("ana", "Ana Exemplo", reader === "ana"), role: "owner" },
     member("caio", "Caio Teste", reader === "caio"),
     member("davi", "Davi Teste", reader === "davi"),
     { ...member("eva", "Eva Teste", reader === "eva"), role: "admin" },
   ]);
+};
 const openRecord = (permissions = manager) =>
   renderSignedIn(
     <>
@@ -57,6 +71,7 @@ const askSheet = async () => {
 };
 
 afterEach(() => {
+  replaceDocument.mockClear();
   toast.dismiss();
 });
 
@@ -64,17 +79,18 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
   origin = ofCaio;
+  version = 3;
   sent = [];
-  serveRecord(() => ({ ...bia, origin }));
+  serveRecord(() => ({ ...bia, version, origin }));
   team("ana");
   server.use(
     http.post("*/api/contacts/:id/ownership-requests", async ({ request }) => {
       sent.push(await request.json());
-      origin = { ...origin, open_request: { ...open, can_cancel: true } };
+      origin = { ...origin, open_request: { ...open, can_cancel: true, requested_by_id: reader } };
       return HttpResponse.json({ data: { id: "pedido" } }, { status: 201 });
     }),
-    http.post("*/api/ownership-requests/:id/:action", ({ params }) => {
-      sent.push(params.action);
+    http.post("*/api/ownership-requests/:id/:action", async ({ params, request }) => {
+      sent.push(params.action === "accept" ? await request.json() : params.action);
       origin = { ...origin, open_request: null };
       return new HttpResponse(null, { status: 204 });
     }),
@@ -244,6 +260,135 @@ describe("the open request", () => {
   });
 });
 
+describe("accepting", () => {
+  const toAnswer = { ...open, can_answer: true, reason: "Linha 1\nLinha 2" };
+  const dialog = async (sure = true) => {
+    await press("Aceitar");
+    const box = within(await screen.findByRole("alertdialog"));
+    if (sure) await waitFor(() => expect(box.getByRole("button", { name: "Aceitar pedido" })).toHaveAttribute("aria-disabled", "false"));
+    return box;
+  };
+
+  it("shows who asked, when and why, and sends the version that was shown", async () => {
+    origin = { ...ofAgency, open_request: { ...toAnswer, to: "broker", requested_by_id: "caio" } };
+    openRecord();
+    const place = await attendance();
+    expect(await place.findByText(/pediu em 23\/12\/2026/)).toHaveTextContent("Caio Teste pediu em 23/12/2026.");
+    expect(place.getByText(/^Motivo:/).textContent).toBe("Motivo: Linha 1\nLinha 2");
+    const box = await dialog();
+    expect(box.getByRole("heading")).toHaveTextContent("Passar o cliente para Caio Teste?");
+    expect(box.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(box.getByText("Só Caio Teste vai poder remover o cliente e os negócios dele.")).toBeInTheDocument();
+    await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
+    expect(await screen.findByText("Pedido aceito.")).toBeInTheDocument();
+    expect(sent).toEqual([{ version: 3 }]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Atendimento" })).toHaveFocus());
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["someone else is in charge", "davi", true],
+    ["nobody is in charge", null, true],
+    ["in charge", "caio", false],
+  ])("the broker who gives it with %s leaves the record: %s %s", async (_, assignee_id, leaves) => {
+    team("caio");
+    origin = { ...ofCaio, assignee_id, open_request: toAnswer };
+    openRecord(broker);
+    const box = await dialog();
+    expect(Boolean(box.queryByText("Você deixa de ver este cliente na hora."))).toBe(leaves);
+    await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
+    if (leaves) {
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+          warning: "Pedido aceito. O cliente agora é da imobiliária, e você não vê mais o cadastro.",
+        }),
+      );
+    } else expect(await screen.findByText("Pedido aceito.")).toBeInTheDocument();
+    expect(replaceDocument).toHaveBeenCalledTimes(leaves ? 1 : 0);
+  });
+
+  it("reads the record on opening, so that the text is about who is in charge now", async () => {
+    team("caio");
+    origin = { ...ofCaio, open_request: toAnswer };
+    openRecord(broker);
+    await screen.findByRole("button", { name: "Aceitar" });
+    origin = { ...origin, assignee_id: "davi" };
+    version = 4;
+    const box = await dialog();
+    expect(box.getByText("Você deixa de ver este cliente na hora.")).toBeInTheDocument();
+    await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
+    await waitFor(() => expect(sent).toEqual([{ version: 4 }]));
+  });
+
+  it("does not accept while the record is being read", async () => {
+    origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
+    openRecord();
+    await screen.findByRole("button", { name: "Aceitar" });
+    const held = heldRequest();
+    server.use(
+      http.get("*/api/contacts/:id", async () => {
+        await held.held;
+        return HttpResponse.json({ data: { ...bia, version, origin } });
+      }),
+    );
+    const box = await dialog(false);
+    await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
+    expect(sent).toEqual([]);
+    expect(box.queryByRole("listitem")).not.toBeInTheDocument();
+    held.release();
+    expect((await box.findAllByRole("listitem")).length).toBeGreaterThan(1);
+  });
+
+  it("closes and says so when the customer changes with the question open", async () => {
+    team("caio");
+    origin = { ...ofCaio, open_request: toAnswer };
+    openRecord(broker);
+    await dialog();
+    origin = { ...origin, assignee_id: "davi" };
+    version = 4;
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("O cliente mudou. Leia de novo antes de aceitar.");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    expect(sent).toEqual([]);
+    const box = await dialog();
+    expect(box.getByText("Você deixa de ver este cliente na hora.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the request after a conflict, and leads to the repeated customer after a refusal", async () => {
+    origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
+    const answers = [
+      () => refuse(409, "Outra versão", null, "conflict"),
+      () => {
+        origin = { ...origin, repeated: [{ id: "outro", name: "Beatriz Inventada", owner_id: null, assignee_id: "caio" }] };
+        return refuse(409, "A imobiliária já tem um cadastro com este documento.", null, "refused");
+      },
+    ];
+    server.use(http.post("*/api/ownership-requests/:id/accept", () => answers.shift()?.()));
+    openRecord();
+    const accept = async () => userEvent.click((await dialog()).getByRole("button", { name: "Aceitar pedido" }));
+    await accept();
+    expect(await screen.findByText("O cliente mudou. Confira e tente de novo.")).toBeInTheDocument();
+    await accept();
+    expect(await screen.findByText(/^A imobiliária já tem um cadastro/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar" })).toBeInTheDocument();
+    await press("Ver cadastro repetido");
+    expect(screen.getByRole("heading", { name: "Cadastro repetido" })).toHaveFocus();
+  });
+
+  it("cannot accept without knowing who loses access", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
+    openRecord();
+    const box = await dialog(false);
+    expect(await box.findByText("Não foi possível carregar os nomes.")).toBeInTheDocument();
+    await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("list of requests", () => {
   const row = (id: string, over: Partial<Row> = {}): Row => ({
     id,
@@ -331,12 +476,12 @@ describe("list of requests", () => {
     const first = customers("individual");
     await screen.findByText("Nenhum cliente ainda");
     expect(screen.queryByRole("link", { name: /^Pedidos/ })).not.toBeInTheDocument();
-    first.unmount();
-    customers("agency");
-    expect(await screen.findByRole("link", { name: "Pedidos sobre quem trouxe" })).toHaveAttribute(
-      "href",
-      "/clientes/pedidos",
-    );
     expect(read).not.toHaveBeenCalled();
+    first.unmount();
+    read.mockImplementation(() => list([row("1", { can_answer: true })], 7));
+    customers("agency");
+    const link = await screen.findByRole("link", { name: "Pedidos sobre quem trouxe, 7 para responder" });
+    expect(link).toHaveTextContent("Pedidos (7)");
+    expect(link).toHaveAttribute("href", "/clientes/pedidos");
   });
 });

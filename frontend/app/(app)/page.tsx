@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   BirthdaysBlock,
   FirstCustomer,
+  RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
@@ -18,5 +19,5 @@ const entries: HomeEntry[] = [
 ];
 
 export default function Page() {
-  return <HomePage entries={entries} start={<FirstCustomer />} />;
+  return <HomePage entries={entries} start={<><RequestsBlock /><FirstCustomer /></>} />;
 }

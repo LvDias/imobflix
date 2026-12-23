@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 
 ## List (`/clientes`)
 
-- Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`). In an agency, also "Revisar quem trouxe", and the record gains "Atendimento", "Cadastro repetido" and "Voltar ao meu valor": `phase-4-customer-ownership.md`.
+- Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`). In an agency, also "Revisar quem trouxe", and the record gains "Atendimento", "Cadastro repetido" and "Voltar ao meu valor": `phase-4-customer-ownership.md`; and "Pedidos" and "Pedir mudança": `phase-4-ownership-requests.md`.
 - Search `busca`: label "Buscar por nome, WhatsApp ou e-mail"; with `customer:document`, "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ". **A complete CPF or CNPJ never goes to the URL:** it is searched and stays only in the field, so it does not remain in the browser history or in server logs.
 - Filters: "Perfil" (`perfil`), "Etiqueta" (`etiqueta`), "Origem" (`origem`), with the same pattern as the board.
 

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
-import { BirthdaysBlock, FirstCustomer, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { BirthdaysBlock, FirstCustomer, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -53,6 +53,42 @@ describe("Início", () => {
       "/agenda?ver=aniversarios",
     );
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
+  });
+
+  it("shows the requests to answer only in an agency, and only when there are some", async () => {
+    const asked: string[] = [];
+    let total = 0;
+    server.use(
+      http.get("*/api/ownership-requests", ({ request }) => {
+        asked.push(new URL(request.url).search);
+        const row = {
+          id: "pedido",
+          contact_id: "bia",
+          contact_name: "Bia Inventada",
+          to: "agency",
+          broker_id: ana,
+          created_at: "2026-12-23T15:00:00Z",
+        };
+        return HttpResponse.json({ data: total ? [row] : [], meta: { page: 1, per_page: 5, total } });
+      }),
+    );
+    const home = (kind: "agency" | "individual") =>
+      renderSignedIn(<HomePage entries={entries} start={<RequestsBlock />} />, [permission], kind);
+    const individual = home("individual");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(asked).toEqual([]);
+    individual.unmount();
+    const none = home("agency");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    await waitFor(() => expect(asked).toEqual(["?answerable=true&per_page=5"]));
+    expect(screen.queryByRole("region", { name: /Pedidos/ })).not.toBeInTheDocument();
+    none.unmount();
+    total = 1;
+    home("agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para responder (1)" }));
+    expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia#atendimento");
+    expect(await block.findByText(/^De/)).toHaveTextContent("De Ana Exemplo (você) para a imobiliária");
+    expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/pedidos");
   });
 
   it("names the customer in the link of a deal without a property", async () => {
