@@ -26,3 +26,5 @@ pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateEr
 mod source_rules;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod year_tests;

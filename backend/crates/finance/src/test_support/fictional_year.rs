@@ -124,22 +124,22 @@ impl FictionalYear {
     }
 }
 
-struct Row {
-    id: &'static str,
-    book: BookKind,
-    date: Date,
-    description: &'static str,
-    group: EntryGroup,
-    category: &'static str,
-    subcategory: &'static str,
-    payment_method: PaymentMethod,
-    card: &'static str,
-    amount_cents: i64,
-    status: EntryStatus,
-    link: &'static str,
+pub struct Row {
+    pub id: &'static str,
+    pub book: BookKind,
+    pub date: Date,
+    pub description: &'static str,
+    pub group: EntryGroup,
+    pub category: &'static str,
+    pub subcategory: &'static str,
+    pub payment_method: PaymentMethod,
+    pub card: &'static str,
+    pub amount_cents: i64,
+    pub status: EntryStatus,
+    pub link: &'static str,
 }
 
-fn rows() -> Vec<Row> {
+pub fn rows() -> Vec<Row> {
     let mut lines = ENTRIES.lines();
     assert_eq!(lines.next(), Some(HEADER));
     lines
@@ -181,11 +181,11 @@ fn rows() -> Vec<Row> {
 }
 
 impl Row {
-    fn is_paid_on_card(&self) -> bool {
+    pub fn is_paid_on_card(&self) -> bool {
         !self.card.is_empty() && self.status == EntryStatus::Settled
     }
 
-    fn is_transferred(&self) -> bool {
+    pub fn is_transferred(&self) -> bool {
         self.link.starts_with("transfer-") || self.link.starts_with("owner-paid-")
     }
 
