@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { useLateSubmit } from "./late-submit";
 
 const accounts = [
   { id: "conta-a", name: "Conta A" },
@@ -188,6 +189,45 @@ it("stops at once when another tab switches", async () => {
   await notice();
   expect(screen.getByLabelText("Anotação")).toHaveValue("Ligar amanhã");
   expect(asked).toHaveLength(before);
+});
+
+it("does not send, after the page stopped, a save that was waiting for a list", async () => {
+  const send = vi.fn();
+  let arrive = () => {};
+  const list = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  function Waiting() {
+    const ref = useRef<HTMLFormElement>(null);
+    const [arriving, setArriving] = useState(true);
+    const { waiting, wait, giveUpProps } = useLateSubmit(ref, arriving);
+    useEffect(() => void list.then(() => setArriving(false)), []);
+    return (
+      <form
+        ref={ref}
+        {...giveUpProps}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (arriving) wait();
+          else send();
+        }}
+      >
+        <input aria-label="O que fazer?" defaultValue="Marcar visita" />
+        <button type="submit">{waiting ? "Salvando…" : "Criar"}</button>
+      </form>
+    );
+  }
+  await openPage(<Waiting />);
+  await userEvent.click(screen.getByRole("button", { name: "Criar" }));
+  expect(await screen.findByRole("button", { name: "Salvando…" })).toBeEnabled();
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+  arrive();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("O que fazer?")).toHaveValue("Marcar visita");
+  expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
 });
 
 it("drops a stopped page when a customer is erased in another tab", async () => {
