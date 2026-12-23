@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
+import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -23,7 +24,7 @@ import { useContactTimeline } from "../api/use-record";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { FilesBlock } from "./files-block";
-import { DealsBlock, FollowUpsBlock, newDealPath, TimelineBlock } from "./record-lists";
+import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 
 export function ContactPage({ id }: { id: string }) {
   const query = useContact(id);
@@ -95,6 +96,10 @@ function Record({ contact }: { contact: Contact }) {
   const canSeeDocuments = useCanSeeDocuments();
   const contactId = contact.id;
 
+  useEffect(() => {
+    document.getElementById(window.location.hash.slice(1))?.focus();
+  }, []);
+
   const data = [
     { id: "contato", title: "Contato", Section: ContactSection },
     { id: "documentos", title: "Documentos pessoais", Section: DocumentsSection },
@@ -120,7 +125,7 @@ function Record({ contact }: { contact: Contact }) {
           ))}
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
-          <FollowUpsBlock {...followUps} contactId={contactId} />
+          <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
           <DealsBlock {...deals} contactId={contactId} />
           {canSeeDocuments && <FilesBlock {...files} contactId={contactId} />}
         </div>

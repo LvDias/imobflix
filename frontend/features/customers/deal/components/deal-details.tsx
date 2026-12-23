@@ -1,0 +1,86 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { CircleAlert, Hourglass } from "lucide-react";
+import { useRef } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
+import { Badge } from "@/components/ui/badge";
+import { useLabels } from "@/features/customers/shared/api/use-labels";
+import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { LabelBadges } from "@/features/customers/shared/components/label-badge";
+import { LabelPicker } from "@/features/customers/shared/components/label-picker";
+import { useDealWrites, type Deal } from "../api/use-deal";
+import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
+import { EditButton } from "./edit-button";
+import { useSheet } from "./use-sheet";
+
+const labelsSchema = z.object({ labels: z.array(z.string()) });
+
+export function DealDetails({ deal, stage }: { deal: Deal; stage: Stage | undefined }) {
+  const { is_late, labels, stopped_days } = deal;
+  const editRef = useRef<HTMLButtonElement>(null);
+  const edit = useSheet(editRef);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        {stage && (
+          <Badge variant="outline" className="max-w-full shrink">
+            <span className="sr-only">Etapa: </span>
+            <span className="truncate">{stage.name}</span>
+          </Badge>
+        )}
+        {is_late && (
+          <span className="inline-flex items-center gap-1 font-semibold text-destructive">
+            <CircleAlert className="size-4" aria-hidden />
+            Atrasado
+          </span>
+        )}
+        {typeof stopped_days === "number" && (
+          <span className="inline-flex items-center gap-1 font-semibold text-warning">
+            <Hourglass className="size-4" aria-hidden />
+            Parado há {stopped_days} {stopped_days === 1 ? "dia" : "dias"}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <LabelBadges labels={labels} />
+        <EditButton
+          ref={editRef}
+          label="Editar etiquetas"
+          of="do negócio"
+          onClick={(event) => edit.show(event.currentTarget)}
+        />
+      </div>
+      <DealSheet title="Editar etiquetas" deal={deal} control={edit}>
+        {(props) => <LabelsForm {...props} />}
+      </DealSheet>
+    </div>
+  );
+}
+
+function LabelsForm(props: DealFormProps) {
+  const { deal } = props;
+  const { changeLabels } = useDealWrites(deal.id);
+  const query = useLabels();
+  const saved = deal.labels.map(({ id }) => id);
+  const form = useForm({ resolver: zodResolver(labelsSchema), defaultValues: { labels: saved } });
+  return (
+    <DealForm
+      {...props}
+      form={form}
+      save={async ({ labels }) => {
+        const existing = new Set(query.data?.map(({ id }) => id));
+        const add = labels.filter((id) => !saved.includes(id) && existing.has(id));
+        const remove = saved.filter((id) => !labels.includes(id));
+        if (add.length + remove.length > 0) await changeLabels({ add, remove });
+      }}
+    >
+      <Controller
+        control={form.control}
+        name="labels"
+        render={({ field: { value, onChange } }) => <LabelPicker query={query} value={value} onChange={onChange} />}
+      />
+    </DealForm>
+  );
+}

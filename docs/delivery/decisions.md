@@ -99,6 +99,20 @@ Taken by the developer of the task; all reversible.
 - **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
 - **"Comece pelo primeiro cliente" appears while there is no customer at all.**
 
+## 2026-12-22 — Phase 2, open card (W3)
+
+All reversible. frontend-dev.
+
+- **"← Negócios" goes back in the browser history** when the page before was the board or the list, so filters and scroll return. Otherwise, and in browsers without the Navigation API, it is a plain link to `/negocios`.
+- **"Fechar negócio" and "Reabrir" appear only when W4 brings its sheet.** Until then a closed deal shows its notice with no button, and "Mover para" lists only the stages a card can simply move to.
+- **"Pode ser repetido" waits for C7**, which adds the mark and the route.
+- **A missing document is "CPF" when the RG is also missing, and "CPF ou CNPJ" otherwise:** the API does not say whether the buyer is a company.
+- **Clearing the fee is allowed in the card.** It is only required to close (criterion 41).
+- **A change to the due date never sends the people in charge**, because the page does not show who left the workspace and would remove them.
+- **A comment is dated at the start of the current minute**, so that a clock a few seconds ahead is not refused as the future.
+- **A new customer stays registered when adding them to the deal fails**, and trying again uses the same record.
+- **The filter of the history is in the address** (`historico`), like the other filters.
+
 ## 2026-12-22 — Phase 2, contacts screens (W1)
 
 Taken by the developer of the task; all reversible.

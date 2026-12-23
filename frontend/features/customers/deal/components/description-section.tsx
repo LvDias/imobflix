@@ -1,0 +1,140 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { FormField } from "@/components/shared/form-field";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useDealWrites, type Deal } from "../api/use-deal";
+import { descriptionSchema } from "../schemas/deal";
+import { EditButton } from "./edit-button";
+
+export function DescriptionSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+  const editRef = useRef<HTMLButtonElement>(null);
+  const [start, setStart] = useState<Deal>();
+  const [reloads, setReloads] = useState(0);
+  const returning = useRef(false);
+  const editing = start !== undefined;
+  const isEmpty = !deal.description;
+  const { reload } = useDealWrites(deal.id);
+
+  useEffect(() => {
+    if (editing) returning.current = true;
+    else if (returning.current && document.activeElement === document.body) editRef.current?.focus();
+  }, [editing, isEmpty]);
+
+  const open = () => setStart(deal);
+
+  return (
+    <RecordSection
+      {...section}
+      action={!editing && deal.description && <EditButton ref={editRef} of={section.title} onClick={open} />}
+    >
+      {start && (
+        <DescriptionForm
+          key={reloads}
+          deal={start}
+          title={section.title}
+          onClose={() => setStart(undefined)}
+          onReload={async () => {
+            const current = await reload();
+            if (current) setStart(current);
+            setReloads((count) => count + 1);
+          }}
+        />
+      )}
+      {!editing && deal.description && (
+        <p className="text-sm whitespace-pre-wrap wrap-anywhere">{deal.description}</p>
+      )}
+      {!editing && !deal.description && (
+        <>
+          <p className="text-sm text-muted-foreground">Sem descrição.</p>
+          <Button ref={editRef} variant="outline" className="h-11 w-fit md:h-9" onClick={open}>
+            Adicionar <span className="sr-only">descrição</span>
+          </Button>
+        </>
+      )}
+    </RecordSection>
+  );
+}
+
+function DescriptionForm({
+  deal,
+  title,
+  onClose,
+  onReload,
+}: {
+  deal: Deal;
+  title: string;
+  onClose: () => void;
+  onReload: () => Promise<unknown>;
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  const [failure, setFailure] = useState<Error>();
+  const { update } = useDealWrites(deal.id);
+  const form = useForm({
+    resolver: zodResolver(descriptionSchema),
+    defaultValues: { description: deal.description ?? "" },
+  });
+  const { errors, isDirty, isSubmitting } = form.formState;
+
+  const submit = form.handleSubmit(async ({ description }) => {
+    setFailure(undefined);
+    try {
+      await update(deal.version, { description: description || null });
+    } catch (error) {
+      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      return;
+    }
+    toast.success("Dados salvos.");
+    onClose();
+  });
+
+  return (
+    <form
+      noValidate
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void submit();
+      }}
+    >
+      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      <FormField label={title} error={errors.description?.message}>
+        {(control) => <Textarea {...control} {...form.register("description")} autoFocus className="min-h-32" />}
+      </FormField>
+      <div className="flex gap-2">
+        <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
+          {isSubmitting ? "Salvando…" : "Salvar"}
+        </Button>
+        <Button
+          ref={cancelRef}
+          type="button"
+          variant="outline"
+          className="h-11 md:h-9"
+          onClick={() => {
+            if (isDirty) setAsking(true);
+            else onClose();
+          }}
+        >
+          Cancelar
+        </Button>
+      </div>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={onClose}
+        fallbackFocus={cancelRef}
+        title="Descartar o que você digitou?"
+        description="O que você digitou será perdido."
+        leaveLabel="Descartar"
+      />
+    </form>
+  );
+}

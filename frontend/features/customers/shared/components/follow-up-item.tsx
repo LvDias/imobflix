@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentMember } from "../api/use-members";
 import { DealLink } from "./deal-link";
 import { dueText, isLate } from "./dates";
-import { focusNext, rowAfter } from "./focus-next";
+import { rowAfter, useRemovalLanding } from "./focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
 
 export function FollowUpItem({
@@ -25,7 +25,7 @@ export function FollowUpItem({
   const reader = useCurrentMember();
   const { open, remove } = useFollowUps();
   const rowRef = useRef<HTMLLIElement>(null);
-  const landingRef = useRef<HTMLElement>(null);
+  const landingRef = useRemovalLanding();
   const { action, assignee, contact, deal, due_on } = followUp;
 
   function start(kind: "edit" | "complete" | "handOver", button: HTMLElement) {
@@ -42,7 +42,6 @@ export function FollowUpItem({
     landingRef.current = rowAfter(row) ?? headingRef.current;
     try {
       await remove(followUp);
-      focusNext(row, landingRef.current);
     } catch (error) {
       if (error instanceof Error) toast.error(failureText(error));
     }

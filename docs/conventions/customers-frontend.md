@@ -26,6 +26,8 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `LabelBadges`, `parseAsOption`, `sourceLabels` | labels of a record; a filter kept in the address in pt-BR; names of the sources |
 | `useLabels`, `searchContacts`, `findMatches` (`shared/api`) | every label of the account; search for `ContactSearch`; `find` for `usePossibleMatches` |
 | `pages`, `joinPages`, `useStageNames` (`shared/api`) | "Carregar mais" queries; name of each stage by id |
+| `FollowUpsBlock`, `FileList`, `useFiles`, `RecordBlock`, `Values` | blocks of a record, for a contact or a deal: `place` is `{ contact_id }` or `{ deal_id }`; `uploadTo` says who the file is of |
+| `ValueAndFee`, `schemas/fee.ts` | the value and the two linked fee fields, with the names of `FeeValues`. `toFeeBody` sends only the one that was typed. In the card the fee is optional; requiring it to close belongs to the schema of W4 |
 
 ## Rules
 
@@ -56,6 +58,17 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **New deal from another page:** `/negocios?novo=1&cliente={contact id}`.
 - **A page at full width** puts `data-full-width` on its root element.
 - **The board refreshes by itself** only while nothing is held, open or being saved. Never write to its cache outside `useBoardCache`: a refresh already on its way would undo the change, so `pause()` comes first.
+
+## Open card (W3)
+
+`features/customers/deal`: `/negocios/{id}`.
+
+- **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
+- **Focus:** `useSheet(headingRef)` returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
+- **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
+- **Closing, losing, reopening (W4):** pass `EndingSheet` to `DealPage`. It gets `{ ending, deal, stage, onClose }`, as on the board, but `deal` is the whole `DealDto`. Await the invalidation of `["customers", "deal"]` before `onClose`, so that focus finds the new buttons. While there is no `EndingSheet`, "Fechar negócio" and "Reabrir" are not rendered and those stages are absent from "Mover para".
+- **"Pode ser repetido" (C7)** goes above `SectionJump`, in `OpenDeal`. Text of a visitor is never a link.
+- **Links to a field of a customer:** `/clientes/{id}#documentos` and `#endereco`; the record focuses the section of the address.
 
 ## To confirm when the routes exist
 

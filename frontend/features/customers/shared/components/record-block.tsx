@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { LoadFailure } from "@/features/customers/shared/components/load-failure";
-import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { LoadFailure } from "./load-failure";
+import { LoadingRows } from "./loading-rows";
 
 export function RecordBlock<Data>({
   query,
