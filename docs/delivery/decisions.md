@@ -24,6 +24,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
 - The other recommendations (3 to 7) and the order of the tasks.
+- **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side.
 
 **Criteria that change,** corrected in the phase files:
 
