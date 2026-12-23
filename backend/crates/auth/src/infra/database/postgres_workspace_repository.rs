@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{insert_member, unless_duplicate};
+use super::{insert_member, lock_person, unless_duplicate};
 use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, Workspace};
 use crate::enterprise::value_objects::{Document, DocumentType};
@@ -53,10 +53,7 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         events: &[OutboxEvent],
     ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
-            .bind(owner.user_id())
-            .execute(&mut *tx)
-            .await?;
+        lock_person(&mut tx, owner.user_id()).await?;
         let is_member: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM auth.members WHERE user_id = $1 AND deleted_at IS NULL)",
         )

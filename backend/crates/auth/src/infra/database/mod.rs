@@ -43,11 +43,20 @@ fn unless_duplicate(result: Result<PgQueryResult, sqlx::Error>) -> Result<bool, 
     }
 }
 
+async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCaseError> {
+    sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 async fn insert_member(
     conn: &mut PgConnection,
     member: &Member,
     session_id: Uuid,
 ) -> Result<bool, UseCaseError> {
+    lock_person(conn, member.user_id()).await?;
     let inserted = unless_duplicate(
         sqlx::query(
             "INSERT INTO auth.members (id, workspace_id, user_id, role, finance_granted, created_at, updated_at) \
