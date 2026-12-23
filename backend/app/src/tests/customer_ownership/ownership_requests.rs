@@ -7,8 +7,20 @@ async fn ask(router: &Router, session: &str, contact: Uuid) -> (u16, Value) {
 }
 
 async fn answer(router: &Router, session: &str, request: Uuid, verb: &str) -> (u16, Value) {
+    let body = if verb == "accept" {
+        let (_, listed) = get_as(router, session, "/api/ownership-requests?per_page=100").await;
+        let rows = listed["data"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["id"] == json!(request));
+        let contact = row.map_or(Uuid::now_v7(), |row| {
+            row["contact_id"].as_str().unwrap().parse().unwrap()
+        });
+        let (_, read) = get_as(router, session, &format!("/api/contacts/{contact}")).await;
+        json!({ "version": read["data"]["version"].as_i64().unwrap_or(0) })
+    } else {
+        Value::Null
+    };
     let uri = format!("/api/ownership-requests/{request}/{verb}");
-    call(router, session, "POST", &uri, Value::Null).await
+    call(router, session, "POST", &uri, body).await
 }
 
 async fn origin(router: &Router, session: &str, contact: Uuid) -> Value {
@@ -80,11 +92,19 @@ async fn a_customer_changes_hands_only_when_the_other_side_accepts(pool: PgPool)
             (&listed["to"], &listed["broker_id"]),
             (&json!("agency"), &json!(member))
         );
-        let open = json!({ "id": request, "to": "agency", "can_answer": can_answer, "can_cancel": can_cancel });
-        assert_eq!(
-            origin(&router, session, contact).await["open_request"],
-            open
-        );
+        let open = &origin(&router, session, contact).await["open_request"];
+        for field in [
+            "id",
+            "to",
+            "requested_by_id",
+            "reason",
+            "created_at",
+            "can_answer",
+            "can_cancel",
+        ] {
+            assert!(!open[field].is_null(), "{field}");
+            assert_eq!(open[field], listed[field], "{field}");
+        }
         assert_eq!(
             (&listed["can_answer"], &listed["can_cancel"]),
             (&json!(can_answer), &json!(can_cancel))
@@ -152,8 +172,8 @@ async fn a_customer_changes_hands_only_when_the_other_side_accepts(pool: PgPool)
 
 #[sqlx::test(migrations = false)]
 async fn a_repeated_document_is_told_only_to_who_sees_both(pool: PgPool) {
-    const REPEATED: &str =
-        "Já existe outro cadastro com este documento do mesmo lado. Una os dois cadastros antes.";
+    const AT_AGENCY: &str = "A imobiliária já tem um cadastro com este documento e o mesmo responsável. Troque o responsável de um dos dois e tente de novo.";
+    const AT_BROKER: &str = "Este corretor já tem um cadastro com este documento. Este cliente não pode passar para ele.";
     let router = router(app_role_pool(&pool).await);
     let (_, [ana, bia, caio]) = agency(&pool).await;
     let [of_ana, of_bia, of_caio] = [
@@ -163,8 +183,8 @@ async fn a_repeated_document_is_told_only_to_who_sees_both(pool: PgPool) {
     ];
     let contact = with_cpf(&router, &of_bia, "me").await;
     let own = with_cpf(&router, &of_bia, "agency").await;
-    assert_eq!(message(&ask(&router, &of_bia, contact).await), REPEATED);
-    assert_eq!(message(&ask(&router, &of_ana, own).await), REPEATED);
+    assert_eq!(message(&ask(&router, &of_bia, contact).await), AT_AGENCY);
+    assert_eq!(message(&ask(&router, &of_ana, own).await), AT_BROKER);
 
     let attends = member_of(&pool, &caio).await;
     hand_over(&router, &of_ana, contact, attends).await;
@@ -181,13 +201,13 @@ async fn a_repeated_document_is_told_only_to_who_sees_both(pool: PgPool) {
     .unwrap();
     assert_eq!(audited, 1);
 
-    assert_eq!(message(&ask(&router, &of_ana, contact).await), REPEATED);
+    assert_eq!(message(&ask(&router, &of_ana, contact).await), AT_AGENCY);
     let (status, asked) = ask(&router, &of_bia, contact).await;
     assert_eq!(status, 201, "{asked}");
     let request = id_of(&asked);
     assert_eq!(
         message(&answer(&router, &of_ana, request, "accept").await),
-        REPEATED
+        AT_AGENCY
     );
     assert_eq!(status_of(&pool, request).await, "open alone");
     assert_eq!(
@@ -318,4 +338,189 @@ async fn the_app_role_never_rewrites_who_asked_nor_deletes_a_request(pool: PgPoo
         let code = refused.as_database_error().unwrap().code().unwrap();
         assert_eq!(code, "42501", "{sql}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_agency_asks_for_a_customer_and_who_attends_one_asks_for_it(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let of_broker = register(&router, &of_bia, "Da Bia", Some("me")).await;
+    let request = id_of(&ask(&router, &of_ana, of_broker).await.1);
+    assert_eq!(answer(&router, &of_bia, request, "accept").await.0, 204);
+    let now = origin(&router, &of_bia, of_broker).await;
+    assert_eq!(now["ownership"], "agency");
+    let request = id_of(&ask(&router, &of_bia, of_broker).await.1);
+    assert_eq!(answer(&router, &of_ana, request, "accept").await.0, 204);
+    let now = origin(&router, &of_bia, of_broker).await;
+    assert_eq!(now["owner_id"], json!(member_of(&pool, &bia).await));
+
+    let of_owner = register(&router, &of_ana, "Da Ana", Some("me")).await;
+    let alone = ask(&router, &of_ana, of_owner).await;
+    assert_eq!(
+        message(&alone),
+        "Precisa de outro administrador para responder."
+    );
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(caio.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let request = id_of(&ask(&router, &of_ana, of_owner).await.1);
+    assert_eq!(answer(&router, &of_ana, request, "accept").await.0, 403);
+    assert_eq!(answer(&router, &of_bia, request, "accept").await.0, 404);
+    assert_eq!(answer(&router, &of_caio, request, "accept").await.0, 204);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_repeated_document_that_arrives_during_the_acceptance_changes_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    for (ownership, document, asks, answers) in [
+        ("me", "52998224725", &of_bia, &of_ana),
+        ("agency", "11144477735", &of_ana, &of_bia),
+    ] {
+        let body = json!({
+            "name": "Com CPF", "whatsapp": "62987654321", "ownership": ownership,
+            "document": { "type": "cpf", "value": document },
+        });
+        let contact = create(&router, &of_bia, "/api/contacts", body).await;
+        let request = id_of(&ask(&router, asks, contact).await.1);
+        let before = origin(&router, &of_bia, contact).await;
+
+        let mut other = pool.begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, document_type, \
+             document, profiles, first_contact_on, legal_basis, ownership, owner_member_id, \
+             assignee_member_id, created_at, updated_at) \
+             SELECT $2, workspace_id, 1, contact_type, 'Outro', whatsapp, document_type, document, profiles, \
+             first_contact_on, legal_basis, CASE ownership WHEN 'broker' THEN 'agency' ELSE 'broker' END, \
+             CASE ownership WHEN 'agency' THEN assignee_member_id END, assignee_member_id, now(), now() \
+             FROM customers.contacts WHERE id = $1",
+        )
+        .bind(contact)
+        .bind(Uuid::now_v7())
+        .execute(&mut *other)
+        .await
+        .unwrap();
+        let finish = async {
+            wait_for_a_lock(&pool).await;
+            other.commit().await.unwrap();
+        };
+        let (answered, ()) = tokio::join!(answer(&router, answers, request, "accept"), finish);
+        assert_eq!(
+            (answered.0, &answered.1["error"]["code"]),
+            (409, &json!("conflict"))
+        );
+        assert_eq!(status_of(&pool, request).await, "open alone");
+        assert_eq!(origin(&router, &of_bia, contact).await, before);
+        let again = answer(&router, answers, request, "accept").await;
+        assert!(
+            message(&again).contains("já tem um cadastro com este documento"),
+            "{}",
+            again.1
+        );
+        if ownership == "me" {
+            hand_over(&router, &of_ana, contact, member_of(&pool, &caio).await).await;
+            assert_eq!(answer(&router, answers, request, "accept").await.0, 204);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_goes_page_by_page_and_counts_only_what_the_person_sees(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let mut newest_first = Vec::new();
+    for session in [&of_bia, &of_caio, &of_bia, &of_bia, &of_caio] {
+        let contact = register(&router, session, "Cliente", Some("me")).await;
+        newest_first.insert(0, id_of(&ask(&router, session, contact).await.1));
+    }
+    assert_eq!(
+        answer(&router, &of_bia, newest_first[1], "cancel").await.0,
+        204
+    );
+    let list = async |session: &str, query: &str| {
+        let (status, page) = get_as(
+            &router,
+            session,
+            &format!("/api/ownership-requests?{query}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let rows = page["data"].as_array().unwrap().iter();
+        let ids: Vec<Uuid> = rows
+            .map(|row| row["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+        (ids, page["meta"]["total"].as_u64().unwrap())
+    };
+    let mut read = Vec::new();
+    for (page, size) in [(1, 2), (2, 2), (3, 1)] {
+        let (ids, total) = list(&of_ana, &format!("per_page=2&page={page}")).await;
+        assert_eq!((ids.len(), total), (size, 5));
+        read.extend(ids);
+    }
+    assert_eq!(read, newest_first);
+    let of_bia_only = [newest_first[1], newest_first[2], newest_first[4]];
+    assert_eq!(list(&of_bia, "").await, (of_bia_only.to_vec(), 3));
+    assert_eq!(
+        list(&of_bia, "status=open&per_page=1").await,
+        (vec![newest_first[2]], 2)
+    );
+    assert_eq!(
+        list(&of_ana, "status=cancelled").await,
+        (vec![newest_first[1]], 1)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn accepting_and_merging_at_the_same_moment_never_both_count(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let kept = register(&router, &of_bia, "Fica", Some("me")).await;
+    let asked = register(&router, &of_bia, "Pedido", Some("me")).await;
+    let request = id_of(&ask(&router, &of_bia, asked).await.1);
+    let body = json!({ "version": 1, "other_id": asked, "other_version": 1 });
+    let uri = format!("/api/contacts/{kept}/merge");
+    let (accepted, merged) = tokio::join!(
+        answer(&router, &of_ana, request, "accept"),
+        call(&router, &of_bia, "POST", &uri, body),
+    );
+    assert_eq!((accepted.0, merged.0), (204, 409), "{}", merged.1);
+    assert_eq!(origin(&router, &of_bia, asked).await["ownership"], "agency");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_that_changed_since_it_was_shown_is_not_accepted(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente", Some("me")).await;
+    let request = id_of(&ask(&router, &of_ana, contact).await.1);
+    hand_over(&router, &of_ana, contact, member_of(&pool, &caio).await).await;
+    let uri = format!("/api/ownership-requests/{request}/accept");
+    for (body, status) in [(json!({ "version": 1 }), 409), (json!({}), 422)] {
+        let refused = call(&router, &of_bia, "POST", &uri, body).await;
+        assert_eq!(refused.0, status, "{}", refused.1);
+    }
+    assert_eq!(status_of(&pool, request).await, "open alone");
+    assert_eq!(
+        origin(&router, &of_bia, contact).await["ownership"],
+        "broker"
+    );
+    assert_eq!(answer(&router, &of_bia, request, "accept").await.0, 204);
+    let (status, _) = get_as(&router, &of_bia, &format!("/api/contacts/{contact}")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

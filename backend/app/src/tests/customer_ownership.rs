@@ -53,6 +53,23 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
     (workspace_id, people)
 }
 
+async fn wait_for_a_lock(pool: &PgPool) {
+    for _ in 0..1_000 {
+        let is_blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if is_blocked {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("nothing waited for a lock");
+}
+
 async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
@@ -204,7 +221,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "POST",
             "/api/ownership-requests/{id}/accept",
             at("/api/ownership-requests/{id}/accept", request),
-            none.clone(),
+            versioned(json!({})),
         ),
         (
             "POST",
@@ -1722,19 +1739,7 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
         .unwrap();
     edit["action"] = json!("Ligar tarde");
     let commit = async {
-        for _ in 0..1_000 {
-            let is_blocked: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-                 WHERE datname = current_database() AND wait_event_type = 'Lock')",
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if is_blocked {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        wait_for_a_lock(&pool).await;
         hand_over.commit().await.unwrap();
     };
     let ((status, answer), ()) =
@@ -2213,6 +2218,19 @@ async fn a_merge_never_makes_the_deal_follow_a_customer_of_another_owner(pool: P
 
     assert!(!hidden.contains("negócio"), "{hidden}");
     assert!(seen.contains("outra origem"), "{seen}");
+    let mut busy = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(of_house)
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let merge = json!({ "version": 1, "other_id": gone, "other_version": 1 });
+    let (status, answer) = call(&router, &of_bia, "POST", &merge_uri, merge).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    busy.rollback().await.unwrap();
     let (_, read) = get_as(&router, &of_ana, &uri).await;
     assert_eq!(read["data"]["parties"].as_array().unwrap().len(), 3);
     let (status, _) = get_as(&router, &of_bia, &format!("/api/contacts/{gone}")).await;

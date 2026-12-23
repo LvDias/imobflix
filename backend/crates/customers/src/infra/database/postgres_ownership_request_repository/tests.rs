@@ -40,13 +40,13 @@ async fn another_workspace_neither_opens_answers_nor_lists_a_request(pool: PgPoo
         .open(here, user, request(), &audit)
         .await
         .unwrap();
-    let cancel = RequestStatus::Cancelled;
+    let cancel = OwnershipAnswer::Cancel;
     let refused = repository.answer(there, user, id, cancel, &audit).await;
     assert_eq!(refused.unwrap_err().status(), 404);
-    let page = PageRequest::default();
-    assert_eq!(repository.list(there, None, page).await.unwrap().1, 0);
+    let (filter, page) = (OwnershipRequestFilter::default(), PageRequest::default());
+    assert_eq!(repository.list(there, filter, page).await.unwrap().1, 0);
 
-    let (listed, total) = repository.list(here, None, page).await.unwrap();
+    let (listed, total) = repository.list(here, filter, page).await.unwrap();
     assert_eq!((listed[0].request.id, total), (id, 1));
     assert_eq!(listed[0].request.status, RequestStatus::Open);
 }

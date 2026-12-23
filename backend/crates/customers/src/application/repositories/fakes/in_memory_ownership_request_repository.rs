@@ -5,8 +5,8 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ListedOwnershipRequest, NewOwnershipRequest, OwnershipRequestRepository, RequestAudit,
-    RequestStep,
+    ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
+    OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{AgencyMember, OwnershipChange, OwnershipRequest, RequestStatus};
@@ -83,7 +83,7 @@ impl OwnershipRequestRepository for InMemoryOwnershipRequestRepository {
         scope: Scope,
         _author_id: Uuid,
         id: Uuid,
-        status: RequestStatus,
+        answer: OwnershipAnswer,
         audit: RequestAudit<'_>,
     ) -> Result<(), UseCaseError> {
         let who = scope.agency_member().ok_or(UseCaseError::Forbidden)?;
@@ -98,6 +98,7 @@ impl OwnershipRequestRepository for InMemoryOwnershipRequestRepository {
         if !request.change.can_answer(who) {
             return Err(UseCaseError::Forbidden);
         }
+        let status = answer.status();
         request.status = status;
         let event = audit(RequestStep {
             contact_id: request.contact_id,
@@ -112,7 +113,7 @@ impl OwnershipRequestRepository for InMemoryOwnershipRequestRepository {
     async fn list(
         &self,
         _scope: Scope,
-        _status: Option<RequestStatus>,
+        _filter: OwnershipRequestFilter,
         _page: PageRequest,
     ) -> Result<(Vec<ListedOwnershipRequest>, u64), UseCaseError> {
         let requests = self.requests.lock().unwrap().clone();

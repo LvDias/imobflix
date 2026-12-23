@@ -30,8 +30,8 @@ pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use ownership_request_repository::{
-    ListedOwnershipRequest, NewOwnershipRequest, OwnershipRequestRepository, RequestAudit,
-    RequestStep,
+    ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
+    OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,

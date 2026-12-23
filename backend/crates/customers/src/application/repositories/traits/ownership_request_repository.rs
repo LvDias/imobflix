@@ -16,6 +16,33 @@ pub struct RequestStep {
 pub type RequestAudit<'a> =
     &'a (dyn Fn(RequestStep) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnershipAnswer {
+    /// The version is of the contact the person was looking at: who is in charge decides what they lose.
+    Accept {
+        contact_version: i64,
+    },
+    Refuse,
+    Cancel,
+}
+
+impl OwnershipAnswer {
+    pub fn status(self) -> RequestStatus {
+        match self {
+            Self::Accept { .. } => RequestStatus::Accepted,
+            Self::Refuse => RequestStatus::Refused,
+            Self::Cancel => RequestStatus::Cancelled,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OwnershipRequestFilter {
+    pub status: Option<RequestStatus>,
+    /// Only what waits for the reader: the same rule as OwnershipChange::can_answer.
+    pub is_answerable: bool,
+}
+
 pub struct NewOwnershipRequest<'a> {
     pub contact_id: Uuid,
     pub reason: Option<String>,
@@ -45,14 +72,14 @@ pub trait OwnershipRequestRepository: Send + Sync {
         scope: Scope,
         author_id: Uuid,
         id: Uuid,
-        status: RequestStatus,
+        answer: OwnershipAnswer,
         audit: RequestAudit<'_>,
     ) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,
         scope: Scope,
-        status: Option<RequestStatus>,
+        filter: OwnershipRequestFilter,
         page: PageRequest,
     ) -> Result<(Vec<ListedOwnershipRequest>, u64), UseCaseError>;
 }

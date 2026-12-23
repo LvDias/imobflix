@@ -126,6 +126,10 @@ struct ContactOriginDto {
 struct OpenOwnershipRequestDto {
     id: Uuid,
     to: OwnershipDto,
+    requested_by_id: Uuid,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
     can_answer: bool,
     can_cancel: bool,
 }
@@ -135,6 +139,9 @@ impl From<OpenOwnershipRequest> for OpenOwnershipRequestDto {
         Self {
             id: request.id,
             to: request.to.into(),
+            requested_by_id: request.requested_by,
+            reason: request.reason,
+            created_at: request.created_at,
             can_answer: request.can_answer,
             can_cancel: request.can_cancel,
         }

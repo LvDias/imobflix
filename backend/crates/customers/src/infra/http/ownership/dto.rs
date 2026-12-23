@@ -94,6 +94,12 @@ impl OwnershipReviewListResponse {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[schema(description = "version is the one of the contact on the screen where the person accepted")]
+pub struct AcceptOwnershipBody {
+    pub version: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
 pub struct RequestOwnershipBody {
     #[schema(max_length = 500)]
     pub reason: Option<String>,
@@ -122,6 +128,8 @@ impl CreatedOwnershipRequestResponse {
 pub struct ListOwnershipRequestsQuery {
     #[param(inline)]
     pub status: Option<RequestStatusDto>,
+    /// true: only the open ones this person may answer.
+    pub answerable: Option<bool>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }

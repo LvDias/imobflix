@@ -2593,6 +2593,11 @@ export interface components {
             invitation_id?: string | null;
             rule?: components["schemas"]["RuleAnswerBody"] | null;
         };
+        /** @description version is the one of the contact on the screen where the person accepted */
+        AcceptOwnershipBody: {
+            /** Format: int64 */
+            version: number;
+        };
         /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
         AcceptedRuleDto: components["schemas"]["RuleAcceptanceDto"] & {
             /** Format: uuid */
@@ -4410,8 +4415,13 @@ export interface components {
         OpenOwnershipRequestDto: {
             can_answer: boolean;
             can_cancel: boolean;
+            /** Format: date-time */
+            created_at: string;
             /** Format: uuid */
             id: string;
+            reason?: string | null;
+            /** Format: uuid */
+            requested_by_id: string;
             to: components["schemas"]["OwnershipDto"];
         };
         /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
@@ -16182,6 +16192,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "accepted" | "refused" | "cancelled";
+                /** @description true: only the open ones this person may answer. */
+                answerable?: boolean;
                 page?: number;
                 per_page?: number;
             };
@@ -16238,7 +16250,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptOwnershipBody"];
+            };
+        };
         responses: {
             /** @description Who brought the contact changes now. The person in charge does not */
             204: {
@@ -16274,8 +16290,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile */
+            /** @description refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

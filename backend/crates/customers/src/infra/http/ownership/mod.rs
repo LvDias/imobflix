@@ -12,11 +12,13 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AssignContactBody, ContactVersionResponse, CreatedOwnershipRequestResponse,
-    ListOwnershipRequestsQuery, ListOwnershipReviewsQuery, OwnershipRequestListResponse,
-    OwnershipReviewListResponse, RequestOwnershipBody, RestoreContactDataBody, ReviewOwnershipBody,
+    AcceptOwnershipBody, AssignContactBody, ContactVersionResponse,
+    CreatedOwnershipRequestResponse, ListOwnershipRequestsQuery, ListOwnershipReviewsQuery,
+    OwnershipRequestListResponse, OwnershipReviewListResponse, RequestOwnershipBody,
+    RestoreContactDataBody, ReviewOwnershipBody,
 };
 use super::contact::contact_id;
+use crate::application::repositories::traits::{OwnershipAnswer, OwnershipRequestFilter};
 use crate::application::usecases::ownership::answer_request::{
     AnswerOwnershipRequest, AnswerOwnershipUseCase,
 };
@@ -33,7 +35,6 @@ use crate::application::usecases::ownership::review::{
     ReviewOwnershipRequest, ReviewOwnershipUseCase,
 };
 use crate::context::CustomersContext;
-use crate::enterprise::entities::RequestStatus;
 use crate::infra::database::{PostgresOwnershipRepository, PostgresOwnershipRequestRepository};
 
 #[derive(OpenApi)]
@@ -286,8 +287,11 @@ async fn list_ownership_requests(
 ) -> Result<Json<OwnershipRequestListResponse>, UseCaseError> {
     let Query(query) = query?;
     let page = PageRequest::new(query.page, query.per_page)?;
-    let status = query.status.map(Into::into);
-    let response = state.list_requests.handle(&actor, status, page).await?;
+    let filter = OwnershipRequestFilter {
+        status: query.status.map(Into::into),
+        is_answerable: query.answerable.unwrap_or(false),
+    };
+    let response = state.list_requests.handle(&actor, filter, page).await?;
     Ok(Json(OwnershipRequestListResponse::new(
         response.data,
         response.meta,
@@ -298,10 +302,10 @@ async fn answer(
     state: &OwnershipState,
     actor: &Actor,
     id: Result<Path<Uuid>, PathRejection>,
-    status: RequestStatus,
+    answer: OwnershipAnswer,
 ) -> Result<StatusCode, UseCaseError> {
     let Path(id) = id.map_err(|_| UseCaseError::NotFound("ownership_request"))?;
-    let request = AnswerOwnershipRequest { id, status };
+    let request = AnswerOwnershipRequest { id, answer };
     state.answer.handle(actor, request).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -312,20 +316,27 @@ async fn answer(
     tag = "contact",
     operation_id = "acceptOwnershipRequest",
     params(("id" = Uuid, Path)),
+    request_body = AcceptOwnershipBody,
     responses(
         (status = 204, description = "Who brought the contact changes now. The person in charge does not"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:write, not an agency, or this person is not who may do it", body = ErrorBody),
         (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again", body = ErrorBody),
+        (status = 422, description = "No version", body = ErrorBody),
     )
 )]
 async fn accept_ownership_request(
     State(state): State<OwnershipState>,
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<AcceptOwnershipBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    answer(&state, &actor, id, RequestStatus::Accepted).await
+    let Json(body) = body?;
+    let accept = OwnershipAnswer::Accept {
+        contact_version: body.version,
+    };
+    answer(&state, &actor, id, accept).await
 }
 
 #[utoipa::path(
@@ -347,7 +358,7 @@ async fn refuse_ownership_request(
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    answer(&state, &actor, id, RequestStatus::Refused).await
+    answer(&state, &actor, id, OwnershipAnswer::Refuse).await
 }
 
 #[utoipa::path(
@@ -369,5 +380,5 @@ async fn cancel_ownership_request(
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    answer(&state, &actor, id, RequestStatus::Cancelled).await
+    answer(&state, &actor, id, OwnershipAnswer::Cancel).await
 }

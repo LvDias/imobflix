@@ -4,12 +4,11 @@ use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::audit::ownership_request_event;
-use crate::application::repositories::traits::OwnershipRequestRepository;
-use crate::enterprise::entities::RequestStatus;
+use crate::application::repositories::traits::{OwnershipAnswer, OwnershipRequestRepository};
 
 pub struct AnswerOwnershipRequest {
     pub id: Uuid,
-    pub status: RequestStatus,
+    pub answer: OwnershipAnswer,
 }
 
 pub struct AnswerOwnershipUseCase {
@@ -28,10 +27,10 @@ impl AnswerOwnershipUseCase {
     ) -> Result<(), UseCaseError> {
         actor.require("customer:write")?;
         actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
-        let AnswerOwnershipRequest { id, status } = request;
+        let AnswerOwnershipRequest { id, answer } = request;
         let audit = |step| ownership_request_event(actor, step);
         self.requests
-            .answer(actor.into(), actor.user_id(), id, status, &audit)
+            .answer(actor.into(), actor.user_id(), id, answer, &audit)
             .await
     }
 }
@@ -56,7 +55,7 @@ mod tests {
         let reader = actor(workspace_id, &[]).in_agency(Uuid::now_v7());
         let accept = |id| AnswerOwnershipRequest {
             id,
-            status: RequestStatus::Accepted,
+            answer: OwnershipAnswer::Accept { contact_version: 1 },
         };
         for (who, id, status) in [
             (&individual, id, 403),

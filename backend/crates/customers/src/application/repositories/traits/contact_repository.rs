@@ -37,10 +37,13 @@ pub struct ContactOrigin {
     pub open_request: Option<OpenOwnershipRequest>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OpenOwnershipRequest {
     pub id: Uuid,
     pub to: Ownership,
+    pub requested_by: Uuid,
+    pub reason: Option<String>,
+    pub created_at: OffsetDateTime,
     pub can_answer: bool,
     pub can_cancel: bool,
 }

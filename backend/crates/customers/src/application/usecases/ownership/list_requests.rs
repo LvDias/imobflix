@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
 use crate::application::repositories::traits::{
-    ListedOwnershipRequest, OwnershipRequestRepository,
+    ListedOwnershipRequest, OwnershipRequestFilter, OwnershipRequestRepository,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::RequestStatus;
@@ -31,14 +31,14 @@ impl ListOwnershipRequestsUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
-        status: Option<RequestStatus>,
+        filter: OwnershipRequestFilter,
         page: PageRequest,
     ) -> Result<ListOwnershipRequestsResponse, UseCaseError> {
         actor.require("customer:read")?;
         let scope = Scope::from(actor);
         let who = scope.agency_member().ok_or(UseCaseError::Forbidden)?;
         let writes = actor.require("customer:write").is_ok();
-        let (listed, total) = self.requests.list(scope, status, page).await?;
+        let (listed, total) = self.requests.list(scope, filter, page).await?;
         let data = listed
             .into_iter()
             .map(|listed| {
@@ -78,12 +78,12 @@ mod tests {
             InMemoryOwnershipRequestRepository::brought_by(bia.agency_member_id().unwrap());
         requests.asked_by(&ana);
         let use_case = ListOwnershipRequestsUseCase::new(Arc::new(requests));
-        let page = PageRequest::default();
+        let (filter, page) = (OwnershipRequestFilter::default(), PageRequest::default());
 
-        let refused = use_case.handle(&individual, None, page).await;
+        let refused = use_case.handle(&individual, filter, page).await;
         assert_eq!(refused.err().unwrap().status(), 403);
         for (who, can_answer, can_cancel) in [(&bia, true, false), (&ana, false, true)] {
-            let listed = use_case.handle(who, None, page).await.unwrap().data;
+            let listed = use_case.handle(who, filter, page).await.unwrap().data;
             assert_eq!(
                 (listed[0].can_answer, listed[0].can_cancel),
                 (can_answer, can_cancel)

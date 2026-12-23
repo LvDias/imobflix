@@ -11,8 +11,8 @@ use super::ownership_requests::{add_history, status as stored_status};
 use super::scope::sees_contact;
 use super::{contacts, stored};
 use crate::application::repositories::traits::{
-    ListedOwnershipRequest, NewOwnershipRequest, OwnershipRequestRepository, RequestAudit,
-    RequestStep,
+    ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
+    OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -22,8 +22,18 @@ use crate::enterprise::value_objects::Ownership;
 
 const ALREADY_OPEN: &str = "Já existe um pedido aberto para este cliente.";
 const NO_LONGER_OPEN: &str = "Este pedido não vale mais.";
-const REPEATED: &str =
-    "Já existe outro cadastro com este documento do mesmo lado. Una os dois cadastros antes.";
+
+fn repeated(to: Ownership) -> UseCaseError {
+    let message = match to {
+        Ownership::Agency => {
+            "A imobiliária já tem um cadastro com este documento e o mesmo responsável. Troque o responsável de um dos dois e tente de novo."
+        }
+        Ownership::Broker => {
+            "Este corretor já tem um cadastro com este documento. Este cliente não pode passar para ele."
+        }
+    };
+    UseCaseError::Refused(message.into())
+}
 
 pub struct PostgresOwnershipRequestRepository {
     pool: PgPool,
@@ -186,7 +196,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let change = OwnershipChange::ask(who, owner, assignee, request.team)?;
         // A broker who does not see the other one is told nothing: the manager gets the reason.
         if repeated_there(&mut tx, scope, contact_id, change).await? == Some(true) {
-            return Err(UseCaseError::Refused(REPEATED.into()));
+            return Err(repeated(change.to));
         }
         let [from, to] = match change.to {
             Ownership::Agency => [Some(change.broker_member_id), None],
@@ -238,7 +248,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         scope: Scope,
         author_id: Uuid,
         id: Uuid,
-        status: RequestStatus,
+        answer: OwnershipAnswer,
         audit: RequestAudit<'_>,
     ) -> Result<(), UseCaseError> {
         let who = member_of(scope)?;
@@ -246,8 +256,8 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let not_found = || UseCaseError::NotFound("ownership_request");
         let mut tx = self.pool.begin().await?;
         // The contact first, as every other write does.
-        sqlx::query(
-            "SELECT 1 FROM customers.contacts c JOIN customers.ownership_requests r \
+        let version: i64 = sqlx::query_scalar(
+            "SELECT c.version FROM customers.contacts c JOIN customers.ownership_requests r \
              ON r.workspace_id = c.workspace_id AND r.contact_id = c.id \
              WHERE r.workspace_id = $1 AND r.id = $2 FOR UPDATE OF c",
         )
@@ -269,8 +279,9 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         if !change.is_seen_by(who) {
             return Err(not_found());
         }
-        let is_allowed = match status {
-            RequestStatus::Cancelled => change.can_cancel(who),
+        let status = answer.status();
+        let is_allowed = match answer {
+            OwnershipAnswer::Cancel => change.can_cancel(who),
             _ => change.can_answer(who),
         };
         if !is_allowed {
@@ -278,6 +289,11 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         }
         if request.status != RequestStatus::Open {
             return Err(UseCaseError::Refused(NO_LONGER_OPEN.into()));
+        }
+        if let OwnershipAnswer::Accept { contact_version } = answer
+            && contact_version != version
+        {
+            return Err(UseCaseError::Conflict("contact".into()));
         }
         let mut step = RequestStep {
             contact_id: request.contact_id,
@@ -288,7 +304,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let (mut author, mut answered_by) = (Some(author_id), Some(who.id));
         if status == RequestStatus::Accepted {
             match repeated_there(&mut tx, scope, request.contact_id, change).await? {
-                Some(true) => return Err(UseCaseError::Refused(REPEATED.into())),
+                Some(true) => return Err(repeated(change.to)),
                 Some(false) => {
                     step.status = RequestStatus::Cancelled;
                     step.is_repeated = true;
@@ -325,21 +341,25 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
     async fn list(
         &self,
         scope: Scope,
-        status: Option<RequestStatus>,
+        filter: OwnershipRequestFilter,
         page: PageRequest,
     ) -> Result<(Vec<ListedOwnershipRequest>, u64), UseCaseError> {
         const SHOWN: &str = "FROM customers.ownership_requests r JOIN customers.contacts c \
              ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
              WHERE r.workspace_id = $1 AND ($2::uuid IS NULL OR r.from_member_id = $2 OR r.to_member_id = $2) \
-             AND ($3::text IS NULL OR r.status = $3)";
-        member_of(scope)?;
-        let status = status.map(RequestStatus::as_str);
+             AND ($3::text IS NULL OR r.status = $3) AND (NOT $4 OR (r.status = 'open' \
+             AND CASE r.side WHEN 'broker' THEN $2 IS NULL AND coalesce(r.from_member_id, r.to_member_id) <> $5 \
+             ELSE coalesce(r.from_member_id, r.to_member_id) = $5 END))";
+        let who = member_of(scope)?;
+        let status = filter.status.map(RequestStatus::as_str);
         let mut conn = self.pool.acquire().await?;
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {SHOWN}")))
                 .bind(scope.workspace_id())
                 .bind(scope.only_member())
                 .bind(status)
+                .bind(filter.is_answerable)
+                .bind(who.id)
                 .fetch_one(&mut *conn)
                 .await?;
         #[derive(sqlx::FromRow)]
@@ -352,11 +372,13 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let sees = sees_contact("c", 2);
         let rows: Vec<Listed> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS}, c.deleted_at IS NULL AND {sees} AS sees, c.name AS contact_name \
-             {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $4 OFFSET $5"
+             {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $6 OFFSET $7"
         )))
         .bind(scope.workspace_id())
         .bind(scope.only_member())
         .bind(status)
+        .bind(filter.is_answerable)
+        .bind(who.id)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(conn.as_mut())

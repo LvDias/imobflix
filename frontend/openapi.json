@@ -13959,6 +13959,15 @@
             }
           },
           {
+            "name": "answerable",
+            "in": "query",
+            "description": "true: only the open ones this person may answer.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -14040,6 +14049,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOwnershipBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "Who brought the contact changes now. The person in charge does not"
@@ -14075,7 +14094,17 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile",
+            "description": "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No version",
             "content": {
               "application/json": {
                 "schema": {
@@ -16714,6 +16743,19 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "AcceptOwnershipBody": {
+        "type": "object",
+        "description": "version is the one of the contact on the screen where the person accepted",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -23587,6 +23629,8 @@
         "required": [
           "id",
           "to",
+          "requested_by_id",
+          "created_at",
           "can_answer",
           "can_cancel"
         ],
@@ -23597,7 +23641,21 @@
           "can_cancel": {
             "type": "boolean"
           },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_id": {
             "type": "string",
             "format": "uuid"
           },

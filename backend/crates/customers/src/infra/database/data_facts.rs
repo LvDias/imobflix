@@ -348,6 +348,9 @@ async fn open_request_of(
     Ok(change.is_seen_by(who).then_some(OpenOwnershipRequest {
         id: request.id,
         to: change.to,
+        requested_by: change.requested_by,
+        reason: request.reason,
+        created_at: request.created_at,
         can_answer: change.can_answer(who),
         can_cancel: change.can_cancel(who),
     }))
