@@ -6,7 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,7 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
     defaultValues: { email: "" },
   });
   const { errors } = formState;
+  const saidLate = useLateFailure();
   const formRef = useRef<HTMLFormElement>(null);
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
@@ -55,6 +56,7 @@ function InviteForm({ isOwner, onDone }: { isOwner: boolean; onDone: () => void 
     try {
       await mutateAsync(values);
     } catch (failure) {
+      if (saidLate(failure)) return;
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
       const hint = detail?.message === alreadyInvited ? " Use “Reenviar” na lista de convites." : "";

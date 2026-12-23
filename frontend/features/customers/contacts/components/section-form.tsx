@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useContactWrites, type Contact, type ContactChange } from "../api/use-contacts";
@@ -28,6 +28,7 @@ export function SectionForm<Input extends FieldValues, Output>({
 }) {
   const { update, reload } = useContactWrites();
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const { isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -38,7 +39,7 @@ export function SectionForm<Input extends FieldValues, Output>({
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void reload(contact.id).catch(() => {});
       await onRefused?.(error);
-      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success("Dados salvos.");

@@ -37,7 +37,7 @@ Items the person cannot open are not rendered: Clientes and Negócios need `cust
 ## Editing pattern
 
 - **Read first, edit by section.** Each section of a record shows its data and an "Editar" button (accessible name "Editar {seção}"). It opens a `FormSheet`.
-- **`FormSheet`** (exists in `features/workspace`): from the bottom at 360 px, up to `100dvh`, content scrolls, title and buttons stay visible; from the right, 480 px, from `md`. Buttons "Salvar" and "Cancelar". Esc, outside tap and "Cancelar" with something typed ask: "Descartar o que você digitou?", "Continuar editando" / "Descartar".
+- **`FormSheet`** (exists in `features/workspace`): from the bottom at 360 px, up to `100dvh`, content scrolls, title and buttons stay visible; from the right, 480 px, from `md`. Buttons "Salvar" and "Cancelar". Esc, outside tap and "Cancelar" with something typed ask: "Descartar o que você digitou?", "Continuar editando" / "Descartar". If it is discarded while sending and the request fails, a toast gives the reason and "O envio de “{título}” falhou depois que você fechou."
 - Every save sends the version. **409:** form alert with the shared text; "Recarregar" fetches the current data and discards what was typed, and the button's description says so: "O que você digitou será perdido.".
 - Fields in a `fieldset disabled` until hydration. Requests go through `api`, never a raw `fetch`.
 - Success closes the sheet, returns focus to the trigger and shows a toast.

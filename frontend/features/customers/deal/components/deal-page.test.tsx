@@ -8,6 +8,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
 import { DealPage } from "./deal-page";
@@ -202,6 +203,16 @@ describe("saving a part", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Hoje" }));
     await save(dialog);
     await waitFor(() => expect(changes).toEqual([{ version: 4, due_on: businessDate() }]));
+  });
+
+  it("says that it failed after being discarded", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.patch("*/api/deals/:id", fail));
+    open();
+    await press("Editar Imóvel e valores");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Título do imóvel (opcional)"), " 2");
+    await expectFailureAfterDiscarding(dialog, { title: "Editar Imóvel e valores", release });
   });
 
   it("never overwrites someone else's change", async () => {

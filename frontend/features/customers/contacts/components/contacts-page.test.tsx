@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { ContactsPage } from "./contacts-page";
 import { bia, launch, list, refuse, summary, vip } from "./test-support";
@@ -262,6 +263,14 @@ describe("new customer", () => {
     await save();
     await userEvent.click(await screen.findByRole("button", { name: /cadastrar mesmo assim/ }));
     await waitFor(() => expect(created).toHaveLength(1));
+  });
+
+  it("says that it failed after being discarded", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.post("*/api/contacts", fail));
+    open("?novo=1");
+    await fill();
+    await expectFailureAfterDiscarding(await sheet(), { title: "Novo cliente", release });
   });
 
   it("saves nothing when the check fails", async () => {

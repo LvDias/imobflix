@@ -330,3 +330,30 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`an invitation that fails after being discarded is said on the screen at ${width}px ${colorScheme}`, async ({ page }) => {
+      await mockPeople(page);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/invitations", async (route) => {
+        await held;
+        await refuse(route, 500);
+      });
+      await view(page, width, colorScheme);
+      await page.goto("/configuracoes/membros");
+      await page.getByRole("button", { name: "Convidar pessoa" }).click();
+      await page.getByLabel("E-mail").fill("davi@exemplo.com");
+      await page.getByRole("radio", { name: /^Assistente/ }).click();
+      await page.getByRole("button", { name: "Enviar convite" }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      release();
+      await expect(page.getByText("O envio de “Convidar pessoa” falhou depois que você fechou.")).toBeVisible();
+      await expectAccessible(page, width);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/falha-${width}-${colorScheme}.png` });
+    });
+  }
+}

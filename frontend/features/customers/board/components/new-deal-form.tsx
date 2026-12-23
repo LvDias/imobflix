@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
@@ -38,6 +38,7 @@ export function NewDealForm({
   onCreated: (deal: { id: string }) => Promise<void>;
 }) {
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
@@ -78,7 +79,7 @@ export function NewDealForm({
         });
         await onCreated(deal);
       } catch (error) {
-        if (!showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
+        if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       }
     });
 

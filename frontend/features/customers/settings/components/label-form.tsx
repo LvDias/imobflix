@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ export function LabelForm({
   const [opened] = useState(label);
   const { create, update, refresh } = useLabelWrites();
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const form = useForm({
     resolver: zodResolver(labelSchema),
     defaultValues: { name: opened?.name ?? "", color: opened?.color ?? "gray" },
@@ -49,7 +50,7 @@ export function LabelForm({
         toast.error("Esta etiqueta já foi removida.");
         await refresh();
         onClose();
-      } else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      } else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success("Etiqueta salva.");

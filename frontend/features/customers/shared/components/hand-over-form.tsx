@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useAllMembers } from "../api/use-members";
 import { followUpSchema } from "../schemas/follow-up";
@@ -25,6 +25,7 @@ export function HandOverForm({
 }) {
   const { data: members = [] } = useAllMembers();
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const form = useForm({
     resolver: zodResolver(followUpSchema.pick({ assignee_id: true })),
     defaultValues: { assignee_id: "" },
@@ -44,7 +45,7 @@ export function HandOverForm({
       });
     } catch (error) {
       if (isGone(error)) await onGone();
-      else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     onSaved(members.find(({ id }) => id === assignee_id)?.name ?? "");

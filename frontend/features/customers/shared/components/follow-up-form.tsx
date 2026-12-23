@@ -7,7 +7,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,7 @@ export function FollowUpForm({
   const { id: currentMemberId } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
   const form = useForm({
     resolver: zodResolver(followUpSchema),
     defaultValues: {
@@ -91,7 +92,7 @@ export function FollowUpForm({
       await onSave({ ...values, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
       if (onGone && isGone(error)) await onGone();
-      else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     onSaved();

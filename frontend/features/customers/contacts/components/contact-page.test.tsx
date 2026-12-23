@@ -8,6 +8,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
@@ -85,6 +86,30 @@ describe("data", () => {
     expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
     expect(changes).toEqual([{ version: 3, birth_date: "1985-03-12", marital_status: "married", profession: null }]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Editar Sobre a pessoa" })).toHaveFocus());
+  });
+
+  it("says that it failed after being discarded", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.patch("*/api/contacts/:id", fail));
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await expectFailureAfterDiscarding(dialog, { title: "Editar Contato", release });
+  });
+
+  it("says that nothing was saved when the discarded change met a conflict", async () => {
+    const { held, release } = heldRequest();
+    server.use(http.patch("*/api/contacts/:id", () => held.then(() => refuse(409, "Mudou", null, "conflict"))));
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText(/^Sua alteração não foi salva/)).toBeInTheDocument();
+    expect(screen.getByText("O envio de “Editar Contato” falhou depois que você fechou.")).toBeInTheDocument();
   });
 
   it("refuses a birth date in the future", async () => {
