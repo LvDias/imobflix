@@ -3,10 +3,12 @@
 import { Button } from "@/components/ui/button";
 
 export function SubmitButton({
+  form,
   pending,
   pendingLabel,
   children,
 }: {
+  form?: string;
   pending: boolean;
   pendingLabel: string;
   children: React.ReactNode;
@@ -14,6 +16,7 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      form={form}
       className="h-11 w-full"
       aria-disabled={pending}
       onClick={(event) => {

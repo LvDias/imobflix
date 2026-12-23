@@ -1,0 +1,80 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { answer } from "@/features/customers/shared/api/answer";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type Deal = Schemas["DealDto"];
+export type Missing = Schemas["MissingToCloseDto"];
+export type Contact = Schemas["ContactDto"];
+export type Parties = Schemas["DealPartyBody"][];
+export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
+
+const dealKey = (id: string) => ["customers", "deal", id];
+const contactKey = (id: string) => ["customers", "contact", id];
+
+const readDeal = (id: string, signal?: AbortSignal) =>
+  answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal }));
+const readContact = (id: string, signal?: AbortSignal) =>
+  answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
+
+function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>) {
+  const [openedAt] = useState(() => Date.now());
+  const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => read(signal),
+    refetchOnMount: "always",
+  });
+  return { data: dataUpdatedAt >= openedAt ? data : undefined, isError, isFetching, refetch };
+}
+
+export const useDealToClose = (id: string) => useSinceOpening(dealKey(id), (signal) => readDeal(id, signal));
+export const useBuyer = (id: string) => useSinceOpening(contactKey(id), (signal) => readContact(id, signal));
+
+export async function findByDocument(document: string) {
+  const [contact] = await answer(api.POST("/api/contacts/searches", { body: { document, per_page: 1 } }));
+  return contact;
+}
+
+async function closeDeal(id: string, body: Schemas["CloseDealBody"]): Promise<{ missing?: Missing }> {
+  const { data, error, response } = await api.POST("/api/deals/{id}/close", { params: { path: { id } }, body });
+  if (data) return {};
+  if (error && "missing" in error.error && error.error.missing) return { missing: error.error.missing };
+  throw new ApiError(response, error);
+}
+
+export function useClosingWrites(dealId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = dealKey(dealId);
+  const path = { id: dealId };
+
+  async function refresh() {
+    const awaited = ["board", "deals", "deal"];
+    void queryClient.invalidateQueries({
+      queryKey: ["customers"],
+      predicate: ({ queryKey: [, area] }) => area !== "contact" && !awaited.includes(String(area)),
+    });
+    await Promise.all(awaited.map((area) => queryClient.invalidateQueries({ queryKey: ["customers", area] })));
+  }
+
+  return {
+    refresh,
+    close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
+    lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
+    reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
+    changeParties: (version: number, parties: Parties) =>
+      answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } })),
+    reload: () => queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => readDeal(dealId, signal), staleTime: 0 }),
+    missing: () => queryClient.getQueryData<Deal>(queryKey)?.missing,
+    keepMissing: (missing: Missing) =>
+      queryClient.setQueryData<Deal>(queryKey, (deal) => deal && { ...deal, missing }),
+    async updateContact({ id, version }: Contact, change: ContactChange) {
+      const body = { ...change, version };
+      const saved = await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));
+      queryClient.setQueryData(contactKey(id), saved);
+      await refresh();
+    },
+  };
+}

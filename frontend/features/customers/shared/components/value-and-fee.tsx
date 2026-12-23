@@ -14,10 +14,12 @@ export function ValueAndFee({
   label,
   withFee,
   first,
+  feeHelp,
 }: {
   label: string;
   withFee: boolean;
   first?: "value" | "fee";
+  feeHelp?: string;
 }) {
   const id = useId();
   const { clearErrors, control, formState, getValues, register, setValue } = useFormContext<FeeValues>();
@@ -68,7 +70,7 @@ export function ValueAndFee({
             Honorários
           </FieldLegend>
           <p id={`${id}-help`} className="text-sm text-muted-foreground">
-            Preencha um; o outro é calculado.
+            Preencha um; o outro é calculado. {feeHelp}
           </p>
           <div className="grid grid-cols-2 items-start gap-3">
             <FormField

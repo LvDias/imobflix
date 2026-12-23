@@ -1,0 +1,370 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "@/components/shared/business-date";
+import { Toaster } from "@/components/ui/sonner";
+import type { Ending } from "@/features/customers/shared/components/stage-rules";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { EndingSheet } from "./ending-sheet";
+
+type Schemas = components["schemas"];
+
+const cpf = "529.982.247-25";
+const whatsapp = "+5562999990000";
+const bia = { contact_id: "bia", name: "Bia Inventada" };
+const caio = { contact_id: "caio", name: "Caio Teste" };
+const stages: Schemas["StageDto"][] = [
+  { id: "novo", name: "Novo", kind: "new" },
+  { id: "visita", name: "Visita", kind: "open" },
+  { id: "fechado", name: "Fechado", kind: "closed" },
+  { id: "perdido", name: "Perdido", kind: "lost" },
+];
+const card: Schemas["DealCardDto"] = {
+  id: "negocio",
+  version: 3,
+  stage_id: "visita",
+  customer: bia,
+  property_title: "Apartamento Exemplo",
+  value_cents: 35_000_000,
+  labels: [],
+  assignees: [],
+  checklist: { done: 0, total: 0 },
+  is_late: false,
+  possible_duplicate: false,
+  updated_at: "2026-12-20T15:00:00Z",
+};
+const ready: Schemas["DealDto"] = {
+  id: card.id,
+  version: 4,
+  stage_id: "visita",
+  property_title: "Apartamento Exemplo",
+  value_cents: 35_000_000,
+  fee: null,
+  assignees: [],
+  labels: [],
+  leads: [],
+  missing: { deal: ["fee"], contacts: [] },
+  parties: [
+    { ...bia, role: "buyer", whatsapp, is_main: true },
+    { ...caio, role: "seller", whatsapp, is_main: false },
+  ],
+  is_late: false,
+  possible_duplicate: false,
+  created_at: "2026-12-01T15:00:00Z",
+  updated_at: "2026-12-01T15:00:00Z",
+};
+const contact = (id: string, name: string, more: Partial<Schemas["ContactDto"]> = {}): Schemas["ContactDto"] => ({
+  id,
+  version: 7,
+  contact_type: "person",
+  name,
+  whatsapp,
+  profiles: [],
+  labels: [],
+  first_contact_on: "2026-12-01",
+  legal_basis: "pre_contract",
+  ...more,
+});
+const lacks = (...fields: Schemas["MissingPartyFieldDto"][]) => ({ ...bia, fields });
+const refuse = (status: number, code = "error", field: string | null = null, message = "Erro") =>
+  HttpResponse.json({ error: { code, field, message } }, { status });
+
+let deal: Schemas["DealDto"];
+let contacts: Schemas["ContactDto"][];
+let sent: { path: string; body: unknown }[];
+let answers: Record<string, () => Response | undefined>;
+let onClose = vi.fn();
+const everything = ["customer:read", "customer:write", "customer:document", "deal:close"];
+
+function open(ending: Ending, stage = "fechado", permissions = everything) {
+  return renderSignedIn(
+    <>
+      <EndingSheet ending={ending} deal={card} stage={stages.find(({ id }) => id === stage)!} onClose={onClose} />
+      <Toaster />
+    </>,
+    permissions,
+  );
+}
+
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+async function fill(label: string, text: string) {
+  const field = screen.getByLabelText(label);
+  await userEvent.clear(field);
+  await userEvent.click(field);
+  await userEvent.paste(text);
+}
+const confirm = async () => userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
+
+beforeEach(() => {
+  onClose = vi.fn();
+  deal = ready;
+  contacts = [contact("bia", bia.name)];
+  sent = [];
+  answers = {};
+  server.use(
+    http.get("*/api/stages", () => HttpResponse.json({ data: stages })),
+    http.get("*/api/deals/:id", () => answers.read?.() ?? HttpResponse.json({ data: deal })),
+    http.get("*/api/contacts/:id", ({ params }) =>
+      HttpResponse.json({ data: contacts.find(({ id }) => id === params.id) }),
+    ),
+    http.post("*/api/contacts/searches", () =>
+      HttpResponse.json({ data: contacts.slice(1), meta: { page: 1, per_page: 1, total: 1 } }),
+    ),
+    http.get("*/api/contacts", () =>
+      HttpResponse.json({ data: contacts, meta: { page: 1, per_page: 5, total: contacts.length } }),
+    ),
+    http.patch("*/api/contacts/:id", async ({ request, params }) => {
+      sent.push({ path: `contacts/${params.id}`, body: await request.json() });
+      const refusal = answers.contact?.();
+      if (refusal) return refusal;
+      deal = { ...deal, missing: { deal: [], contacts: deal.missing!.contacts.filter(({ contact_id }) => contact_id !== params.id) } };
+      return HttpResponse.json({ data: contacts.find(({ id }) => id === params.id) });
+    }),
+    http.patch("*/api/deals/:id", async ({ request }) => {
+      const body = (await request.json()) as Schemas["UpdateDealBody"];
+      sent.push({ path: "parties", body });
+      deal = {
+        ...deal,
+        version: deal.version + 1,
+        missing: { deal: [], contacts: [] },
+        parties: body.parties!.map((party) => ({ ...party, name: party.contact_id, whatsapp, is_main: false })),
+      };
+      return HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
+    }),
+    http.post("*/api/deals/:id/:ending", async ({ request, params }) => {
+      sent.push({ path: String(params.ending), body: await request.json() });
+      return answers.end?.() ?? HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } });
+    }),
+  );
+});
+
+describe("closing", () => {
+  it("starts at the title and sends what was agreed, once, with the version it read", async () => {
+    open("close");
+    expect(await screen.findByRole("heading", { name: `Fechar negócio de ${bia.name}` })).toHaveFocus();
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em %", "2,6");
+    await userEvent.tab();
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("9.100,00");
+    await userEvent.dblClick(screen.getByRole("button", { name: "Fechar negócio" }));
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(sent).toEqual([
+      {
+        path: "close",
+        body: {
+          version: 4,
+          property_title: "Apartamento Exemplo",
+          sale_value_cents: 35_000_000,
+          fee: { percentage: "2.6" },
+          closed_on: businessDate(),
+        },
+      },
+    ]);
+  });
+
+  it("keeps what was typed while the check was loading, and fills in the rest", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    deal = { ...ready, property_title: "Título atual", fee: { typed: "percentage", percentage: "2.6000", amount_cents: 910_000 } };
+    server.use(http.get("*/api/deals/:id", () => held.then(() => HttpResponse.json({ data: deal }))));
+    open("close");
+    await fill("Valor de venda em reais", "100.000");
+    expect(screen.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
+    release();
+    await waitFor(() => expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Título atual"));
+    expect(screen.getByLabelText("Valor de venda em reais")).toHaveValue("100.000");
+    expect(screen.getByLabelText("Honorários em %")).toHaveValue("2,6");
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("2.600,00");
+  });
+
+  it("counts what is missing, sends nothing and goes to the first item", async () => {
+    deal = { ...ready, missing: { deal: ["fee"], contacts: [lacks("document", "rg")] } };
+    open("close");
+    await screen.findByLabelText("CPF");
+    await confirm();
+    expect(await screen.findByText("Faltam 3 itens para fechar.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Honorários em reais")).toHaveFocus();
+    await fill("Honorários em reais", "0");
+    await confirm();
+    expect(await screen.findByText("Faltam 2 itens para fechar.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("CPF")).toHaveFocus());
+    expect(sent).toEqual([]);
+  });
+
+  it("saves only the missing fields on the record of the person, apart from the closing", async () => {
+    contacts = [contact("bia", bia.name, { zip_code: "74000000", street: "Rua Inventada", number: "10", district: "Centro", state: "GO" })];
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "rg", "address")] } };
+    open("close");
+    await fill("Título do imóvel", "Casa Exemplo");
+    await screen.findByLabelText("CPF");
+    expect(screen.queryByLabelText("Rua")).not.toBeInTheDocument();
+    await fill("CPF", cpf);
+    await fill("RG", "1234567");
+    await fill("Órgão emissor", "SSP-GO");
+    await fill("Cidade", "Goiânia");
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(`${bia.name}: dados completos`)).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        path: "contacts/bia",
+        body: { version: 7, document: { type: "cpf", value: cpf }, rg: "1234567", rg_issuer: "SSP-GO", city: "Goiânia" },
+      },
+    ]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+    expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Casa Exemplo");
+  });
+
+  it("asks before discarding what was typed for a person", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("rg")] } };
+    open("close");
+    await userEvent.type(await screen.findByLabelText("RG"), "12");
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("offers who already has the CPF, and swaps the participant", async () => {
+    contacts.push(contact("duda", "Duda Exemplo"));
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };
+    answers.contact = () => refuse(422, "validation", "document", "Este documento já está em outro cadastro.");
+    open("close");
+    await screen.findByLabelText("CPF");
+    await fill("CPF", cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    expect(await screen.findByText("Este CPF já está em outro cadastro: Duda Exemplo.")).toBeInTheDocument();
+    await press("Usar Duda Exemplo neste negócio");
+    await waitFor(() => expect(screen.queryByLabelText("CPF")).not.toBeInTheDocument());
+    expect(sent.at(-1)).toEqual({
+      path: "parties",
+      body: { version: 4, parties: [{ contact_id: "duda", role: "buyer" }, { contact_id: "caio", role: "seller" }] },
+    });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "close", body: { version: 5 } }));
+  });
+
+  it("adds a buyer to a deal without one", async () => {
+    contacts = [contact("duda", "Duda Exemplo")];
+    deal = { ...ready, parties: ready.parties.slice(1), missing: { deal: ["buyer"], contacts: [] } };
+    open("close");
+    await userEvent.click(await screen.findByRole("button", { name: "Adicionar comprador" }));
+    await waitFor(() => expect(screen.getByLabelText("Buscar cliente")).toHaveFocus());
+    await userEvent.paste("Duda");
+    await userEvent.click(await screen.findByRole("button", { name: /^Duda Exemplo/ }));
+    await waitFor(() => expect(screen.queryByText("Este negócio não tem comprador.")).not.toBeInTheDocument());
+    expect(sent[0]).toEqual({
+      path: "parties",
+      body: { version: 4, parties: [{ contact_id: "caio", role: "seller" }, { contact_id: "duda", role: "buyer" }] },
+    });
+  });
+
+  it("draws the list of the API when something changed meanwhile", async () => {
+    answers.end = () =>
+      HttpResponse.json(
+        { error: { code: "closing_incomplete", message: "Falta", missing: { deal: [], contacts: [lacks("rg")] } } },
+        { status: 422 },
+      );
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    expect(await screen.findByText("Falta 1 item para fechar.")).toBeInTheDocument();
+    expect(await screen.findByLabelText("RG")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open on a failure, and reloads after a conflict", async () => {
+    answers.end = () => refuse(500);
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    answers.end = () => refuse(409, "conflict");
+    await confirm();
+    expect(await screen.findByText("Este negócio foi alterado por outra pessoa.")).toBeInTheDocument();
+    deal = { ...ready, version: 5, property_title: "Outro título" };
+    await press("Recarregar");
+    await waitFor(() => expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Outro título"));
+    expect(screen.queryByText("Este negócio foi alterado por outra pessoa.")).not.toBeInTheDocument();
+  });
+
+  it("closes the sheet when the reload shows that the deal is already closed", async () => {
+    answers.end = () => refuse(409, "conflict");
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    deal = { ...ready, stage_id: "fechado", closed_on: "2026-12-22", missing: null };
+    await userEvent.click(await screen.findByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("goes back with the reason when closing is not allowed", async () => {
+    answers.end = () => refuse(403, "forbidden");
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    expect(await screen.findByText("Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.")).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("offers to check again when the check fails", async () => {
+    answers.read = () => refuse(500);
+    open("close");
+    expect(await screen.findByText("Não foi possível verificar o que falta.")).toBeInTheDocument();
+    answers = {};
+    await press("Tentar de novo");
+    await waitFor(() => expect(screen.queryByText("Não foi possível verificar o que falta.")).not.toBeInTheDocument());
+  });
+
+  it("says who can fill in the documents to someone without access", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "rg")] } };
+    open("close", "fechado", ["customer:read", "customer:write", "deal:close"]);
+    expect(await screen.findByText("Peça a quem tem acesso aos documentos.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Salvar dados/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("losing and reopening", () => {
+  it("requires the reason, and the text only of another one", async () => {
+    open("lose", "perdido");
+    const dialog = within(await screen.findByRole("dialog", { name: `Marcar negócio de ${bia.name} como perdido` }));
+    const send = () => userEvent.click(dialog.getByRole("button", { name: "Marcar como perdido" }));
+    await send();
+    expect(await dialog.findByText("Escolha um motivo.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("radio", { name: "Outro" }));
+    await send();
+    expect(await dialog.findByText("Conte o que aconteceu.")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText("Conte o que aconteceu"), "Mudou de cidade");
+    await send();
+    expect(await screen.findByText("Negócio marcado como perdido.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "lose", body: { version: 3, reason: "other", text: "Mudou de cidade" } }]);
+  });
+
+  it("does not send a text that was typed for another reason", async () => {
+    open("lose", "perdido");
+    await userEvent.click(await screen.findByRole("radio", { name: "Outro" }));
+    await userEvent.type(screen.getByLabelText("Conte o que aconteceu"), "x");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual([{ path: "lose", body: { version: 3, reason: "price" } }]));
+  });
+
+  it("reopens with a reason, to the stage where the card was dropped", async () => {
+    open("reopen", "visita");
+    await waitFor(() => expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Novo", "Visita"]));
+    expect(screen.getByLabelText("Voltar para a etapa")).toHaveValue("visita");
+    await press("Reabrir negócio");
+    expect(await screen.findByText("Conte por que está reabrindo.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Motivo"), "Banco pediu outro contrato");
+    await press("Reabrir negócio");
+    expect(await screen.findByText("Negócio reaberto.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "reopen", body: { version: 3, reason: "Banco pediu outro contrato", stage_id: "visita" } }]);
+  });
+});

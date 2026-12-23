@@ -5,8 +5,8 @@ export type Passage = { kind: "move" } | { kind: Ending } | { kind: "refused"; r
 
 export const isOpenStage = ({ kind }: Pick<Stage, "kind">) => kind !== "closed" && kind !== "lost";
 
-const closingForbidden = "Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.";
-const reopeningForbidden = "Só quem cuida do fechamento pode reabrir negócios. Peça ao titular da conta.";
+export const closingForbidden = "Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.";
+export const reopeningForbidden = "Só quem cuida do fechamento pode reabrir negócios. Peça ao titular da conta.";
 
 export function passage(from: Stage, to: Stage, canClose: boolean): Passage {
   if (from.id === to.id) return { kind: "move" };

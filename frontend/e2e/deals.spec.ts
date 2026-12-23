@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, test } from "./test";
+import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 type Deal = Schemas["DealCardDto"];
@@ -122,6 +122,13 @@ async function serve(page: Page, initial = firstDeals()) {
   return { places, answers };
 }
 
+async function withoutClosing(page: Page) {
+  const permissions = ["customer:read", "customer:write"];
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions } } } }),
+  );
+}
+
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -209,8 +216,9 @@ test("a card is dragged by mouse to the middle of another column, and a click st
   await expect(page).toHaveURL(`/negocios/${id("d", 1)}`);
 });
 
-test("the drag scrolls near the edge, Esc gives up, and a closed column does not take the card", async ({ page }) => {
+test("the drag scrolls near the edge, Esc gives up, and Fechado takes no card without deal:close", async ({ page }) => {
   const { places } = await serve(page);
+  await withoutClosing(page);
   await open(page, "/negocios", 1280);
   const from = await middle(page, 1);
   await page.mouse.move(from.x, from.y);
@@ -228,11 +236,18 @@ test("the drag scrolls near the edge, Esc gives up, and a closed column does not
   await page.mouse.move(again.x, again.y);
   await page.mouse.down();
   await page.mouse.move(1270, again.y, { steps: 5 });
-  await expect(page.getByRole("heading", { name: "Fechado" })).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      stage(page, "Fechado").evaluate((column) => {
+        const area = column.closest(".overflow-x-auto");
+        return area && area.scrollWidth - area.clientWidth - area.scrollLeft;
+      }),
+    )
+    .toBeLessThan(2);
   const closed = await stage(page, "Fechado").boundingBox();
   await page.mouse.move((closed?.x ?? 0) + 100, (closed?.y ?? 0) + 60, { steps: 5 });
   await page.mouse.up();
-  await expect(page.getByText(/não aceita este cartão/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.")).toBeVisible();
   expect(places).toEqual([]);
 });
 
@@ -309,6 +324,7 @@ test("a card goes to another column by keyboard and brings the focus", async ({ 
 
 test("at 360px the sheet moves the card, and Etapa follows the column shown", async ({ page }) => {
   await serve(page);
+  await withoutClosing(page);
   await open(page, "/negocios", 360);
   await expect(handle(page, 1)).toHaveCount(0);
   const jump = page.getByRole("combobox", { name: "Etapa" });
@@ -384,6 +400,7 @@ test("at 1024px the filters are wide enough to read the choice", async ({ page }
 
 test("a column that refuses the card comes whole into view and says so, by keyboard and by mouse", async ({ page }) => {
   await serve(page);
+  await withoutClosing(page);
   await open(page, "/negocios", 1280);
   const refusal = page.getByText("Não aceita este cartão.", { exact: true });
   await handle(page, 50).focus();

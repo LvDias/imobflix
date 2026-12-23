@@ -1,0 +1,211 @@
+"use client";
+
+import { CircleCheck } from "lucide-react";
+import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { searchContacts } from "@/features/customers/shared/api/contacts";
+import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import type { Deal, Missing, Parties } from "../api/use-closing";
+import { BuyerBlock, type BuyerHandle } from "./buyer-block";
+
+export type MissingHandle = { focusFirst: () => void };
+type Person = { id: string; name: string };
+
+export function MissingToClose({
+  deal,
+  failed,
+  retrying,
+  onRetry,
+  readMissing,
+  onParties,
+  onSaved,
+  onTyping,
+  focusConfirm,
+  ref,
+}: {
+  deal: Deal | undefined;
+  failed: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+  readMissing: () => Missing | null | undefined;
+  onParties: (parties: Parties) => Promise<boolean>;
+  onSaved: () => void;
+  onTyping: (typing: boolean) => void;
+  focusConfirm: () => void;
+  ref: React.Ref<MissingHandle>;
+}) {
+  const id = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const buyerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const blocks = useRef(new Map<string, BuyerHandle>());
+  const changing = useRef(false);
+  const [completed, setCompleted] = useState<string[]>([]);
+  const [typing, setTyping] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const missing = deal?.missing;
+  const parties = deal?.parties ?? [];
+  const noBuyer = missing?.deal.includes("buyer") ?? false;
+  const fieldsOf = (contactId: string) =>
+    missing?.contacts.find(({ contact_id }) => contact_id === contactId)?.fields ?? [];
+  const people = parties.filter(
+    ({ contact_id }) => fieldsOf(contact_id).length > 0 || completed.includes(contact_id),
+  );
+
+  useLayoutEffect(() => onTyping(typing.length > 0), [onTyping, typing]);
+
+  useImperativeHandle(ref, () => ({
+    focusFirst() {
+      if (noBuyer) {
+        (searchRef.current ?? buyerRef.current)?.focus();
+        return;
+      }
+      const first = people.find(({ contact_id }) => fieldsOf(contact_id).length > 0);
+      const block = first && blocks.current.get(first.contact_id);
+      if (block) void block.check();
+      else headingRef.current?.focus();
+    },
+  }));
+
+  const onTypingIn = useCallback(
+    (contactId: string, dirty: boolean) =>
+      setTyping((ids) => [...ids.filter((other) => other !== contactId), ...(dirty ? [contactId] : [])]),
+    [],
+  );
+
+  function goOn(from?: string) {
+    requestAnimationFrame(() => {
+      const left = readMissing()?.contacts.map(({ contact_id }) => contact_id) ?? [];
+      const order = [...blocks.current.keys()].filter((contactId) => left.includes(contactId) && contactId !== from);
+      const next = order.map((contactId) => blocks.current.get(contactId)).find(Boolean);
+      if (next) next.focus();
+      else focusConfirm();
+    });
+  }
+
+  function saved({ id: contactId, name }: Person) {
+    setCompleted((ids) => [...ids, contactId]);
+    const stillMissing = readMissing()?.contacts.some(({ contact_id }) => contact_id === contactId);
+    setMessage(stillMissing ? `Dados de ${name} salvos.` : `${name}: dados completos.`);
+    onSaved();
+    goOn(contactId);
+  }
+
+  async function changeParties(next: Parties, { id: contactId, name }: Person) {
+    if (changing.current) return;
+    changing.current = true;
+    const changed = await onParties(next);
+    changing.current = false;
+    if (!changed) return;
+    setAdding(false);
+    setMessage(`${name} agora participa do negócio.`);
+    requestAnimationFrame(() => {
+      const block = blocks.current.get(contactId);
+      if (block) block.focus();
+      else goOn();
+    });
+  }
+
+  const currentParties = () => parties.map(({ contact_id, role }) => ({ contact_id, role }));
+  const pending = people.some(({ contact_id }) => fieldsOf(contact_id).length > 0);
+
+  return (
+    <>
+      <p role="status" className="sr-only">
+        {message}
+      </p>
+      {(!deal || failed || noBuyer || people.length > 0) && (
+        <section aria-labelledby={id} className="space-y-4 border-t pt-6">
+          <h3 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+            Falta para fechar
+          </h3>
+          {failed && (
+            <LoadFailure
+              retrying={retrying}
+              onRetry={() => {
+                headingRef.current?.focus();
+                onRetry();
+              }}
+            >
+              Não foi possível verificar o que falta.
+            </LoadFailure>
+          )}
+          {!deal && !failed && <LoadingRows />}
+          {noBuyer && (
+            <div className="space-y-3">
+              <p className="text-sm">Este negócio não tem comprador.</p>
+              {adding ? (
+                <ContactSearch
+                  ref={searchRef}
+                  search={searchContacts}
+                  participantIds={parties.map(({ contact_id }) => contact_id)}
+                  onPick={(contact) =>
+                    void changeParties([...currentParties(), { contact_id: contact.id, role: "buyer" }], contact)
+                  }
+                />
+              ) : (
+                <Button
+                  ref={buyerRef}
+                  variant="outline"
+                  type="button"
+                  className="h-11 md:h-9"
+                  onClick={() => {
+                    setAdding(true);
+                    requestAnimationFrame(() => searchRef.current?.focus());
+                  }}
+                >
+                  Adicionar comprador
+                </Button>
+              )}
+            </div>
+          )}
+          {pending && (
+            <div className="space-y-1 text-sm">
+              <p>Complete os dados de quem compra:</p>
+              <p className="text-muted-foreground">Estes dados vão para o cadastro do cliente.</p>
+            </div>
+          )}
+          {people.map(({ contact_id, name }) => {
+            const fields = fieldsOf(contact_id);
+            if (fields.length === 0) {
+              return (
+                <p key={contact_id} className="flex items-start gap-2 text-sm">
+                  <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                  <span className="min-w-0 wrap-anywhere">{name}: dados completos</span>
+                </p>
+              );
+            }
+            return (
+              <BuyerBlock
+                key={contact_id}
+                ref={(handle: BuyerHandle | null) => {
+                  if (handle) blocks.current.set(contact_id, handle);
+                  else blocks.current.delete(contact_id);
+                }}
+                dealId={deal?.id ?? ""}
+                contactId={contact_id}
+                name={name}
+                fields={fields}
+                participantIds={parties.map((party) => party.contact_id)}
+                onSaved={() => saved({ id: contact_id, name })}
+                onTyping={onTypingIn}
+                onReplace={(other) =>
+                  changeParties(
+                    currentParties().map((party) =>
+                      party.contact_id === contact_id ? { ...party, contact_id: other.id } : party,
+                    ),
+                    other,
+                  )
+                }
+              />
+            );
+          })}
+        </section>
+      )}
+    </>
+  );
+}

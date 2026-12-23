@@ -1,0 +1,205 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useId, useRef, useState } from "react";
+import { Controller, FormProvider, useForm } from "react-hook-form";
+import { businessDate } from "@/components/shared/business-date";
+import { DateField } from "@/components/shared/date-field";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { parseMoney } from "@/components/shared/money";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Input } from "@/components/ui/input";
+import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
+import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
+import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
+import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties } from "../api/use-closing";
+import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
+import type { EndingFormProps } from "./ending-sheet";
+import { MissingToClose, type MissingHandle } from "./missing-to-close";
+import { changedByOthers, useEnding } from "./use-ending";
+
+const nothing: Missing = { deal: [], contacts: [] };
+
+const countPeople = ({ contacts, deal }: Missing) =>
+  contacts.reduce((total, { fields }) => total + fields.length, deal.includes("buyer") ? 1 : 0);
+
+function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<keyof ClosingValues, boolean>>) {
+  const saved: ClosingValues = {
+    ...toFeeValues(loaded.value_cents, loaded.fee),
+    property_title: loaded.property_title ?? "",
+    closed_on: businessDate(),
+  };
+  const shown = { ...saved };
+  if (dirty.property_title) shown.property_title = typed.property_title;
+  if (dirty.closed_on) shown.closed_on = typed.closed_on;
+  if (dirty.value) shown.value = typed.value;
+  const feeTyped = dirty.fee_amount_cents || dirty.fee_percentage;
+  if (feeTyped) {
+    shown.fee_typed = typed.fee_typed;
+    shown.fee_amount_cents = typed.fee_amount_cents;
+    shown.fee_percentage = typed.fee_percentage;
+  }
+  if (feeTyped || dirty.value) {
+    shown[shown.fee_typed === "percentage" ? "fee_amount_cents" : "fee_percentage"] = calculatedFee(shown);
+  }
+  return { saved, shown };
+}
+
+export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
+  const formId = useId();
+  const query = useDealToClose(deal.id);
+  const loaded = query.data;
+  const version = useRef<number>(undefined);
+  const missingRef = useRef<MissingHandle>(null);
+  const [lacking, setLacking] = useState({ count: 0, turn: 0 });
+  const [typingPeople, setTypingPeople] = useState(false);
+  const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
+  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: closingForbidden, onFinished });
+  const form = useForm<ClosingValues>({
+    resolver: zodResolver(closingSchema),
+    defaultValues: {
+      ...toFeeValues(deal.value_cents, undefined),
+      property_title: deal.property_title ?? "",
+      closed_on: businessDate(),
+    },
+  });
+  const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
+  const { dirtyFields, errors, isDirty, isSubmitting } = formState;
+
+  useEffect(() => {
+    if (!loaded || version.current !== undefined) return;
+    version.current = loaded.version;
+    const { saved, shown } = withTyped(loaded, getValues(), dirtyFields);
+    reset(saved);
+    for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
+      if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
+    }
+  }, [dirtyFields, getValues, loaded, reset, setValue]);
+
+  const sayLacking = (count: number) => setLacking(({ turn }) => ({ count, turn: turn + 1 }));
+
+  function showMissing(answer: Missing) {
+    keepMissing(answer);
+    const fields: { name: keyof ClosingValues; message: string }[] = [];
+    if (answer.deal.includes("property_title")) {
+      fields.push({ name: "property_title", message: requiredToClose.property_title });
+    }
+    if (answer.deal.includes("value_cents")) fields.push({ name: "value", message: requiredToClose.value });
+    if (answer.deal.includes("fee")) {
+      fields.push({ name: `fee_${getValues("fee_typed")}`, message: requiredToClose.fee });
+    }
+    if (answer.deal.includes("closed_on")) fields.push({ name: "closed_on", message: requiredToClose.closed_on });
+    for (const { name, message } of fields) setError(name, { message });
+    sayLacking(fields.length + countPeople(answer));
+    const [first] = fields;
+    if (first) setFocus(first.name);
+    else requestAnimationFrame(() => missingRef.current?.focusFirst());
+  }
+
+  const submit = () => form.handleSubmit(
+    async (values) => {
+      sayLacking(0);
+      if (!loaded || version.current === undefined) {
+        missingRef.current?.focusFirst();
+        return;
+      }
+      const people = countPeople(loaded.missing ?? nothing);
+      if (people > 0) {
+        sayLacking(people);
+        missingRef.current?.focusFirst();
+        return;
+      }
+      const body = {
+        version: version.current,
+        property_title: values.property_title,
+        sale_value_cents: parseMoney(values.value),
+        fee: toFeeBody(values),
+        closed_on: values.closed_on,
+      };
+      const answer = await attempt(
+        () => close(body),
+        (error) =>
+          showFieldFailure(form, error, { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` }),
+      );
+      if (answer?.missing) showMissing(answer.missing);
+      else if (answer) await finish("Negócio fechado.");
+    },
+    (invalid) => sayLacking(Object.keys(invalid).length + countPeople(loaded?.missing ?? nothing)),
+  )();
+
+  async function onParties(parties: Parties) {
+    const sent = version.current;
+    if (sent === undefined) return false;
+    const saved = await attempt(() => changeParties(sent, parties));
+    if (!saved) return false;
+    version.current = saved.version;
+    sayLacking(0);
+    await refresh();
+    return true;
+  }
+
+  const checking = !loaded && !query.isError;
+  return (
+    <div className="space-y-6">
+      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {lacking.count > 0 && (
+        <FormAlert key={lacking.turn}>
+          {lacking.count === 1 ? "Falta 1 item para fechar." : `Faltam ${lacking.count} itens para fechar.`}
+        </FormAlert>
+      )}
+      <FormProvider {...form}>
+        <form
+          id={formId}
+          noValidate
+          aria-label="Dados do fechamento"
+          className="space-y-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!isSubmitting && !checking) void submit();
+          }}
+        >
+          <FormField label="Título do imóvel" error={errors.property_title?.message}>
+            {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
+          </FormField>
+          <ValueAndFee
+            label="Valor de venda em reais"
+            withFee
+            feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
+          />
+          <Controller
+            control={control}
+            name="closed_on"
+            render={({ field }) => (
+              <DateField {...field} label="Data de fechamento" max={businessDate()} error={errors.closed_on?.message} />
+            )}
+          />
+        </form>
+      </FormProvider>
+      <MissingToClose
+        ref={missingRef}
+        deal={loaded}
+        failed={query.isError}
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+        readMissing={missing}
+        onParties={onParties}
+        onSaved={() => sayLacking(0)}
+        onTyping={setTypingPeople}
+        focusConfirm={() => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus()}
+      />
+      <p className="text-sm text-muted-foreground">
+        O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
+      </p>
+      <FormSheetFooter
+        form={formId}
+        dirty={isDirty || typingPeople}
+        pending={isSubmitting || checking}
+        pendingLabel={checking ? "Verificando…" : "Fechando…"}
+      >
+        Fechar negócio
+      </FormSheetFooter>
+    </div>
+  );
+}

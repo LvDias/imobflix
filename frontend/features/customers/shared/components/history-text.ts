@@ -3,7 +3,7 @@ import { formatMoney } from "@/components/shared/money";
 export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
 export type PartyRole = keyof typeof partyRoleLabels;
 
-const lossReasonLabels = {
+export const lossReasonLabels = {
   price: "Preço",
   credit_denied: "Crédito não aprovado",
   bought_elsewhere: "Comprou com outra pessoa",

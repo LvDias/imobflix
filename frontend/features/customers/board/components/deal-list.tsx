@@ -20,7 +20,7 @@ import { ResultMessage } from "@/features/customers/shared/components/result-mes
 import { isOpenStage } from "@/features/customers/shared/components/stage-rules";
 import { dealsPerPage, useDealList, type DealCard as Deal } from "../api/use-deals";
 import { DealCard, MoveButton } from "./deal-card";
-import { Highlights, NextAction } from "./deal-details";
+import { Highlights, NextAction, Outcome } from "./deal-details";
 import { SortChoice } from "./deal-filters";
 import { listHeadingId } from "./focus-deal";
 import { NothingFound, resultText } from "./nothing-found";
@@ -191,7 +191,7 @@ function DealTable({
                   {typeof value_cents === "number" ? <Money cents={value_cents} /> : missing}
                 </TableCell>
                 <TableCell className="min-w-44 whitespace-normal">
-                  {(!stage || isOpenStage(stage)) && <NextAction action={deal.next_action} />}
+                  {!stage || isOpenStage(stage) ? <NextAction action={deal.next_action} /> : <Outcome deal={deal} />}
                 </TableCell>
                 <TableCell className="tabular-nums">
                   {due_on ? <time dateTime={due_on}>{formatDay(due_on)}</time> : missing}
