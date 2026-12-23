@@ -6,8 +6,12 @@ use time::Duration;
 use super::super::erasure::refuse_open_erasure;
 use super::super::{PostgresContactRepository, contacts};
 use super::*;
-use crate::application::audit::{erasure_request_event, erasure_settled};
+use crate::application::audit::{erasure_document_opened, erasure_request_event, erasure_settled};
+use crate::application::ports::fakes::FakePasswordCheck;
 use crate::application::repositories::traits::{ContactRepository, ErasureAttachment};
+use crate::application::usecases::erasure::answer::{
+    AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
+};
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::enterprise::entities::Contact;
 use crate::enterprise::value_objects::{Origin, Ownership};
@@ -44,7 +48,7 @@ async fn scene(pool: PgPool, ownership: Ownership) -> Scene {
 }
 
 fn manager(workspace_id: Uuid) -> Actor {
-    actor(workspace_id, &["customer:read_all"]).in_agency(Uuid::now_v7())
+    actor(workspace_id, &["customer:read_all", "customer:manage"]).in_agency(Uuid::now_v7())
 }
 
 fn file() -> ErasureAttachment {
@@ -548,6 +552,9 @@ async fn cancelling_after_a_contest_does_not_start_over_without_the_document(poo
         0,
         "a request that did not go on keeps no document"
     );
+    let audit = |change| erasure_document_opened(ana, change);
+    let opened = scene.repository.open_attachment(ana.into(), id, &audit);
+    assert!(matches!(opened.await, Err(UseCaseError::NotFound(_))));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -667,4 +674,30 @@ async fn a_request_that_fails_does_not_hold_the_others(pool: PgPool) {
     routine.handle(Scene::after_contest(now)).await.unwrap();
     assert_eq!(scene.status(failing).await, "open");
     assert_eq!(scene.status(next).await, "applied");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let whole = ErasureTarget::Contact;
+    let id = scene.open(ana, whole, Some(file()), now).await.unwrap();
+    let storage = Arc::new(InMemoryStorage::default());
+    let use_case = AnswerErasureUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        passwords: Arc::new(FakePasswordCheck),
+        storage: storage.clone(),
+    };
+    for (id, status) in [(id, 409), (Uuid::now_v7(), 404)] {
+        let reply = ErasureReply::Attach {
+            file: b"%PDF-1.4".to_vec(),
+            current_password: String::new(),
+            ip_subject: String::new(),
+        };
+        let request = AnswerErasureRequest { id, reply };
+        let refused = use_case.handle(ana, request).await.unwrap_err();
+        assert_eq!(refused.status().as_u16(), status);
+    }
+    let stored = storage.list(ana.workspace_id(), "erasure-requests").await;
+    assert!(stored.unwrap().is_empty());
 }
