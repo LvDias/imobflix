@@ -32,6 +32,28 @@ export function useErasures(filters: { status?: ErasureStatus; contact_id?: stri
   });
 }
 
+// What waits for the reader: to contest, or to attach the document after a contest.
+export function useErasuresToAnswer() {
+  return useQuery({
+    queryKey: [...erasuresKey, "to-answer"],
+    enabled: useReadsInAgency(),
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/erasure-requests", {
+        params: { query: { answerable: true, per_page: 5 } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+  });
+}
+
+function toForm(values: Record<string, string | File | undefined>) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(values)) if (value !== undefined) form.set(name, value);
+  return form;
+}
+
 export function useErasureWrites() {
   const queryClient = useQueryClient();
   const readAgain = () => queryClient.invalidateQueries({ queryKey: erasuresKey });
@@ -54,17 +76,12 @@ export function useErasureWrites() {
       { reason, password, target, file }: { reason: string; password: string; target?: ErasureTarget; file?: File },
       { onProgress, signal }: Sending,
     ) {
-      const form = new FormData();
-      for (const [name, value] of Object.entries({ reason, current_password: password, ...target })) {
-        form.set(name, value);
-      }
-      if (file) form.set("file", file);
       try {
         const { closed_on, allowed_on } = await answer(
           api.POST("/api/contacts/{id}/erasure-requests", {
             params: { path: { id: contactId } },
             body: { reason, current_password: password },
-            bodySerializer: () => form,
+            bodySerializer: () => toForm({ reason, current_password: password, ...target, file }),
             fetch: sendWithProgress(onProgress),
             signal,
           }),
@@ -74,15 +91,15 @@ export function useErasureWrites() {
         await readAgain();
       }
     },
-    contest: (id: string, reason: string) =>
-      done(api.POST("/api/erasure-requests/{id}/contest", { params: { path: { id } }, body: { reason } })),
-    attach: (id: string, file: File, { onProgress, signal }: Sending) =>
+    // `is_attached`: whether the page that was read already showed the document.
+    contest: (id: string, body: { reason: string; is_attached: boolean }) =>
+      done(api.POST("/api/erasure-requests/{id}/contest", { params: { path: { id } }, body })),
+    attach: (id: string, { file, password }: { file: File; password?: string }, { onProgress, signal }: Sending) =>
       done(
         api.POST("/api/erasure-requests/{id}/attachment", {
           params: { path: { id } },
-          body: "",
-          bodySerializer: () => file,
-          headers: { "Content-Type": "application/octet-stream" },
+          body: { file: "" },
+          bodySerializer: () => toForm({ file, current_password: password }),
           fetch: sendWithProgress(onProgress),
           signal,
         }),

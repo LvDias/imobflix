@@ -1,6 +1,7 @@
 import { businessDate } from "@/components/shared/business-date";
 import type { ErasureRequest } from "../api/use-erasures";
 import { formatDay, localDateTime } from "./dates";
+import { documentKindLabels } from "./document-upload";
 import { MemberName } from "./member-name";
 
 const items: Record<NonNullable<ErasureRequest["block"]>, string> = {
@@ -12,9 +13,14 @@ const items: Record<NonNullable<ErasureRequest["block"]>, string> = {
   profession: "profissão",
 };
 
-export function erasedItem({ block, document_id }: Pick<ErasureRequest, "block" | "document_id">) {
+export function erasedItem({
+  block,
+  document_id,
+  document_kind,
+}: Pick<ErasureRequest, "block" | "document_id" | "document_kind">) {
   if (block) return items[block];
-  return document_id ? "um arquivo" : "todos os dados do cliente";
+  if (!document_id) return "todos os dados do cliente";
+  return document_kind ? `um arquivo (${documentKindLabels[document_kind]})` : "um arquivo";
 }
 
 const day = (instant: string) => formatDay(localDateTime(instant).date);

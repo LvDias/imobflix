@@ -21,6 +21,7 @@ const row = (id: string, over: Partial<ErasureRequest> = {}): ErasureRequest => 
   contest_until: "2027-01-03",
   can_contest: false,
   can_attach: false,
+  attach_needs_password: false,
   can_cancel: false,
   can_open_document: false,
   ...over,
@@ -39,7 +40,9 @@ beforeEach(() => {
     http.get("*/api/ownership-requests", () => list([], 0)),
     http.get("*/api/owner-notices", () => list([], 0)),
     http.get("*/api/erasure-requests", ({ request }) => {
-      asked.push(new URL(request.url).searchParams.get("status"));
+      const query = new URL(request.url).searchParams;
+      if (query.has("answerable")) return list([], 12);
+      asked.push(query.get("status"));
       return list(rows);
     }),
   );
@@ -66,10 +69,11 @@ describe("requests to erase", () => {
       row("2", { block: "document", status: "applied", ...closed }),
       row("3", { status: "applied", contact_name: null, ...closed }),
       row("4", { document_id: "arquivo", status: "cancelled", contact_name: null, ...closed }),
+      row("6", { status: "cancelled", closed_by_id: "ana", ...closed }),
       row("5", { status: "fallen", attach_until: "2027-01-04", ...closed }),
     ];
     open("?situacao=todos");
-    const [first, second, third, fourth, fifth] = await items();
+    const [first, second, third, fourth, sixth, fifth] = await items();
     await within(first).findByText(/Ana Exemplo/);
     expect(first).toHaveTextContent("Apagar todos os dados do cliente");
     expect(first).toHaveTextContent("Ana Exemplo (você) pediu em 29/12/2026.");
@@ -83,6 +87,7 @@ describe("requests to erase", () => {
     expect(fourth).toHaveTextContent("Apagar um arquivo");
     expect(fourth).toHaveTextContent("Cliente que você não atende mais");
     expect(fourth).toHaveTextContent("Cancelado em 05/01/2027. Nada foi apagado.");
+    expect(sixth).toHaveTextContent("Cancelado por Ana Exemplo (você) em 05/01/2027. Nada foi apagado.");
     expect(fifth).toHaveTextContent("Encerrado em 05/01/2027, porque o pedido escrito não foi anexado até 04/01/2027.");
     expect(screen.queryByRole("button", { name: /pedido/i })).not.toBeInTheDocument();
     expect(asked).toEqual([null]);
@@ -94,6 +99,7 @@ describe("requests to erase", () => {
     open();
     expect(await screen.findByText("Você pode contestar até o fim do dia 03/01/2027.")).toBeInTheDocument();
     expect(screen.getByText(/foi quem trouxe. Ainda pode contestar/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Apagar dados (12)" })).toHaveAttribute("aria-current", "page");
     expect(asked).toEqual(["open"]);
   });
 

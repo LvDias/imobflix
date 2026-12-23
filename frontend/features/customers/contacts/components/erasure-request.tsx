@@ -24,10 +24,13 @@ type Props = { request: ErasureRequest };
 
 export const erasureIcons = { open: CalendarClock, applied: CircleCheck, cancelled: CircleX, fallen: FileX };
 
-function Ending({ request: { status, closed_at, attach_until } }: Props) {
+function Ending({ request: { status, closed_at, closed_by_id, attach_until } }: Props) {
   const on = closed_at ? ` em ${day(closed_at)}` : "";
   if (status === "applied") return <p>Dados apagados{on}.</p>;
-  if (status === "cancelled") return <p>Cancelado{on}. Nada foi apagado.</p>;
+  if (status === "cancelled") {
+    // Without a name it may be the system or a customer the reader no longer sees: the API does not tell them apart.
+    return <p>Cancelado{closed_by_id && <> por <MemberName id={closed_by_id} /></>}{on}. Nada foi apagado.</p>;
+  }
   return (
     <p>
       Encerrado{on}, porque o pedido escrito não foi anexado

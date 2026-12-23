@@ -12,6 +12,11 @@ const sending = { onProgress: () => {}, signal: new AbortController().signal };
 // Vitest cannot send the bytes of a file of jsdom.
 const file = new NodeFile(["%PDF-1.7 pedido"], "pedido.pdf", { type: "application/pdf" }) as unknown as File;
 
+function fieldsOf(form: string) {
+  const parts = form.matchAll(/ name="(\w+)"[^]*?\r\n\r\n([^]*?)\r\n--/g);
+  return Object.fromEntries([...parts].map(([, name, value]) => [name, value]));
+}
+
 let writes: ReturnType<typeof useErasureWrites>;
 let asked: string[];
 
@@ -60,8 +65,7 @@ describe("requests to erase", () => {
     server.use(
       http.post(`*/api/contacts/${contact}/erasure-requests`, async ({ request }) => {
         type = request.headers.get("Content-Type");
-        const parts = (await request.text()).matchAll(/ name="(\w+)"[^]*?\r\n\r\n([^]*?)\r\n--/g);
-        sent = Object.fromEntries([...parts].map(([, name, value]) => [name, value]));
+        sent = fieldsOf(await request.text());
         return HttpResponse.json({ data: { id: "pedido" } }, { status: 201 });
       }),
     );
@@ -89,23 +93,25 @@ describe("requests to erase", () => {
     expect(error).toMatchObject({ status: 422, detail: { field: "current_password" } });
   });
 
-  it("attaches the raw file, contests with the reason and cancels", async () => {
+  it("attaches the file with the password, contests what was read and cancels", async () => {
     const sent: unknown[] = [];
     server.use(
       http.post("*/api/erasure-requests/pedido/:action", async ({ params, request }) => {
-        sent.push([params.action, request.headers.get("Content-Type"), await request.text()]);
+        const type = request.headers.get("Content-Type")?.split(";")[0];
+        const body = await request.text();
+        sent.push([params.action, type, type === "multipart/form-data" ? fieldsOf(body) : body]);
         return new HttpResponse(null, { status: 204 });
       }),
     );
     open();
     await screen.findByText("2 pedidos");
-    await writes.attach("pedido", file, sending);
-    await writes.contest("pedido", "Ainda atendo");
+    await writes.attach("pedido", { file, password: "senha inventada" }, sending);
+    await writes.contest("pedido", { reason: "Ainda atendo", is_attached: false });
     await writes.cancel("pedido");
     expect(sent).toEqual([
-      ["attachment", "application/octet-stream", "%PDF-1.7 pedido"],
-      ["contest", "application/json", '{"reason":"Ainda atendo"}'],
-      ["cancel", null, ""],
+      ["attachment", "multipart/form-data", { file: "%PDF-1.7 pedido", current_password: "senha inventada" }],
+      ["contest", "application/json", '{"reason":"Ainda atendo","is_attached":false}'],
+      ["cancel", undefined, ""],
     ]);
   });
 
@@ -113,7 +119,7 @@ describe("requests to erase", () => {
     server.use(http.post("*/api/erasure-requests/:id/contest", () => refuse(409)));
     open();
     await screen.findByText("2 pedidos");
-    await expect(writes.contest("pedido", "x")).rejects.toMatchObject({ status: 409 });
+    await expect(writes.contest("pedido", { reason: "x", is_attached: true })).rejects.toMatchObject({ status: 409 });
     await waitFor(() => expect(asked).toHaveLength(2));
   });
 

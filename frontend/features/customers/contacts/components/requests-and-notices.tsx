@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
 import { ViewLink } from "@/features/customers/shared/components/view-link";
@@ -23,6 +24,7 @@ export function BackToCustomers() {
 export function RequestsAndNotices({ active }: { active: "requests" | "notices" | "erasures" }) {
   const toAnswer = useRequestsToAnswer().data?.meta.total;
   const unseen = useUnseenNotices().data?.meta.total;
+  const toErase = useErasuresToAnswer().data?.meta.total;
   return (
     <nav aria-label="Pedidos e avisos" className="flex flex-wrap border-b">
       <ViewLink href="/clientes/pedidos" active={active === "requests"}>
@@ -32,7 +34,7 @@ export function RequestsAndNotices({ active }: { active: "requests" | "notices" 
         {withCount("Avisos", unseen)}
       </ViewLink>
       <ViewLink href="/clientes/apagamentos" active={active === "erasures"}>
-        Apagar dados
+        {withCount("Apagar dados", toErase)}
       </ViewLink>
     </nav>
   );

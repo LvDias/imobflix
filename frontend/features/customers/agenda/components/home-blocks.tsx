@@ -9,11 +9,13 @@ import { HomeBlock } from "@/components/shared/home-block";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
+import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
@@ -63,6 +65,50 @@ export function RequestsBlock() {
             </Link>
             <p><RequestChange request={request} /></p>
             <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+// First of the page: a term is running.
+export function ErasuresBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useErasuresToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  const rows = query.data.data
+    .map((request) => ({ request, until: (request.can_contest ? request.contest_until : request.attach_until) ?? "" }))
+    .sort((a, b) => a.until.localeCompare(b.until));
+  return (
+    <HomeBlock
+      title="Pedidos para apagar dados"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {rows.map(({ request, until }) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">Apagar {erasedItem(request)}</p>
+            <p>
+              {request.contact_name ? (
+                <Link
+                  href={`/clientes/${request.contact_id}`}
+                  className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                >
+                  {request.contact_name}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">Cliente que você não atende mais</span>
+              )}
+            </p>
+            <p>
+              {request.can_contest ? "Contestar" : "Anexar"} até {formatDay(until)}
+            </p>
           </li>
         ))}
       </ul>

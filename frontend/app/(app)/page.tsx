@@ -3,6 +3,7 @@ import {
   BirthdaysBlock,
   FirstCustomer,
   NoticesBlock,
+  ErasuresBlock,
   RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
@@ -20,5 +21,5 @@ const entries: HomeEntry[] = [
 ];
 
 export default function Page() {
-  return <HomePage entries={entries} start={<><RequestsBlock /><NoticesBlock /><FirstCustomer /></>} />;
+  return <HomePage entries={entries} start={<><ErasuresBlock /><RequestsBlock /><NoticesBlock /><FirstCustomer /></>} />;
 }

@@ -14,6 +14,7 @@ const request: ErasureRequest = {
   contest_until: "2027-01-03",
   can_contest: false,
   can_attach: false,
+  attach_needs_password: false,
   can_cancel: false,
   can_open_document: false,
 };
@@ -94,5 +95,8 @@ describe("status of a request to erase", () => {
     expect(erasedItem({})).toBe("todos os dados do cliente");
     expect(erasedItem({ block: "document" })).toBe("CPF ou CNPJ");
     expect(erasedItem({ document_id: "arquivo" })).toBe("um arquivo");
+    expect(erasedItem({ document_id: "arquivo", document_kind: "proof_of_income" })).toBe(
+      "um arquivo (Comprovante de renda)",
+    );
   });
 });

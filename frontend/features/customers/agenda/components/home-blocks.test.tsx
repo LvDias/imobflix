@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
-import { BirthdaysBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { BirthdaysBlock, ErasuresBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -137,6 +137,40 @@ describe("Início", () => {
     expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
     expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");
+  });
+
+  it("puts what has a term running first by date, and asks nothing in an individual account", async () => {
+    const asked: string[] = [];
+    let total = 0;
+    const request = { id: "1", status: "open", contact_id: "bia", contact_name: "Bia Inventada", contest_until: "2027-01-09" };
+    server.use(
+      http.get("*/api/erasure-requests", ({ request: { url } }) => {
+        asked.push(new URL(url).search);
+        const data = [
+          { ...request, can_contest: true },
+          { ...request, id: "2", contact_name: null, block: "rg", contest_until: "2026-12-30", attach_until: "2027-01-08" },
+        ];
+        return HttpResponse.json({ data: total ? data : [], meta: { page: 1, per_page: 5, total } });
+      }),
+    );
+    const home = (kind: "agency" | "individual") =>
+      renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], kind);
+    const individual = home("individual");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(asked).toEqual([]);
+    individual.unmount();
+    const none = home("agency");
+    await waitFor(() => expect(asked).toEqual(["?answerable=true&per_page=5"]));
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(screen.queryByRole("region", { name: /apagar/ })).not.toBeInTheDocument();
+    none.unmount();
+    total = 2;
+    home("agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
+    const [first, second] = block.getAllByRole("listitem");
+    expect(first).toHaveTextContent("Apagar RGCliente que você não atende maisAnexar até 08/01/2027");
+    expect(second).toHaveTextContent("Apagar todos os dados do clienteBia InventadaContestar até 09/01/2027");
+    expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/apagamentos");
   });
 
   it("names the customer in the link of a deal without a property", async () => {
