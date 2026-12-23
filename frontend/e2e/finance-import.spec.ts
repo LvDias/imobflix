@@ -1,0 +1,236 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, test } from "./test";
+
+type Schemas = components["schemas"];
+type Line = Schemas["StatementLineDto"];
+
+const path = "/financeiro/importar";
+const most = 99_999_999_999;
+const id = (number: number) => `0193e0a0-0000-7000-8000-${String(number).padStart(12, "0")}`;
+const [bank, sales, marketing, importId] = [1, 2, 3, 90].map(id);
+const longName = "Banco com um nome bastante comprido para caber";
+const longText = "PIX RECEBIDO DE PESSOA EXEMPLO COM UM NOME BASTANTE COMPRIDO 00000000000000000000000000000000000000";
+
+const catalog: Schemas["CatalogDto"] = {
+  accounts: [{ id: bank, name: longName, version: 1 }],
+  cards: [],
+  categories: [
+    { id: sales, name: "Vendas diretas de imóveis na planta", group: "income", version: 1 },
+    { id: marketing, name: "Marketing", group: "expense", version: 1 },
+  ],
+  subcategories: [],
+  ids_with_entries: [],
+};
+
+const line = (number: number, more: Partial<Line> = {}): Line => ({
+  number,
+  date: "2026-12-10",
+  description: `Linha ${number}`,
+  amount: most,
+  direction: number % 2 ? "in" : "out",
+  situation: "new",
+  ...more,
+});
+const lines = [
+  line(1, { description: longText }),
+  line(2),
+  line(3, {
+    situation: "similar",
+    similar: { id: "e", date: "2026-12-09", description: longText, amount: most },
+  }),
+  line(4, { situation: "already_imported" }),
+  line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
+  line(6, { description: `<img src=x onerror="document.title='injected'">` }),
+];
+
+const cell = (text: string, more: Partial<Schemas["CsvCellDto"]> = {}) => ({ text, ...more });
+const columns: Schemas["StatementColumnsDto"] = {
+  rows: [
+    [cell("Data"), cell("Histórico do lançamento"), cell("Valor"), cell("Saldo depois do lançamento")],
+    ...Array.from({ length: 4 }, () => [
+      cell("22/12/2026", { date: "2026-12-22" }),
+      cell(longText),
+      cell("999.999.999,99", { amount: most }),
+      cell("999.999.999,99", { amount: most }),
+    ]),
+  ],
+  suggestion: { has_header: true, date_column: 0, description_column: 1, amount_column: 2 },
+};
+
+async function visit(
+  page: Page,
+  { search = "", width = 1280, colorScheme = "light" as "light" | "dark", shown = lines } = {},
+) {
+  const preview = (format: "ofx" | "csv") => ({
+    id: importId,
+    format,
+    account: { id: bank, name: longName },
+    expires_at: "2026-12-24T12:00:00Z",
+    lines: shown,
+  });
+  await page.route("**/api/finance/books/*/catalog", (route) => route.fulfill({ json: { data: catalog } }));
+  await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname.endsWith("/confirmation")) {
+      const { length } = request.postDataJSON().lines;
+      return route.fulfill({ json: { data: { entries: length, newest_on: "2026-12-10" } } });
+    }
+    if (request.method() === "GET") return route.fulfill({ json: { data: preview("csv") } });
+    if (request.postData()?.startsWith("Data") && !searchParams.has("date_column")) {
+      return route.fulfill({ json: { data: { columns } } });
+    }
+    return route.fulfill({
+      status: 201,
+      json: { data: { import: preview(searchParams.has("date_column") ? "csv" : "ofx") } },
+    });
+  });
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(`${path}?livro=empresa${search}`);
+  await expect(page.locator("h1", { hasText: "Importar extrato" })).toBeVisible();
+  await expect(page).toHaveTitle(`Importar extrato · Financeiro · ${brandName}`);
+}
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const step = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
+const attach = async (page: Page, name: string, text: string) => {
+  const choosing = page.waitForEvent("filechooser");
+  await button(page, "Escolher arquivo").click();
+  await (await choosing).setFiles({ name, mimeType: "", buffer: Buffer.from(text) });
+};
+const inPreview = `&importacao=${importId}`;
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`every step has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      const check = () => expectAccessible(page, width);
+      await visit(page, { width, colorScheme });
+      await button(page, "Continuar").click();
+      await expect(page.getByText("Escolha um arquivo.")).toBeVisible();
+      await check();
+      await attach(page, "extrato.csv", "Data;Histórico;Valor\n");
+      await button(page, "Continuar").click();
+
+      await expect(step(page, "Diga o que há em cada coluna")).toBeFocused();
+      await expect(page.getByText(/^22\/12\/2026 · PIX/)).toBeVisible();
+      await check();
+      await button(page, "Continuar").click();
+
+      await expect(step(page, "Confira o que vai entrar")).toBeFocused();
+      await button(page, "Importar 3 lançamentos").click();
+      await expect(page.getByText(/Falta a categoria de 3 linhas/)).toBeVisible();
+      await check();
+      await button(page, "Definir categoria").click();
+      const sheet = page.getByRole("dialog", { name: "Definir categoria" });
+      await sheet.getByLabel("Entradas (1)").selectOption(sales);
+      await sheet.getByLabel("Saídas (2)").selectOption(marketing);
+      await check();
+      await button(page, "Definir").click();
+      await expect(page.getByText("Categoria definida em 3 linhas.")).toBeVisible();
+      await button(page, "Importar 3 lançamentos").click();
+
+      await expect(step(page, "Importação concluída")).toBeFocused();
+      await expect(page.getByText(/^3 linhas ficaram de fora: 1 já importada, 1 não selecionada, 1 com erro/)).toBeVisible();
+      await check();
+      await expect(page).not.toHaveURL(/importacao/);
+    });
+  }
+}
+
+for (const width of [360, 768, 1024, 1280]) {
+  test(`the largest amounts fit at ${width}px`, async ({ page }) => {
+    await visit(page, { width, search: inPreview });
+    await expect(page.getByRole("checkbox", { name: /^Linha 2,/ })).toBeVisible();
+    await page.getByRole("checkbox", { name: /^Linha 3,|^PIX.*Parece repetida|, Parece repetida$/ }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-slot=table-container], ul, .sticky")].map((box) => box.scrollWidth - box.clientWidth),
+    );
+    expect(Math.max(...hidden)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("the text of the file is never read as a page", async ({ page }) => {
+  await visit(page, { search: inPreview });
+  await expect(page.getByText(`<img src=x onerror="document.title='injected'">`).first()).toBeVisible();
+  await expect(page.locator("main img")).toHaveCount(0);
+  await expect(page).not.toHaveTitle("injected");
+});
+
+test("5.000 lines answer quickly and only one page is drawn", async ({ page }) => {
+  const shown = Array.from({ length: 5_000 }, (_, index) => line(index + 1));
+  await visit(page, { search: inPreview, shown });
+  const last = page.getByRole("checkbox", { name: /^Linha 50,/ });
+  await expect(last).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Linha/ })).toHaveCount(50);
+  const spent = await last.evaluate(async (box: HTMLElement) => {
+    const started = performance.now();
+    box.click();
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    return performance.now() - started;
+  });
+  expect(spent).toBeLessThan(1_000);
+  await expect(button(page, "Importar 4.999 lançamentos")).toBeVisible();
+  await button(page, "Próxima").click();
+  await expect(page.getByRole("checkbox", { name: /^Linha 51,/ })).toBeVisible();
+  await expect(page).toHaveURL(/pagina=2/);
+});
+
+for (const width of [360, 1280]) {
+  test(`the fixed bar does not cover the focus at ${width}px`, async ({ page }) => {
+    const shown = Array.from({ length: 50 }, (_, index) => line(index + 1));
+    await visit(page, { search: inPreview, width, shown });
+    const bar = page.locator(".sticky", { has: button(page, "Importar 50 lançamentos") });
+    await page.getByRole("checkbox", { name: /^Linha 1,/ }).focus();
+    for (let index = 0; index < 24; index++) {
+      await page.keyboard.press("Tab");
+      const [focused, fixed] = await Promise.all([page.locator(":focus").boundingBox(), bar.boundingBox()]);
+      expect((focused?.y ?? 0) + (focused?.height ?? 0)).toBeLessThanOrEqual(fixed?.y ?? 0);
+    }
+  });
+}
+
+test("the back button of the browser returns to the columns, and leaving asks first", async ({ page }) => {
+  await visit(page);
+  await attach(page, "extrato.csv", "Data;Histórico;Valor\n");
+  await button(page, "Continuar").click();
+  await button(page, "Continuar").click();
+  await page.getByRole("checkbox", { name: /^Linha 2,/ }).click();
+  await page.goBack();
+  await expect(step(page, "Diga o que há em cada coluna")).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("checkbox", { name: /^Linha 2,/ })).not.toBeChecked();
+
+  await page.getByRole("link", { name: "Resumo" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Sair sem importar?" });
+  await dialog.getByRole("button", { name: "Continuar aqui" }).click();
+  await expect(page).toHaveURL(/importar/);
+  await page.getByRole("link", { name: "Resumo" }).click();
+  await dialog.getByRole("button", { name: "Sair" }).click();
+  await expect(page).toHaveURL(/\/financeiro\?/);
+  await page.goBack();
+  await expect(page.getByRole("checkbox", { name: /^Linha 2,/ })).toBeChecked();
+});
+
+test("Importar extrato in Lançamentos opens the import of the same book", async ({ page }) => {
+  await page.route("**/api/finance/books/*/entries?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [],
+        meta: { page: 1, per_page: 20, total: 0 },
+        totals: { income: 0, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 },
+      },
+    }),
+  );
+  await page.route("**/api/finance/books/*/catalog", (route) => route.fulfill({ json: { data: catalog } }));
+  await page.goto("/financeiro/lancamentos?livro=pessoal&ano=2026&mes=9");
+  await button(page, "Mais ações").click();
+  await page.getByRole("link", { name: "Importar extrato" }).click();
+  await expect(page.locator("h1", { hasText: "Importar extrato" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Livro" })).toHaveValue("pessoal");
+  await expect(step(page, "Escolha o extrato")).toBeVisible();
+});

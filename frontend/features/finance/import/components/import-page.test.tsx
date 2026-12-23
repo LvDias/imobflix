@@ -1,0 +1,389 @@
+import { File as NodeFile } from "node:buffer";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { beforeEach, expect, test, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { ImportPage } from "./import-page";
+
+type Schemas = components["schemas"];
+type Line = Schemas["StatementLineDto"];
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  usePathname: () => "/financeiro/importar",
+  useRouter: () => ({ push }),
+}));
+
+const idOf = (number: number) => `0193e0a0-0000-7000-8000-${String(number).padStart(12, "0")}`;
+const [bank, otherBank, sales, contributions, marketing] = [1, 2, 3, 4, 5].map(idOf);
+const importId = idOf(90);
+
+const line = (number: number, more: Partial<Line> = {}): Line => ({
+  number,
+  date: "2026-12-10",
+  description: `Linha ${number}`,
+  amount: 1_000 * number,
+  direction: number % 2 ? "in" : "out",
+  situation: "new",
+  ...more,
+});
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000 };
+const someLines = [
+  line(1),
+  line(2),
+  line(3, { situation: "similar", similar }),
+  line(4, { situation: "already_imported" }),
+  line(5, { situation: "error", amount: null, direction: null, reason: "Valor com duas leituras: 1.234" }),
+];
+
+const scene = {
+  accounts: [] as Schemas["AccountDto"][],
+  categories: [] as Schemas["CategoryDto"][],
+  lines: [] as Line[],
+  gone: false,
+  uploads: [] as URLSearchParams[],
+  confirmations: [] as Schemas["ConfirmStatementImportBody"][],
+  upload: undefined as (() => Response | Promise<Response>) | undefined,
+  confirm: undefined as (() => Response | Promise<Response>) | undefined,
+};
+
+beforeEach(() => {
+  push.mockReset();
+  Object.assign(scene, {
+    accounts: [
+      { id: bank, name: "Banco Exemplo", version: 1 },
+      { id: otherBank, name: "Outro Banco", version: 1 },
+    ],
+    categories: [
+      { id: sales, name: "Vendas", group: "income", version: 1 },
+      { id: contributions, name: "Aportes", group: "contribution", version: 1 },
+      { id: marketing, name: "Marketing", group: "expense", version: 1 },
+    ],
+    lines: someLines,
+    gone: false,
+    uploads: [],
+    confirmations: [],
+    upload: undefined,
+    confirm: undefined,
+  });
+});
+
+const preview = (format: "ofx" | "csv" = "ofx"): Schemas["StatementImportDto"] => ({
+  id: importId,
+  format,
+  account: { id: bank, name: "Banco Exemplo" },
+  expires_at: "2026-12-24T12:00:00Z",
+  lines: scene.lines,
+});
+const problem = (status: number, code: string, message = "Recusado", field?: string) =>
+  HttpResponse.json({ error: { code, message, field } }, { status });
+const uploaded = (format: "ofx" | "csv" = "ofx") => HttpResponse.json({ data: { import: preview(format) } }, { status: 201 });
+const columns = () =>
+  HttpResponse.json({
+    data: {
+      columns: {
+        rows: [
+          [{ text: "Data" }, { text: "Histórico" }, { text: "Valor" }],
+          [{ text: "22/12/2026", date: "2026-12-22" }, { text: "Pix <b>recebido</b>" }, { text: "1.500,00", amount: 150_000 }],
+        ],
+        suggestion: { has_header: true, date_column: 0, description_column: 1, amount_column: 2 },
+      },
+    },
+  });
+
+function open(search = "?livro=empresa") {
+  const base = "*/api/finance";
+  server.use(
+    http.get("*/api/me", () =>
+      HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access"] } } }),
+    ),
+    http.get(`${base}/books`, () =>
+      HttpResponse.json({
+        data: [
+          { id: "empresa", name: "Imobiliária Exemplo", kind: "business", version: 1, member_ids: null },
+          { id: "pessoal", name: "Pessoal Exemplo", kind: "personal", version: 1, member_ids: null },
+        ],
+      }),
+    ),
+    http.get(`${base}/books/:book/catalog`, () =>
+      HttpResponse.json({
+        data: { accounts: scene.accounts, cards: [], categories: scene.categories, subcategories: [], ids_with_entries: [] },
+      }),
+    ),
+    http.post(`${base}/books/:book/statement-imports`, ({ request }) => {
+      const { searchParams } = new URL(request.url);
+      scene.uploads.push(searchParams);
+      return scene.upload?.() ?? uploaded();
+    }),
+    http.get(`${base}/books/:book/statement-imports/:id`, () =>
+      scene.gone ? problem(404, "not_found") : HttpResponse.json({ data: preview() }),
+    ),
+    http.post(`${base}/books/:book/statement-imports/:id/confirmation`, async ({ request }) => {
+      const body = (await request.json()) as Schemas["ConfirmStatementImportBody"];
+      scene.confirmations.push(body);
+      return scene.confirm?.() ?? HttpResponse.json({ data: { entries: body.lines.length, newest_on: "2026-11-30" } });
+    }),
+  );
+  const { container } = render(
+    <QueryClientProvider client={createQueryClient()}>
+      <NuqsTestingAdapter searchParams={search} hasMemory>
+        <ImportPage />
+      </NuqsTestingAdapter>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  return container;
+}
+const openPreview = () => open(`?livro=empresa&importacao=${importId}`);
+
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const choose = async (label: string | RegExp, option: string) =>
+  userEvent.selectOptions(await screen.findByLabelText(label), option);
+const heading = (name: string) => screen.findByRole("heading", { level: 2, name });
+const attach = async (container: HTMLElement, name = "extrato.ofx") => {
+  await screen.findByRole("button", { name: /^(Escolher|Trocar) arquivo$/ });
+  const file = new NodeFile(["x"], name) as unknown as File;
+  await userEvent.upload(container.querySelector("input[type=file]") as HTMLInputElement, file);
+};
+const row = (number: number) => screen.findByRole("checkbox", { name: new RegExp(`^Linha ${number},`) });
+const categorize = async () => {
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await choose(/^Categoria de Linha 2,/, "Marketing");
+};
+
+test("an OFX file goes straight to the preview, and the book can no longer change", async () => {
+  const container = open();
+  expect(await screen.findByLabelText("Livro")).toBeInTheDocument();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await waitFor(async () => expect(await heading("Confira o que vai entrar")).toHaveFocus());
+  expect(screen.getByText("Passo 2 de 3: Conferência")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Livro")).not.toBeInTheDocument();
+  expect(scene.uploads.map((query) => Object.fromEntries(query))).toEqual([{ account: bank }]);
+});
+
+test("the first step points out what is missing and what the API refuses", async () => {
+  const container = open();
+  await press("Continuar");
+  expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
+  expect(screen.getByText("Escolha um arquivo.")).toBeInTheDocument();
+  expect(scene.uploads).toEqual([]);
+  scene.upload = () => problem(422, "validation", "Este arquivo não é um extrato OFX ou CSV.", "file");
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  expect(await screen.findByText("Este arquivo não é um extrato OFX ou CSV.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Trocar arquivo" })).toHaveFocus();
+});
+
+test("changing the file drops the answer of the one before", async () => {
+  let answer = () => {};
+  scene.upload = () => new Promise((resolve) => (answer = () => resolve(uploaded())));
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await waitFor(() => expect(scene.uploads).toHaveLength(1));
+  await attach(container, "outro.csv");
+  await act(async () => answer());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(await heading("Escolha o extrato")).toBeInTheDocument();
+  expect(screen.getByText(/outro\.csv/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument();
+});
+
+test("a CSV file asks for its columns, shows the example as text and keeps them on the way back", async () => {
+  scene.upload = columns;
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container, "extrato.csv");
+  await press("Continuar");
+  await heading("Diga o que há em cada coluna");
+  expect(screen.getByLabelText("Data")).toHaveValue("0");
+  expect(screen.getByText(/22\/12\/2026 · Pix <b>recebido<\/b> ·/)).toBeInTheDocument();
+  await choose("Data", "Coluna 2: Histórico");
+  expect(await screen.findByText("Não reconhecemos a data nesta coluna. Escolha outra.")).toBeInTheDocument();
+  await press("Continuar");
+  expect(await screen.findByText("Esta coluna já foi usada em Data.")).toBeInTheDocument();
+  await choose("Data", "Coluna 1: Data");
+
+  scene.upload = () => uploaded("csv");
+  await press("Continuar");
+  await heading("Confira o que vai entrar");
+  expect(screen.getByText("Passo 3 de 4: Conferência")).toBeInTheDocument();
+  expect(Object.fromEntries(scene.uploads[1])).toEqual({
+    account: bank,
+    date_column: "0",
+    description_column: "1",
+    amount_column: "2",
+    has_header: "true",
+  });
+
+  await userEvent.click(await row(1));
+  await press("Voltar");
+  await heading("Diga o que há em cada coluna");
+  await press("Voltar");
+  expect(await screen.findByLabelText("Conta bancária")).toHaveValue(bank);
+  await press("Continuar");
+  await heading("Diga o que há em cada coluna");
+  await press("Continuar");
+  expect(await row(1)).not.toBeChecked();
+  expect(scene.uploads).toHaveLength(2);
+});
+
+test("only new lines start ticked, and the missing categories are pointed out", async () => {
+  openPreview();
+  expect(await row(1)).toBeChecked();
+  expect(await row(3)).not.toBeChecked();
+  expect(await row(4)).toBeDisabled();
+  expect(await row(5)).toBeDisabled();
+  expect(screen.getByText("Parecida com Aluguel, 09/12/2026, R$ 30,00.")).toBeInTheDocument();
+  expect(screen.getByText("Valor com duas leituras: 1.234")).toBeInTheDocument();
+  const options = within(screen.getByLabelText(/^Categoria de Linha 1,/)).getAllByRole("option");
+  expect(options.map(({ textContent }) => textContent)).toEqual(["Escolha a categoria", "Vendas", "Aportes"]);
+
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await press("Importar 2 lançamentos");
+  expect(await screen.findByText(/Falta a categoria de 1 linha\./)).toBeInTheDocument();
+  await press("Mostrar essas linhas");
+  expect(screen.queryByRole("checkbox", { name: /^Linha 1,/ })).not.toBeInTheDocument();
+  await choose(/^Categoria de Linha 2,/, "Marketing");
+  expect(await row(2)).toBeInTheDocument();
+  expect(scene.confirmations).toEqual([]);
+
+  await press("Importar 2 lançamentos");
+  expect(await heading("Importação concluída")).toBeInTheDocument();
+  expect(scene.confirmations).toEqual([
+    {
+      lines: [
+        { number: 1, situation: "new", category: sales },
+        { number: 2, situation: "new", category: marketing },
+      ],
+    },
+  ]);
+  expect(screen.getByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.getByText("3 linhas ficaram de fora: 1 já importada, 1 não selecionada, 1 com erro.")).toBeInTheDocument();
+  const address = screen.getByRole("link", { name: "Ver lançamentos" }).getAttribute("href");
+  expect(address).toBe("/financeiro/lancamentos?livro=empresa&ano=2026&mes=11");
+  expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
+});
+
+test("a category for many lines spares the ones that already have it", async () => {
+  scene.lines = [line(1), line(3), line(5), line(2)];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await press("Definir categoria");
+  await choose("Entradas (2)", "Aportes");
+  await press("Definir");
+  expect(await screen.findByText("Categoria definida em 2 linhas.")).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Categoria de Linha 1,/)).toHaveValue(sales);
+  expect(screen.getByLabelText(/^Categoria de Linha 5,/)).toHaveValue(contributions);
+  await choose(/^Categoria de Linha 2,/, "Marketing");
+  await press("Importar 4 lançamentos");
+  expect(await screen.findByRole("link", { name: "Conciliar com o livro pessoal" })).toBeInTheDocument();
+});
+
+test("5.000 lines show 50 at a time, and the choices hold on every page", async () => {
+  scene.lines = Array.from({ length: 5_000 }, (_, index) => line(index + 1));
+  openPreview();
+  await userEvent.click(await row(1));
+  expect(screen.getAllByRole("checkbox", { name: /^Linha/ })).toHaveLength(50);
+  await press("Próxima");
+  expect(await row(51)).toBeInTheDocument();
+  await press("Anterior");
+  expect(await row(1)).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Importar 4.999 lançamentos" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Selecionar as 5.000 linhas deste filtro" }));
+  expect(screen.getByRole("button", { name: "Importar 5.000 lançamentos" })).toBeInTheDocument();
+}, 20_000);
+
+test("lines that changed meanwhile are shown and nothing is imported", async () => {
+  openPreview();
+  await categorize();
+  scene.lines = [line(1, { situation: "similar", similar }), ...someLines.slice(1)];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Importar 2 lançamentos");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(await row(1)).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Importar 1 lançamento" })).toBeInTheDocument();
+});
+
+test("trying again after a lost answer shows the first one", async () => {
+  openPreview();
+  await categorize();
+  scene.confirm = () => HttpResponse.error();
+  await press("Importar 2 lançamentos");
+  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  await userEvent.click(await row(1));
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, newest_on: "2026-12-10" } });
+  await press("Importar 1 lançamento");
+  expect(await screen.findByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
+});
+
+test("an expired preview goes back to the first step", async () => {
+  scene.gone = true;
+  openPreview();
+  expect(await screen.findByText("Esta prévia não está mais disponível. Envie o arquivo de novo.")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Conta bancária")).toBeInTheDocument();
+});
+
+test("an account removed after the preview asks for another one", async () => {
+  openPreview();
+  await categorize();
+  scene.accounts = scene.accounts.slice(1);
+  scene.confirm = () => problem(422, "validation", "Escolha uma opção deste livro.", "account");
+  await press("Importar 2 lançamentos");
+  expect(await screen.findByText(/A conta bancária desta prévia foi excluída/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("option", { name: "Banco Exemplo" })).not.toBeInTheDocument());
+});
+
+test("a category removed meanwhile has to be chosen again", async () => {
+  openPreview();
+  await categorize();
+  scene.categories = scene.categories.slice(0, 2);
+  scene.confirm = () => problem(422, "validation", "Escolha uma opção deste livro.", "lines[1].category");
+  await press("Importar 2 lançamentos");
+  expect(await screen.findByText("A categoria Marketing não pode mais ser usada nestas linhas. Escolha outra.")).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Categoria de Linha 2,/)).toHaveValue("");
+  expect(screen.getByLabelText(/^Categoria de Linha 1,/)).toHaveValue(sales);
+});
+
+test("a file already in the book has nothing to import", async () => {
+  scene.lines = [line(1, { situation: "already_imported" })];
+  openPreview();
+  expect(await screen.findByText("Tudo deste arquivo já está no livro.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Importar/ })).not.toBeInTheDocument();
+});
+
+test("leaving asks only when there is something to lose", async () => {
+  openPreview();
+  await row(1);
+  await userEvent.click(await row(1));
+  await userEvent.click(screen.getByRole("link", { name: "Resumo" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Sair sem importar?" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Continuar aqui" }));
+  expect(await row(1)).not.toBeChecked();
+  expect(push).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("link", { name: "Resumo" }));
+  await press("Sair");
+  expect(push).toHaveBeenCalledWith("/financeiro?livro=empresa");
+});
+
+test("without a bank account the form is not shown", async () => {
+  scene.accounts = [];
+  open();
+  expect(await screen.findByRole("link", { name: "Cadastrar conta bancária" })).toHaveAttribute(
+    "href",
+    "/financeiro/ajustes?livro=empresa&secao=contas",
+  );
+  expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
+});

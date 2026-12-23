@@ -378,6 +378,17 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.
 - The preview comes whole, without pages: the screen adds up and changes lines of every page.
 
+### Import screen (3W8), all reversible. frontend-dev.
+
+- The bar with the import button says how many ticked lines look repeated, with "Conferir", and the preview asks to check also the new ones, because the mark can be wrong when amounts repeat on near dates.
+- "Sem categoria" and "Mudaram" become options of "Mostrar" when the person needs them. The list is that of the moment it was opened, so a line does not vanish while it is being filled in.
+- When a line changes situation, its tick goes back to the default of the new one. Its category stays.
+- The example of the columns is the first of the 5 lines that can be read, because many banks start the file with a balance line. An unreadable example does not stop the person: the preview shows the reasons.
+- Changing the file while it is sent drops the first one. "Voltar" and "Continuar" without changes open the same preview, so they do not use up the limit of 30.
+- The file picker does not filter by type: phones do not know `.ofx` and would hide it. The API recognizes the content.
+- A confirmation that ends after the person left becomes a toast. When its answer was lost, the toast says to check Lançamentos before sending the file again.
+- Known limit: the back button of the browser does not ask before leaving, as in the other screens. "Conciliar com o livro pessoal" leads to a page of 3W10.
+
 ### Finance results screens (3W3), all reversible. frontend-dev.
 
 - In the statement of the year, "Saldo do mês" reads "Saldo do ano" and "Saldo acumulado" is the last line, "Saldo no fim do ano": in a whole year the two are the same number.

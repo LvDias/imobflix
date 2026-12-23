@@ -18,6 +18,7 @@ export function FinancePage({
   description,
   actions,
   period: kind,
+  bookFixed = false,
   skeleton,
   children,
 }: {
@@ -25,6 +26,7 @@ export function FinancePage({
   description?: string;
   actions?: React.ReactNode;
   period?: PeriodKind;
+  bookFixed?: boolean;
   skeleton: React.ReactNode;
   children: (context: { book: Book; period: Period }) => React.ReactNode;
 }) {
@@ -62,7 +64,7 @@ export function FinancePage({
             <>
               {books && book && (
                 <div className="md:max-w-80 md:min-w-0 md:flex-1">
-                  <BookPicker books={books} book={book} onChange={openBook} />
+                  <BookPicker books={bookFixed ? [book] : books} book={book} onChange={openBook} />
                 </div>
               )}
               {query.isPending && <Skeleton className="mt-[22px] h-11 w-full md:h-9 md:max-w-80 md:flex-1" />}

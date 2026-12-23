@@ -48,7 +48,7 @@ import { entrySchema, type EntryInput, type EntryOutput } from "../schemas/entry
 import { AmountField, EntryDateField, inlineOptions, NoteField, StatusField } from "./common-fields";
 import { SourceChoices } from "./entry-filters";
 import type { TransferDraft } from "./transfer-form";
-import { CategoryChoices, Choices } from "./choices";
+import { CategoryChoices, Choices } from "../../shared/components/choices";
 
 export type EntryDraft = Pick<EntryInput, "type" | "date" | "source">;
 
