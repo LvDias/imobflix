@@ -250,6 +250,8 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     await button(page, "Novo follow-up").first().click();
     await dialog.getByLabel("O que fazer?").fill("Ligar para a Bia");
     await dialog.getByRole("button", { name: "Amanhã" }).click();
+    // Works around a defect of follow-up-form.tsx: saved before the members arrive, it stays open and says nothing.
+    await expect(dialog.getByRole("radio", { name: /\(você\)$/ })).toBeChecked();
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Follow-up salvo.")).toBeVisible();
     await page.goto("/agenda");

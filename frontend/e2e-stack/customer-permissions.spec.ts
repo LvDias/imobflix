@@ -52,8 +52,12 @@ const closing = {
 /** Changing the record of someone else is of customer:manage. */
 async function expectRecordOfOthersKept(owner: BrowserContext, context: BrowserContext, dealId: string) {
   const record = { kind: "note", occurred_at: "2026-01-02T12:00:00Z" };
-  const { id } = await send<{ id: string }>(owner, "POST", "/activities", { ...record, deal_id: dealId, text: "Da Ana" });
-  expect((await call(context, "PUT", `/activities/${id}`, { ...record, text: "Trocado" })).status).toBe(403);
+  const { id, version } = await send<Schemas["ActivityDto"]>(owner, "POST", "/activities", {
+    ...record,
+    deal_id: dealId,
+    text: "Da Ana",
+  });
+  expect((await call(context, "PUT", `/activities/${id}`, { ...record, version, text: "Trocado" })).status).toBe(403);
   expect((await call(context, "DELETE", `/activities/${id}`)).status).toBe(403);
   expect(JSON.stringify(await get(owner, `/deals/${dealId}/timeline`))).toContain("Da Ana");
 }
