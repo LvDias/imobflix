@@ -12,7 +12,7 @@ import { PasswordField } from "@/components/shared/password-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useStartTwoFactor, type TwoFactorSetup as Setup, type useConfirmTwoFactor } from "../api/use-two-factor";
-import { CopyButton } from "./copy-button";
+import { CopyButton } from "@/components/shared/copy-button";
 import { codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
 

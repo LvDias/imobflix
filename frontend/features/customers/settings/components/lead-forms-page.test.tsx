@@ -1,0 +1,186 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import type { components } from "@/lib/api/schema";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import { suggestedConsent } from "../schemas/lead-form";
+import { LeadFormsPage } from "./lead-forms-page";
+
+type Schemas = components["schemas"];
+
+const site: Schemas["LeadFormDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000f0",
+  version: 2,
+  key: "0193e0a0-0000-7000-8000-0000000000f1",
+  name: "Página inicial",
+  intent: "buy",
+  sites: ["https://www.exemplo.com.br"],
+  is_active: true,
+  consent_text: "Autorizo o contato.",
+  consent_version: 1,
+};
+const refuse = (status: number, code: string, message = "Erro", field: string | null = null) =>
+  HttpResponse.json({ error: { code, message, field } }, { status });
+
+let forms: Schemas["LeadFormDto"][];
+let sent: unknown[];
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  forms = [site];
+  sent = [];
+  server.use(
+    http.get("*/api/lead-forms", () =>
+      HttpResponse.json({ data: forms, meta: { page: 1, per_page: 20, total: forms.length } }),
+    ),
+    http.post("*/api/lead-forms", async ({ request }) => {
+      const body = (await request.json()) as Schemas["CreateLeadFormBody"];
+      sent.push(body);
+      const data = { ...site, ...body, id: "novo", version: 1 };
+      forms = [data, ...forms];
+      return HttpResponse.json({ data }, { status: 201 });
+    }),
+    http.patch("*/api/lead-forms/:id", async ({ request }) => {
+      const body = (await request.json()) as Partial<Schemas["LeadFormDto"]>;
+      sent.push(body);
+      forms = [{ ...forms[0], ...body, version: forms[0].version + 1 }];
+      return HttpResponse.json({ data: forms[0] });
+    }),
+    http.put("*/api/lead-forms/:id/key", async ({ request }) => {
+      sent.push(await request.json());
+      forms = [{ ...forms[0], key: "0193e0a0-0000-7000-8000-0000000000f9", version: 3 }];
+      return HttpResponse.json({ data: forms[0] });
+    }),
+  );
+});
+
+const open = () => renderSignedIn(<LeadFormsPage />, ["workspace:write"]);
+const button = (name: string) => screen.findByRole("button", { name });
+const code = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Código do formulário" });
+
+it("creates a form with the suggested consent and opens its code", async () => {
+  forms = [];
+  open();
+  expect(await screen.findByText("Nenhum formulário ainda")).toBeInTheDocument();
+  await userEvent.click(await button("Novo formulário"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Novo formulário" }));
+  expect(dialog.getByLabelText("Texto de autorização")).toHaveValue(suggestedConsent);
+  await userEvent.type(dialog.getByLabelText("Nome"), "Vendas");
+  await userEvent.click(dialog.getByRole("radio", { name: "Quero vender" }));
+  const sites = dialog.getByLabelText("Endereços do site", { selector: "input" });
+  await userEvent.type(sites, "www.exemplo.com.br{Enter}");
+  expect(await dialog.findByText("Use um endereço que comece com https://")).toBeInTheDocument();
+  await userEvent.clear(sites);
+  await userEvent.type(sites, "https://exemplo.com.br/contato{Enter}");
+  expect(await dialog.findByRole("button", { name: "Remover https://exemplo.com.br" })).toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByRole("dialog", { name: "Código de Vendas" })).toBeInTheDocument();
+  expect(screen.getByText("Formulário criado. Agora copie o código e cole no seu site.")).toHaveFocus();
+  expect((await code()).value).toContain("Imóvel que quer vender");
+  expect(sent).toEqual([
+    { name: "Vendas", intent: "sell", sites: ["https://exemplo.com.br"], consent_text: suggestedConsent },
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Seus formulários" })).toHaveFocus());
+});
+
+it("shows the new code only when the text or the intent changes", async () => {
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.type(await screen.findByLabelText("Nome"), " nova{Enter}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(async () => expect(await button("Editar Página inicial nova")).toHaveFocus());
+  await userEvent.click(await button("Editar Página inicial nova"));
+  await userEvent.type(await screen.findByLabelText("Texto de autorização"), " Sempre.");
+  await userEvent.click(await button("Salvar"));
+  expect(
+    await screen.findByText(
+      "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando.",
+    ),
+  ).toBeInTheDocument();
+  expect((await code()).value).toContain("Autorizo o contato. Sempre.");
+  expect(sent).toMatchObject([{ version: 2 }, { version: 3 }]);
+});
+
+it("offers the current version after a conflict", async () => {
+  server.use(http.patch("*/api/lead-forms/:id", () => refuse(409, "conflict"), { once: true }));
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.type(await screen.findByLabelText("Nome"), " minha{Enter}");
+  forms = [{ ...site, version: 7, name: "Nome de outra pessoa" }];
+  await userEvent.click(await button("Recarregar"));
+  await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue("Nome de outra pessoa"));
+  await userEvent.type(screen.getByLabelText("Nome"), "!{Enter}");
+  await waitFor(() => expect(sent).toMatchObject([{ version: 7, name: "Nome de outra pessoa!" }]));
+});
+
+it("turns a form off and on, keeping the focus", async () => {
+  open();
+  await userEvent.click(await button("Desligar Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+  expect(await screen.findByText("Desligado")).toBeInTheDocument();
+  await waitFor(async () => expect(await button("Ligar Página inicial")).toHaveFocus());
+  await userEvent.click(await button("Ligar Página inicial"));
+  expect(await screen.findByText("Ativo")).toBeInTheDocument();
+  expect(sent).toEqual([
+    { is_active: false, version: 2 },
+    { is_active: true, version: 3 },
+  ]);
+});
+
+it("changes the key and opens the new code", async () => {
+  open();
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+  expect(await screen.findByText(/^A chave foi trocada/)).toBeInTheDocument();
+  expect((await code()).value).toContain("0000000000f9");
+  expect(sent).toEqual([{ version: 2 }]);
+});
+
+it("copies the code, and says what to do when it cannot", async () => {
+  const user = userEvent.setup();
+  open();
+  await user.click(await button("Ver código Página inicial"));
+  const field = await code();
+  await user.click(await button("Copiar código"));
+  expect(await button("Copiado")).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(field.value);
+  await user.click(field);
+  expect(field.selectionEnd).toBe(field.value.length);
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+  await user.click(await button("Copiado"));
+  expect(await screen.findByText("Não foi possível copiar. Selecione o texto e copie.")).toBeInTheDocument();
+});
+
+it("shows errors of the API where they belong", async () => {
+  const error = vi.spyOn(toast, "error");
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => refuse(422, "validation_error", "Endereço recusado.", "sites"), { once: true }),
+  );
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.type(await screen.findByLabelText("Nome"), "x{Enter}");
+  expect(await screen.findByText("Endereço recusado.")).toBeInTheDocument();
+  await userEvent.click(await button("Cancelar"));
+  await userEvent.click(await button("Descartar"));
+  server.use(http.put("*/api/lead-forms/:id/key", () => refuse(409, "conflict")));
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+  await waitFor(() =>
+    expect(error).toHaveBeenCalledWith("Estes dados foram alterados em outro lugar. A lista já mostra a versão atual."),
+  );
+});
+
+it("fails with a way to try again, and is closed to who cannot manage", async () => {
+  server.use(http.get("*/api/lead-forms", () => refuse(404, "not_found"), { once: true }));
+  const { unmount } = open();
+  expect(await screen.findByText("Não foi possível carregar seus formulários.")).toBeInTheDocument();
+  await userEvent.click(await button("Tentar novamente"));
+  expect(await screen.findByRole("heading", { name: "Página inicial" })).toBeInTheDocument();
+  unmount();
+  renderSignedIn(<LeadFormsPage />, ["customer:read", "customer:write"]);
+  expect(screen.getByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
+});

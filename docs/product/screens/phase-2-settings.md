@@ -32,7 +32,7 @@ Everyone with `customer:write` manages them.
 
 - `<ul>` of `LabelBadge` with "Editar" and "Remover". "Nova etiqueta" opens a `FormSheet`: "Nome" (1 to 40 characters, unique) and "Cor".
 - **"Cor":** radio group, 4 per row, each option a swatch of 44 px **with the color's name below**; the selected one has a `Check` and an outline. A preview shows the label with its name.
-- "Remover": `ConfirmDialog` "Remover a etiqueta {nome}?", "Ela sai de todos os clientes e negócios.".
+- "Remover": `ConfirmDialog` "Remover a etiqueta {nome}?", "Ela sai de todos os clientes e negócios. Em uso agora: 3 clientes e 1 negócio."; without use, "Nenhum cliente ou negócio usa esta etiqueta.".
 - Empty: "Nenhuma etiqueta ainda. Use para separar, por exemplo, lançamentos e revenda.". At 50 labels: "Você chegou a 50 etiquetas.".
 
 Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Vermelho, Laranja, Mostarda, Verde, Azul, Roxo, Rosa.
@@ -125,7 +125,7 @@ __BUY_FIELDS__
         message: text("message"),
         website: text("website"),
         consent: form.elements.namedItem("consent").checked,
-        consent_version: form.dataset.version,
+        consent_version: Number(form.dataset.version),
         page_url: location.origin + location.pathname,
         campaign: params.get("utm_campaign"),
         utm_source: params.get("utm_source"),

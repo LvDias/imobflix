@@ -22,7 +22,7 @@ import { useDealWrites, type Deal, type Lead } from "../api/use-deal";
 import { intentLabels, leadSchema } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
-import { useSheet } from "./use-sheet";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 const intentOptions = Object.entries(intentLabels).map(([value, label]) => ({ value, label }));
 const utmFields = [

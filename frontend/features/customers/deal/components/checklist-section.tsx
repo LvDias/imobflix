@@ -1,18 +1,15 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, Ellipsis, Pencil, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { useForm, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
-import { FormField } from "@/components/shared/form-field";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { focusNext, rowAfter } from "@/features/customers/shared/components/focus-next";
+import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
+import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
@@ -98,7 +95,11 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
               {message}
             </p>
             {items.length < maxItems ? (
-              <NewItem
+              <NewItemForm
+                label="Novo item"
+                noun="item"
+                schema={itemSchema}
+                onFailure={reportFailure}
                 onAdd={(text) => add({ text })}
                 onAdded={() => {
                   if (items.length + 1 >= maxItems) headingRef.current?.focus();
@@ -111,55 +112,6 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
         )}
       </RecordBlock>
     </RecordSection>
-  );
-}
-
-type ItemForm = UseFormReturn<{ text: string }>;
-
-function useItemForm(text: string, save: (text: string, form: ItemForm) => Promise<unknown>) {
-  const form = useForm({ resolver: zodResolver(itemSchema), defaultValues: { text } });
-  const submit = form.handleSubmit(async (values) => {
-    try {
-      await save(values.text, form);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 422 && error.detail) {
-        form.setError("text", { message: error.detail.message }, { shouldFocus: true });
-      } else reportFailure(error);
-    }
-  });
-  return {
-    form,
-    pending: form.formState.isSubmitting,
-    onSubmit: (event: React.FormEvent) => {
-      event.preventDefault();
-      if (!form.formState.isSubmitting) void submit();
-    },
-  };
-}
-
-function NewItem({ onAdd, onAdded }: { onAdd: (text: string) => Promise<unknown>; onAdded: () => void }) {
-  const { form, pending, onSubmit } = useItemForm("", async (text, { reset, setFocus }) => {
-    await onAdd(text);
-    setFocus("text");
-    reset();
-    onAdded();
-  });
-  return (
-    <form noValidate className="flex items-start gap-2 border-t pt-4" onSubmit={onSubmit}>
-      <div className="min-w-0 flex-1">
-        <FormField label="Novo item" error={form.formState.errors.text?.message}>
-          {(control) => <Input {...control} {...form.register("text")} autoComplete="off" readOnly={pending} />}
-        </FormField>
-      </div>
-      <Button
-        type="submit"
-        variant="outline"
-        className="mt-7 h-11 aria-disabled:opacity-50 md:h-9"
-        aria-disabled={pending}
-      >
-        Adicionar <span className="sr-only">item</span>
-      </Button>
-    </form>
   );
 }
 
@@ -194,7 +146,14 @@ function ItemRow({
   if (editing) {
     return (
       <li ref={rowRef} tabIndex={-1} className="py-3">
-        <RenameItem text={editing.text} onSave={(typed) => onRename(typed, editing)} onClose={closeEditing} />
+        <EditItemForm
+          label="Texto do item"
+          schema={itemSchema}
+          text={editing.text}
+          onSave={(typed) => onRename(typed, editing)}
+          onFailure={reportFailure}
+          onClose={closeEditing}
+        />
       </li>
     );
   }
@@ -209,107 +168,19 @@ function ItemRow({
           {text}
         </Label>
       </div>
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-11 md:hidden"
-        aria-label={`Opções de ${text}`}
-        aria-expanded={showsOptions}
-        aria-controls={`${id}-options`}
-        onClick={() => setShowsOptions(!showsOptions)}
-      >
-        <Ellipsis aria-hidden />
-      </Button>
-      <div
-        id={`${id}-options`}
-        className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1", !showsOptions && "max-md:hidden")}
-      >
-        <ItemAction data-edit icon={Pencil} label="Editar" item={text} onPress={() => setEditing(item)} />
-        <ItemAction icon={ArrowUp} label="Subir" item={text} disabled={isFirst} onPress={(button) => onMove(-1, button)} />
-        <ItemAction icon={ArrowDown} label="Descer" item={text} disabled={isLast} onPress={(button) => onMove(1, button)} />
+      <ItemOptions item={text} open={showsOptions} onOpenChange={setShowsOptions}>
+        <ItemAction data-edit icon={Pencil} label="Editar" item={text} onClick={() => setEditing(item)} />
+        <ItemAction icon={ArrowUp} label="Subir" item={text} disabled={isFirst} onClick={(event) => onMove(-1, event.currentTarget)} />
+        <ItemAction icon={ArrowDown} label="Descer" item={text} disabled={isLast} onClick={(event) => onMove(1, event.currentTarget)} />
         <ItemAction
           icon={Trash2}
           label="Remover"
           item={text}
-          onPress={() => {
+          onClick={() => {
             if (rowRef.current) onRemove(rowRef.current);
           }}
         />
-      </div>
+      </ItemOptions>
     </li>
-  );
-}
-
-function ItemAction({
-  icon: Icon,
-  label,
-  item,
-  disabled = false,
-  onPress,
-  ...props
-}: {
-  icon: LucideIcon;
-  label: string;
-  item: string;
-  disabled?: boolean;
-  onPress: (button: HTMLElement) => void;
-}) {
-  return (
-    <Button
-      {...props}
-      variant="outline"
-      title={label}
-      aria-label={`${label} ${item}`}
-      aria-disabled={disabled}
-      className="h-11 aria-disabled:opacity-50 md:size-9 md:p-0"
-      onClick={(event) => {
-        if (!disabled) onPress(event.currentTarget);
-      }}
-    >
-      <Icon aria-hidden />
-      <span className="md:hidden">{label}</span>
-    </Button>
-  );
-}
-
-function RenameItem({
-  text,
-  onSave,
-  onClose,
-}: {
-  text: string;
-  onSave: (text: string) => Promise<unknown>;
-  onClose: () => void;
-}) {
-  const { form, pending, onSubmit } = useItemForm(text, async (typed) => {
-    try {
-      if (typed !== text) await onSave(typed);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409)) throw error;
-      reportFailure(error);
-    }
-    onClose();
-  });
-  return (
-    <form
-      noValidate
-      className="space-y-3"
-      onSubmit={onSubmit}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
-    >
-      <FormField label="Texto do item" error={form.formState.errors.text?.message}>
-        {(control) => <Input {...control} {...form.register("text")} autoComplete="off" autoFocus />}
-      </FormField>
-      <div className="flex gap-2">
-        <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={pending}>
-          {pending ? "Salvando…" : "Salvar"}
-        </Button>
-        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onClose}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
   );
 }

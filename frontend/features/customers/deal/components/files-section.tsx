@@ -16,7 +16,7 @@ import { useDealWrites, type Deal } from "../api/use-deal";
 import { contractSchema } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
-import { useSheet } from "./use-sheet";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 export function FilesSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
   const headingRef = useRef<HTMLHeadingElement>(null);

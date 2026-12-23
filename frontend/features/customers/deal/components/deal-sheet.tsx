@@ -8,7 +8,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { isRefused, useFailureReport } from "./failure-report";
-import type { SheetControl } from "./use-sheet";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 export type DealFormProps = { deal: Deal; onSaved: () => void; onReload: () => Promise<unknown> };
 

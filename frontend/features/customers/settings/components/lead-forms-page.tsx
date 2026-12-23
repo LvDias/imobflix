@@ -1,0 +1,262 @@
+"use client";
+
+import { CircleCheck, CircleOff, Globe, Plus } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { failureText } from "@/components/shared/failure-text";
+import { FormSheet } from "@/components/shared/form-sheet";
+import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadMore } from "@/features/customers/shared/components/load-more";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { isGone } from "@/features/customers/shared/components/is-gone";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useLeadForms, useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
+import { intentLabels } from "../schemas/lead-form";
+import { changedElsewhere } from "./changed-elsewhere";
+import { LeadFormCode } from "./lead-form-code";
+import { LeadFormEditor } from "./lead-form-editor";
+import { PageFrame } from "./page-frame";
+
+const active: Status = { label: "Ativo", icon: CircleCheck, tone: "success" };
+const inactive: Status = { label: "Desligado", icon: CircleOff, tone: "muted" };
+
+const createdNotice = "Formulário criado. Agora copie o código e cole no seu site.";
+const changedNotice =
+  "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando.";
+const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
+
+type View = { kind: "editor"; form?: LeadForm; reloads: number } | { kind: "code"; form: LeadForm; notice?: string };
+
+function titleOf(view: View) {
+  if (view.kind === "code") return `Código de ${view.form.name}`;
+  return view.form ? "Editar formulário" : "Novo formulário";
+}
+
+export function LeadFormsPage() {
+  return (
+    <PageFrame
+      title="Formulários do site"
+      description="Cole um formulário no seu site. Quem preencher vira um cartão em Novo."
+      permission="workspace:write"
+    >
+      <LeadForms />
+    </PageFrame>
+  );
+}
+
+function LeadForms() {
+  const query = useLeadForms();
+  const { data, isFetching, isFetchNextPageError, isLoadingError, isPending, isRefetchError, refetch } = query;
+  const { reload } = useLeadFormWrites();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const { sheet, show } = useSheet(headingRef);
+  const [view, setView] = useState<View>({ kind: "editor", reloads: 0 });
+
+  function open(button: HTMLElement, next: View) {
+    setView(next);
+    show(button);
+  }
+
+  function onSaved(saved: LeadForm) {
+    const before = view.form;
+    if (before && before.intent === saved.intent && before.consent_text === saved.consent_text) {
+      toast.success("Formulário salvo.");
+      sheet.onOpenChange(false);
+    } else setView({ kind: "code", form: saved, notice: before ? changedNotice : createdNotice });
+  }
+
+  async function onReload() {
+    const form = view.form && (await reload(view.form.id));
+    setView((current) => ({ kind: "editor", form, reloads: current.kind === "editor" ? current.reloads + 1 : 0 }));
+  }
+
+  const newForm = (
+    <Button
+      className="h-11 md:h-9"
+      onClick={(event) => open(event.currentTarget, { kind: "editor", reloads: 0 })}
+    >
+      <Plus aria-hidden />
+      Novo formulário
+    </Button>
+  );
+
+  return (
+    <section aria-labelledby="formularios" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="formularios" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+          Seus formulários
+        </h2>
+        {data && data.rows.length > 0 && newForm}
+      </div>
+      {isPending && <LoadingRows rows={2} />}
+      {isLoadingError && (
+        <ErrorState
+          description="Não foi possível carregar seus formulários."
+          retrying={isFetching}
+          onRetry={() => {
+            headingRef.current?.focus();
+            void refetch();
+          }}
+        />
+      )}
+      {isRefetchError && !isFetchNextPageError && (
+        <LoadFailure retrying={isFetching} onRetry={() => void refetch()}>
+          Não foi possível atualizar.
+        </LoadFailure>
+      )}
+      {data?.rows.length === 0 && (
+        <EmptyState
+          icon={Globe}
+          title="Nenhum formulário ainda"
+          description="Crie o primeiro e cole o código no seu site."
+          action={newForm}
+        />
+      )}
+      {data && data.rows.length > 0 && (
+        <>
+          <ul ref={listRef} className="space-y-4">
+            {data.rows.map((form) => (
+              <LeadFormCard
+                key={form.id}
+                form={form}
+                headingRef={headingRef}
+                onEdit={(button) => open(button, { kind: "editor", form, reloads: 0 })}
+                onShowCode={(button, saved, notice) => open(button, { kind: "code", form: saved, notice })}
+              />
+            ))}
+          </ul>
+          <LoadMore query={query} listRef={listRef}>
+            Carregar mais
+          </LoadMore>
+        </>
+      )}
+      <FormSheet title={titleOf(view)} {...sheet}>
+        {view.kind === "code" ? (
+          <LeadFormCode form={view.form} notice={view.notice} />
+        ) : (
+          <LeadFormEditor key={view.reloads} leadForm={view.form} onSaved={onSaved} onReload={onReload} />
+        )}
+      </FormSheet>
+    </section>
+  );
+}
+
+function LeadFormCard({
+  form,
+  headingRef,
+  onEdit,
+  onShowCode,
+}: {
+  form: LeadForm;
+  headingRef: React.RefObject<HTMLElement | null>;
+  onEdit: (button: HTMLElement) => void;
+  onShowCode: (button: HTMLElement, form: LeadForm, notice?: string) => void;
+}) {
+  const { name, intent, sites, is_active } = form;
+  const id = useId();
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const keyRef = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const { update, replaceKey, refresh } = useLeadFormWrites();
+
+  async function run(write: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await write();
+    } catch (error) {
+      if (isGone(error)) {
+        await refresh();
+        toast.error(changedElsewhere);
+      } else if (error instanceof Error) toast.error(failureText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const turn = (on: boolean) =>
+    run(async () => {
+      await update(form, { is_active: on });
+      toast.success(on ? "Formulário ligado." : "Formulário desligado.");
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) switchRef.current?.focus();
+      });
+    });
+
+  const changeKey = () =>
+    run(async () => {
+      const saved = await replaceKey(form);
+      if (keyRef.current) onShowCode(keyRef.current, saved, newKeyNotice);
+    });
+
+  const hidden = <span className="sr-only">{name}</span>;
+  const button = { variant: "outline", className: "h-11 aria-disabled:opacity-50 md:h-9", "aria-disabled": busy } as const;
+
+  return (
+    <li tabIndex={-1} aria-labelledby={id}>
+      <Card className="gap-4 p-4 text-sm">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id={id} className="min-w-0 text-base font-semibold wrap-anywhere">
+              {name}
+            </h3>
+            <StatusBadge status={is_active ? active : inactive} />
+          </div>
+          <p>{intentLabels[intent]}</p>
+          <ul aria-label="Endereços do site" className="text-muted-foreground">
+            {sites.map((site) => (
+              <li key={site} className="wrap-anywhere">
+                {site}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="grid grid-cols-2 gap-2 md:flex">
+          <Button {...button} aria-disabled={false} onClick={(event) => onShowCode(event.currentTarget, form)}>
+            Ver código {hidden}
+          </Button>
+          <Button {...button} aria-disabled={false} onClick={(event) => onEdit(event.currentTarget)}>
+            Editar {hidden}
+          </Button>
+          {is_active ? (
+            <ConfirmDialog
+              trigger={
+                <Button {...button} ref={switchRef}>
+                  Desligar {hidden}
+                </Button>
+              }
+              title="Desligar este formulário?"
+              description="Quem tentar enviar verá uma mensagem de erro no seu site."
+              confirmLabel="Desligar"
+              onConfirm={() => void turn(false)}
+              headingRef={headingRef}
+            />
+          ) : (
+            <Button {...button} ref={switchRef} onClick={() => void turn(true)}>
+              Ligar {hidden}
+            </Button>
+          )}
+          <ConfirmDialog
+            trigger={
+              <Button {...button} ref={keyRef}>
+                Trocar chave {hidden}
+              </Button>
+            }
+            title="Trocar a chave deste formulário?"
+            description="O código que está no site para de funcionar agora. Você precisará colar o novo."
+            confirmLabel="Trocar chave"
+            onConfirm={() => void changeKey()}
+            headingRef={headingRef}
+          />
+        </div>
+      </Card>
+    </li>
+  );
+}
