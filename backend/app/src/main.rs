@@ -1,5 +1,6 @@
 mod charge_mailer;
 mod config;
+mod deals;
 mod dispatcher;
 mod finance_members;
 mod gateways;

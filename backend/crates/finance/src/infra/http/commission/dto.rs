@@ -1,0 +1,255 @@
+use serde::{Deserialize, Serialize};
+use shared_kernel::{PageMeta, PageRequest, UseCaseError, clock};
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::application::ports::DealName;
+use crate::application::usecases::commission::CommissionDetails;
+use crate::application::usecases::commission::confirm::{ConfirmCommissionRequest, Installments};
+use crate::application::usecases::commission::list::{
+    CommissionView, ListCommissionsRequest, ListCommissionsResponse,
+};
+use crate::enterprise::entities::InstallmentPart;
+use crate::enterprise::value_objects::Amount;
+use crate::infra::http::dto::{CommissionIssueDto, CommissionStatusDto, business_date};
+use crate::infra::http::entry_dto::EntryReferenceDto;
+
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum CommissionViewDto {
+    ToReview,
+    Issues,
+    Confirmed,
+    Closed,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListCommissionsQuery {
+    #[param(inline)]
+    view: CommissionViewDto,
+    page: Option<u32>,
+    per_page: Option<u32>,
+}
+
+impl ListCommissionsQuery {
+    pub fn request(self) -> Result<ListCommissionsRequest, UseCaseError> {
+        Ok(ListCommissionsRequest {
+            view: match self.view {
+                CommissionViewDto::ToReview => CommissionView::ToReview,
+                CommissionViewDto::Issues => CommissionView::Issues,
+                CommissionViewDto::Confirmed => CommissionView::Confirmed,
+                CommissionViewDto::Closed => CommissionView::Closed,
+            },
+            page: PageRequest::new(self.page, self.per_page)?,
+        })
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers"
+)]
+struct CommissionDealDto {
+    id: Uuid,
+    property_title: Option<String>,
+    buyer_name: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "The entries of the commission as they are now, in cents. The cancelled and the removed ones are not counted"
+)]
+struct CommissionEntriesDto {
+    settled_count: u32,
+    pending_count: u32,
+    received: i64,
+    pending: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded"
+)]
+struct CommissionDto {
+    id: Uuid,
+    status: CommissionStatusDto,
+    issue_reason: Option<CommissionIssueDto>,
+    deal: CommissionDealDto,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    closed_on: Date,
+    sale_value: i64,
+    fee: i64,
+    #[schema(example = "2.6000")]
+    fee_percentage: String,
+    book: Option<EntryReferenceDto>,
+    amount: Option<i64>,
+    entries: CommissionEntriesDto,
+    has_other_issue: bool,
+    #[serde(with = "business_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    reviewed_on: Option<Date>,
+    #[serde(with = "business_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    reopened_on: Option<Date>,
+    #[serde(with = "business_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    resolved_on: Option<Date>,
+}
+
+impl From<CommissionDetails> for CommissionDto {
+    fn from(details: CommissionDetails) -> Self {
+        let record = details.commission.record();
+        let day = |instant: Option<OffsetDateTime>| instant.map(clock::business_date);
+        let (property_title, buyer_name) = match details.deal {
+            Some(DealName {
+                property_title,
+                buyer_name,
+                ..
+            }) => (property_title, buyer_name),
+            None => (None, None),
+        };
+        Self {
+            id: record.id,
+            status: record.status.into(),
+            issue_reason: record.issue.map(Into::into),
+            deal: CommissionDealDto {
+                id: record.deal.deal_id,
+                property_title,
+                buyer_name,
+            },
+            closed_on: record.deal.closed_on,
+            sale_value: record.deal.sale_value,
+            fee: record.deal.fee,
+            fee_percentage: record.deal.fee_percentage.to_string(),
+            book: details.book.map(|book| EntryReferenceDto {
+                id: book.id(),
+                name: book.name().into(),
+            }),
+            amount: record.amount.map(Amount::cents),
+            entries: CommissionEntriesDto {
+                settled_count: details.totals.settled_count,
+                pending_count: details.totals.pending_count,
+                received: details.totals.received,
+                pending: details.totals.pending,
+            },
+            has_other_issue: details.has_other_issue,
+            reviewed_on: day(record.reviewed_at),
+            reopened_on: day(record.reopened_at),
+            resolved_on: day(record.resolved_at),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CommissionResponse {
+    data: CommissionDto,
+}
+
+impl From<CommissionDetails> for CommissionResponse {
+    fn from(details: CommissionDetails) -> Self {
+        Self {
+            data: details.into(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct CommissionCountsDto {
+    to_review: u64,
+    issues: u64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CommissionListResponse {
+    data: Vec<CommissionDto>,
+    meta: PageMeta,
+    counts: CommissionCountsDto,
+}
+
+impl From<ListCommissionsResponse> for CommissionListResponse {
+    fn from(response: ListCommissionsResponse) -> Self {
+        Self {
+            data: response.data.into_iter().map(Into::into).collect(),
+            meta: response.meta,
+            counts: CommissionCountsDto {
+                to_review: response.to_review,
+                issues: response.issues,
+            },
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+struct CommissionPartBody {
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    #[schema(minimum = 1, maximum = 99_999_999_999_i64)]
+    amount: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "Send date and installments to split amount equally, one month apart, or parts with each date and amount when the person edited them, never both. accepts_difference is true only after the person agreed that the parts do not add up to amount"
+)]
+pub struct ConfirmCommissionBody {
+    book: Uuid,
+    category: Uuid,
+    #[schema(minimum = 1, maximum = 99_999_999_999_i64)]
+    amount: i64,
+    #[serde(default, with = "business_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    date: Option<Date>,
+    #[schema(minimum = 1, maximum = 120)]
+    installments: Option<u16>,
+    #[schema(max_items = 120)]
+    parts: Option<Vec<CommissionPartBody>>,
+    #[serde(default)]
+    accepts_difference: bool,
+}
+
+impl ConfirmCommissionBody {
+    pub fn request(
+        self,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ConfirmCommissionRequest, UseCaseError> {
+        let needed = |field: &str| UseCaseError::validation(field, "Preencha este campo.");
+        let installments = match (self.parts, self.date, self.installments) {
+            (Some(parts), None, None) => Installments::Edited(
+                parts
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, part)| {
+                        Ok(InstallmentPart {
+                            date: part.date,
+                            amount: Amount::new(&format!("parts[{index}].amount"), part.amount)?,
+                        })
+                    })
+                    .collect::<Result<_, UseCaseError>>()?,
+            ),
+            (Some(_), _, _) => {
+                return Err(UseCaseError::validation(
+                    "parts",
+                    "Envie as parcelas ou a divisão em partes iguais, não as duas.",
+                ));
+            }
+            (None, first_date, count) => Installments::Equal {
+                first_date: first_date.ok_or_else(|| needed("date"))?,
+                count: count.ok_or_else(|| needed("installments"))?,
+            },
+        };
+        Ok(ConfirmCommissionRequest {
+            id,
+            book_id: self.book,
+            category_id: self.category,
+            amount: Amount::new("amount", self.amount)?,
+            installments,
+            accepts_difference: self.accepts_difference,
+            now,
+        })
+    }
+}

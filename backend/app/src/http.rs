@@ -14,6 +14,7 @@ use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 
 #[derive(OpenApi)]
@@ -35,7 +36,8 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         auth.clone(),
         auth::resolve_client_ip,
     ));
-    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
+    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
+        .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())));
     let api = Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))

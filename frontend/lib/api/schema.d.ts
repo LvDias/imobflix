@@ -1238,6 +1238,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCommissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/commissions/{id}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/commissions/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["discardCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/commissions/{id}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/commissions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/members": {
         parameters: {
             query?: never;
@@ -2732,6 +2812,75 @@ export interface components {
             message: string;
             missing?: components["schemas"]["MissingToCloseDto"];
         };
+        CommissionCountsDto: {
+            /** Format: int64 */
+            issues: number;
+            /** Format: int64 */
+            to_review: number;
+        };
+        /** @description property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers */
+        CommissionDealDto: {
+            buyer_name?: string | null;
+            /** Format: uuid */
+            id: string;
+            property_title?: string | null;
+        };
+        /** @description Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded */
+        CommissionDto: {
+            /** Format: int64 */
+            amount?: number | null;
+            book?: components["schemas"]["EntryReferenceDto"] | null;
+            /** Format: date */
+            closed_on: string;
+            deal: components["schemas"]["CommissionDealDto"];
+            entries: components["schemas"]["CommissionEntriesDto"];
+            /** Format: int64 */
+            fee: number;
+            /** @example 2.6000 */
+            fee_percentage: string;
+            has_other_issue: boolean;
+            /** Format: uuid */
+            id: string;
+            issue_reason?: components["schemas"]["CommissionIssueDto"] | null;
+            /** Format: date */
+            reopened_on?: string | null;
+            /** Format: date */
+            resolved_on?: string | null;
+            /** Format: date */
+            reviewed_on?: string | null;
+            /** Format: int64 */
+            sale_value: number;
+            status: components["schemas"]["CommissionStatusDto"];
+        };
+        /** @description The entries of the commission as they are now, in cents. The cancelled and the removed ones are not counted */
+        CommissionEntriesDto: {
+            /** Format: int64 */
+            pending: number;
+            /** Format: int32 */
+            pending_count: number;
+            /** Format: int64 */
+            received: number;
+            /** Format: int32 */
+            settled_count: number;
+        };
+        /** @enum {string} */
+        CommissionIssueDto: "received" | "transfer";
+        CommissionListResponse: {
+            counts: components["schemas"]["CommissionCountsDto"];
+            data: components["schemas"]["CommissionDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        CommissionPartBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+        };
+        CommissionResponse: {
+            data: components["schemas"]["CommissionDto"];
+        };
+        /** @enum {string} */
+        CommissionStatusDto: "to_review" | "discarded" | "confirmed" | "issue" | "resolved" | "reopened";
         CompanyCategoryBody: {
             /** Format: uuid */
             category: string;
@@ -2746,6 +2895,21 @@ export interface components {
         ConfirmChannelBody: {
             /** @example 123456 */
             code?: string;
+        };
+        /** @description Send date and installments to split amount equally, one month apart, or parts with each date and amount when the person edited them, never both. accepts_difference is true only after the person agreed that the parts do not add up to amount */
+        ConfirmCommissionBody: {
+            accepts_difference?: boolean;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            book: string;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date?: string | null;
+            /** Format: int32 */
+            installments?: number | null;
+            parts?: components["schemas"]["CommissionPartBody"][] | null;
         };
         ConfirmContactChangeBody: {
             /** @example 123456 */
@@ -11725,6 +11889,302 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listCommissions: {
+        parameters: {
+            query: {
+                view: "to_review" | "issues" | "confirmed" | "closed";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One view, newest first. confirmed also has the resolved issues; closed has the discarded and the ones closed by a reopening. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open. The owner without one still sees what waits */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown view or invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCommissionBody"];
+            };
+        };
+        responses: {
+            /** @description Every installment is now a pending entry of the book. The same person repeating it creates nothing and gets the commission as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A book or a commission this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discardCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It goes to closed and can be restored. The deal does not change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It is no longer waiting for a review */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolveCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue is over. The entries stay as they are */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It has no open issue */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A discarded commission waits for a review again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It is not discarded, or the deal was reopened */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

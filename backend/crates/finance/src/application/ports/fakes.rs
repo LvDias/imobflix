@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{ChargeMailer, ChargeNoticeEmail, FinanceMember, FinanceMembers};
+use super::{
+    ChargeMailer, ChargeNoticeEmail, DealDirectory, DealName, FinanceMember, FinanceMembers,
+};
 
 #[derive(Default)]
 pub struct InMemoryChargeMailer {
@@ -58,5 +60,40 @@ impl FinanceMembers for InMemoryFinanceMembers {
             .get(&workspace_id)
             .cloned()
             .unwrap_or_default())
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryDealDirectory {
+    names: Mutex<Vec<DealName>>,
+    fails: Mutex<bool>,
+}
+
+impl InMemoryDealDirectory {
+    pub fn insert(&self, name: DealName) {
+        self.names.lock().unwrap().push(name);
+    }
+
+    pub fn fail(&self) {
+        *self.fails.lock().unwrap() = true;
+    }
+}
+
+#[async_trait]
+impl DealDirectory for InMemoryDealDirectory {
+    async fn names(&self, actor: &Actor, deal_ids: &[Uuid]) -> Result<Vec<DealName>, UseCaseError> {
+        if *self.fails.lock().unwrap() {
+            return Err(UseCaseError::Internal("deals are away".into()));
+        }
+        let sees_buyer = actor.require("customer:read").is_ok();
+        let names = self.names.lock().unwrap();
+        Ok(names
+            .iter()
+            .filter(|name| deal_ids.contains(&name.deal_id))
+            .map(|name| DealName {
+                buyer_name: name.buyer_name.clone().filter(|_| sees_buyer),
+                ..name.clone()
+            })
+            .collect())
     }
 }

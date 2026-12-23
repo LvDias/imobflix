@@ -4,7 +4,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use audit::AuditRecordedConsumer;
 use billing::WorkspaceCreatedConsumer;
-use shared_kernel::{AUDIT_RECORDED, OutboxEvent, UseCaseError, WORKSPACE_CREATED, outbox};
+use finance::DealConsumer;
+use shared_kernel::{
+    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, UseCaseError, WORKSPACE_CREATED,
+    outbox,
+};
 use sqlx::PgPool;
 
 const BATCH_SIZE: i64 = 50;
@@ -29,20 +33,28 @@ impl EventConsumer for WorkspaceCreatedConsumer {
     }
 }
 
+#[async_trait]
+impl EventConsumer for DealConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.handle(event).await
+    }
+}
+
+#[derive(Default)]
 pub struct Consumers {
     by_type: BTreeMap<&'static str, Box<dyn EventConsumer>>,
 }
 
 impl Consumers {
     pub fn new(pool: &PgPool) -> Self {
-        Self {
-            by_type: BTreeMap::new(),
-        }
-        .with(AUDIT_RECORDED, AuditRecordedConsumer::new(pool.clone()))
-        .with(
-            WORKSPACE_CREATED,
-            WorkspaceCreatedConsumer::new(pool.clone()),
-        )
+        Self::default()
+            .with(AUDIT_RECORDED, AuditRecordedConsumer::new(pool.clone()))
+            .with(DEAL_CLOSED, DealConsumer::new(pool.clone()))
+            .with(DEAL_REOPENED, DealConsumer::new(pool.clone()))
+            .with(
+                WORKSPACE_CREATED,
+                WorkspaceCreatedConsumer::new(pool.clone()),
+            )
     }
 
     pub fn with(

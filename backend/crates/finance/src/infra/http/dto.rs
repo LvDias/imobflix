@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
-    BookKind, BudgetStatus, EntryGroup, EntryStatus, Frequency, LineSituation, MissingTarget,
-    OpeningSource, OriginKind, PaymentMethod, Risk, StatementFormat,
+    BookKind, BudgetStatus, CommissionIssue, CommissionStatus, EntryGroup, EntryStatus, Frequency,
+    LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, Risk, StatementFormat,
 };
 
 macro_rules! option_dto {
@@ -39,6 +39,18 @@ option_dto!(
         WithinLimit,
         Attention,
         Exceeded
+    }
+);
+option_dto!(CommissionIssueDto, CommissionIssue { Received, Transfer });
+option_dto!(
+    CommissionStatusDto,
+    CommissionStatus {
+        ToReview,
+        Discarded,
+        Confirmed,
+        Issue,
+        Resolved,
+        Reopened
     }
 );
 option_dto!(
@@ -145,6 +157,8 @@ mod tests {
         check!(
             BookKindDto, BookKind;
             BudgetStatusDto, BudgetStatus;
+            CommissionIssueDto, CommissionIssue;
+            CommissionStatusDto, CommissionStatus;
             EntryGroupDto, EntryGroup;
             MissingTargetDto, MissingTarget;
             RiskDto, Risk;

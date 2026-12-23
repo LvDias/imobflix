@@ -4,6 +4,7 @@ pub mod budget;
 pub mod card_debt;
 pub mod catalog;
 pub mod charge;
+pub mod commission;
 pub mod entry;
 pub mod invoice;
 pub mod loan;

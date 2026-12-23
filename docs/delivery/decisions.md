@@ -2,6 +2,18 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Phase 3, commissions (3B10)
+
+- **A reopened deal with an installment linked to a transfer changes nothing and opens a pending matter,** even with nothing received. Cancelling one side would leave the other book counting it alone, and cancelling both would change a book the commission does not control. It is all or nothing: with one installment linked, none is cancelled. The pending matter has its own reason and does not reveal the other book. Assumed by the Maestro; Luan may review it.
+
+Taken by the developer of the task; all reversible.
+
+- **Parts that do not add up to the commission are refused by the API** until the request says that the person agreed.
+- **The entries are described as "Comissão: {imóvel}",** or by the closing date, and never by the buyer: people of the book may have no access to customers. Their payment method is "Outro", because the sheet does not ask for it.
+- **An installment the person cancelled or removed does not hold the reopening.** Only a received or a linked one does.
+- **A commission with a pending matter keeps its book from being removed,** or the matter would disappear with it.
+- **Confirming is safe to repeat for the same person.** Another person gets "Esta comissão já foi revisada."
+
 ## 2026-12-23 — Phase 2, closing screens (W4)
 
 All reversible. frontend-dev.

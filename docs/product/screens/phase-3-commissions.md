@@ -34,9 +34,10 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 ## Pending issues
 
-A deal reopened **after some of the commission was already received** (criterion 84). Nothing is changed by itself.
+A deal reopened **after some of the commission was already received, or with an installment linked to a transfer** (criterion 84). Nothing is changed by itself. `issue_reason` says which: `received` or `transfer`.
 
 - Row: `CircleAlert` "Negócio reaberto depois do recebimento", deal name, "Já recebido: R$ 4.000,00" and "Ainda aguardando: R$ 4.000,00". Text: "Nada foi alterado. Decida o que fazer com os lançamentos e marque como resolvida."
+- With `transfer`, nothing was received, so "Já recebido" is not shown: `CircleAlert` "Negócio reaberto com parcela ligada a uma transferência", deal name, "Ainda aguardando: R$ 8.000,00". Text: "Nada foi alterado, porque uma parcela está ligada a uma transferência. Desfaça a ligação, decida o que fazer com os lançamentos e marque como resolvida." Never the name, the amount or the book of the other side.
 - "Ver lançamentos" opens the entries of this commission, where each can be cancelled or changed.
 - "Marcar como resolvida": `ConfirmDialog` (not destructive) "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
 - The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio tem outra comissão com pendência."

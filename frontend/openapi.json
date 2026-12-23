@@ -9518,6 +9518,396 @@
         }
       }
     },
+    "/api/finance/commissions": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listCommissions",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "to_review",
+                "issues",
+                "confirmed",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One view, newest first. confirmed also has the resolved issues; closed has the discarded and the ones closed by a reopening. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open. The owner without one still sees what waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown view or invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/confirmation": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "confirmCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCommissionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every installment is now a pending entry of the book. The same person repeating it creates nothing and gets the commission as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A book or a commission this person cannot open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/discard": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "discardCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It goes to closed and can be restored. The deal does not change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is no longer waiting for a review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/resolution": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "resolveCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue is over. The entries stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It has no open issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/restore": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "restoreCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A discarded commission waits for a review again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is not discarded, or the deal was reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/members": {
       "get": {
         "tags": [
@@ -16619,6 +17009,247 @@
           }
         }
       },
+      "CommissionCountsDto": {
+        "type": "object",
+        "required": [
+          "to_review",
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "to_review": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CommissionDealDto": {
+        "type": "object",
+        "description": "property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "buyer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CommissionDto": {
+        "type": "object",
+        "description": "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded",
+        "required": [
+          "id",
+          "status",
+          "deal",
+          "closed_on",
+          "sale_value",
+          "fee",
+          "fee_percentage",
+          "entries",
+          "has_other_issue"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "book": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "deal": {
+            "$ref": "#/components/schemas/CommissionDealDto"
+          },
+          "entries": {
+            "$ref": "#/components/schemas/CommissionEntriesDto"
+          },
+          "fee": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fee_percentage": {
+            "type": "string",
+            "example": "2.6000"
+          },
+          "has_other_issue": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issue_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommissionIssueDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reopened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "resolved_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reviewed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "sale_value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CommissionStatusDto"
+          }
+        }
+      },
+      "CommissionEntriesDto": {
+        "type": "object",
+        "description": "The entries of the commission as they are now, in cents. The cancelled and the removed ones are not counted",
+        "required": [
+          "settled_count",
+          "pending_count",
+          "received",
+          "pending"
+        ],
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settled_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CommissionIssueDto": {
+        "type": "string",
+        "enum": [
+          "received",
+          "transfer"
+        ]
+      },
+      "CommissionListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CommissionCountsDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommissionDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "CommissionPartBody": {
+        "type": "object",
+        "required": [
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "CommissionResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CommissionDto"
+          }
+        }
+      },
+      "CommissionStatusDto": {
+        "type": "string",
+        "enum": [
+          "to_review",
+          "discarded",
+          "confirmed",
+          "issue",
+          "resolved",
+          "reopened"
+        ]
+      },
       "CompanyCategoryBody": {
         "type": "object",
         "required": [
@@ -16667,6 +17298,60 @@
           "code": {
             "type": "string",
             "example": "123456"
+          }
+        }
+      },
+      "ConfirmCommissionBody": {
+        "type": "object",
+        "description": "Send date and installments to split amount equally, one month apart, or parts with each date and amount when the person edited them, never both. accepts_difference is true only after the person agreed that the parts do not add up to amount",
+        "required": [
+          "book",
+          "category",
+          "amount"
+        ],
+        "properties": {
+          "accepts_difference": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 120,
+            "minimum": 1
+          },
+          "parts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CommissionPartBody"
+            },
+            "maxItems": 120
           }
         }
       },

@@ -16,7 +16,7 @@ use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
-    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, clock, outbox,
+    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -30,6 +30,7 @@ use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod commissions;
 mod customer_labels;
 mod site_forms;
 
@@ -598,12 +599,9 @@ async fn event_is_marked_failed_after_max_attempts_and_leaves_the_queue(pool: Pg
     }
 }
 
-const WAITING_FOR_A_CONSUMER: [&str; 2] = [DEAL_CLOSED, DEAL_REOPENED];
-
 #[tokio::test]
-async fn every_kernel_event_has_a_consumer_or_is_on_the_waiting_list() {
+async fn every_kernel_event_has_a_consumer() {
     let mut known = dispatcher::Consumers::new(&unreachable_pool()).event_types();
-    known.extend(WAITING_FOR_A_CONSUMER);
     known.sort_unstable();
     let mut declared = outbox::EVENT_TYPES.to_vec();
     declared.sort_unstable();
@@ -655,11 +653,12 @@ async fn an_event_without_a_consumer_waits_untouched_until_one_exists(pool: PgPo
     }
     let reopened = OutboxEvent::new(workspace_id, DEAL_REOPENED, json!({}));
     outbox::publish(&mut tx, &reopened).await.unwrap();
-    let workspace_created = OutboxEvent::new(workspace_id, "workspace.created", json!({}));
+    let workspace_created = OutboxEvent::new(workspace_id, WORKSPACE_CREATED, json!({}));
     outbox::publish(&mut tx, &workspace_created).await.unwrap();
     tx.commit().await.unwrap();
 
-    let consumers = dispatcher::Consumers::new(&pool);
+    let consumers =
+        dispatcher::Consumers::default().with(WORKSPACE_CREATED, RecordingConsumer::default());
     let mut delivered = 0;
     for _ in 0..=outbox::MAX_ATTEMPTS {
         sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now()")
@@ -675,11 +674,11 @@ async fn an_event_without_a_consumer_waits_untouched_until_one_exists(pool: PgPo
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(delivered, 2);
+    assert_eq!(delivered, 1);
     assert_eq!(untouched, 61);
 
     let finance = RecordingConsumer::default();
-    let consumers = dispatcher::Consumers::new(&pool).with(DEAL_CLOSED, finance.clone());
+    let consumers = dispatcher::Consumers::default().with(DEAL_CLOSED, finance.clone());
     while dispatcher::dispatch_once(&pool, &consumers).await.unwrap() > 0 {}
 
     let received = finance.received.lock().unwrap().clone();
@@ -1648,6 +1647,7 @@ async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
         "SELECT id FROM finance.subcategories FOR SHARE",
         "SELECT id FROM finance.accounts FOR SHARE",
         "SELECT id FROM finance.cards FOR SHARE",
+        "SELECT id FROM finance.entries FOR UPDATE",
         "SELECT id FROM finance.transfers FOR UPDATE",
         "SELECT id FROM finance.accounts FOR UPDATE",
         "DELETE FROM finance.statement_imports",
@@ -1693,7 +1693,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 80, "{visited}");
+    assert!(visited >= 85, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -2163,7 +2163,7 @@ async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_memb
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_closing_waits_for_finance_and_each_role_reaches_only_its_part(pool: PgPool) {
+async fn a_closing_reaches_finance_and_each_role_reaches_only_its_part(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let owner = Person::ana(&pool).await;
@@ -2243,19 +2243,15 @@ async fn a_closing_waits_for_finance_and_each_role_reaches_only_its_part(pool: P
         .unwrap()
         > 0
     {}
-    let waiting: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT event_type, count(*) FROM kernel.outbox \
-         WHERE processed_at IS NULL AND failed_at IS NULL AND attempts = 0 AND workspace_id = $1 \
-         GROUP BY event_type ORDER BY event_type",
+    let commissions: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT status, count(*), sum(fee_cents)::bigint FROM finance.commissions \
+         WHERE workspace_id = $1 GROUP BY status",
     )
     .bind(owner.workspace_id)
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        waiting,
-        [("deal.closed".into(), 3), ("deal.reopened".into(), 3)]
-    );
+    assert_eq!(commissions, [("reopened".into(), 3, 2_730_000)]);
     app.close().await;
 }
 
