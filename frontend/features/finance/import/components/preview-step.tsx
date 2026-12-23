@@ -1,0 +1,254 @@
+"use client";
+
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { SearchX, TriangleAlert } from "lucide-react";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { Pagination } from "@/components/shared/pagination";
+import { RadioField } from "@/components/shared/radio-field";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api/client";
+import type { Book } from "../../shared/api/use-books";
+import type { Category } from "../../shared/api/use-catalog";
+import { BlockSkeleton } from "../../shared/components/finance-block";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { RowsSkeleton } from "../../shared/components/rows";
+import { importQuery, type StatementImport } from "../api/imports";
+import {
+  formatCount,
+  linesPerPage,
+  rowsOf,
+  situationFilters,
+  summaryOf,
+  withCategory,
+  withTicks,
+} from "../lines";
+import { CategorySheet } from "./category-sheet";
+import { ConfirmBar } from "./confirm-bar";
+import { LineList } from "./line-list";
+import { StepHeading } from "./step-heading";
+import type { ImportFlow } from "./use-import-flow";
+
+type Props = { book: Book; id: string; categories: Category[]; flow: ImportFlow; headingRef: HeadingRef };
+
+export function PreviewStep(props: Props) {
+  const { book, id, flow, headingRef } = props;
+  const query = useQuery(importQuery(book.id, id));
+  const gone = query.error instanceof ApiError && query.error.status === 404 && !flow.confirming.includes(id);
+  const expire = useEffectEvent(flow.expire);
+  useEffect(() => {
+    if (gone) expire();
+  }, [gone]);
+
+  return (
+    <div className="space-y-6" aria-busy={query.isPending}>
+      <StepHeading name="Conferência" steps={query.data?.format === "ofx" ? 3 : 4} headingRef={headingRef}>
+        Confira o que vai entrar
+      </StepHeading>
+      {query.isPending && (
+        <BlockSkeleton>
+          <RowsSkeleton />
+        </BlockSkeleton>
+      )}
+      {query.isLoadingError && !gone && (
+        <ErrorState
+          description="Não foi possível carregar as linhas do arquivo."
+          retrying={query.isFetching}
+          onRetry={() => {
+            headingRef.current?.focus();
+            void query.refetch();
+          }}
+        />
+      )}
+      {query.data && !gone && <Preview {...props} preview={query.data} />}
+    </div>
+  );
+}
+
+function Preview({ preview, categories, flow, headingRef }: Props & { preview: StatementImport }) {
+  const id = useId();
+  const listRef = useRef<HTMLHeadingElement>(null);
+  const [asked, setAsked] = useState(false);
+  const [defined, setDefined] = useState("");
+  const { choices, picked } = flow;
+  const { lines } = preview;
+  const rows = useMemo(() => rowsOf(lines, choices, categories), [lines, choices, categories]);
+  const summary = useMemo(() => summaryOf(rows), [rows]);
+  const pending = flow.confirming.includes(preview.id);
+
+  const known = situationFilters.find(({ value }) => value === flow.filter);
+  const special = picked && picked.filter === flow.filter ? picked : undefined;
+  const filter = special?.filter ?? known?.value ?? "todas";
+  const countOf = (situation?: string) =>
+    situation ? lines.filter((line) => line.situation === situation).length : lines.length;
+  const filtered = rows.filter(({ line }) =>
+    special ? special.numbers.has(line.number) : !known?.situation || line.situation === known.situation,
+  );
+  const selectable = filtered.filter((row) => row.selectable);
+  const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
+  const page = Math.min(flow.page, pages);
+  const canImport = rows.some((row) => row.selectable);
+  const similar = countOf("similar");
+
+  const change = (next: Parameters<typeof flow.changeChoices>[0]) => {
+    setDefined("");
+    flow.changeChoices(next);
+  };
+  const focusList = () =>
+    setTimeout(() => {
+      listRef.current?.focus({ preventScroll: true });
+      listRef.current?.parentElement?.scrollIntoView?.();
+    });
+  const openPage = (next: number) => {
+    flow.goTo(next);
+    focusList();
+  };
+
+  return (
+    <>
+      {flow.changed && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{flow.changed}</FormAlert>
+        </div>
+      )}
+      <fieldset
+        disabled={pending}
+        className="min-w-0 space-y-6 [@media(min-height:600px)]:[&_:is(a,button,input,select)]:scroll-mb-64 md:[@media(min-height:600px)]:[&_:is(a,button,input,select)]:scroll-mb-44"
+      >
+        {canImport ? (
+          <Alert role="note">
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertTitle>Deixe de fora:</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc space-y-1 pl-4">
+                <li>
+                  Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes.
+                </li>
+                <li>
+                  Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que
+                  rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
+                </li>
+              </ul>
+              {similar > 0 && (
+                <p className="mt-1 leading-5!">
+                  {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
+                  {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
+                  marca pode errar: confira também as Novas antes de importar.
+                </p>
+              )}
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Alert role="note">
+            <AlertDescription className="text-foreground">
+              {countOf("already_imported") === lines.length
+                ? "Tudo deste arquivo já está no livro."
+                : "Nenhuma linha deste arquivo pode ser importada."}
+            </AlertDescription>
+          </Alert>
+        )}
+        <p className="text-sm wrap-anywhere">
+          Conta bancária: <span className="font-semibold">{preview.account.name}</span>.
+          {canImport && " As linhas selecionadas entram como Efetivado."}
+        </p>
+        <RadioField
+          legend="Mostrar"
+          value={filter}
+          onValueChange={flow.show}
+          className="grid-cols-1 gap-x-6 gap-y-0 min-[480px]:grid-cols-2 md:flex md:flex-wrap"
+          options={[
+            ...situationFilters.map(({ value, label, situation }) => ({
+              value,
+              label: `${label} ${formatCount(countOf(situation))}`,
+            })),
+            ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
+          ]}
+        />
+        {canImport && (
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            {selectable.length > 0 && (
+              <div className="flex items-center gap-3 px-4">
+                <Checkbox
+                  id={`${id}-all`}
+                  checked={selectable.every(({ ticked }) => ticked)}
+                  onCheckedChange={(checked) => change((last) => withTicks(last, filtered, checked === true))}
+                />
+                <Label htmlFor={`${id}-all`} className="min-h-11 font-normal">
+                  {selectable.length === 1
+                    ? "Selecionar a linha deste filtro"
+                    : `Selecionar as ${formatCount(selectable.length)} linhas deste filtro`}
+                </Label>
+              </div>
+            )}
+            <div className="flex flex-col gap-2 md:ml-auto md:flex-row md:items-center md:gap-3">
+              <p role="status" className="text-sm empty:sr-only max-md:order-last">
+                {defined}
+              </p>
+              <CategorySheet
+                ticked={summary.ticked}
+                categories={categories}
+                onChange={change}
+                onDefined={setDefined}
+                headingRef={headingRef}
+              />
+            </div>
+          </div>
+        )}
+        <section className="space-y-4">
+          <h3 ref={listRef} tabIndex={-1} className="sr-only">
+            Linhas do arquivo
+          </h3>
+          {filtered.length === 0 ? (
+            <EmptyState icon={SearchX} title="Nenhuma linha neste filtro" description="Escolha outra opção em Mostrar." />
+          ) : (
+            <LineList
+              rows={filtered.slice((page - 1) * linesPerPage, page * linesPerPage)}
+              categories={categories}
+              caption={`Linhas do arquivo, página ${page} de ${pages}`}
+              pointsMissing={asked}
+              onTick={(row, ticked) => change((last) => withTicks(last, [row], ticked))}
+              onCategory={(row, category) => change((last) => withCategory(last, [row], category))}
+            />
+          )}
+          {pages > 1 && (
+            <Pagination page={page} totalPages={pages} total={filtered.length} onPageChange={openPage} />
+          )}
+        </section>
+        <Button type="button" variant="outline" className="h-11 max-md:w-full md:h-9" onClick={flow.backFromPreview}>
+          Voltar
+        </Button>
+      </fieldset>
+      {canImport && (
+        <ConfirmBar
+          summary={summary}
+          asked={asked}
+          failure={flow.failure}
+          pending={pending}
+          onConfirm={() => {
+            const ready = summary.ticked.length > 0 && summary.missing.length === 0;
+            setAsked(!ready);
+            if (ready) void flow.confirm(preview, summary.ticked, categories);
+          }}
+          onShowMissing={() => {
+            flow.pick({
+              filter: "sem-categoria",
+              label: "Sem categoria",
+              numbers: new Set(summary.missing.map(({ line }) => line.number)),
+            });
+            focusList();
+          }}
+          onShowSimilar={() => {
+            flow.show("repetidas");
+            focusList();
+          }}
+        />
+      )}
+    </>
+  );
+}

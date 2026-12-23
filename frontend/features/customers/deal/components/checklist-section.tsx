@@ -138,11 +138,6 @@ function ItemRow({
   const [showsOptions, setShowsOptions] = useState(false);
   const [editing, setEditing] = useState<ChecklistItem>();
 
-  function closeEditing() {
-    setEditing(undefined);
-    requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>("[data-edit]")?.focus());
-  }
-
   if (editing) {
     return (
       <li ref={rowRef} tabIndex={-1} className="py-3">
@@ -152,7 +147,7 @@ function ItemRow({
           text={editing.text}
           onSave={(typed) => onRename(typed, editing)}
           onFailure={reportFailure}
-          onClose={closeEditing}
+          onClose={() => setEditing(undefined)}
         />
       </li>
     );

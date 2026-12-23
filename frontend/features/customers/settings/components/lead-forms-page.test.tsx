@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { components } from "@/lib/api/schema";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { suggestedConsent } from "../schemas/lead-form";
 import { LeadFormsPage } from "./lead-forms-page";
@@ -301,6 +301,7 @@ it("offers the current version after a conflict", async () => {
 });
 
 it("turns a form off and on, keeping the focus", async () => {
+  drawFramesEarly();
   open();
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
@@ -312,6 +313,22 @@ it("turns a form off and on, keeping the focus", async () => {
     { is_active: false, version: 2 },
     { is_active: true, version: 3 },
   ]);
+});
+
+it("leaves the focus where the person went while the form was turned off", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(http.patch("*/api/lead-forms/:id", () => held.then(() => undefined)));
+  open();
+  await userEvent.click(await button("Desligar Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  const edit = await button("Editar Página inicial");
+  act(() => edit.focus());
+  release();
+  expect(await screen.findByText("Desligado")).toBeInTheDocument();
+  await button("Ligar Página inicial");
+  expect(edit).toHaveFocus();
 });
 
 it("changes the key and opens the new code", async () => {

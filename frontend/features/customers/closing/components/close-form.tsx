@@ -12,6 +12,7 @@ import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Input } from "@/components/ui/input";
+import { useAfterRedraw } from "@/features/customers/shared/components/focus-next";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
@@ -54,6 +55,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const loaded = query.data;
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
+  const afterRedraw = useAfterRedraw();
   const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
   const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
@@ -108,7 +110,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     sayLacking(fields.length);
     const [first] = fields;
     if (first) setFocus(first.name);
-    else requestAnimationFrame(() => missingRef.current?.focusFirst());
+    else afterRedraw(() => missingRef.current?.focusFirst());
   }
 
   const submit = () => form.handleSubmit(

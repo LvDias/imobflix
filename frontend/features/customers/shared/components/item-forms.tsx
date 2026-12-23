@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useRef } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
@@ -86,8 +87,16 @@ export function EditItemForm({
     }
     onClose();
   });
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const row = formRef.current?.closest("li");
+    return () => {
+      if (document.activeElement === document.body) row?.querySelector<HTMLElement>("[data-edit]")?.focus();
+    };
+  }, []);
   return (
     <form
+      ref={formRef}
       noValidate
       className="space-y-3"
       onSubmit={onSubmit}

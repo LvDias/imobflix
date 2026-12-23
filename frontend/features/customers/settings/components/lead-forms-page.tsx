@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleOff, Globe, Plus } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -211,10 +211,16 @@ function LeadFormCard({
   const { name, intent, sites, is_active } = form;
   const id = useId();
   const switchRef = useRef<HTMLButtonElement>(null);
+  const turned = useRef(false);
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
   const { update, replaceKey, refresh, reload } = useLeadFormWrites();
+
+  useEffect(() => {
+    if (turned.current && document.activeElement === document.body) switchRef.current?.focus();
+    turned.current = false;
+  }, [is_active]);
 
   async function run(write: () => Promise<void>) {
     if (busy) return;
@@ -222,6 +228,7 @@ function LeadFormCard({
     try {
       await write();
     } catch (error) {
+      turned.current = false;
       if (isGone(error)) {
         await refresh();
         toast.error(changedElsewhere);
@@ -233,11 +240,9 @@ function LeadFormCard({
 
   const turn = (on: boolean) =>
     run(async () => {
+      turned.current = true;
       await update(form, { is_active: on });
       toast.success(on ? "Formulário ligado." : "Formulário desligado.");
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) switchRef.current?.focus();
-      });
     });
 
   const showCode = (button: HTMLElement) =>

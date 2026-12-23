@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
+import { onTestFinished, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { ApiError } from "@/lib/api/client";
 import { currentUserKey } from "@/lib/session";
@@ -59,3 +60,8 @@ export const refusal = (status: number, field: string | null = null, message = "
   new ApiError(new Response(null, { status, headers: retryAfter ? { "Retry-After": String(retryAfter) } : {} }), {
     error: { code: "error", field, message },
   });
+
+export function drawFramesEarly() {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => process.nextTick(callback));
+  onTestFinished(() => void vi.unstubAllGlobals());
+}

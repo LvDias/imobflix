@@ -1,6 +1,6 @@
 import { NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
-import { entryGroups, type EntryGroup } from "../../shared/amounts";
-import type { Category } from "../../shared/api/use-catalog";
+import { entryGroups, type EntryGroup } from "../amounts";
+import type { Category } from "../api/use-catalog";
 
 export function Choices({ options }: { options: { value: string; label: string }[] }) {
   return options.map(({ value, label }) => (

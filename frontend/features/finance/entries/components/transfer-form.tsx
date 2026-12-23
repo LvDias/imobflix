@@ -29,7 +29,7 @@ import {
 import { suggestedCategories, suggestedDescription } from "../suggestions";
 import { AmountField, EntryDateField, StatusField } from "./common-fields";
 import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
-import { Choices } from "./choices";
+import { Choices } from "../../shared/components/choices";
 
 export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description"> & {
   direction: "contribution" | "withdrawal";

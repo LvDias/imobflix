@@ -42,6 +42,7 @@ export function LeaveDialog({
   title,
   description,
   leaveLabel,
+  stayLabel = "Continuar editando",
 }: {
   open: boolean;
   onStay: () => void;
@@ -50,6 +51,7 @@ export function LeaveDialog({
   title: string;
   description: string;
   leaveLabel: string;
+  stayLabel?: string;
 }) {
   const cameFrom = useRef<Element | null>(null);
   const leaving = useRef(false);
@@ -73,7 +75,7 @@ export function LeaveDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="h-11 md:h-9">Continuar editando</AlertDialogCancel>
+          <AlertDialogCancel className="h-11 md:h-9">{stayLabel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             className="h-11 md:h-9"

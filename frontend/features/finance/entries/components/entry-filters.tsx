@@ -19,7 +19,7 @@ import {
   subcategoriesOf,
 } from "../options";
 import { countOf, noFilters, type EntryFilters, type FilterName } from "./use-entry-filters";
-import { CategoryChoices, Choices, RecordChoices } from "./choices";
+import { CategoryChoices, Choices, RecordChoices } from "../../shared/components/choices";
 
 const inRow: FilterName[] = ["grupo", "categoria", "situacao"];
 const behindButton: FilterName[] = ["subcategoria", "forma", "origem"];

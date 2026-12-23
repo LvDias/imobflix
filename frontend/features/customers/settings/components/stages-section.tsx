@@ -120,11 +120,6 @@ function StageRow({
   const [refusal, setRefusal] = useState<string>();
   const documentation = kind === "documentation";
 
-  function closeEditing() {
-    setEditing(false);
-    requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>("[data-edit]")?.focus());
-  }
-
   function moveBy(by: 1 | -1) {
     setRefusal(undefined);
     onMove(by);
@@ -152,7 +147,7 @@ function StageRow({
           text={name}
           onSave={onRename}
           onFailure={reportFailure}
-          onClose={closeEditing}
+          onClose={() => setEditing(false)}
         />
       </li>
     );
