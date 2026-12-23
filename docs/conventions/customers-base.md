@@ -18,6 +18,7 @@
 | `contact_documents` | C4 | C1 (criterion 10) |
 | `lead_forms`, `lead_form_consents`, `lead_submissions` | C7 | C1 (consents of a contact), C8 |
 
+- C8 (merge, export, anonymize) touches every table. **A new table or column fails a test of `PostgresPrivacyRepository` until it is treated there and in the list of `customers-privacy.md`.**
 - The entity, repository and rules of a table belong to its area. The tables are in the base because areas that run at the same time read them. A test that needs a row of another area inserts it with SQL.
 - New columns come in the area's own migration: `2026122221<task><nn>_customers_<area>.sql`, with `<task>` 01 for C1 to 08 for C8 (`20261222210201_customers_board.sql` is the first of C2). Never edit the base migration after it is merged.
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
@@ -116,7 +117,6 @@ These functions take a connection, so that an area composes them in its own tran
 2. One line in each `mod.rs`, and in `infra/http/mod.rs` one `.merge(<area>::router(context))` and one `.merge_from(<area>::ApiDoc::openapi())`. These lines are the only expected conflicts; keep both sides.
 3. What the area needs from outside goes in a public field of `CustomersContext`, filled in `app/src/main.rs` and in `router_with` of `app/src/tests.rs`. `storage` (the private bucket) and `limits` exist: `context.limits.reserve(&[(Limit { scope, max, window }, subject)])` admits all or none, over a rolling window of at most 2 days, and answers 429. The scope is `customers.<name>`; in tests use `InMemoryLimits`.
 4. The router already runs under `auth::resolve_client_ip`, so a handler may take `ClientIp`.
-5. `lib.rs` allows dead code outside tests while areas are missing. C8 removes that line.
 
 ## Tests
 

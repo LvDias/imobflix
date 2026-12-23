@@ -178,6 +178,7 @@ async fn list_checklist_items(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Deal not found in this workspace", body = ErrorBody),
+        (status = 409, description = "refused: everybody in the deal was anonymized", body = ErrorBody),
         (status = 422, description = "Invalid field, or 50 items already (field text)", body = ErrorBody),
     )
 )]

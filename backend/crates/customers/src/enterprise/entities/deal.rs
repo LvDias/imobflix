@@ -168,6 +168,7 @@ impl Deal {
         }
     }
 
+    #[cfg(test)]
     pub fn is_lost(&self) -> bool {
         matches!(self.data.ending, Some(DealEnding::Lost(_)))
     }
@@ -182,6 +183,48 @@ impl Deal {
             )
         };
         self.closing().is_some() && agreed(&self.data) != agreed(after)
+    }
+
+    pub fn with_merged_contact(
+        &self,
+        kept: Uuid,
+        removed: Uuid,
+    ) -> Result<Option<Self>, UseCaseError> {
+        let is_merged = |party: &DealParty| [kept, removed].contains(&party.contact_id);
+        let roles: Vec<PartyRole> = PartyRole::ALL
+            .iter()
+            .copied()
+            .filter(|role| {
+                let parties = &self.data.parties;
+                parties
+                    .iter()
+                    .any(|party| is_merged(party) && party.role == *role)
+            })
+            .collect();
+        let sells = roles.contains(&PartyRole::Seller);
+        let Some(strongest) = roles
+            .first()
+            .copied()
+            .filter(|_| !sells || roles.len() == 1)
+        else {
+            return Ok(None);
+        };
+        let mut parties: Vec<DealParty> = Vec::new();
+        for party in &self.data.parties {
+            if !is_merged(party) {
+                parties.push(*party);
+            } else if !parties.iter().any(|party| party.contact_id == kept) {
+                parties.push(DealParty {
+                    contact_id: kept,
+                    role: strongest,
+                });
+            }
+        }
+        self.updated(DealData {
+            parties,
+            ..self.data.clone()
+        })
+        .map(Some)
     }
 
     pub fn main_contact_id(&self) -> Option<Uuid> {
@@ -407,6 +450,31 @@ mod tests {
         ] {
             let error = Deal::new(Uuid::now_v7(), data).unwrap_err();
             assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+    }
+
+    #[test]
+    fn a_merge_leaves_one_party_with_the_strongest_role_and_refuses_both_sides() {
+        use PartyRole::{Buyer, CoBuyer, Seller};
+        let [kept, removed, other] = [Buyer; 3].map(party);
+        let of = |party: DealParty, role| DealParty { role, ..party };
+        for (parties, expected) in [
+            (
+                vec![of(removed, CoBuyer), other, of(kept, Buyer)],
+                Some(vec![of(kept, Buyer), other]),
+            ),
+            (
+                vec![of(kept, CoBuyer), of(removed, Buyer)],
+                Some(vec![of(kept, Buyer)]),
+            ),
+            (vec![of(removed, Seller)], Some(vec![of(kept, Seller)])),
+            (vec![of(removed, Seller), of(kept, CoBuyer)], None),
+        ] {
+            let before = deal(parties).unwrap();
+            let after = before
+                .with_merged_contact(kept.contact_id, removed.contact_id)
+                .unwrap();
+            assert_eq!(after.map(|deal| deal.data().parties.clone()), expected);
         }
     }
 }

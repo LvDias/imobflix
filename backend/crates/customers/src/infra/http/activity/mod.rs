@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -141,6 +141,7 @@ async fn list_deal_timeline(
         (status = 201, description = "Registered, with the caller as author", body = ActivityResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 409, description = "refused: everybody in the deal was anonymized", body = ErrorBody),
         (status = 422, description = "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents", body = ErrorBody),
     )
 )]
@@ -166,6 +167,7 @@ async fn register_activity(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or neither the author, the owner nor an admin", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or an entry written by the system", body = ErrorBody),
+        (status = 409, description = "conflict: changed by someone else, or erased, meanwhile", body = ErrorBody),
         (status = 422, description = "Invalid kind, occurred_at, text or amount_cents", body = ErrorBody),
     )
 )]
@@ -179,6 +181,7 @@ async fn update_activity(
     let Json(body) = body?;
     let request = UpdateActivityRequest {
         id,
+        version: body.version,
         kind: body.kind.into(),
         occurred_at: body.occurred_at,
         text: body.text,

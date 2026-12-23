@@ -29,7 +29,7 @@ impl PostgresContactDocumentRepository {
 }
 
 #[derive(sqlx::FromRow)]
-struct ContactDocumentRow {
+pub(super) struct ContactDocumentRow {
     id: Uuid,
     workspace_id: Uuid,
     contact_id: Option<Uuid>,

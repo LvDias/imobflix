@@ -90,6 +90,7 @@ impl TryFrom<RegisterActivityBody> for RegisterActivityRequest {
 #[derive(Deserialize, ToSchema)]
 #[schema(description = "The whole record: an omitted text or amount_cents is erased")]
 pub struct UpdateActivityBody {
+    pub version: i64,
     pub kind: RecordKindDto,
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
@@ -102,6 +103,7 @@ pub struct UpdateActivityBody {
 #[derive(Serialize, ToSchema)]
 struct ActivityDto {
     id: Uuid,
+    version: i64,
     contact_id: Option<Uuid>,
     deal_id: Option<Uuid>,
     kind: RecordKindDto,
@@ -137,6 +139,7 @@ impl TryFrom<Activity> for ActivityResponse {
         Ok(Self {
             data: ActivityDto {
                 id: activity.id(),
+                version: activity.version(),
                 contact_id,
                 deal_id,
                 kind: kind.into(),
@@ -201,6 +204,7 @@ enum TimelineChangeDto {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum TimelineContentDto {
     Record {
+        version: i64,
         kind: RecordKindDto,
         text: Option<String>,
         amount_cents: Option<i64>,
@@ -284,6 +288,7 @@ impl From<TimelineEntry> for TimelineEntryDto {
                 amount_cents,
                 ..
             } => TimelineContentDto::Record {
+                version: activity.version(),
                 kind: kind.into(),
                 text,
                 amount_cents,

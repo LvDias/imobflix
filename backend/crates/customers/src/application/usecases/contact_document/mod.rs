@@ -23,7 +23,7 @@ async fn find(
         .ok_or(UseCaseError::NotFound("contact document"))
 }
 
-async fn delete_file(storage: &dyn Storage, workspace_id: Uuid, key: &str) {
+pub async fn delete_file(storage: &dyn Storage, workspace_id: Uuid, key: &str) {
     if let Err(error) = storage.delete(workspace_id, key).await {
         tracing::warn!(%workspace_id, key, %error, "contact document was not deleted, will try again");
     }

@@ -85,6 +85,38 @@ async fn is_stored(
     .await?)
 }
 
+pub(super) async fn consents(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    page: Option<PageRequest>,
+) -> Result<Vec<ContactConsent>, UseCaseError> {
+    let rows: Vec<(OffsetDateTime, Option<String>, String, String)> = sqlx::query_as(
+        "SELECT s.accepted_at, s.page_url, f.name, t.text FROM customers.lead_submissions s \
+         JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
+         JOIN customers.lead_forms f ON f.workspace_id = s.workspace_id AND f.id = s.form_id \
+         JOIN customers.lead_form_consents t ON t.workspace_id = s.workspace_id \
+         AND t.form_id = s.form_id AND t.version = s.consent_version \
+         WHERE s.workspace_id = $1 AND l.contact_id = $2 \
+         ORDER BY s.accepted_at DESC, s.lead_id DESC LIMIT $3 OFFSET $4",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(page.map(|page| page.limit()))
+    .bind(page.map_or(0, |page| page.offset()))
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(accepted_at, page_url, form_name, text)| ContactConsent {
+            accepted_at,
+            page_url,
+            form_name,
+            text,
+        })
+        .collect())
+}
+
 async fn insert_card(
     conn: &mut PgConnection,
     encryption: &Encryption,
@@ -241,30 +273,8 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
         .fetch_optional(&self.pool)
         .await?;
         let total = total.ok_or(UseCaseError::NotFound("contact"))?;
-        let rows: Vec<(OffsetDateTime, Option<String>, String, String)> = sqlx::query_as(
-            "SELECT s.accepted_at, s.page_url, f.name, t.text FROM customers.lead_submissions s \
-             JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
-             JOIN customers.lead_forms f ON f.workspace_id = s.workspace_id AND f.id = s.form_id \
-             JOIN customers.lead_form_consents t ON t.workspace_id = s.workspace_id \
-             AND t.form_id = s.form_id AND t.version = s.consent_version \
-             WHERE s.workspace_id = $1 AND l.contact_id = $2 \
-             ORDER BY s.accepted_at DESC, s.lead_id DESC LIMIT $3 OFFSET $4",
-        )
-        .bind(workspace_id)
-        .bind(contact_id)
-        .bind(page.limit())
-        .bind(page.offset())
-        .fetch_all(&self.pool)
-        .await?;
-        let consents = rows
-            .into_iter()
-            .map(|(accepted_at, page_url, form_name, text)| ContactConsent {
-                accepted_at,
-                page_url,
-                form_name,
-                text,
-            })
-            .collect();
+        let mut conn = self.pool.acquire().await?;
+        let consents = consents(&mut conn, workspace_id, contact_id, Some(page)).await?;
         Ok((consents, total.unsigned_abs()))
     }
 }

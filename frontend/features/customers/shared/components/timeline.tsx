@@ -28,7 +28,7 @@ import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 import { useLoadMore } from "./use-load-more";
 
-type RecordEntry = ActivityRecord & { type: "record"; can_edit: boolean };
+type RecordEntry = ActivityRecord & { type: "record"; version: number; can_edit: boolean };
 type HistoryEntry = { type: "history"; occurred_at: string; change: HistoryChange };
 type SiteFormEntry = { type: "site_form"; occurred_at: string; form_name: string; text?: string | null };
 
@@ -79,7 +79,7 @@ export function Timeline({
   place: TimelinePlace;
   entries: TimelineEntry[] | undefined;
   query: Pick<
-    UseInfiniteQueryResult,
+    UseInfiniteQueryResult<{ rows: TimelineEntry[] }>,
     | "isLoadingError"
     | "isFetching"
     | "refetch"
@@ -89,13 +89,15 @@ export function Timeline({
     | "fetchNextPage"
   >;
   headingRef: React.RefObject<HTMLElement | null>;
-  onSave: (id: string, ...activity: Parameters<SaveActivity>) => Promise<unknown>;
+  onSave: (id: string, activity: Parameters<SaveActivity>[0] & { version: number }) => Promise<unknown>;
   onRemove: (id: string) => Promise<unknown>;
 }) {
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<RecordEntry & { id: string }>();
+  const [reloads, setReloads] = useState(0);
   const [open, setOpen] = useState(false);
+  const sheet = useRef(0);
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
   const loadMore = useLoadMore(query, rows);
   const rowOf = (id: string) => document.getElementById(`${listId}-${id}`);
@@ -128,6 +130,20 @@ export function Timeline({
     toast.success("Registro removido.");
   }
 
+  async function reload(id: string) {
+    const asked = sheet.current;
+    const { data } = await query.refetch({ throwOnError: true });
+    if (sheet.current !== asked) return;
+    const current = data?.rows.find((entry) => entry.id === id);
+    if (current?.type !== "record" || !current.can_edit) {
+      setOpen(false);
+      toast.error("Este registro não pode mais ser editado.");
+      return;
+    }
+    setEditing(current);
+    setReloads((count) => count + 1);
+  }
+
   return (
     <div ref={listRef} className="space-y-6">
       {entries.length === 0 && (
@@ -150,6 +166,7 @@ export function Timeline({
                   <EntryActions
                     label={`${describe(entry, place).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
                     onEdit={() => {
+                      sheet.current += 1;
                       setEditing(entry);
                       setOpen(true);
                     }}
@@ -176,10 +193,15 @@ export function Timeline({
       )}
       {editing && (
         <ActivitySheet
+          key={reloads}
           saved={editing}
           open={open}
-          onOpenChange={setOpen}
-          onSave={(activity) => onSave(editing.id, activity)}
+          onOpenChange={(next) => {
+            sheet.current += 1;
+            setOpen(next);
+          }}
+          onSave={(activity) => onSave(editing.id, { ...activity, version: editing.version })}
+          onReload={() => reload(editing.id)}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const row = rowOf(editing.id);

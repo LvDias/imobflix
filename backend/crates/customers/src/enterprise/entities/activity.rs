@@ -104,6 +104,7 @@ pub struct ActivityData {
 pub struct Activity {
     id: Uuid,
     workspace_id: Uuid,
+    version: i64,
     data: ActivityData,
 }
 
@@ -158,18 +159,24 @@ impl Activity {
         now: OffsetDateTime,
     ) -> Result<Self, UseCaseError> {
         let data = data.validated(now)?;
-        Ok(Self::restore(Uuid::now_v7(), workspace_id, data))
+        Ok(Self::restore(Uuid::now_v7(), workspace_id, 1, data))
     }
 
     pub fn updated(&self, data: ActivityData, now: OffsetDateTime) -> Result<Self, UseCaseError> {
         let data = data.validated(now)?;
-        Ok(Self::restore(self.id, self.workspace_id, data))
+        Ok(Self::restore(
+            self.id,
+            self.workspace_id,
+            self.version + 1,
+            data,
+        ))
     }
 
-    pub fn restore(id: Uuid, workspace_id: Uuid, data: ActivityData) -> Self {
+    pub fn restore(id: Uuid, workspace_id: Uuid, version: i64, data: ActivityData) -> Self {
         Self {
             id,
             workspace_id,
+            version,
             data,
         }
     }
@@ -180,6 +187,10 @@ impl Activity {
 
     pub fn workspace_id(&self) -> Uuid {
         self.workspace_id
+    }
+
+    pub fn version(&self) -> i64 {
+        self.version
     }
 
     pub fn data(&self) -> &ActivityData {

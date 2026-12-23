@@ -3,7 +3,7 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, U
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::LabelTarget;
+use crate::application::repositories::traits::{Erased, LabelTarget};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
     ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm, Stage,
@@ -27,6 +27,38 @@ pub fn contact_revealed(
 ) -> Result<OutboxEvent, UseCaseError> {
     let changes = AuditChanges::new().value("field", field);
     AuditEntry::new(actor, AuditAction::Revealed, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn contact_merged(
+    actor: &Actor,
+    before: &Contact,
+    after: &Contact,
+    removed: &Contact,
+) -> Result<[OutboxEvent; 2], UseCaseError> {
+    let kept =
+        contact_changes(Some(before), after).value("merged_contact_id", removed.id().to_string());
+    let gone = AuditChanges::new().value("merged_into_id", after.id().to_string());
+    let event = |action, id, changes| {
+        AuditEntry::new(actor, action, "contact", id, changes).into_event(actor.workspace_id())
+    };
+    Ok([
+        event(AuditAction::Updated, after.id(), kept)?,
+        event(AuditAction::Deleted, removed.id(), gone)?,
+    ])
+}
+
+pub fn contact_anonymized(
+    actor: &Actor,
+    contact_id: Uuid,
+    erased: &Erased,
+) -> Result<OutboxEvent, UseCaseError> {
+    let ids = |ids: &[Uuid]| ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
+    let changes = AuditChanges::new()
+        .value("anonymized", true)
+        .value("deal_ids", ids(&erased.deal_ids))
+        .value("contact_document_ids", ids(&erased.contact_document_ids));
+    AuditEntry::new(actor, AuditAction::Deleted, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }
 

@@ -339,6 +339,88 @@ describe("deals, timeline and removal", () => {
     ]);
   });
 
+  it("edits an entry with the version that was read", async () => {
+    const changes: unknown[] = [];
+    const entry = {
+      id: "nota",
+      type: "record",
+      version: 3,
+      kind: "note",
+      text: "Gosta de varanda",
+      occurred_at: "2026-12-01T15:00:00Z",
+      can_edit: true,
+    };
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list([entry])),
+      http.put("*/api/activities/nota", async ({ request }) => {
+        changes.push(await request.json());
+        return HttpResponse.json({ data: {} });
+      }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: /^Editar: / }));
+    await userEvent.type(await screen.findByLabelText("Detalhes"), "!");
+    await press("Salvar");
+    expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
+    expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
+  it("keeps the sheet opened after a save that was left behind", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const entry = { type: "record", version: 3, text: null, occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () =>
+        list([
+          { ...entry, id: "visita", kind: "visit" },
+          { ...entry, id: "ligacao", kind: "call" },
+        ]),
+      ),
+      http.put("*/api/activities/visita", async () => {
+        await answered;
+        return HttpResponse.json({ data: {} });
+      }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: /^Editar: Visita/ }));
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Primeiro");
+    await press("Salvar");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: /^Editar: Ligação/ }));
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Segundo");
+    answer();
+    expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Editar registro" })).toHaveAttribute("data-state", "open");
+    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Segundo");
+  });
+
+  it("keeps a new record being typed when the one before it is saved late", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post("*/api/activities", async () => {
+        await answered;
+        return HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    await section("Linha do tempo");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Primeiro");
+    await press("Salvar");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Segundo");
+    answer();
+    expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Registrar contato" })).toHaveAttribute("data-state", "open");
+    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Segundo");
+  });
+
   it("one failing block leaves the rest of the page alone", async () => {
     server.use(http.get("*/api/deals", () => refuse(422)));
     open();

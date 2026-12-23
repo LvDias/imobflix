@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::deals;
 use crate::application::repositories::traits::ChecklistRepository;
 use crate::enterprise::entities::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_reached};
 
@@ -130,6 +131,7 @@ impl ChecklistRepository for PostgresChecklistRepository {
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         lock_deal(&mut tx, item.workspace_id(), item.deal_id()).await?;
+        deals::refuse_erased(&mut tx, item.workspace_id(), item.deal_id()).await?;
         let ids = ids(&mut tx, item.workspace_id(), item.deal_id()).await?;
         if ids.len() >= MAX_CHECKLIST_ITEMS {
             return Err(checklist_limit_reached());

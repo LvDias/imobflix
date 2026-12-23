@@ -9,6 +9,7 @@ mod label;
 mod lead;
 mod lead_form;
 mod options;
+mod privacy;
 mod stage;
 
 use axum::Router;
@@ -31,6 +32,7 @@ impl OpenApi for ApiDoc {
             .merge_from(checklist::ApiDoc::openapi())
             .merge_from(closing::ApiDoc::openapi())
             .merge_from(lead_form::ApiDoc::openapi())
+            .merge_from(privacy::ApiDoc::openapi())
     }
 }
 
@@ -47,4 +49,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(checklist::router(context))
         .merge(closing::router(context))
         .merge(lead_form::router(context))
+        .merge(privacy::router(context))
 }

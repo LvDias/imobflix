@@ -72,7 +72,7 @@ export function useContactTimeline(contactId: string) {
     query,
     register: (body: Parameters<SaveActivity>[0]) =>
       write(api.POST("/api/activities", { body: { ...body, contact_id: contactId } })),
-    update: (id: string, body: Parameters<SaveActivity>[0]) =>
+    update: (id: string, body: Parameters<SaveActivity>[0] & { version: number }) =>
       write(api.PUT("/api/activities/{id}", { params: { path: { id } }, body })),
     remove: (id: string) => write(api.DELETE("/api/activities/{id}", { params: { path: { id } } })),
   };

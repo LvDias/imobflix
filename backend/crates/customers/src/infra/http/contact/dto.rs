@@ -21,7 +21,7 @@ const MIN_CHARS_TO_SHOW_ENDING: usize = 6;
 const ENDING_CHARS: usize = 2;
 
 #[derive(Serialize, ToSchema)]
-struct LabelTagDto {
+pub struct LabelTagDto {
     id: Uuid,
     name: String,
     #[schema(example = "blue")]
@@ -40,9 +40,18 @@ impl From<LabelTag> for LabelTagDto {
 
 #[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum ContactDocumentTypeDto {
+pub enum ContactDocumentTypeDto {
     Cpf,
     Cnpj,
+}
+
+impl From<DocumentType> for ContactDocumentTypeDto {
+    fn from(document_type: DocumentType) -> Self {
+        match document_type {
+            DocumentType::Cpf => Self::Cpf,
+            DocumentType::Cnpj => Self::Cnpj,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -90,6 +99,9 @@ struct ContactDto {
     source: Option<LeadSourceDto>,
     legal_basis: LegalBasisDto,
     external_reference: Option<String>,
+    #[schema(format = Date)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    anonymized_on: Option<String>,
 }
 
 fn ending(value: &str) -> Option<String> {
@@ -117,10 +129,7 @@ impl From<ContactRecord> for ContactResponse {
                 whatsapp: data.whatsapp.as_e164().to_string(),
                 email: data.email.map(|email| email.address().to_string()),
                 document: data.document.map(|document| MaskedContactDocumentDto {
-                    r#type: match document.document_type() {
-                        DocumentType::Cpf => ContactDocumentTypeDto::Cpf,
-                        DocumentType::Cnpj => ContactDocumentTypeDto::Cnpj,
-                    },
+                    r#type: document.document_type().into(),
                     ending: ending(document.number()),
                 }),
                 rg: data.rg.map(|rg| MaskedRgDto {
@@ -145,6 +154,7 @@ impl From<ContactRecord> for ContactResponse {
                 source: data.source.map(Into::into),
                 legal_basis: data.legal_basis.into(),
                 external_reference: data.external_reference,
+                anonymized_on: record.anonymized_on.map(|date| date.to_string()),
             },
         }
     }

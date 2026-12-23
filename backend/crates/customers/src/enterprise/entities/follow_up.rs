@@ -89,6 +89,7 @@ impl FollowUp {
         }
     }
 
+    #[cfg(test)]
     pub fn is_late(&self, now: OffsetDateTime) -> bool {
         let (today, minute) = business_minute(now);
         self.data.due_on < today

@@ -104,9 +104,14 @@ impl ActivityRepository for InMemoryActivityRepository {
         Ok(())
     }
 
-    async fn update(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
-        let position = self.position(activity)?;
-        self.items.lock().unwrap()[position].activity = activity.clone();
+    async fn update(
+        &self,
+        before: &Activity,
+        after: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let position = self.position(before)?;
+        self.items.lock().unwrap()[position].activity = after.clone();
         self.events.lock().unwrap().push(event.clone());
         Ok(())
     }

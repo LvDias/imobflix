@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { DateField } from "@/components/shared/date-field";
@@ -34,16 +34,30 @@ export function ActivitySheet({
 }: Omit<React.ComponentProps<typeof FormSheet>, "title" | "children"> & {
   saved?: ActivityRecord;
   onSave: SaveActivity;
+  onReload?: () => Promise<unknown>;
 }) {
-  const { saved, onSave, ...props } = sheet;
+  const { saved, onSave, onReload, ...props } = sheet;
+  const changes = useRef(0);
+  const change = (next: boolean) => {
+    changes.current += 1;
+    onOpenChange(next);
+  };
   return (
     <FormSheet
       {...props}
       title={saved ? "Editar registro" : "Registrar contato"}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={change}
     >
-      <ActivityForm saved={saved} onSave={onSave} onSaved={() => onOpenChange(false)} />
+      <ActivityForm
+        saved={saved}
+        onSave={async (activity) => {
+          const asked = changes.current;
+          await onSave(activity);
+          return () => changes.current === asked && change(false);
+        }}
+        onReload={onReload}
+      />
     </FormSheet>
   );
 }
@@ -51,11 +65,11 @@ export function ActivitySheet({
 function ActivityForm({
   saved,
   onSave,
-  onSaved,
+  onReload,
 }: {
   saved?: ActivityRecord;
-  onSave: SaveActivity;
-  onSaved: () => void;
+  onSave: (...activity: Parameters<SaveActivity>) => Promise<() => void>;
+  onReload?: () => Promise<unknown>;
 }) {
   const [start] = useState(() => localDateTime(saved?.occurred_at));
   const [failure, setFailure] = useState<Error>();
@@ -75,8 +89,9 @@ function ActivityForm({
   const submit = form.handleSubmit(async ({ kind, date, time, amount, text }) => {
     setFailure(undefined);
     const sameMoment = saved && date === start.date && time === start.time;
+    let close;
     try {
-      await onSave({
+      close = await onSave({
         kind,
         occurred_at: sameMoment ? saved.occurred_at : toInstant(date, time),
         amount_cents: kind === "proposal" ? (parseMoney(amount) ?? null) : null,
@@ -87,12 +102,12 @@ function ActivityForm({
       return;
     }
     toast.success("Registro salvo.");
-    onSaved();
+    close();
   });
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} onReload={onReload} />}
       <Controller
         control={control}
         name="kind"

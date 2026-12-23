@@ -12,6 +12,7 @@ use crate::enterprise::value_objects::RecordKind;
 
 pub struct UpdateActivityRequest {
     pub id: Uuid,
+    pub version: i64,
     pub kind: RecordKind,
     pub occurred_at: OffsetDateTime,
     pub text: Option<String>,
@@ -46,6 +47,9 @@ impl UpdateActivityUseCase {
             .await?
             .ok_or(UseCaseError::NotFound("activity"))?;
         require_change(actor, &before)?;
+        if before.version() != request.version {
+            return Err(UseCaseError::Conflict("activity".into()));
+        }
         let ActivityContent::Record { target, .. } = before.data().content else {
             return Err(UseCaseError::NotFound("activity"));
         };
@@ -59,13 +63,16 @@ impl UpdateActivityUseCase {
                 amount_cents: request.amount_cents,
             },
         };
-        let data = before.updated(data, clock::now())?;
-        if data != before {
-            let event = activity_event(actor, AuditAction::Updated, Some(&before), &data)?;
-            self.activity_repository.update(&data, &event).await?;
+        let after = before.updated(data, clock::now())?;
+        if after.data() == before.data() {
+            return Ok(UpdateActivityResponse { data: before });
         }
+        let event = activity_event(actor, AuditAction::Updated, Some(&before), &after)?;
+        self.activity_repository
+            .update(&before, &after, &event)
+            .await?;
 
-        Ok(UpdateActivityResponse { data })
+        Ok(UpdateActivityResponse { data: after })
     }
 }
 
@@ -90,9 +97,10 @@ mod tests {
             property_title: None,
         }));
         let use_case = UpdateActivityUseCase::new(activities.clone());
-        let update = async |actor: &Actor, text: &str| {
+        let update = async |actor: &Actor, version: i64, text: &str| {
             let request = UpdateActivityRequest {
                 id: saved.id(),
+                version,
                 kind: RecordKind::Call,
                 occurred_at: saved.data().occurred_at,
                 text: Some(text.into()),
@@ -111,15 +119,16 @@ mod tests {
         );
         let stranger = actor(Uuid::now_v7(), &["customer:write", "customer:manage"]);
         for (who, status) in [(&colleague, 403), (&former_author, 403), (&stranger, 404)] {
-            assert_eq!(update(who, "Outro").await.err(), Some(status));
+            assert_eq!(update(who, 1, "Outro").await.err(), Some(status));
         }
         assert!(activities.activities() == [saved.clone()]);
 
-        assert!(update(&author, "Texto reservado").await.unwrap().data == saved);
+        assert!(update(&author, 1, "Texto reservado").await.unwrap().data == saved);
         assert!(activities.events().is_empty());
-        update(&author, "Novo").await.unwrap();
+        update(&author, 1, "Novo").await.unwrap();
+        assert_eq!(update(&author, 1, "Texto reservado").await.err(), Some(409));
         let manager = actor(workspace_id, &["customer:write", "customer:manage"]);
-        let changed = update(&manager, "Mais novo").await.unwrap().data;
+        let changed = update(&manager, 2, "Mais novo").await.unwrap().data;
         assert_eq!(changed.data().author_id, Some(author.user_id()));
         assert_eq!(activities.events().len(), 2);
         assert_eq!(

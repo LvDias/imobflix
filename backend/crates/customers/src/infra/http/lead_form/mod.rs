@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 mod public;
 
 use std::sync::Arc;

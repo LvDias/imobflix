@@ -1,0 +1,220 @@
+mod dto;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+use self::dto::{
+    AnonymizationPreviewResponse, AnonymizeContactBody, AnonymizeContactErrorBody,
+    ContactExportResponse, MergeContactsBody, MergeContactsErrorBody, MergedContactDto,
+    MergedContactResponse,
+};
+use super::activity::dto::DealLinkDto;
+use super::contact::contact_id;
+use crate::application::usecases::privacy::anonymize::{
+    AnonymizeAttempt, AnonymizeContactRequest, AnonymizeContactUseCase,
+};
+use crate::application::usecases::privacy::export::{ExportContactRequest, ExportContactUseCase};
+use crate::application::usecases::privacy::merge::{
+    MergeAttempt, MergeContactsRequest, MergeContactsUseCase,
+};
+use crate::application::usecases::privacy::preview_anonymization::{
+    PreviewAnonymizationRequest, PreviewAnonymizationUseCase,
+};
+use crate::context::CustomersContext;
+use crate::infra::database::PostgresPrivacyRepository;
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    merge_contacts,
+    export_contact,
+    preview_anonymization,
+    anonymize_contact
+))]
+pub struct ApiDoc;
+
+#[derive(Clone)]
+struct PrivacyState {
+    merge: Arc<MergeContactsUseCase>,
+    export: Arc<ExportContactUseCase>,
+    preview: Arc<PreviewAnonymizationUseCase>,
+    anonymize: Arc<AnonymizeContactUseCase>,
+}
+
+pub fn router(context: &CustomersContext) -> Router {
+    let privacy = Arc::new(PostgresPrivacyRepository::new(
+        context.pool.clone(),
+        context.encryption.clone(),
+    ));
+    Router::new()
+        .route("/contacts/{id}/merge", post(merge_contacts))
+        .route("/contacts/{id}/exports", post(export_contact))
+        .route(
+            "/contacts/{id}/anonymize",
+            get(preview_anonymization).post(anonymize_contact),
+        )
+        .with_state(PrivacyState {
+            merge: Arc::new(MergeContactsUseCase::new(privacy.clone())),
+            export: Arc::new(ExportContactUseCase::new(
+                privacy.clone(),
+                context.limits.clone(),
+            )),
+            preview: Arc::new(PreviewAnonymizationUseCase::new(privacy.clone())),
+            anonymize: Arc::new(AnonymizeContactUseCase::new(
+                privacy,
+                context.storage.clone(),
+            )),
+        })
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/merge",
+    tag = "contact",
+    operation_id = "mergeContacts",
+    params(("id" = Uuid, Path, description = "The one that stays")),
+    request_body = MergeContactsBody,
+    responses(
+        (status = 200, description = "The other one is gone for good; what it had is in this one", body = MergedContactResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "One of them is not in this workspace", body = ErrorBody),
+        (status = 409, description = "One of them changed meanwhile: compare again", body = ErrorBody),
+        (status = 422, description = "opposite_sides, with the deal where one buys and the other sells; or field document, when the CPF or CNPJ of the two differ", body = MergeContactsErrorBody),
+    )
+)]
+async fn merge_contacts(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<MergeContactsBody>, JsonRejection>,
+) -> Result<Response, UseCaseError> {
+    let id = contact_id(id)?;
+    let Json(body) = body?;
+    let request = MergeContactsRequest {
+        id,
+        version: body.version,
+        other_id: body.other_id,
+        other_version: body.other_version,
+    };
+    Ok(match state.merge.handle(&actor, request).await?.data {
+        MergeAttempt::Merged(contact) => Json(MergedContactResponse {
+            data: MergedContactDto {
+                id: contact.id(),
+                version: contact.version(),
+            },
+        })
+        .into_response(),
+        MergeAttempt::OppositeSides {
+            deal_id,
+            property_title,
+        } => {
+            let body = MergeContactsErrorBody::opposite_sides(DealLinkDto {
+                id: deal_id,
+                property_title,
+            });
+            (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+        }
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/exports",
+    tag = "contact",
+    operation_id = "exportContact",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Everything kept about this person, with unmasked documents. Writes an audit record", body = ContactExportResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage and customer:document, or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 429, description = "More than 10 exports in an hour", body = ErrorBody),
+    )
+)]
+async fn export_contact(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<ContactExportResponse>, UseCaseError> {
+    let request = ExportContactRequest {
+        id: contact_id(id)?,
+    };
+    let response = state.export.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/contacts/{id}/anonymize",
+    tag = "contact",
+    operation_id = "previewAnonymization",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "What to show before confirming: the deals where there is another person", body = AnonymizationPreviewResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
+    )
+)]
+async fn preview_anonymization(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<AnonymizationPreviewResponse>, UseCaseError> {
+    let request = PreviewAnonymizationRequest {
+        id: contact_id(id)?,
+    };
+    let response = state.preview.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/anonymize",
+    tag = "contact",
+    operation_id = "anonymizeContact",
+    params(("id" = Uuid, Path)),
+    request_body = AnonymizeContactBody,
+    responses(
+        (status = 204, description = "Erased for good. getContact then answers only the name Pessoa removida and anonymized_on"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
+        (status = 409, description = "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed", body = AnonymizeContactErrorBody),
+        (status = 422, description = "Field name: it is not the name of the contact", body = ErrorBody),
+    )
+)]
+async fn anonymize_contact(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<AnonymizeContactBody>, JsonRejection>,
+) -> Result<Response, UseCaseError> {
+    let id = contact_id(id)?;
+    let Json(body) = body?;
+    let request = AnonymizeContactRequest {
+        id,
+        name: body.name,
+    };
+    Ok(match state.anonymize.handle(&actor, request).await?.data {
+        AnonymizeAttempt::Anonymized => StatusCode::NO_CONTENT.into_response(),
+        AnonymizeAttempt::Retained {
+            closed_on,
+            allowed_on,
+        } => {
+            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on);
+            (StatusCode::CONFLICT, Json(body)).into_response()
+        }
+    })
+}

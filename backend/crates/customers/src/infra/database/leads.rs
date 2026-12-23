@@ -4,6 +4,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::stored;
+use crate::application::repositories::traits::Exported;
 use crate::enterprise::entities::{Lead, LeadData, Utm};
 use crate::enterprise::value_objects::{LeadIntent, LeadSource};
 
@@ -144,7 +145,9 @@ pub async fn find(
         "SELECT {COLUMNS} FROM customers.leads \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
          AND deal_id IN (SELECT d.id FROM customers.deals d \
-         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL)"
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL) \
+         AND contact_id NOT IN (SELECT c.id FROM customers.contacts c \
+         WHERE c.workspace_id = $1 AND c.anonymized_at IS NOT NULL)"
     );
     sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
         .bind(workspace_id)
@@ -153,6 +156,38 @@ pub async fn find(
         .await?
         .map(TryInto::try_into)
         .transpose()
+}
+
+#[derive(sqlx::FromRow)]
+struct ExportedLeadRow {
+    #[sqlx(flatten)]
+    lead: LeadRow,
+    is_removed: bool,
+}
+
+pub async fn list_even_removed(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Exported<Lead>>, UseCaseError> {
+    let sql = format!(
+        "SELECT {COLUMNS}, deleted_at IS NOT NULL OR deal_id IN (SELECT d.id FROM customers.deals d \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NOT NULL) AS is_removed FROM customers.leads \
+         WHERE workspace_id = $1 AND contact_id = $2 ORDER BY received_at DESC, id DESC"
+    );
+    sqlx::query_as::<_, ExportedLeadRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(|row| {
+            Ok(Exported {
+                item: row.lead.try_into()?,
+                is_removed: row.is_removed,
+            })
+        })
+        .collect()
 }
 
 pub async fn list_by_deal(

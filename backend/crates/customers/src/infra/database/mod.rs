@@ -13,6 +13,7 @@ mod postgres_follow_up_repository;
 mod postgres_label_repository;
 mod postgres_lead_form_repository;
 mod postgres_lead_repository;
+mod postgres_privacy_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
 pub mod stages;
@@ -28,6 +29,7 @@ pub use postgres_follow_up_repository::PostgresFollowUpRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
 pub use postgres_lead_form_repository::PostgresLeadFormRepository;
 pub use postgres_lead_repository::PostgresLeadRepository;
+pub use postgres_privacy_repository::PostgresPrivacyRepository;
 pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 

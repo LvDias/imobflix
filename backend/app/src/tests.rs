@@ -32,6 +32,7 @@ use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod commissions;
 mod customer_labels;
+mod customer_privacy;
 mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -352,6 +353,9 @@ fn openapi_documents_every_route() {
         "/api/public/lead-forms/{key}/leads",
         "/api/deals/{id}/possible-duplicate",
         "/api/contacts/{id}/consents",
+        "/api/contacts/{id}/merge",
+        "/api/contacts/{id}/exports",
+        "/api/contacts/{id}/anonymize",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1837,6 +1841,9 @@ async fn call(
     let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status().as_u16();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    if bytes.is_empty() {
+        return (status, Value::Null);
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 

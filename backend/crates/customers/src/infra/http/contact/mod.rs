@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -99,7 +99,7 @@ pub fn router(context: &CustomersContext) -> Router {
         .with_state(state)
 }
 
-fn contact_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+pub fn contact_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
     id.map(|Path(id)| id)
         .map_err(|_| UseCaseError::NotFound("contact"))
 }

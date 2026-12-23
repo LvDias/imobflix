@@ -145,11 +145,14 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok(())
     }
 
-    async fn update(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn update(
+        &self,
+        before: &Activity,
+        after: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        if !activities::update(&mut tx, activity).await? {
-            return Err(UseCaseError::NotFound("activity"));
-        }
+        activities::update(&mut tx, before, after).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())
