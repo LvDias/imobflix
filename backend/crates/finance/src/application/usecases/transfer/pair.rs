@@ -72,13 +72,21 @@ impl PairEntriesUseCase {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use time::macros::date;
 
     use super::*;
+    use crate::application::repositories::fakes::{
+        InMemoryEntryRepository, InMemoryTransferRepository,
+    };
+    use crate::application::usecases::transfer::register_missing_side::{
+        RegisterMissingSideRequest, RegisterMissingSideUseCase,
+    };
     use crate::application::usecases::transfer::remove::{
         RemoveTransferRequest, RemoveTransferUseCase,
     };
-    use crate::application::usecases::transfer::scene::{Scene, chosen, code, field, status};
+    use crate::application::usecases::transfer::scene::{Scene, chosen, code, field, side, status};
     use crate::application::usecases::transfer::unpair::{
         UnpairTransferRequest, UnpairTransferUseCase,
     };
@@ -243,6 +251,38 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_transfer_undone_between_the_two_readings_is_a_conflict() {
+        let scene = Scene::new();
+        let paid = scene.personal_money(None).await.receiver.entry.entry;
+        let sent = EntryData {
+            amount: paid.data().amount,
+            ..scene.personal.entry(EntryGroup::Expense)
+        };
+        let sent = scene.store(&scene.personal, sent).await;
+        let undone = Arc::new(InMemoryEntryRepository::default());
+        let desk = TransferDesk {
+            transfer_repository: Arc::new(InMemoryTransferRepository::new(undone)),
+            ..scene.desk.clone()
+        };
+        let request = PairEntriesRequest {
+            entries: [chosen(&sent), chosen(&paid)],
+        };
+        let use_case = PairEntriesUseCase::new(desk.clone());
+        let refused = use_case.handle(&scene.owner, request);
+        assert_eq!(code(refused.await), Some("conflict"));
+        let request = RegisterMissingSideRequest {
+            action_id: Uuid::now_v7(),
+            entry: chosen(&paid),
+            side: side(&scene.personal, EntryGroup::Expense),
+            description: "O lado que faltava".into(),
+        };
+        let use_case = RegisterMissingSideUseCase::new(desk);
+        let refused = use_case.handle(&scene.owner, request);
+        assert_eq!(code(refused.await), Some("conflict"));
+        assert_eq!(scene.stored(paid.id()), Some(paid));
     }
 
     #[tokio::test]

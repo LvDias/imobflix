@@ -295,6 +295,54 @@ async fn only_live_entries_without_a_pair_up_to_five_days_away_are_offered(pool:
 }
 
 #[sqlx::test(migrations = false)]
+async fn each_page_has_its_own_entries_and_the_totals_of_the_whole_year(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let mut expected = Vec::new();
+    for day in [5, 3, 1, 4, 2] {
+        let data = EntryData {
+            date: date!(2026 - 02 - 01).replace_day(day).unwrap(),
+            ..scene.company.entry(EntryGroup::Withdrawal)
+        };
+        let cents = data.amount.cents();
+        let entry = scene.store_data(&scene.company, data).await;
+        expected.push((day, entry.id(), cents));
+    }
+    expected.sort_unstable();
+    let sum = expected.iter().map(|(_, _, cents)| cents).sum();
+    let last_year = EntryData {
+        date: date!(2025 - 12 - 31),
+        ..scene.company.entry(EntryGroup::Withdrawal)
+    };
+    scene.store_data(&scene.company, last_year).await;
+    let use_case = GetReconciliationUseCase::new(
+        access(&scene.pool),
+        Arc::new(PostgresEntryRepository::new(scene.pool.clone())),
+        Arc::new(PostgresTransferRepository::new(scene.pool.clone())),
+    );
+    for (page, on_page) in [
+        (1, &expected[..2]),
+        (2, &expected[2..4]),
+        (3, &expected[4..]),
+        (4, &[]),
+    ] {
+        let request = GetReconciliationRequest {
+            company_book_id: scene.company.book.book_id,
+            personal_book_id: scene.personal.book.book_id,
+            year: 2026,
+            is_paired: false,
+            page: PageRequest { page, per_page: 2 },
+        };
+        let listed = use_case.handle(&scene.actor, request).await.unwrap();
+        let ids: Vec<Uuid> = listed.data.iter().map(|row| row.entry.entry.id()).collect();
+        let on_page: Vec<Uuid> = on_page.iter().map(|(_, id, _)| *id).collect();
+        assert_eq!(ids, on_page, "page {page}");
+        assert_eq!(listed.meta.total, 5);
+        assert_eq!(listed.totals.len(), 1);
+        assert_eq!((listed.totals[0].count, listed.totals[0].cents), (5, sum));
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_people_pairing_the_same_entry_at_once_pair_it_once(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let desk = desk(&scene.pool);

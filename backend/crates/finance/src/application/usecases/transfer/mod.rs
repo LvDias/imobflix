@@ -275,6 +275,9 @@ impl TransferDesk {
                     .transfer_repository
                     .entries_of(actor.workspace_id(), &[id])
                     .await?;
+                if !entries.iter().any(|side| side.id() == entry.id()) {
+                    return Err(UseCaseError::Conflict("entry".into()));
+                }
                 let transfer = Transfer::restore(id, entries)?;
                 if transfer.sender().is_some() || transfer.receiver().id() != entry.id() {
                     return Err(UseCaseError::Refused("Este lançamento já tem par.".into()));
