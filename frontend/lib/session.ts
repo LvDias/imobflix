@@ -14,8 +14,11 @@ export const signInNotices = {
 export function useCurrentUser() {
   return useQuery({
     queryKey: currentUserKey,
-    queryFn: async () => {
+    // PersonWatch does it, with a read that starts after the person came back.
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/me");
+      signal.throwIfAborted();
       if (!data) throw new ApiError(response, error);
       confirmPerson(data.data);
       return data.data;
