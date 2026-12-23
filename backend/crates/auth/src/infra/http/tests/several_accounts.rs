@@ -256,3 +256,73 @@ async fn a_second_individual_account_at_once_never_learns_about_the_document(poo
         assert_eq!(refused.error(), (409, "conflict", None), "{document}");
     }
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn accepting_joins_only_the_account_of_the_invitation_the_page_shows(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000004").await;
+    let mut opened = Vec::new();
+    for cnpj in ["11222333000181", "11444777000161"] {
+        let id = insert_agency(&pool, cnpj).await;
+        insert_member(&pool, id, bia, Role::Owner).await;
+        let session = api.session_cookie(bia).await;
+        let choice = json!({ "workspace_id": id });
+        api.send(
+            Method::PUT,
+            "/active-workspace",
+            &session,
+            "same-origin",
+            choice,
+        )
+        .await;
+        let invitation = json!({ "email": "nova@example.com", "role": "broker" });
+        let invited = api
+            .send(
+                Method::POST,
+                "/invitations",
+                &session,
+                "same-origin",
+                invitation,
+            )
+            .await;
+        assert_eq!(invited.status, StatusCode::CREATED, "{}", invited.body);
+        let (token, reply) = api.open_last_invitation(None).await;
+        opened.push((id, token, invited.body["data"]["id"].clone(), reply.body));
+    }
+    let [(_, _, first, _), (agency, token, second, _)] = &opened[..] else {
+        panic!("two invitations");
+    };
+    let cookie = format!("__Host-invitation={token}");
+    let accept = async |mut body: Value| {
+        body["rule"] = json!({ "accepted": true, "text_version": 1, "hold_days": 90 });
+        let path = "/opened-invitation/accept";
+        api.call(Method::POST, path, Some(nova), Some(&cookie), body)
+            .await
+    };
+
+    let other_tab = accept(json!({ "invitation_id": first })).await;
+
+    assert_eq!(other_tab.error(), (409, "invitation_changed", None));
+    assert!(other_tab.cookie.is_none());
+    let old_page = accept(json!({})).await;
+    assert_eq!(old_page.error(), (422, "page_outdated", None));
+    let joined = "SELECT count(*) FROM auth.members WHERE role = 'broker'";
+    assert_eq!(api.count(joined).await, 0);
+    let recorded = "SELECT count(*) FROM auth.rule_acceptances";
+    assert_eq!(api.count(recorded).await, 0);
+    for (_, _, id, reply) in &opened {
+        assert_eq!(&reply["data"]["id"], id);
+    }
+    let path = "/opened-invitation";
+    let shown = api
+        .call(Method::GET, path, Some(nova), Some(&cookie), Value::Null)
+        .await;
+    assert_eq!(&shown.body["data"]["id"], second);
+    let right_tab = accept(json!({ "invitation_id": second })).await;
+    assert_eq!(right_tab.status, StatusCode::OK);
+    assert_eq!(right_tab.body["data"]["id"], json!(agency));
+    assert_eq!(api.count(joined).await, 1);
+    let again = accept(json!({ "invitation_id": first })).await;
+    assert_eq!(again.error(), (409, "invitation_changed", None));
+}

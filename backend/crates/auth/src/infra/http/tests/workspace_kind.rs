@@ -291,7 +291,10 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
             path,
             Some(nova),
             Some(&cookie),
-            json!({ "rule": { "accepted": true, "text_version": 1, "hold_days": 90 } }),
+            json!({
+                "invitation_id": invited.body["data"]["id"],
+                "rule": { "accepted": true, "text_version": 1, "hold_days": 90 },
+            }),
         )
         .await;
     assert_eq!(joined.status, StatusCode::OK);

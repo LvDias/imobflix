@@ -13766,7 +13766,7 @@
         ],
         "operationId": "acceptOpenedInvitation",
         "requestBody": {
-          "description": "Needed only in an agency, with what the invitation showed",
+          "description": "What the page shows. Always send invitation_id: without it, or without rule, no agency can be joined",
           "content": {
             "application/json": {
               "schema": {
@@ -13824,7 +13824,7 @@
             }
           },
           "409": {
-            "description": "conflict: the caller already belongs to this account. refused: the agency has no deadline yet",
+            "description": "invitation_changed: another invitation was opened in this browser since the page was read; nobody joined, read it again. conflict: the caller already belongs to this account. refused: the agency has no deadline yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -13834,7 +13834,7 @@
             }
           },
           "422": {
-            "description": "Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again",
+            "description": "page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again",
             "content": {
               "application/json": {
                 "schema": {
@@ -16329,6 +16329,13 @@
       "AcceptInvitationBody": {
         "type": "object",
         "properties": {
+          "invitation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "rule": {
             "oneOf": [
               {
@@ -23144,12 +23151,17 @@
         "type": "object",
         "description": "rule comes only in an agency that has a deadline: what the caller has to accept before joining",
         "required": [
+          "id",
           "workspace_name",
           "workspace_kind",
           "role",
           "viewer"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
           },

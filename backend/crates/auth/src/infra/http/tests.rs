@@ -476,7 +476,7 @@ async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(p
     let (token, opened) = api.open_last_invitation(None).await;
     assert_eq!(
         opened.body["data"],
-        json!({ "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
+        json!({ "id": invited.body["data"]["id"], "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
     );
     let cookie = opened.cookie.unwrap();
     assert!(cookie.starts_with("__Host-invitation="));
@@ -676,6 +676,7 @@ async fn only_who_joined_with_a_link_and_is_still_in_learns_that_it_was_used(poo
     for reply in answers(Some(nova), &token).await {
         assert_eq!(reply.error(), (409, "conflict", None));
         assert!(!reply.body.to_string().contains("Conta Inventada"));
+        assert!(reply.cookie.is_none());
     }
     let (id, secret) = token.split_once('.').unwrap();
     let wrong = format!("{id}.{}", secret.chars().rev().collect::<String>());

@@ -2509,6 +2509,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AcceptInvitationBody: {
+            /** Format: uuid */
+            invitation_id?: string | null;
             rule?: components["schemas"]["RuleAnswerBody"] | null;
         };
         /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
@@ -4310,6 +4312,8 @@ export interface components {
         };
         /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
+            /** Format: uuid */
+            id: string;
             role: components["schemas"]["RoleDto"];
             rule?: components["schemas"]["RuleTermsDto"] | null;
             viewer: components["schemas"]["InvitationViewerDto"];
@@ -15895,7 +15899,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Needed only in an agency, with what the invitation showed */
+        /** @description What the page shows. Always send invitation_id: without it, or without rule, no agency can be joined */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AcceptInvitationBody"] | null;
@@ -15938,7 +15942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the caller already belongs to this account. refused: the agency has no deadline yet */
+            /** @description invitation_changed: another invitation was opened in this browser since the page was read; nobody joined, read it again. conflict: the caller already belongs to this account. refused: the agency has no deadline yet */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15947,7 +15951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
+            /** @description page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
             422: {
                 headers: {
                     [name: string]: unknown;

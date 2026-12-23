@@ -18,6 +18,7 @@ use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 pub struct AcceptInvitationRequest {
     pub token: InvitationToken,
+    pub shown_invitation_id: Option<Uuid>,
     pub rule: Option<RuleAnswer>,
     pub channel: Channel,
 }
@@ -45,6 +46,10 @@ impl AcceptInvitationUseCase {
         user: SignedInUser,
         request: AcceptInvitationRequest,
     ) -> Result<AcceptInvitationResponse, UseCaseError> {
+        let shown = request.shown_invitation_id;
+        if shown.is_some() && shown != request.token.invitation_id() {
+            return Err(UseCaseError::InvitationChanged);
+        }
         let opened = self
             .open
             .handle(OpenInvitationRequest {
@@ -66,6 +71,7 @@ impl AcceptInvitationUseCase {
         }
 
         let hold_days = match opened.workspace.kind() {
+            WorkspaceKind::Agency if shown.is_none() => return Err(UseCaseError::PageOutdated),
             WorkspaceKind::Agency => {
                 Some(ensure_answers(&opened.workspace, request.rule.as_ref())?)
             }
@@ -154,6 +160,7 @@ mod tests {
             },
             AcceptInvitationRequest {
                 token: fixture.last_token(),
+                shown_invitation_id: None,
                 rule: None,
                 channel: Channel::Web,
             },

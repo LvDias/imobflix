@@ -66,12 +66,14 @@ test("nobody joins an agency without ticking the rule, and what was accepted is 
   await expect(box(page)).toBeFocused();
   await expect(page.getByText("Marque a caixa para aceitar o convite.")).toBeVisible();
   const right = { accepted: true, text_version: 1, hold_days: 90 };
+  const { id: invitation_id } = await get<Schemas["OpenedInvitationDto"]>(bruno, "/opened-invitation");
   for (const [field, body] of [
-    ["accepted", undefined],
-    ["accepted", {}],
-    ["accepted", { rule: { ...right, accepted: false } }],
-    ["text_version", { rule: { ...right, text_version: 2 } }],
-    ["hold_days", { rule: { ...right, hold_days: 30 } }],
+    [null, undefined],
+    [null, { rule: right }],
+    ["accepted", { invitation_id }],
+    ["accepted", { invitation_id, rule: { ...right, accepted: false } }],
+    ["text_version", { invitation_id, rule: { ...right, text_version: 2 } }],
+    ["hold_days", { invitation_id, rule: { ...right, hold_days: 30 } }],
   ] as const) {
     const refused = await call<Failure>(bruno, "POST", "/opened-invitation/accept", body);
     expect([refused.status, refused.body.error.field], JSON.stringify(body)).toEqual([422, field]);
