@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -242,3 +243,35 @@ test("a deal is lost and another reopened from the open card", async ({ page }) 
     { path: "lose", body: { version: 2, reason: "no_answer" } },
   ]);
 });
+
+for (const { width, height } of [
+  { width: 360, height: 800 },
+  { width: 1280, height: 720 },
+  { width: 1280, height: 900 },
+]) {
+  test(`one click closes the deal right after typing the fee at ${width}x${height}`, async ({ page }) => {
+    const { sent } = await serve(page, { missing: { deal: ["fee"], contacts: [] } });
+    await open(page, `/negocios/${id}`, width);
+    await page.setViewportSize({ width, height });
+    await button(page, "Fechar negócio").click();
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
+    await expect(confirm).toBeEnabled();
+    await page.getByLabel("Honorários em reais").pressSequentially("9100");
+    await clickLeavingTheField(page, confirm);
+    await expect(page.getByText("Negócio fechado.")).toBeVisible();
+    expect(sent.map(({ path }) => path)).toEqual(["close"]);
+  });
+
+  test(`one click closes the deal right after changing the value at ${width}x${height}`, async ({ page }) => {
+    const { sent } = await serve(page, { missing: { deal: ["fee"], contacts: [] } });
+    await open(page, `/negocios/${id}`, width);
+    await page.setViewportSize({ width, height });
+    await button(page, "Fechar negócio").click();
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
+    await page.getByLabel("Honorários em %").fill("2");
+    await page.getByLabel("Valor de venda em reais").fill("400000");
+    await clickLeavingTheField(page, confirm);
+    await expect(page.getByText("Negócio fechado.")).toBeVisible();
+    expect(sent[0]?.body).toMatchObject({ sale_value_cents: 40_000_000, fee: { percentage: "2" } });
+  });
+}

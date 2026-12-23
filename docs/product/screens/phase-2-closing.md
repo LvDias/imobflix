@@ -19,8 +19,8 @@ Title: "Fechar negócio de {cliente}".
 
 **Honorários, two linked fields** in a `<fieldset>`:
 
-- Typing in one calculates the other on blur. The calculated one shows "Calculado" under it and can be typed over; the last one typed rules.
-- Changing the sale value recalculates the one that was **not** typed, and says so politely: "Honorários recalculados: R$ 9.100,00.".
+- Typing in one calculates the other on blur. The calculated one shows "Calculado" under it and can be typed over; the last one typed rules. The line of "Calculado" is always reserved, so nothing moves when the field is left.
+- Changing the sale value recalculates the one that was **not** typed, shows "Recalculado" under it and says so to screen readers, politely: "Honorários recalculados: R$ 9.100,00.".
 - Empty by default, with no suggested rate. Help: "Use o que foi combinado. Se não houver honorários, informe zero.".
 - Percentage: up to 4 decimals, comma: "Use até 4 casas decimais, como 2,6." Above the sale value: "Os honorários não podem passar do valor de venda." Empty: "Informe os honorários ou zero."
 - The calculation is done on integers (cents and ten-thousandths of a point), rounded half up, with the cases of C42 as tests. The values the API returns win.
