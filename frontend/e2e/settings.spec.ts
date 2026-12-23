@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
@@ -176,7 +176,11 @@ test("the link of the label picker lands on the labels", async ({ page }) => {
 
 const siteUrl = "https://www.sitedeexemplo.com.br/contato";
 
-async function pasteIntoSite(page: Page, form: string) {
+const once = (html: string) => html;
+const withoutScript = (html: string) => html.replace(/<script>[^]*<\/script>/, "");
+const twice = (html: string) => `${html}\n${html}`;
+
+async function pasteIntoSite(page: Page, form: string, paste = once, headers: Record<string, string> = {}) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await serve(page);
   await open(page, "formularios", 1280);
@@ -200,7 +204,8 @@ async function pasteIntoSite(page: Page, form: string) {
   await site.route("https://www.sitedeexemplo.com.br/**", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: `<!doctype html><html lang="pt-BR"><title>Site de exemplo</title><main><h1>Contato</h1>\n${html}\n</main></html>`,
+      headers,
+      body: `<!doctype html><html lang="pt-BR"><title>Site de exemplo</title><main><h1>Contato</h1>\n${paste(html)}\n</main></html>`,
     }),
   );
   await site.goto(`${siteUrl}?utm_source=instagram&utm_campaign=verao&email=ana@exemplo.com#form`);
@@ -267,6 +272,49 @@ test("the exact code works on another origin: labels, consent, retry and answers
   }
   expect(sent[2].body.submission_id).not.toBe(sent[0].body.submission_id);
   expect(sent[3].body.submission_id).toBe(sent[2].body.submission_id);
+});
+
+async function fill(form: Locator, name: string) {
+  await form.getByLabel("Nome").fill(name);
+  await form.getByLabel("WhatsApp com DDD").fill("62999990000");
+  await form.getByRole("checkbox").check();
+}
+
+for (const [reason, paste, headers] of [
+  ["was removed", withoutScript, {}],
+  ["is refused by the site", once, { "Content-Security-Policy": "script-src 'none'" }],
+] as const) {
+  test(`nothing goes to the address when the script ${reason}`, async ({ page }) => {
+    const { site, sent } = await pasteIntoSite(page, siteForm.name, paste, headers);
+    const address = site.url();
+    const form = site.locator("form");
+    await fill(form, "Bia Inventada");
+    await form.getByLabel("Nome").press("Enter");
+    const send = form.getByRole("button", { name: "Enviar" });
+    await expect(send).toBeDisabled();
+    await send.click({ force: true });
+    await site.waitForTimeout(300);
+    expect(site.url()).toBe(address);
+    expect(sent).toEqual([]);
+  });
+}
+
+test("the code pasted twice works in both places and keeps the address", async ({ page }) => {
+  const { site, sent } = await pasteIntoSite(page, siteForm.name, twice);
+  const address = site.url();
+  const [first, second] = [site.locator("form").nth(0), site.locator("form").nth(1)];
+  await second.getByText("WhatsApp com DDD").click();
+  await expect(second.getByLabel("WhatsApp com DDD")).toBeFocused();
+  await fill(second, "Bia Inventada");
+  await second.getByLabel("Nome").press("Enter");
+  await expect(second.getByRole("status")).toHaveText("Não foi possível enviar agora. Tente de novo mais tarde.");
+  await expect(first.getByRole("checkbox")).not.toBeChecked();
+  await fill(first, "Caio Inventado");
+  await first.getByRole("button", { name: "Enviar" }).click();
+  await expect(first.getByRole("status")).toHaveText("Recebemos seus dados. Entraremos em contato em breve.");
+  expect(sent.map(({ body }) => body.name)).toEqual(["Bia Inventada", "Caio Inventado"]);
+  expect(sent[1].body.submission_id).not.toBe(sent[0].body.submission_id);
+  expect(site.url()).toBe(address);
 });
 
 test("the code for who sells asks for no money", async ({ page }) => {

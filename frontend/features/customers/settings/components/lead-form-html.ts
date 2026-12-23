@@ -5,8 +5,8 @@ const propertyLabels = { buy: "Imóvel de interesse", sell: "Imóvel que quer ve
 const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => entities[character]);
 
-const buyFields = (key: string) => `<p><label for="imobflix-down-payment-${key}">Entrada disponível em reais (opcional)</label><br><input id="imobflix-down-payment-${key}" name="down_payment" inputmode="decimal" maxlength="15"></p>
-<p><label for="imobflix-installment-${key}">Parcela desejada em reais (opcional)</label><br><input id="imobflix-installment-${key}" name="installment" inputmode="decimal" maxlength="15"></p>
+const buyFields = `<p><label>Entrada disponível em reais (opcional)<br><input name="down_payment" inputmode="decimal" maxlength="15"></label></p>
+<p><label>Parcela desejada em reais (opcional)<br><input name="installment" inputmode="decimal" maxlength="15"></label></p>
 `;
 
 export function leadFormHtml(
@@ -15,20 +15,22 @@ export function leadFormHtml(
 ) {
   const key = escapeHtml(savedKey);
   const consent = escapeHtml(consent_text.trim()).replace(/\s*\n\s*/g, "<br>");
-  return String.raw`<form id="imobflix-${key}" data-url="${escapeHtml(origin)}/api/public/lead-forms/${key}/leads" data-version="${consent_version}">
-<p><label for="imobflix-name-${key}">Nome</label><br><input id="imobflix-name-${key}" name="name" autocomplete="name" maxlength="120" required></p>
-<p><label for="imobflix-whatsapp-${key}">WhatsApp com DDD</label><br><input id="imobflix-whatsapp-${key}" name="whatsapp" type="tel" autocomplete="tel" maxlength="30" required></p>
-<p><label for="imobflix-email-${key}">E-mail (opcional)</label><br><input id="imobflix-email-${key}" name="email" type="email" autocomplete="email" maxlength="254"></p>
-<p><label for="imobflix-property-${key}">${propertyLabels[intent]} (opcional)</label><br><input id="imobflix-property-${key}" name="property" maxlength="200"></p>
-${intent === "buy" ? buyFields(key) : ""}<p><label for="imobflix-message-${key}">Mensagem (opcional)</label><br><textarea id="imobflix-message-${key}" name="message" rows="4" maxlength="2000"></textarea></p>
-<div style="position:absolute;left:-9999px" aria-hidden="true"><label for="imobflix-website-${key}">Não preencha</label><input id="imobflix-website-${key}" name="website" tabindex="-1" autocomplete="off"></div>
-<p><input id="imobflix-consent-${key}" name="consent" type="checkbox" required> <label for="imobflix-consent-${key}">${consent}</label></p>
-<p><button type="submit">Enviar</button></p>
+  return String.raw`<form data-url="${escapeHtml(origin)}/api/public/lead-forms/${key}/leads" data-version="${consent_version}">
+<p><label>Nome<br><input name="name" autocomplete="name" maxlength="120" required></label></p>
+<p><label>WhatsApp com DDD<br><input name="whatsapp" type="tel" autocomplete="tel" maxlength="30" required></label></p>
+<p><label>E-mail (opcional)<br><input name="email" type="email" autocomplete="email" maxlength="254"></label></p>
+<p><label>${propertyLabels[intent]} (opcional)<br><input name="property" maxlength="200"></label></p>
+${intent === "buy" ? buyFields : ""}<p><label>Mensagem (opcional)<br><textarea name="message" rows="4" maxlength="2000"></textarea></label></p>
+<div style="position:absolute;left:-9999px" aria-hidden="true"><label>Não preencha<input name="website" tabindex="-1" autocomplete="off"></label></div>
+<p><label><input name="consent" type="checkbox" required> ${consent}</label></p>
+<p><button type="submit" disabled>Enviar</button></p>
 <p role="status" tabindex="-1"></p>
 </form>
 <script>
 (function () {
-  var form = document.getElementById("imobflix-${key}");
+  var form = document.querySelector("form[data-url$='/${key}/leads']:not([data-ready])");
+  if (!form) { return; }
+  form.dataset.ready = "true";
   var status = form.querySelector("[role=status]");
   var button = form.querySelector("button");
   var id = newId();
@@ -98,6 +100,7 @@ ${intent === "buy" ? buyFields(key) : ""}<p><label for="imobflix-message-${key}"
       button.disabled = false;
     });
   });
+  button.disabled = false;
 })();
 </script>`;
 }

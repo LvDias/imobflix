@@ -59,7 +59,7 @@ export function LeadFormEditor({
       }}
     >
       {failure && <SaveFailure error={failure} onReload={onReload} />}
-      <FormField label="Nome" help="Só você vê este nome." error={errors.name?.message}>
+      <FormField label="Nome" help="Quem visita o site não vê este nome." error={errors.name?.message}>
         {(field) => <Input {...field} {...register("name")} autoComplete="off" />}
       </FormField>
       <Controller
@@ -92,7 +92,7 @@ export function LeadFormEditor({
       />
       <FormField
         label="Texto de autorização"
-        help="A pessoa precisa marcar esta autorização para enviar. É o que permite guardar os dados dela (LGPD)."
+        help="Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica."
         error={errors.consent_text?.message}
       >
         {(field) => <Textarea {...field} {...register("consent_text")} />}

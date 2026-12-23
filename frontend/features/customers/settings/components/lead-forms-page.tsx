@@ -31,9 +31,20 @@ const changedNotice =
   "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando.";
 const changedWhileOffNotice =
   "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber.";
+const intentNotices = {
+  buy: "A partir de agora, quem enviar entra como quem quer comprar, mesmo pelo código antigo. Copie e cole o novo agora.",
+  sell: "A partir de agora, quem enviar entra como quem quer vender, mesmo pelo código antigo. Copie e cole o novo agora.",
+};
+const missingForm = "Não encontramos este formulário na lista atual.";
 const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
 
 type View = { kind: "editor"; form?: LeadForm; reloads: number } | { kind: "code"; form: LeadForm; notice?: string };
+
+function noticeAfter(before: LeadForm | undefined, saved: LeadForm) {
+  if (!before) return createdNotice;
+  if (!saved.is_active) return changedWhileOffNotice;
+  return before.intent === saved.intent ? changedNotice : intentNotices[saved.intent];
+}
 
 function titleOf(view: View) {
   if (view.kind === "code") return `Código de ${view.form.name}`;
@@ -71,14 +82,16 @@ function LeadForms() {
     if (before && before.intent === saved.intent && before.consent_text === saved.consent_text) {
       toast.success("Formulário salvo.");
       sheet.onOpenChange(false);
-    } else {
-      const changed = saved.is_active ? changedNotice : changedWhileOffNotice;
-      setView({ kind: "code", form: saved, notice: before ? changed : createdNotice });
-    }
+    } else setView({ kind: "code", form: saved, notice: noticeAfter(before, saved) });
   }
 
   async function onReload() {
     const form = view.form && (await reload(view.form.id));
+    if (view.form && !form) {
+      sheet.onOpenChange(false);
+      toast.error(missingForm);
+      return;
+    }
     setView((current) => ({ kind: "editor", form, reloads: current.kind === "editor" ? current.reloads + 1 : 0 }));
   }
 
@@ -170,7 +183,7 @@ function LeadFormCard({
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
-  const { update, replaceKey, refresh } = useLeadFormWrites();
+  const { update, replaceKey, refresh, reload } = useLeadFormWrites();
 
   async function run(write: () => Promise<void>) {
     if (busy) return;
@@ -194,6 +207,13 @@ function LeadFormCard({
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) switchRef.current?.focus();
       });
+    });
+
+  const showCode = (button: HTMLElement) =>
+    run(async () => {
+      const current = await reload(form.id);
+      if (current) onShowCode(button, current);
+      else toast.error(missingForm);
     });
 
   const changeKey = () =>
@@ -227,7 +247,7 @@ function LeadFormCard({
           </ul>
         </div>
         <div className="grid grid-cols-2 gap-2 md:flex">
-          <Button {...button} aria-disabled={false} onClick={(event) => onShowCode(event.currentTarget, form)}>
+          <Button {...button} onClick={(event) => void showCode(event.currentTarget)}>
             Ver código {hidden}
           </Button>
           <Button {...button} aria-disabled={false} onClick={(event) => onEdit(event.currentTarget)}>

@@ -33,9 +33,14 @@ export function useLeadFormWrites() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: leadFormsKey });
 
   async function saved(request: Promise<LeadForm>) {
-    const form = await request;
-    await refresh();
-    return form;
+    try {
+      const form = await request;
+      await refresh();
+      return form;
+    } catch (error) {
+      void refresh();
+      throw error;
+    }
   }
 
   return {

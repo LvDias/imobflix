@@ -31,6 +31,8 @@ Taken by the developer of the task; all reversible.
 - **The ready HTML sends `consent_version` as a number,** as the published contract asks. The spec sent text, which the API refuses.
 - **Line breaks of the consent text become `<br>` in the ready HTML,** without blank lines, which some WordPress editors change.
 - **After creating, changing the key, or changing the text or the intent, the same sheet shows the code,** with a notice that takes the focus.
+- **The ready HTML only sends through its script:** the button starts disabled, or a site without the script would put personal data in the address. Raised by security-qa.
+- **The suggested consent asks for who uses the data and a contact,** and does not save with the words in brackets. The text still depends on whoever writes the legal texts.
 - **Site forms are cards at every width,** because four buttons and up to 10 addresses do not fit a table row.
 
 ## 2026-12-22 — Phase 2, closing (C6)

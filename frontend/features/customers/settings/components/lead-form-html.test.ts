@@ -15,6 +15,13 @@ it("has the address, the version and no blank line or &&", () => {
   expect(html).not.toMatch(/\n\s*\n|&&|__|\$\{/);
 });
 
+it("starts with the button off and repeats no id", () => {
+  const html = leadFormHtml(form, origin);
+  expect(html).toContain('<button type="submit" disabled>');
+  expect(html).not.toMatch(/ id="| for="/);
+  expect(html.indexOf("addEventListener")).toBeLessThan(html.lastIndexOf("button.disabled = false;"));
+});
+
 it("asks for money only from who wants to buy", () => {
   expect(leadFormHtml(form, origin)).toContain("Entrada disponível em reais (opcional)");
   expect(leadFormHtml(form, origin)).toContain("Imóvel de interesse (opcional)");

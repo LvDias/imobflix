@@ -77,11 +77,15 @@ it("creates a form with the suggested consent and opens its code", async () => {
   await userEvent.type(sites, "https://exemplo.com.br/contato{Enter}");
   expect(await dialog.findByRole("button", { name: "Remover https://exemplo.com.br" })).toBeInTheDocument();
   await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await dialog.findByText("Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados.")).toBeInTheDocument();
+  await userEvent.clear(dialog.getByLabelText("Texto de autorização"));
+  await userEvent.type(dialog.getByLabelText("Texto de autorização"), "Autorizo a Imobiliária Exemplo.");
+  await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
   expect(await screen.findByRole("dialog", { name: "Código de Vendas" })).toBeInTheDocument();
   expect(screen.getByText("Formulário criado. Agora copie o código e cole no seu site.")).toHaveFocus();
   expect((await code()).value).toContain("Imóvel que quer vender");
   expect(sent).toEqual([
-    { name: "Vendas", intent: "sell", sites: ["https://exemplo.com.br"], consent_text: suggestedConsent },
+    { name: "Vendas", intent: "sell", sites: ["https://exemplo.com.br"], consent_text: "Autorizo a Imobiliária Exemplo." },
   ]);
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(screen.getByRole("heading", { name: "Seus formulários" })).toHaveFocus());
@@ -103,6 +107,61 @@ it("shows the new code only when the text or the intent changes", async () => {
   ).toBeInTheDocument();
   expect((await code()).value).toContain("Autorizo o contato. Sempre.");
   expect(sent).toMatchObject([{ version: 2 }, { version: 3 }]);
+});
+
+it.each([
+  ["buy", "Quero vender", "vender"],
+  ["sell", "Quero comprar", "comprar"],
+] as const)("warns that the old code already follows the new intent, from %s", async (intent, option, verb) => {
+  forms = [{ ...site, intent }];
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.click(await screen.findByRole("radio", { name: option }));
+  await userEvent.click(await button("Salvar"));
+  expect(
+    await screen.findByText(
+      `A partir de agora, quem enviar entra como quem quer ${verb}, mesmo pelo código antigo. Copie e cole o novo agora.`,
+    ),
+  ).toHaveFocus();
+});
+
+it("shows the current key even when someone else changed it", async () => {
+  open();
+  const show = await button("Ver código Página inicial");
+  forms = [{ ...site, key: "0193e0a0-0000-7000-8000-0000000000fa", version: 3 }];
+  await userEvent.click(show);
+  expect((await code()).value).toContain("0000000000fa");
+});
+
+it("reads the list again when the answer of a new key is lost", async () => {
+  server.use(
+    http.put("*/api/lead-forms/:id/key", () => {
+      forms = [{ ...site, name: "Nome atual", version: 3 }];
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+  expect(await screen.findByRole("heading", { name: "Nome atual" })).toBeInTheDocument();
+});
+
+it("shows no code and closes the editor when the form left the list", async () => {
+  const error = vi.spyOn(toast, "error");
+  server.use(http.patch("*/api/lead-forms/:id", () => refuse(409, "conflict")));
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.type(await screen.findByLabelText("Nome"), "x{Enter}");
+  const again = await button("Recarregar");
+  forms = [{ ...site, id: "outro", name: "Outro" }];
+  await userEvent.click(again);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(error).toHaveBeenCalledWith("Não encontramos este formulário na lista atual.");
+  const show = await button("Ver código Outro");
+  forms = [];
+  await userEvent.click(show);
+  await waitFor(() => expect(error).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("does not say that a form that is off keeps working", async () => {
