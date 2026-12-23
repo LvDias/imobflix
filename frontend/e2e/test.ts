@@ -6,6 +6,7 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   name: "Ana Exemplo",
   email: "ana@exemplo.com",
   phone: "+5511912345678",
+  agency_creation_enabled: false,
   workspaces: [
     { id: "0193e0a0-0000-7000-8000-000000000002", name: "Conta Teste", kind: "individual", role: "owner" },
   ],

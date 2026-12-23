@@ -3246,6 +3246,7 @@ export interface components {
             has_header: boolean;
         };
         CurrentUserDto: {
+            agency_creation_enabled: boolean;
             email: string;
             /** Format: uuid */
             id: string;
@@ -14723,7 +14724,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether POST /workspaces accepts an agency */
             200: {
                 headers: {
                     [name: string]: unknown;

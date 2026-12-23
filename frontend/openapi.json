@@ -12694,7 +12694,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether POST /workspaces accepts an agency",
             "content": {
               "application/json": {
                 "schema": {
@@ -18902,9 +18902,13 @@
           "id",
           "name",
           "email",
-          "phone"
+          "phone",
+          "agency_creation_enabled"
         ],
         "properties": {
+          "agency_creation_enabled": {
+            "type": "boolean"
+          },
           "email": {
             "type": "string"
           },

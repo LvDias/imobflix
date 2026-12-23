@@ -175,6 +175,7 @@ async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPo
             "name": "Pessoa Inventada",
             "email": "ana@example.com",
             "phone": "+5562900000001",
+            "agency_creation_enabled": false,
             "workspace": null,
         } })
     );

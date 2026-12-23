@@ -200,6 +200,8 @@ async fn an_agency_is_not_created_while_turned_off(pool: PgPool) {
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let body = |kind: Value| json!({ "kind": kind, "name": "Conta Inventada", "document_type": "cnpj", "document": CNPJ });
 
+    let me = api.get("/me", ana).await.body;
+    assert_eq!(me["data"]["agency_creation_enabled"], false);
     let refused = api.post("/workspaces", ana, body(json!("agency"))).await;
     let unknown = api.post("/workspaces", ana, body(json!("team"))).await;
 
@@ -284,6 +286,8 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
     let nova = insert_user(&pool, "nova@example.com", "62900000002").await;
     let body = json!({ "kind": "agency", "name": "Imobiliária Inventada", "document_type": "cnpj", "document": CNPJ });
 
+    let me = api.get("/me", ana).await.body;
+    assert_eq!(me["data"]["agency_creation_enabled"], true);
     let created = api.post("/workspaces", ana, body.clone()).await;
     let repeated = api.post("/workspaces", ana, body).await;
 
