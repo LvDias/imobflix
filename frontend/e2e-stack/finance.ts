@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { newCpf } from "./stack";
+import { newCpf, webUrl } from "./stack";
 import { address, expect, get, newPhone, region, send, type Schemas } from "./test";
 
 export type Book = { id: string; name: string; category: (name: string) => string };
@@ -96,6 +96,12 @@ export async function closedDeal(context: BrowserContext, fee: number) {
   return id;
 }
 
+export const upload = (context: BrowserContext, book: string, account: string, content: string) =>
+  context.request.post(`${webUrl}/api/finance/books/${book}/statement-imports?account=${account}`, {
+    headers: { Origin: webUrl, "Content-Type": "application/octet-stream" },
+    data: Buffer.from(content),
+  });
+
 /** One record of each kind in the company book, and a transfer to the personal one. */
 export async function fill(context: BrowserContext) {
   const company = await createBook(context, "Empresa da Ana", "business");
@@ -117,10 +123,32 @@ export async function fill(context: BrowserContext) {
     }),
     categories: company.category("Marketing"),
     subcategories: await create("subcategories", { name: "Anúncios da Ana" }),
-    entries: (await createEntry(context, company, { category: "Marketing", date: "2026-10-01", amount: 100, description: "Gasto da Ana" })).id,
     commissions: await closedDeal(context, 1_000_000).then(async () => (await commissions(context, "to_review"))[0].id),
+    budgets: await create("budgets", { category: company.category("Marketing"), year: 2026, month: 10, amount: 100 }),
   };
-  await create("budgets", { category: company.category("Marketing"), year: 2026, month: 10, amount: 100 });
+  await createEntry(context, company, { category: "Marketing", date: "2026-10-01", amount: 100, description: "Gasto da Ana" });
+  const purchase = await createEntry(context, company, {
+    category: "Marketing",
+    date: "2026-10-01",
+    amount: 100,
+    description: "Compra da Ana",
+    payment_method: "credit_card",
+    status: "pending",
+    card: ids.cards,
+  });
+  const payments = {
+    cards: await create(`cards/${ids.cards}/invoices/2026-10-05/payments`, { total: 100, account, date: "2026-10-12" }),
+    loans: await send(context, "POST", `${at}/loans/${ids.loans}/payments`, {
+      number: 1,
+      amount: 100,
+      date: "2026-10-01",
+      category: company.category("Marketing"),
+    }).then(async () => (await get<{ id: string }[]>(context, `${at}/loans/${ids.loans}/payments`))[0].id),
+  };
+  const line = "<STMTTRN><TRNTYPE>OTHER<DTPOSTED>20261020<TRNAMT>-1.00<FITID>A1<MEMO>Extrato da Ana</STMTTRN>";
+  const file = await upload(context, company.id, account, `<OFX><BANKTRANLIST>${line}</BANKTRANLIST></OFX>`);
+  expect(file.status(), await file.text()).toBe(201);
+  const { data: preview } = (await file.json()) as Schemas["RegisteredStatementResponse"];
   await send(context, "POST", "/finance/transfers", {
     action_id: randomUUID(),
     date: "2026-10-02",
@@ -131,5 +159,6 @@ export async function fill(context: BrowserContext) {
     receiver: { book: personal.id, category: personal.category("Outras receitas") },
   });
   const [received] = await get<Schemas["EntryDto"][]>(context, `/finance/books/${personal.id}/entries?year=2026`);
-  return { company, personal, account, me, ids: { ...ids, transfers: received.transfer_id! } as Record<string, string> };
+  const records: Record<string, string> = { ...ids, entries: purchase.id, "statement-imports": preview.import!.id, transfers: received.transfer_id! };
+  return { company, personal, account, me, received, payments: payments as Record<string, string>, ids: records };
 }

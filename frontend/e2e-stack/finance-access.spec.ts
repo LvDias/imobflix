@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
 import openapi from "../openapi.json" with { type: "json" };
-import { createBook, createEntry, dialog, fill, october, place, readBook, statement, type Book } from "./finance";
-import { webUrl } from "./stack";
+import { createBook, createEntry, dialog, fill, october, place, readBook, statement, upload, type Book } from "./finance";
 import { button, call, expect, get, joinAccount, signUpOwner, test, type Schemas } from "./test";
 
 type Schema = {
@@ -78,15 +77,7 @@ async function unexpected(context: BrowserContext, tried: ReturnType<typeof rout
   return answers;
 }
 
-const upload = async (context: BrowserContext, book: string, account: string) =>
-  (
-    await context.request.post(`${webUrl}/api/finance/books/${book}/statement-imports?account=${account}`, {
-      headers: { Origin: webUrl, "Content-Type": "application/octet-stream" },
-      data: Buffer.from("<OFX></OFX>"),
-    })
-  ).status();
-
-async function snapshot(context: BrowserContext, books: Book[]) {
+async function snapshot(context: BrowserContext, books: Book[], shared = ["/finance/books", "/finance/commissions?view=to_review", "/finance/charge-notices"]) {
   const paths = books.flatMap(({ id }) =>
     [
       "catalog", "assets", "card-debts", "cards", "charges", "loans", "net-worth", "opening-balances", "reserve",
@@ -94,21 +85,21 @@ async function snapshot(context: BrowserContext, books: Book[]) {
     ].map((path) => `/finance/books/${id}/${path}`),
   );
   const seen: Record<string, unknown> = {};
-  for (const path of ["/finance/books", "/finance/commissions?view=to_review", "/finance/charge-notices", ...paths]) {
-    seen[path] = (await call(context, "GET", path)).body;
+  for (const path of [...shared, ...paths]) {
+    seen[path] = await get(context, path);
   }
   return seen;
 }
 
-const withRecord = (ids: Record<string, string>, values: Values) =>
+const withRecord = (ids: Record<string, string>, payments: Record<string, string>, values: Values) =>
   Object.entries(ids).flatMap(([kind, id]) =>
-    routes({ ...values, id }).filter(({ template }) => template.includes(`/${kind}/{id}`)),
+    routes({ ...values, id, ...(payments[kind] && { payment_id: payments[kind] }) }).filter(({ template }) => template.includes(`/${kind}/{id}`)),
   );
 
 test("another account reads, changes and names nothing of the finances of this one", async ({ context, newContext }) => {
   test.setTimeout(180_000);
   await signUpOwner(context, "Ana");
-  const { company, personal, account, me, ids } = await fill(context);
+  const { company, personal, account, me, payments, ids } = await fill(context);
   const before = await snapshot(context, [company, personal]);
 
   const stranger = await newContext();
@@ -116,31 +107,38 @@ test("another account reads, changes and names nothing of the finances of this o
   const own = await createBook(stranger, "Empresa do Bruno", "business");
   const [bruno] = await get<Schemas["MemberDto"][]>(stranger, "/members");
 
-  const inHers = routes({ book_id: company.id, company_book: company.id, personal_book: personal.id, book: company.id }).filter(
-    ({ template, body }) => template.includes("{book_id}") || JSON.stringify(body ?? {}).includes(company.id),
-  );
+  const inBook = { book_id: company.id, company_book: company.id, personal_book: personal.id, book: company.id };
+  const inHers = routes(inBook).filter(({ path, body }) => `${path}${JSON.stringify(body)}`.includes(company.id));
   expect(inHers.length).toBeGreaterThan(50);
   expect(await unexpected(stranger, inHers, 404)).toEqual([]);
-  expect(await upload(stranger, company.id, account)).toBe(404);
+  expect((await upload(stranger, company.id, account, "<OFX></OFX>")).status()).toBe(404);
+
+  // Real records in their own book: only the check of the account can refuse these. The owner reads the same addresses.
+  const real = withRecord(ids, payments, inBook);
+  expect(real.length).toBeGreaterThan(30);
+  expect(await unexpected(stranger, real, 404)).toEqual([]);
+  const reads = [...inHers.filter(({ template }) => !template.includes("{id}")), ...real].filter(({ method }) => method === "GET");
+  expect(reads.length).toBeGreaterThan(15);
+  expect(await unexpected(context, reads, 200)).toEqual([]);
 
   const values = { book_id: own.id, book: own.id, category: own.category("Marketing"), responsible: bruno.id };
-  const hers = withRecord(ids, values);
+  const hers = withRecord(ids, payments, values);
   expect(hers.length).toBeGreaterThan(25);
   expect(await unexpected(stranger, hers, 404)).toEqual([]);
 
   const entry = { action_id: randomUUID(), date: "2026-10-01", description: "x", payment_method: "pix", amount: 1, status: "settled", frequency: "once" };
   const naming = { category: own.category("Marketing") };
   const entries = `/finance/books/${own.id}/entries`;
-  for (const [path, body] of [
-    [entries, { ...entry, category: ids.categories }],
-    [entries, { ...entry, ...naming, account }],
-    [entries, { ...entry, ...naming, payment_method: "credit_card", status: "pending", card: ids.cards }],
-    [`/finance/books/${own.id}/charges`, {
+  for (const [field, path, body] of [
+    ["category", entries, { ...entry, category: ids.categories }],
+    ["account", entries, { ...entry, ...naming, account }],
+    ["card", entries, { ...entry, ...naming, payment_method: "credit_card", status: "pending", card: ids.cards }],
+    ["responsible", `/finance/books/${own.id}/charges`, {
       action_id: randomUUID(), name: "x", payment_method: "pix", amount: 1, frequency: "monthly", due_day: 1, notice_day: 1,
       ...naming, notify: true, responsible: me.id,
     }],
   ] as const) {
-    expect((await call(stranger, "POST", path, body)).status, JSON.stringify(body)).toBe(422);
+    expect(await call(stranger, "POST", path, body)).toMatchObject({ status: 422, body: { error: { field } } });
   }
   const seen = JSON.stringify(await snapshot(stranger, [own]));
   for (const secret of ["da Ana", company.id, personal.id, ...Object.values(ids)]) expect(seen).not.toContain(secret);
@@ -165,7 +163,7 @@ for (const [name, role] of [["Bruno", "broker"], ["Clara", "assistant"], ["Dora"
     const all = routes({ book_id: book.id, book: book.id });
     expect(all.length).toBeGreaterThan(70);
     expect(await unexpected(member, all, 403)).toEqual([]);
-    expect(await upload(member, book.id, randomUUID())).toBe(403);
+    expect((await upload(member, book.id, randomUUID(), "<OFX></OFX>")).status()).toBe(403);
     expect(await get(context, "/finance/books")).toHaveLength(1);
   });
 }
@@ -173,7 +171,7 @@ for (const [name, role] of [["Bruno", "broker"], ["Clara", "assistant"], ["Dora"
 test("a member sees only the books that the owner opened, and nothing of the other side of a transfer", async ({ context, page, newContext }) => {
   test.setTimeout(180_000);
   await signUpOwner(context, "Ana");
-  const { company, personal } = await fill(context);
+  const { company, personal, received, ids } = await fill(context);
   const broker = await newContext();
   const { name } = await joinAccount(context, broker, "Bruno", "broker");
   const theirs = await broker.newPage();
@@ -209,9 +207,16 @@ test("a member sees only the books that the owner opened, and nothing of the oth
     await theirs.goto(place("", personal, october));
     await expect(theirs.getByText("Livro não encontrado")).toBeVisible();
 
-    const seen = JSON.stringify(await snapshot(broker, [company]));
+    const seen = JSON.stringify(await snapshot(broker, [company], ["/finance/books"]));
     for (const secret of [personal.id, "Pessoal da Ana", "secreta"]) expect(seen).not.toContain(secret);
-    const there = routes({ book_id: personal.id, book: personal.id }).filter(({ template }) => template.includes("{book_id}"));
+    const inBook = { book_id: personal.id, company_book: company.id, personal_book: personal.id, book: personal.id };
+    const hidden = { entries: received.id, categories: received.category.id };
+    // Criterion 34: one side of this transfer is in the open book, so the member knows of it and only cannot change it.
+    expect(await unexpected(broker, withRecord({ transfers: ids.transfers }, {}, inBook), 403)).toEqual([]);
+    const there = [
+      ...routes(inBook).filter(({ path, body }) => `${path}${JSON.stringify(body)}`.includes(personal.id)),
+      ...withRecord(hidden, {}, inBook),
+    ];
     // Renaming, sharing and removing books is of the owner alone.
     const ofBooks = there.filter(({ template, method }) => template.endsWith("{book_id}") && method !== "GET");
     expect(await unexpected(broker, ofBooks, 403)).toEqual([]);
