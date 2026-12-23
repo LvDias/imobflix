@@ -1,8 +1,10 @@
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{activities, stored};
+use crate::application::repositories::traits::ExportedOwnershipRequest;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, HistoryChange, RequestStatus,
 };
@@ -56,11 +58,7 @@ pub async fn cancel_open(
     };
     let change = HistoryChange::OwnershipAnswered {
         contact_id,
-        to: if is_to_broker {
-            Ownership::Broker
-        } else {
-            Ownership::Agency
-        },
+        to: destination(is_to_broker),
         status: RequestStatus::Cancelled,
     };
     add_history(conn, workspace_id, None, change).await
@@ -83,6 +81,39 @@ pub async fn refuse_open(
         return Err(UseCaseError::Refused(OPEN_REQUEST.into()));
     }
     Ok(())
+}
+
+pub async fn list_of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<ExportedOwnershipRequest>, UseCaseError> {
+    let rows: Vec<(bool, String, Option<String>, OffsetDateTime)> = sqlx::query_as(
+        "SELECT to_member_id IS NOT NULL, status, reason, created_at FROM customers.ownership_requests \
+         WHERE workspace_id = $1 AND contact_id = $2 ORDER BY created_at, id",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(is_to_broker, value, reason, created_at)| {
+            Ok(ExportedOwnershipRequest {
+                to: destination(is_to_broker),
+                status: status(&value)?,
+                reason,
+                created_at,
+            })
+        })
+        .collect()
+}
+
+fn destination(is_to_broker: bool) -> Ownership {
+    if is_to_broker {
+        Ownership::Broker
+    } else {
+        Ownership::Agency
+    }
 }
 
 pub fn status(value: &str) -> Result<RequestStatus, UseCaseError> {

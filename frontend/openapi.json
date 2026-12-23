@@ -2595,6 +2595,97 @@
         }
       }
     },
+    "/api/contacts/{id}/ownership-requests": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "requestOwnership",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestOwnershipBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Asks to change who brought the contact: from the broker to the agency, or from the agency to the person in charge. Nothing changes until the other side accepts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedOwnershipRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write, not an agency, or a colleague who neither brought nor manages the contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or another contact with the same document must be merged first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/ownership-review": {
       "post": {
         "tags": [
@@ -13846,6 +13937,284 @@
         }
       }
     },
+    "/api/ownership-requests": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listOwnershipRequests",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "accepted",
+                "refused",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first: every one to owner and admin, only their own to a broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipRequestListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:read, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ownership-requests/{id}/accept": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "acceptOwnershipRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Who brought the contact changes now. The person in charge does not"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write, not an agency, or this person is not who may do it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ownership-requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "cancelOwnershipRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Only who asked cancels; nothing else changes"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write, not an agency, or this person is not who may do it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the request is no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ownership-requests/{id}/refuse": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "refuseOwnershipRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Refused; nothing else changes"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write, not an agency, or this person is not who may do it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the request is no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/password": {
       "put": {
         "tags": [
@@ -19325,6 +19694,12 @@
             "items": {
               "$ref": "#/components/schemas/ExportedContactDto"
             }
+          },
+          "ownership_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedOwnershipRequestDto"
+            }
           }
         }
       },
@@ -19435,7 +19810,7 @@
       },
       "ContactOriginDto": {
         "type": "object",
-        "description": "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ",
+        "description": "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ. open_request comes only to owner, admin and the broker of the request",
         "required": [
           "ownership",
           "changed_by_others"
@@ -19453,6 +19828,16 @@
             "items": {
               "$ref": "#/components/schemas/ChangedDataDto"
             }
+          },
+          "open_request": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OpenOwnershipRequestDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "owner_id": {
             "type": [
@@ -19776,6 +20161,29 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "CreatedOwnershipRequestDto": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreatedOwnershipRequestResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CreatedOwnershipRequestDto"
           }
         }
       },
@@ -21517,6 +21925,33 @@
           }
         ]
       },
+      "ExportedOwnershipRequestDto": {
+        "type": "object",
+        "description": "A request to change who brought the contact, without who asked",
+        "required": [
+          "to",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatusDto"
+          },
+          "to": {
+            "$ref": "#/components/schemas/OwnershipDto"
+          }
+        }
+      },
       "FeeBody": {
         "oneOf": [
           {
@@ -23147,6 +23582,30 @@
           }
         }
       },
+      "OpenOwnershipRequestDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "to",
+          "can_answer",
+          "can_cancel"
+        ],
+        "properties": {
+          "can_answer": {
+            "type": "boolean"
+          },
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "$ref": "#/components/schemas/OwnershipDto"
+          }
+        }
+      },
       "OpenedInvitationDto": {
         "type": "object",
         "description": "rule comes only in an agency that has a deadline: what the caller has to accept before joining",
@@ -23287,6 +23746,99 @@
           "broker",
           "agency"
         ]
+      },
+      "OwnershipRequestDto": {
+        "type": "object",
+        "description": "The ids are of members. broker_id is the broker on one of the sides; to is who the contact would be of. contact_name is null when the reader no longer sees the contact. answered_by_id is null in a cancelled request when it lost its sense by itself",
+        "required": [
+          "id",
+          "contact_id",
+          "to",
+          "broker_id",
+          "requested_by_id",
+          "status",
+          "created_at",
+          "can_answer",
+          "can_cancel"
+        ],
+        "properties": {
+          "answered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "answered_by_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "broker_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "can_answer": {
+            "type": "boolean"
+          },
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatusDto"
+          },
+          "to": {
+            "$ref": "#/components/schemas/OwnershipDto"
+          }
+        }
+      },
+      "OwnershipRequestListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnershipRequestDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
       },
       "OwnershipReviewDto": {
         "type": "object",
@@ -25201,6 +25753,18 @@
           }
         }
       },
+      "RequestOwnershipBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        }
+      },
       "RequestPasswordRecoveryBody": {
         "type": "object",
         "properties": {
@@ -25208,6 +25772,15 @@
             "type": "string"
           }
         }
+      },
+      "RequestStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "accepted",
+          "refused",
+          "cancelled"
+        ]
       },
       "ResendBlockDto": {
         "type": "string",
@@ -26800,6 +27373,46 @@
                   "string",
                   "null"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ownership_requested"
+                ]
+              },
+              "to": {
+                "$ref": "#/components/schemas/OwnershipDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "status",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ownership_answered"
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/RequestStatusDto"
+              },
+              "to": {
+                "$ref": "#/components/schemas/OwnershipDto"
               }
             }
           }

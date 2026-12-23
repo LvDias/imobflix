@@ -127,6 +127,18 @@ async fn a_customer_changes_hands_only_when_the_other_side_accepts(pool: PgPool)
 
     let (_, timeline) = get_as(&router, &of_bia, &format!("{uri}/timeline")).await;
     let timeline = timeline.to_string();
+    let (_, export) = call(
+        &router,
+        &of_ana,
+        "POST",
+        &format!("{uri}/exports"),
+        Value::Null,
+    )
+    .await;
+    let exported = export["data"]["ownership_requests"].as_array().unwrap();
+    assert_eq!(exported.len(), 3, "{export}");
+    assert_eq!(exported[0]["status"], "accepted");
+    assert_eq!(exported[0]["reason"], "Conheci numa visita");
     for kind in ["ownership_requested", "ownership_answered"] {
         assert_eq!(timeline.matches(kind).count(), 3, "{timeline}");
     }

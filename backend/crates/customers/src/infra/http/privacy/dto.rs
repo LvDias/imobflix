@@ -6,8 +6,8 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, KeptValue,
-    SharedDeal,
+    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp,
+    ExportedOwnershipRequest, KeptValue, SharedDeal,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::enterprise::entities::{Contact, DealEnding};
@@ -18,7 +18,7 @@ use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
 use crate::infra::http::options::{
     ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
-    MaritalStatusDto, PartyRoleDto, PropertyUseDto, iso_date,
+    MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto, RequestStatusDto, iso_date,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -379,6 +379,30 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     kept_values: Vec<KeptValueDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    ownership_requests: Vec<ExportedOwnershipRequestDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A request to change who brought the contact, without who asked")]
+struct ExportedOwnershipRequestDto {
+    to: OwnershipDto,
+    status: RequestStatusDto,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+}
+
+impl From<ExportedOwnershipRequest> for ExportedOwnershipRequestDto {
+    fn from(request: ExportedOwnershipRequest) -> Self {
+        Self {
+            to: request.to.into(),
+            status: request.status.into(),
+            reason: request.reason,
+            created_at: request.created_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -420,6 +444,11 @@ impl From<ContactExport> for ContactExportResponse {
                 follow_ups: exported(export.follow_ups, Into::into),
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
+                ownership_requests: export
+                    .ownership_requests
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
                 files: exported(export.documents, |document| (&document).into()),
             },
         }

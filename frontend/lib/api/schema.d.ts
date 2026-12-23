@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/ownership-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/ownership-review": {
         parameters: {
             query?: never;
@@ -1975,6 +1991,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ownership-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwnershipRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ownership-requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptOwnershipRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ownership-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelOwnershipRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ownership-requests/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refuseOwnershipRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/password": {
         parameters: {
             query?: never;
@@ -3306,6 +3386,7 @@ export interface components {
             labels: components["schemas"]["ExportedDto_LabelTagDto"][];
             leads: components["schemas"]["ExportedDto_LeadDto"][];
             merged_contacts: components["schemas"]["ExportedContactDto"][];
+            ownership_requests?: components["schemas"]["ExportedOwnershipRequestDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -3332,11 +3413,12 @@ export interface components {
             name: string;
             whatsapp: string;
         };
-        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ */
+        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ. open_request comes only to owner, admin and the broker of the request */
         ContactOriginDto: {
             /** Format: uuid */
             assignee_id?: string | null;
             changed_by_others: components["schemas"]["ChangedDataDto"][];
+            open_request?: components["schemas"]["OpenOwnershipRequestDto"] | null;
             /** Format: uuid */
             owner_id?: string | null;
             ownership: components["schemas"]["OwnershipDto"];
@@ -3419,6 +3501,13 @@ export interface components {
             document_type?: components["schemas"]["DocumentTypeDto"];
             kind?: components["schemas"]["WorkspaceKindDto"] | null;
             name?: string;
+        };
+        CreatedOwnershipRequestDto: {
+            /** Format: uuid */
+            id: string;
+        };
+        CreatedOwnershipRequestResponse: {
+            data: components["schemas"]["CreatedOwnershipRequestDto"];
         };
         CreciBody: {
             agency?: string | null;
@@ -3839,6 +3928,14 @@ export interface components {
             version: number;
         } & {
             is_removed: boolean;
+        };
+        /** @description A request to change who brought the contact, without who asked */
+        ExportedOwnershipRequestDto: {
+            /** Format: date-time */
+            created_at: string;
+            reason?: string | null;
+            status: components["schemas"]["RequestStatusDto"];
+            to: components["schemas"]["OwnershipDto"];
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -4310,6 +4407,13 @@ export interface components {
         OpenInvitationBody: {
             token?: string;
         };
+        OpenOwnershipRequestDto: {
+            can_answer: boolean;
+            can_cancel: boolean;
+            /** Format: uuid */
+            id: string;
+            to: components["schemas"]["OwnershipDto"];
+        };
         /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             /** Format: uuid */
@@ -4348,6 +4452,33 @@ export interface components {
         };
         /** @enum {string} */
         OwnershipDto: "broker" | "agency";
+        /** @description The ids are of members. broker_id is the broker on one of the sides; to is who the contact would be of. contact_name is null when the reader no longer sees the contact. answered_by_id is null in a cancelled request when it lost its sense by itself */
+        OwnershipRequestDto: {
+            /** Format: date-time */
+            answered_at?: string | null;
+            /** Format: uuid */
+            answered_by_id?: string | null;
+            /** Format: uuid */
+            broker_id: string;
+            can_answer: boolean;
+            can_cancel: boolean;
+            /** Format: uuid */
+            contact_id: string;
+            contact_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            reason?: string | null;
+            /** Format: uuid */
+            requested_by_id: string;
+            status: components["schemas"]["RequestStatusDto"];
+            to: components["schemas"]["OwnershipDto"];
+        };
+        OwnershipRequestListResponse: {
+            data: components["schemas"]["OwnershipRequestDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         /** @description owner_id is the member who says they brought the contact. older_contact_id: a contact the agency already had, with the same CPF, CNPJ or WhatsApp */
         OwnershipReviewDto: {
             /** Format: uuid */
@@ -4844,9 +4975,14 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RequestOwnershipBody: {
+            reason?: string | null;
+        };
         RequestPasswordRecoveryBody: {
             email?: string;
         };
+        /** @enum {string} */
+        RequestStatusDto: "open" | "accepted" | "refused" | "cancelled";
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
         ReserveDto: {
@@ -5275,6 +5411,15 @@ export interface components {
             /** @enum {string} */
             kind: "deal_reopened";
             reason?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "ownership_requested";
+            to: components["schemas"]["OwnershipDto"];
+        } | {
+            /** @enum {string} */
+            kind: "ownership_answered";
+            status: components["schemas"]["RequestStatusDto"];
+            to: components["schemas"]["OwnershipDto"];
         };
         TimelineContentDto: {
             /** Format: int64 */
@@ -7620,6 +7765,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeContactsErrorBody"];
+                };
+            };
+        };
+    };
+    requestOwnership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOwnershipBody"];
+            };
+        };
+        responses: {
+            /** @description Asks to change who brought the contact: from the broker to the agency, or from the agency to the person in charge. Nothing changes until the other side accepts */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOwnershipRequestResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write, not an agency, or a colleague who neither brought nor manages the contact */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or another contact with the same document must be merged first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -15953,6 +16169,225 @@ export interface operations {
             };
             /** @description page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listOwnershipRequests: {
+        parameters: {
+            query?: {
+                status?: "open" | "accepted" | "refused" | "cancelled";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first: every one to owner and admin, only their own to a broker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipRequestListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptOwnershipRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who brought the contact changes now. The person in charge does not */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write, not an agency, or this person is not who may do it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelOwnershipRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only who asked cancels; nothing else changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write, not an agency, or this person is not who may do it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the request is no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    refuseOwnershipRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refused; nothing else changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write, not an agency, or this person is not who may do it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the request is no longer open */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

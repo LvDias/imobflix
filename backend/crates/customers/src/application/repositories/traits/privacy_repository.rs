@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use super::{ContactConsent, LabelTag};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, ContactDocument, DataBlock, Deal, Lead};
+use crate::enterprise::entities::{Contact, ContactDocument, DataBlock, Deal, Lead, RequestStatus};
+use crate::enterprise::value_objects::Ownership;
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -87,7 +88,15 @@ pub struct KeptValue {
     pub replaced_at: OffsetDateTime,
 }
 
+pub struct ExportedOwnershipRequest {
+    pub to: Ownership,
+    pub status: RequestStatus,
+    pub reason: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
 pub struct ContactExport {
+    pub ownership_requests: Vec<ExportedOwnershipRequest>,
     pub kept_values: Vec<KeptValue>,
     pub contact: Contact,
     pub merged_contacts: Vec<Contact>,

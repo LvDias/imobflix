@@ -783,7 +783,12 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 "{role} {route} is empty"
             );
             let shown = shown.to_string();
-            for field in ["\"origin\"", "\"access\"", "\"kept_values\""] {
+            for field in [
+                "\"origin\"",
+                "\"access\"",
+                "\"kept_values\"",
+                "\"ownership_requests\"",
+            ] {
                 assert!(!shown.contains(field), "{role} {route} {field}");
             }
         }
@@ -794,7 +799,12 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
             let (status, shown) = get_as(&router, &session, &path).await;
             assert_eq!(status, StatusCode::OK, "{role} {path}");
             let shown = shown.to_string();
-            for field in ["\"origin\"", "\"access\"", "\"kept_values\""] {
+            for field in [
+                "\"origin\"",
+                "\"access\"",
+                "\"kept_values\"",
+                "\"ownership_requests\"",
+            ] {
                 assert!(!shown.contains(field), "{role} {path} {field}");
             }
         }

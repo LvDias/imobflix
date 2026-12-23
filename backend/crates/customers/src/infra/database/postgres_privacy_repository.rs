@@ -434,6 +434,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
 
         let export = ContactExport {
+            ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
             contact,
             merged_contacts,

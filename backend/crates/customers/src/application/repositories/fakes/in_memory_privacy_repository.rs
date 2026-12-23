@@ -76,6 +76,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         self.events.lock().unwrap().push(audit);
         Ok(ContactExport {
             kept_values: Vec::new(),
+            ownership_requests: Vec::new(),
             contact,
             merged_contacts: Vec::new(),
             labels: Vec::new(),
