@@ -14,7 +14,7 @@ The API reads them at startup and refuses to start if one is missing. No error m
 | `RESEND_API_KEY` | key with sending permission only, restricted to our domain |
 | `EMAIL_FROM` | `Imobflix <no-reply@our-domain>`, on the domain verified in Resend |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys`. Only with `APP_ENV=development`: `mailpit`, or empty for memory |
-| `EVOLUTION_URL` | address on the private network, such as `http://evolution:8080` |
+| `EVOLUTION_URL` | address on the private network, such as `http://imobflix-evolution:8080` |
 | `EVOLUTION_INSTANCE` | instance name |
 | `EVOLUTION_API_KEY` | the **instance** key, never the global one. In `cloud_api` mode it is the Meta token |
 | `EVOLUTION_WEBHOOK_KEY` | `openssl rand -hex 32`; the same value as `jwt_key` in the instance webhook. At least 32 characters |
@@ -30,7 +30,7 @@ In Compose, e-mails and WhatsApp codes both land in Mailpit (`http://127.0.0.1:8
 
 1. **Resend:** add the domain in the São Paulo region, then set SPF, DKIM and DMARC. The free plan stops at 100 e-mails a day.
 2. **Evolution:** `deploy/compose.prod.yml` runs it on the private network, pinned, with its own database, the variables of section 1.2 and message storage off.
-3. **Instance:** create it with the body of section 1.4. The webhook `url` is `http://api:8080/api/webhooks/evolution`, on the private network, and `headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`. The public proxy answers 404 for `/api/webhooks/*`. If Evolution ever leaves this private network, it cannot reach the webhook, and `EVOLUTION_URL` must be https: the key travels in a header.
+3. **Instance:** create it with the body of section 1.4. The webhook `url` is `http://imobflix-api:8080/api/webhooks/evolution`, on the private network, and `headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`. The public proxy answers 404 for `/api/webhooks/*`. If Evolution ever leaves this private network, it cannot reach the webhook, and `EVOLUTION_URL` must be https: the key travels in a header.
 4. **`cloud_api`:** create the template `verification_code` in `pt_BR` directly with Meta (section 1.5) and wait for its approval.
 5. **`baileys`:** scan the QR code with a dedicated number that can be lost. Meta can ban it.
 
