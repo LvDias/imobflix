@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError, outbox};
+use shared_kernel::UseCaseError;
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres_notice_repository::insert_notice;
+use super::postgres_person_event_repository::insert_person_event;
 use crate::application::repositories::traits::TwoFactorRepository;
-use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, PersonEvent, RecoveryCode, SecondFactor, TwoFactor};
 
 pub struct PostgresTwoFactorRepository {
     pool: PgPool,
@@ -123,7 +124,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         used_step: i64,
         recovery_codes: &[RecoveryCode],
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -151,9 +152,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
             .execute(&mut *tx)
             .await?;
         }
-        if let Some(event) = event {
-            outbox::publish(&mut tx, event).await?;
-        }
+        insert_person_event(&mut tx, event).await?;
         insert_notice(&mut tx, notice).await?;
         tx.commit().await?;
         Ok(true)
@@ -164,14 +163,14 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         id: Uuid,
         factor: SecondFactor,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let Some(left) = consume(&mut tx, id, factor, now).await? else {
             return Ok(None);
         };
         if let Some(event) = event {
-            outbox::publish(&mut tx, event).await?;
+            insert_person_event(&mut tx, event).await?;
         }
         tx.commit().await?;
         Ok(Some(left))
@@ -182,7 +181,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         id: Uuid,
         factor: SecondFactor,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -193,9 +192,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        if let Some(event) = event {
-            outbox::publish(&mut tx, event).await?;
-        }
+        insert_person_event(&mut tx, event).await?;
         insert_notice(&mut tx, notice).await?;
         tx.commit().await?;
         Ok(true)

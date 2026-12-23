@@ -41,6 +41,7 @@ impl ListSessionsUseCase {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::person_event;
     use uuid::Uuid;
 
     use super::*;
@@ -57,7 +58,10 @@ mod tests {
         let other = Session::new(Uuid::now_v7(), Device::default(), now);
         for session in [&live, &idle, &other] {
             let hash = session.id().to_string();
-            sessions.start(session, &hash, "", None).await.unwrap();
+            sessions
+                .start(session, &hash, "", &person_event(session.user_id()))
+                .await
+                .unwrap();
         }
         let user = SignedInUser {
             user_id,

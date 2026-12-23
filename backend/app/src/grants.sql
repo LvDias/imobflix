@@ -27,6 +27,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     auth.notices
     TO imobflix_app;
 
+GRANT SELECT, INSERT, DELETE ON auth.person_events TO imobflix_app;
+
 GRANT SELECT ON billing.plans TO imobflix_app;
 GRANT SELECT, INSERT ON billing.subscriptions, billing.usage_records TO imobflix_app;
 

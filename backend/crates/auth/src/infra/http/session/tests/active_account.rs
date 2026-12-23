@@ -4,6 +4,13 @@ use crate::test_support::wait_for_a_blocked_query;
 const HEADER: &str = "x-workspace-id";
 const CPFS: [&str; 3] = ["52998224725", "11144477735", "39053344705"];
 
+async fn audit_payloads(pool: &PgPool) -> Vec<(Uuid, Value)> {
+    sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY occurred_at, id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
 struct Accounts {
     ana: Uuid,
     own: Uuid,
@@ -218,9 +225,11 @@ async fn losing_the_active_account_never_moves_the_person_to_another(pool: PgPoo
         .write("PUT", "/marketing-consent", Some(consent))
         .await;
     assert_eq!(given.status, 200);
-    let audited = audit_payloads(&pool).await;
-    assert_eq!(audited.len(), 1);
-    assert_eq!(audited[0].0, accounts.own);
+    assert_eq!(audit_payloads(&pool).await, []);
+    assert_eq!(
+        person_events(&pool, accounts.ana).await,
+        ["session_started", "marketing_consent_granted"]
+    );
 
     assert_eq!(browser.switch(accounts.own).await.status, 200);
     assert_eq!(browser.get("/business").await.status, 200);
@@ -335,20 +344,16 @@ async fn a_switch_between_the_check_and_the_write_keeps_the_account_that_was_sho
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn the_sign_in_of_an_assistant_stays_in_the_audit_of_the_account(pool: PgPool) {
-    let (ana, workspace) = one_account(&pool, Role::Assistant).await;
+async fn the_sign_in_of_an_assistant_stays_out_of_the_audit_of_the_account(pool: PgPool) {
+    let (ana, _) = one_account(&pool, Role::Assistant).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;
     assert_eq!(browser.write("POST", "/sign-out", None).await.status, 204);
 
-    let audited = audit_payloads(&pool).await;
-
-    assert_eq!(audited.len(), 2);
-    for ((workspace_id, payload), action) in audited.iter().zip(["created", "deleted"]) {
-        assert_eq!(*workspace_id, workspace);
-        assert_eq!(payload["entity"], "session");
-        assert_eq!(payload["action"], action);
-        assert_eq!(payload["actor_id"], json!(ana));
-    }
+    assert_eq!(audit_payloads(&pool).await, []);
+    assert_eq!(
+        person_events(&pool, ana).await,
+        ["session_started", "session_ended"]
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]

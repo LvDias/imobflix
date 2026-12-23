@@ -15,27 +15,41 @@ const PROFILE_FILES: &str = "profiles";
 pub struct RunCleanupUseCase {
     pub cleanup_repository: Arc<dyn CleanupRepository>,
     pub storage: Arc<dyn Storage>,
+    pub person_event_retention: Option<Duration>,
 }
 
 impl RunCleanupUseCase {
     pub async fn handle(&self) {
         let now = clock::now();
         let repository = &self.cleanup_repository;
-        let (rate_limits, sessions, contact_changes, files) = tokio::join!(
+        let (rate_limits, sessions, contact_changes, person_events, files) = tokio::join!(
             repository.delete_rate_limits(now - RATE_LIMIT_RETENTION),
             repository.delete_sessions(Session::idle_cutoff(now)),
             repository.delete_contact_changes(now - CONTACT_CHANGE_RETENTION),
+            self.delete_person_events(now),
             self.delete_unused_files(now - UNUSED_FILE_RETENTION),
         );
         for (target, result) in [
             ("rate_limits", rate_limits),
             ("sessions", sessions),
             ("contact_changes", contact_changes),
+            ("person_events", person_events),
             ("profile_files", files),
         ] {
             if let Err(error) = result {
                 tracing::error!(target, %error, "cleanup failed, will run again");
             }
+        }
+    }
+
+    async fn delete_person_events(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        match self.person_event_retention {
+            Some(retention) => {
+                self.cleanup_repository
+                    .delete_person_events(now - retention)
+                    .await
+            }
+            None => Ok(()),
         }
     }
 
@@ -109,20 +123,28 @@ mod tests {
             let stored = storage.put(workspace_id, key, vec![1], "image/jpeg");
             stored.await.unwrap();
         }
+        let repository = Arc::new(InMemoryCleanupRepository {
+            workspace_ids: vec![workspace_id, other],
+            files_in_use: HashSet::from([StoredFile {
+                workspace_id,
+                key: used.clone(),
+            }]),
+            ..InMemoryCleanupRepository::default()
+        });
         let use_case = RunCleanupUseCase {
-            cleanup_repository: Arc::new(InMemoryCleanupRepository {
-                workspace_ids: vec![workspace_id, other],
-                files_in_use: HashSet::from([StoredFile {
-                    workspace_id,
-                    key: used.clone(),
-                }]),
-                ..InMemoryCleanupRepository::default()
-            }),
+            cleanup_repository: repository.clone(),
             storage: storage.clone(),
+            person_event_retention: None,
         };
 
         use_case.handle().await;
 
+        let kept_for_good = repository.cutoffs.lock().unwrap();
+        assert!(
+            kept_for_good
+                .iter()
+                .all(|(table, _)| *table != "person_events")
+        );
         for key in [&used, &recent, &unnamed, &property] {
             assert!(storage.get(workspace_id, key).is_some(), "{key}");
         }
@@ -139,6 +161,7 @@ mod tests {
         let use_case = RunCleanupUseCase {
             cleanup_repository: repository.clone(),
             storage: Arc::new(InMemoryStorage::default()),
+            person_event_retention: Some(Duration::days(180)),
         };
 
         use_case.handle().await;
@@ -150,6 +173,13 @@ mod tests {
             .iter()
             .map(|(table, cutoff)| (*table, (clock::now() - *cutoff).whole_days()))
             .collect();
-        assert_eq!(days, [("sessions", 30), ("contact_changes", 1)]);
+        assert_eq!(
+            days,
+            [
+                ("sessions", 30),
+                ("contact_changes", 1),
+                ("person_events", 180)
+            ]
+        );
     }
 }

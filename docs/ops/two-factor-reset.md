@@ -11,7 +11,7 @@ For a person who lost both the phone and the recovery codes. There is no self-se
 
 ## 2. Reset
 
-Run with `psql`, replacing the e-mail with the one shown in the account (case does not matter; keep dots and anything after a `+`). It is one statement: it turns the feature off, ends every session, queues the e-mail that tells the person and writes the audit record when the person has a workspace.
+Run with `psql`, replacing the e-mail with the one shown in the account (case does not matter; keep dots and anything after a `+`). It is one statement: it turns the feature off, ends every session, queues the e-mail that tells the person and writes the event in the record that only the person reads (Configurações → Segurança). No account gets an audit record.
 
 ```sql
 WITH reset AS (
@@ -27,13 +27,12 @@ WITH reset AS (
     INSERT INTO auth.notices (id, user_id, kind, recipient, occurred_at, next_attempt_at)
     SELECT uuidv7(), user_id, 'two_factor_disabled', email, now(), now() FROM reset
     RETURNING id
-), audited AS (
-    INSERT INTO audit.records (id, event_id, workspace_id, actor_id, channel, action, entity, entity_id, changes, occurred_at)
-    SELECT uuidv7(), uuidv7(), m.workspace_id, m.user_id, 'system', 'deleted', 'two_factor', reset.id, '{"by": "support"}', now()
-      FROM reset JOIN auth.members m ON m.user_id = reset.user_id AND m.deleted_at IS NULL
+), recorded AS (
+    INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at)
+    SELECT uuidv7(), user_id, 'two_factor_disabled', 'system', now() FROM reset
     RETURNING id
 )
-SELECT reset.user_id, (SELECT count(*) FROM ended) AS sessions_ended, (SELECT count(*) FROM audited) AS audited
+SELECT reset.user_id, (SELECT count(*) FROM ended) AS sessions_ended, (SELECT count(*) FROM recorded) AS recorded
   FROM reset;
 ```
 

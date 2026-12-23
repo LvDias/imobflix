@@ -2,16 +2,17 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use shared_kernel::{OutboxEvent, UseCaseError, clock, outbox};
+use shared_kernel::{UseCaseError, clock};
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::postgres_person_event_repository::insert_person_event;
 use crate::application::ports::Secrets;
 use crate::application::repositories::traits::ProfileRepository;
 use crate::enterprise::entities::{
-    BankDetails, Contact, Creci, Identification, Presentation, Profile, ProfileData, Registration,
-    ServiceArea, SocialLink, StepData, StoredFile,
+    BankDetails, Contact, Creci, Identification, PersonEvent, Presentation, Profile, ProfileData,
+    Registration, ServiceArea, SocialLink, StepData, StoredFile,
 };
 use crate::enterprise::value_objects::{
     AccountType, CreciStatus, CreciType, Document, DocumentType, PixKey, PixKeyType, ProfileFile,
@@ -249,7 +250,7 @@ impl ProfileRepository for PostgresProfileRepository {
         user_id: Uuid,
         data: &StepData,
         expected_version: i32,
-        audit: Option<OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<(), UseCaseError> {
         let query = match data {
             StepData::Identification(data) => sqlx::query(
@@ -358,8 +359,8 @@ impl ProfileRepository for PostgresProfileRepository {
         if query.execute(&mut *tx).await?.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("profile".into()));
         }
-        if let Some(event) = audit {
-            outbox::publish(&mut tx, &event).await?;
+        if let Some(event) = event {
+            insert_person_event(&mut tx, event).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -370,7 +371,7 @@ impl ProfileRepository for PostgresProfileRepository {
         user_id: Uuid,
         file: ProfileFile,
         stored: Option<StoredFile>,
-        audit: OutboxEvent,
+        event: &PersonEvent,
     ) -> Result<Option<StoredFile>, UseCaseError> {
         let (select, update) = match file {
             ProfileFile::Photo => (
@@ -399,12 +400,12 @@ impl ProfileRepository for PostgresProfileRepository {
             .bind(clock::now())
             .execute(&mut *tx)
             .await?;
-        outbox::publish(&mut tx, &audit).await?;
+        insert_person_event(&mut tx, event).await?;
         tx.commit().await?;
         Ok(stored_file(workspace_id, key))
     }
 
-    async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError> {
-        outbox::publish(&mut *self.pool.acquire().await?, &audit).await
+    async fn record_reveal(&self, event: &PersonEvent) -> Result<(), UseCaseError> {
+        insert_person_event(&mut *self.pool.acquire().await?, event).await
     }
 }

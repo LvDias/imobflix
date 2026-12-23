@@ -20,8 +20,8 @@ use crate::enterprise::entities::Session;
 use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::{PostgresSessionRepository, PostgresUserRepository};
 use crate::test_support::{
-    code_in, context, insert_member, insert_user, insert_workspace, showing_the_active_account,
-    token_in, wait_for_a_blocked_query,
+    code_in, context, insert_member, insert_user, insert_workspace, person_event,
+    showing_the_active_account, token_in, wait_for_a_blocked_query,
 };
 
 mod workspace_kind;
@@ -92,7 +92,7 @@ impl Api {
                 &session,
                 &Uuid::now_v7().to_string(),
                 user.password_hash(),
-                None,
+                &person_event(user_id),
             )
             .await;
         assert!(started.unwrap());

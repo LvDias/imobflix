@@ -1,9 +1,11 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{MarketingConsent, ResendBlock, SignUp, VerificationCode};
+use crate::enterprise::entities::{
+    MarketingConsent, PersonEvent, ResendBlock, SignUp, VerificationCode,
+};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Phone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +81,6 @@ pub trait SignUpRepository: Send + Sync {
         user_id: Uuid,
         granted: bool,
         now: OffsetDateTime,
-        audit: Option<OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError>;
 }

@@ -16,7 +16,9 @@ use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::enterprise::value_objects::{RateLimit, Role};
 use crate::infra::http::{protect, router as auth_router};
 use crate::infra::jobs::notices;
-use crate::test_support::{code_in, context, insert_member, insert_user, insert_workspace};
+use crate::test_support::{
+    code_in, context, insert_member, insert_user, insert_workspace, person_events,
+};
 
 const PASSWORD: &str = "senhalonga1!";
 const SAME_ORIGIN: &str = "same-origin";
@@ -216,17 +218,9 @@ async fn the_old_email_works_until_the_code_and_receives_the_notice(pool: PgPool
     assert_eq!(notice.to, "ana@example.com");
     assert!(!notice.text.to_lowercase().contains("nova@example.com"));
 
-    let events: Vec<String> = sqlx::query_scalar(
-        "SELECT payload::text FROM kernel.outbox WHERE payload->>'entity' = 'user'",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(events.len(), 1);
-    assert!(events[0].contains("•om"));
-    for secret in ["nova@", "ana@", &code] {
-        assert!(!events[0].to_lowercase().contains(secret));
-    }
+    let mut events = person_events(&pool, ana).await;
+    events.retain(|event| event != "session_started");
+    assert_eq!(events, ["email_changed"]);
     assert_eq!(client.confirm(&cookies, "email", &code).await.status, 404);
 }
 

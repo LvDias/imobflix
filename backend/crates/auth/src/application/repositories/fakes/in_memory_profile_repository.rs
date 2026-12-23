@@ -2,17 +2,19 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::ProfileRepository;
-use crate::enterprise::entities::{Profile, ProfileData, Registration, StepData, StoredFile};
+use crate::enterprise::entities::{
+    PersonEvent, Profile, ProfileData, Registration, StepData, StoredFile,
+};
 use crate::enterprise::value_objects::ProfileFile;
 
 #[derive(Default)]
 pub struct InMemoryProfileRepository {
     profiles: Mutex<HashMap<Uuid, (Registration, ProfileData)>>,
-    pub audit: Mutex<Vec<OutboxEvent>>,
+    pub events: Mutex<Vec<PersonEvent>>,
     pub fails_to_write: bool,
 }
 
@@ -57,7 +59,7 @@ impl ProfileRepository for InMemoryProfileRepository {
         user_id: Uuid,
         data: &StepData,
         expected_version: i32,
-        audit: Option<OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<(), UseCaseError> {
         self.update(user_id, |profile| {
             let version = &mut profile.versions[data.step() as usize];
@@ -75,7 +77,7 @@ impl ProfileRepository for InMemoryProfileRepository {
             }
             Ok(())
         })?;
-        self.audit.lock().unwrap().extend(audit);
+        self.events.lock().unwrap().extend(event.cloned());
         Ok(())
     }
 
@@ -84,7 +86,7 @@ impl ProfileRepository for InMemoryProfileRepository {
         user_id: Uuid,
         file: ProfileFile,
         stored: Option<StoredFile>,
-        audit: OutboxEvent,
+        event: &PersonEvent,
     ) -> Result<Option<StoredFile>, UseCaseError> {
         let previous = self.update(user_id, |profile| {
             let current = match file {
@@ -93,15 +95,15 @@ impl ProfileRepository for InMemoryProfileRepository {
             };
             Ok(std::mem::replace(current, stored))
         })?;
-        self.audit.lock().unwrap().push(audit);
+        self.events.lock().unwrap().push(event.clone());
         Ok(previous)
     }
 
-    async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn record_reveal(&self, event: &PersonEvent) -> Result<(), UseCaseError> {
         if self.fails_to_write {
             return Err(UseCaseError::Internal("database is down".into()));
         }
-        self.audit.lock().unwrap().push(audit);
+        self.events.lock().unwrap().push(event.clone());
         Ok(())
     }
 }

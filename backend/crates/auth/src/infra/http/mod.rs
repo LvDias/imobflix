@@ -5,6 +5,7 @@ mod evolution_webhook;
 pub mod invitation;
 pub mod member;
 mod password;
+mod person_event;
 mod profile;
 mod protection;
 mod session;
@@ -13,12 +14,10 @@ mod sign_up;
 mod two_factor;
 pub mod workspace;
 
-use axum::{Extension, Router, middleware};
-use shared_kernel::{Actor, Channel, UseCaseError};
+use axum::{Router, middleware};
+use shared_kernel::UseCaseError;
 use utoipa::OpenApi;
-use uuid::Uuid;
 
-use crate::application::repositories::traits::MembershipRepository;
 use crate::context::AuthContext;
 
 pub use protection::protect;
@@ -29,18 +28,6 @@ async fn finish_even_if_disconnected<T: Send + 'static>(
     tokio::spawn(work)
         .await
         .map_err(|_| UseCaseError::Internal("request task stopped".into()))?
-}
-
-async fn audited_actor(
-    memberships: &dyn MembershipRepository,
-    actor: Option<Extension<Actor>>,
-    user_id: Uuid,
-) -> Result<Option<Actor>, UseCaseError> {
-    if let Some(Extension(actor)) = actor {
-        return Ok(Some(actor));
-    }
-    let member = memberships.find_only(user_id).await?;
-    Ok(member.map(|member| member.actor(Channel::Web)))
 }
 
 pub struct ApiDoc;
@@ -56,6 +43,7 @@ impl OpenApi for ApiDoc {
             .merge_from(profile::ApiDoc::openapi())
             .merge_from(contact_change::ApiDoc::openapi())
             .merge_from(two_factor::ApiDoc::openapi())
+            .merge_from(person_event::ApiDoc::openapi())
     }
 }
 
@@ -71,6 +59,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(profile::router(&context))
         .merge(contact_change::router(&context))
         .merge(two_factor::router(&context))
+        .merge(person_event::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,

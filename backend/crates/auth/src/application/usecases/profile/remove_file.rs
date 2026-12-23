@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, SignedInUser, Storage, UseCaseError, clock};
 
-use super::{ProfileView, audit, discard, find, view};
+use super::{ProfileView, discard, find, view};
 use crate::application::repositories::traits::ProfileRepository;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::ProfileFile;
 
 pub struct RemoveProfileFileRequest {
@@ -30,6 +31,7 @@ impl RemoveProfileFileUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
+        signed_in: &SignedInUser,
         request: RemoveProfileFileRequest,
     ) -> Result<RemoveProfileFileResponse, UseCaseError> {
         let profile = find(&self.profile_repository, actor).await?;
@@ -37,14 +39,10 @@ impl RemoveProfileFileUseCase {
             self.storage
                 .delete(stored.workspace_id, &stored.key)
                 .await?;
-            let event = audit(
-                actor,
-                AuditAction::Updated,
-                AuditChanges::new().value(request.file.as_str(), None::<String>),
-            )?;
+            let event = PersonEvent::by(signed_in, PersonEventKind::ProfileChanged, clock::now());
             let previous = self
                 .profile_repository
-                .replace_file(actor.user_id(), request.file, None, event)
+                .replace_file(actor.user_id(), request.file, None, &event)
                 .await?;
             discard(&self.storage, previous).await;
         }
@@ -67,6 +65,7 @@ mod tests {
         UploadProfileFileUseCase::new(fixture.repository.clone(), fixture.storage.clone())
             .handle(
                 &fixture.actor,
+                &fixture.signed_in,
                 UploadProfileFileRequest {
                     file,
                     bytes: JPG.to_vec(),
@@ -80,17 +79,17 @@ mod tests {
 
         for _ in 0..2 {
             use_case
-                .handle(&fixture.actor, RemoveProfileFileRequest { file })
+                .handle(
+                    &fixture.actor,
+                    &fixture.signed_in,
+                    RemoveProfileFileRequest { file },
+                )
                 .await
                 .unwrap();
         }
 
         assert!(fixture.profile().await.file(file).is_none());
         assert_eq!(fixture.storage.get(stored.workspace_id, &stored.key), None);
-        assert_eq!(fixture.audit_count(), 2);
-        assert_eq!(
-            fixture.last_audit()["changes"],
-            serde_json::json!({ "creci_card": null })
-        );
+        assert_eq!(fixture.events(), [PersonEventKind::ProfileChanged; 2]);
     }
 }

@@ -49,6 +49,14 @@ impl CleanupRepository for InMemoryCleanupRepository {
         Ok(())
     }
 
+    async fn delete_person_events(
+        &self,
+        occurred_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        self.record("person_events", occurred_before);
+        Ok(())
+    }
+
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(self.workspace_ids.clone())
     }

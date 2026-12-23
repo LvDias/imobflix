@@ -114,8 +114,8 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemoryRateLimitRepository, InMemorySessionRepository,
-        InMemoryTwoFactorRepository, InMemoryUserRepository,
+        InMemoryRateLimitRepository, InMemorySessionRepository, InMemoryTwoFactorRepository,
+        InMemoryUserRepository,
     };
     use crate::enterprise::entities::UserData;
     use crate::enterprise::value_objects::{Password, Phone};
@@ -170,13 +170,7 @@ mod tests {
                 secrets(),
             )),
             AuthLimits::default(),
-            SessionStarter::new(
-                sessions.clone(),
-                Arc::new(InMemoryMembershipRepository {
-                    members: Vec::new(),
-                }),
-                secrets(),
-            ),
+            SessionStarter::new(sessions.clone(), secrets()),
         );
         (use_case, hasher, sessions)
     }

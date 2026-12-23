@@ -1,15 +1,12 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, SignedInUser, UseCaseError, clock};
+use shared_kernel::{SignedInUser, UseCaseError, clock};
 
 use super::get::TwoFactorStatus;
-use super::two_factor_event;
 use crate::application::current_password::CurrentPasswordCheck;
-use crate::application::repositories::traits::{
-    MembershipRepository, TwoFactorRepository, UserRepository,
-};
+use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
 use crate::application::two_factor_codes::TwoFactorCodes;
-use crate::enterprise::entities::{Notice, NoticeKind};
+use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 
 pub struct DisableTwoFactorRequest {
     pub current_password: String,
@@ -24,7 +21,6 @@ pub struct DisableTwoFactorResponse {
 pub struct DisableTwoFactorUseCase {
     user_repository: Arc<dyn UserRepository>,
     two_factor_repository: Arc<dyn TwoFactorRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     current_password: CurrentPasswordCheck,
     codes: TwoFactorCodes,
 }
@@ -33,14 +29,12 @@ impl DisableTwoFactorUseCase {
     pub fn new(
         user_repository: Arc<dyn UserRepository>,
         two_factor_repository: Arc<dyn TwoFactorRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
         current_password: CurrentPasswordCheck,
         codes: TwoFactorCodes,
     ) -> Self {
         Self {
             user_repository,
             two_factor_repository,
-            membership_repository,
             current_password,
             codes,
         }
@@ -48,12 +42,12 @@ impl DisableTwoFactorUseCase {
 
     pub async fn handle(
         &self,
-        user: &SignedInUser,
+        signed_in: &SignedInUser,
         request: DisableTwoFactorRequest,
     ) -> Result<DisableTwoFactorResponse, UseCaseError> {
         let user = self
             .user_repository
-            .find_by_id(user.user_id)
+            .find_by_id(signed_in.user_id)
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
         let two_factor = self
@@ -84,21 +78,14 @@ impl DisableTwoFactorUseCase {
         let Some(factor) = factor else {
             return Err(refusal().await);
         };
-        let event = two_factor_event(
-            self.membership_repository.as_ref(),
-            AuditAction::Deleted,
-            user.id(),
-            two_factor.id(),
-            AuditChanges::new(),
-        )
-        .await?;
+        let event = PersonEvent::by(signed_in, PersonEventKind::TwoFactorDisabled, now);
         if !self
             .two_factor_repository
             .disable(
                 two_factor.id(),
                 factor,
                 now,
-                event.as_ref(),
+                &event,
                 &Notice::new(&user, NoticeKind::TwoFactorDisabled, now),
             )
             .await?
@@ -147,7 +134,10 @@ mod tests {
         let disabled = fixture.try_disable(PASSWORD, &right_code).await.unwrap();
         assert!(!disabled.data.enabled);
         assert!(fixture.stored().await.is_none());
-        assert_eq!(fixture.two_factors.events()[1].payload["action"], "deleted");
+        assert_eq!(
+            fixture.two_factors.events()[1].kind,
+            PersonEventKind::TwoFactorDisabled
+        );
         let kinds: Vec<NoticeKind> = fixture
             .two_factors
             .notices()

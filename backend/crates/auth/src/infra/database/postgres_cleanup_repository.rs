@@ -67,6 +67,17 @@ impl CleanupRepository for PostgresCleanupRepository {
         Ok(())
     }
 
+    async fn delete_person_events(
+        &self,
+        occurred_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        sqlx::query("DELETE FROM auth.person_events WHERE occurred_at < $1")
+            .bind(occurred_before)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(sqlx::query_scalar("SELECT id FROM auth.workspaces")
             .fetch_all(&self.pool)
@@ -94,7 +105,7 @@ mod tests {
     use time::Duration;
 
     use super::*;
-    use crate::test_support::{insert_user, insert_workspace};
+    use crate::test_support::{insert_user, insert_workspace, person_events};
 
     async fn left(pool: &PgPool, sql: &'static str) -> Vec<String> {
         sqlx::query_scalar(sql).fetch_all(pool).await.unwrap()
@@ -189,6 +200,40 @@ mod tests {
 
         let kept = left(&pool, "SELECT channel FROM auth.contact_changes").await;
         assert_eq!(kept, ["phone"]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_event_outlives_its_session_and_leaves_only_by_its_own_age(pool: PgPool) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        execute(
+            &pool,
+            "INSERT INTO auth.sessions (id, user_id, mobile, created_at, last_used_at) \
+             VALUES ($1, $1, false, now() - interval '80 days', now() - interval '31 days')",
+            ana,
+        )
+        .await;
+        execute(
+            &pool,
+            "INSERT INTO auth.person_events (id, user_id, event, session_id, channel, occurred_at) VALUES \
+             (gen_random_uuid(), $1, 'session_started', $1, 'web', now() - interval '80 days'), \
+             (gen_random_uuid(), $1, 'two_factor_disabled', $1, 'web', now() - interval '31 days')",
+            ana,
+        )
+        .await;
+        let repository = PostgresCleanupRepository::new(pool.clone());
+        let sessions = "SELECT id::text FROM auth.sessions";
+
+        let cutoff = clock::now() - Duration::days(30);
+        repository.delete_sessions(cutoff).await.unwrap();
+        assert!(left(&pool, sessions).await.is_empty());
+        assert_eq!(
+            person_events(&pool, ana).await,
+            ["session_started", "two_factor_disabled"]
+        );
+
+        let cutoff = clock::now() - Duration::days(60);
+        repository.delete_person_events(cutoff).await.unwrap();
+        assert_eq!(person_events(&pool, ana).await, ["two_factor_disabled"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

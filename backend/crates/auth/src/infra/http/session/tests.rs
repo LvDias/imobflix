@@ -14,8 +14,8 @@ use super::*;
 use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{
-    context, insert_member, insert_unverified_user, insert_user, insert_workspace, secrets,
-    showing_the_active_account,
+    context, insert_member, insert_unverified_user, insert_user, insert_workspace, person_events,
+    secrets, showing_the_active_account,
 };
 
 mod active_account;
@@ -139,13 +139,6 @@ async fn database(pool: &PgPool) -> Uuid {
 
 async fn execute(pool: &PgPool, sql: &'static str) {
     sqlx::query(sql).execute(pool).await.unwrap();
-}
-
-async fn audit_payloads(pool: &PgPool) -> Vec<(Uuid, Value)> {
-    sqlx::query_as("SELECT workspace_id, payload FROM kernel.outbox ORDER BY occurred_at, id")
-        .fetch_all(pool)
-        .await
-        .unwrap()
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -526,7 +519,6 @@ async fn nobody_sees_or_ends_the_session_of_another_user_of_the_same_workspace(p
     let mut owner = signed_in(&pool, "ana@example.com").await;
     let mut assistant = signed_in(&pool, "bia@example.com").await;
     let id = assistant.get("/sessions").await.body["data"][0]["id"].clone();
-    let events = audit_payloads(&pool).await.len();
 
     let refused = owner
         .write(
@@ -537,7 +529,7 @@ async fn nobody_sees_or_ends_the_session_of_another_user_of_the_same_workspace(p
         .await;
 
     assert_eq!(refused.status, 404);
-    assert_eq!(audit_payloads(&pool).await.len(), events);
+    assert_eq!(person_events(&pool, bia).await, ["session_started"]);
     let listed = owner.get("/sessions").await.body;
     assert_eq!(listed["meta"]["total"], 1);
     assert_ne!(listed["data"][0]["id"], id);
@@ -587,15 +579,13 @@ async fn the_actor_follows_the_current_membership_on_every_request(pool: PgPool)
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn session_changes_inside_a_workspace_are_audited_without_tokens(pool: PgPool) {
+async fn session_changes_enter_the_record_of_the_person_and_no_account(pool: PgPool) {
     let ana = database(&pool).await;
     signed_in(&pool, "ana@example.com").await;
-    assert!(audit_payloads(&pool).await.is_empty());
     let workspace = insert_workspace(&pool, "52998224725").await;
     insert_member(&pool, workspace, ana, Role::Owner).await;
 
     let mut browser = signed_in(&pool, "ana@example.com").await;
-    let secrets = browser.cookies.clone();
     browser.write("POST", "/sign-out", None).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;
     let mut thief = browser.clone();
@@ -609,40 +599,23 @@ async fn session_changes_inside_a_workspace_are_audited_without_tokens(pool: PgP
     let mut browser = signed_in(&pool, "ana@example.com").await;
     browser.write("DELETE", "/sessions", None).await;
 
-    let events = audit_payloads(&pool).await;
-    let summary: Vec<(&str, &str, &Value)> = events
-        .iter()
-        .map(|(_, event)| {
-            (
-                event["action"].as_str().unwrap(),
-                event["channel"].as_str().unwrap(),
-                &event["changes"],
-            )
-        })
-        .collect();
-    let device = json!({ "device": "Chrome no Windows" });
     assert_eq!(
-        summary,
+        person_events(&pool, ana).await,
         [
-            ("created", "web", &device),
-            ("deleted", "web", &json!({})),
-            ("created", "web", &device),
-            (
-                "deleted",
-                "system",
-                &json!({ "reason": "refresh_token_reused" })
-            ),
-            ("created", "web", &device),
-            ("deleted", "web", &json!({ "scope": "all" })),
+            "session_started",
+            "session_started",
+            "session_ended",
+            "session_started",
+            "session_ended_token_reused",
+            "session_started",
+            "all_sessions_ended",
         ]
     );
-    for (event_workspace, event) in &events {
-        assert_eq!(*event_workspace, workspace);
-        assert_eq!(event["actor_id"], json!(ana));
-        assert_eq!(event["entity"], "session");
-        let text = event.to_string();
-        assert!(secrets.iter().all(|(_, value)| !text.contains(value)));
-    }
+    let published: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

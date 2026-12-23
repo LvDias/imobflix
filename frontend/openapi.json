@@ -13044,6 +13044,68 @@
         }
       }
     },
+    "/api/me/security-events": {
+      "get": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "listSecurityEvents",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What happened to the login of the caller, newest first: only the caller sees it, whatever the active account, and it holds no values. channel is web, or system when nobody asked for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityEventListResponseBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -14230,7 +14292,7 @@
         },
         "responses": {
           "200": {
-            "description": "Plain value, or a signed URL valid for 2 minutes for creci_card; writes an audit record",
+            "description": "Plain value, or a signed URL valid for 2 minutes for creci_card; enters the record of the person",
             "content": {
               "application/json": {
                 "schema": {
@@ -24932,6 +24994,73 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SecondStepDto"
+          }
+        }
+      },
+      "SecurityEventDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "channel",
+          "occurred_at",
+          "is_current_session"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SecurityEventKindDto"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_current_session": {
+            "type": "boolean"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SecurityEventKindDto": {
+        "type": "string",
+        "enum": [
+          "session_started",
+          "session_ended",
+          "all_sessions_ended",
+          "session_ended_token_reused",
+          "password_changed",
+          "password_recovered",
+          "two_factor_enabled",
+          "two_factor_disabled",
+          "recovery_code_used",
+          "email_changed",
+          "phone_changed",
+          "profile_changed",
+          "profile_revealed",
+          "marketing_consent_granted",
+          "marketing_consent_withdrawn"
+        ]
+      },
+      "SecurityEventListResponseBody": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityEventDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
           }
         }
       },

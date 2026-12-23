@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError, outbox};
+use shared_kernel::UseCaseError;
 use sqlx::{Acquire, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_person_event_repository::insert_person_event;
 use crate::application::repositories::traits::{Confirmation, SignUpRepository};
 use crate::enterprise::entities::{
-    MARKETING_CONSENT_VERSION, MarketingConsent, ResendBlock, SignUp, TERMS_VERSION,
+    MARKETING_CONSENT_VERSION, MarketingConsent, PersonEvent, ResendBlock, SignUp, TERMS_VERSION,
     VerificationCode, VerificationCodeData,
 };
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Phone};
@@ -327,7 +328,7 @@ impl SignUpRepository for PostgresSignUpRepository {
         user_id: Uuid,
         granted: bool,
         now: OffsetDateTime,
-        audit: Option<OutboxEvent>,
+        event: &PersonEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let change = if granted {
@@ -350,8 +351,8 @@ impl SignUpRepository for PostgresSignUpRepository {
             .bind(now)
         };
         let changed = change.execute(&mut *tx).await?.rows_affected();
-        if let Some(audit) = audit.filter(|_| changed == 1) {
-            outbox::publish(&mut tx, &audit).await?;
+        if changed == 1 {
+            insert_person_event(&mut tx, event).await?;
         }
         tx.commit().await?;
         Ok(())

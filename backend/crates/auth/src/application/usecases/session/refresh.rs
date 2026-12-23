@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, Channel, UseCaseError, clock};
+use shared_kernel::{UseCaseError, clock};
 
 use crate::application::ports::Secrets;
-use crate::application::repositories::traits::{MembershipRepository, Rotation, SessionRepository};
-use crate::application::session_audit::session_event;
+use crate::application::repositories::traits::{Rotation, SessionRepository};
 use crate::application::session_starter::REFRESH_TOKEN;
-use crate::enterprise::entities::Session;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind, Session};
 
 pub struct RefreshSessionRequest {
     pub refresh_token: String,
@@ -19,19 +18,13 @@ pub struct RefreshSessionResponse {
 
 pub struct RefreshSessionUseCase {
     session_repository: Arc<dyn SessionRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     secrets: Arc<dyn Secrets>,
 }
 
 impl RefreshSessionUseCase {
-    pub fn new(
-        session_repository: Arc<dyn SessionRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
-        secrets: Arc<dyn Secrets>,
-    ) -> Self {
+    pub fn new(session_repository: Arc<dyn SessionRepository>, secrets: Arc<dyn Secrets>) -> Self {
         Self {
             session_repository,
-            membership_repository,
             secrets,
         }
     }
@@ -61,17 +54,14 @@ impl RefreshSessionUseCase {
             }),
             Rotation::Reused(session) => {
                 tracing::warn!(session_id = %session.id(), "replaced refresh token used again, session ended");
-                let event = session_event(
-                    self.membership_repository.as_ref(),
-                    Channel::System,
-                    AuditAction::Deleted,
+                let event = PersonEvent::new(
+                    PersonEventKind::SessionEndedTokenReused,
                     session.user_id(),
-                    session.id(),
-                    AuditChanges::new().value("reason", "refresh_token_reused"),
-                )
-                .await?;
+                    Some(session.id()),
+                    now,
+                );
                 self.session_repository
-                    .end(session.user_id(), session.id(), now, event.as_ref())
+                    .end(session.user_id(), session.id(), now, &event)
                     .await?;
                 Err(UseCaseError::Unauthorized)
             }
@@ -82,40 +72,24 @@ impl RefreshSessionUseCase {
 
 #[cfg(test)]
 mod tests {
+    use shared_kernel::Channel;
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemorySessionRepository,
-    };
-    use crate::enterprise::entities::{Member, MemberData};
-    use crate::enterprise::value_objects::{Device, Role, WorkspaceKind};
-    use crate::test_support::secrets;
+    use crate::application::repositories::fakes::InMemorySessionRepository;
+    use crate::enterprise::value_objects::Device;
+    use crate::test_support::{person_event, secrets};
 
     #[tokio::test]
     async fn rotates_tolerates_a_second_tab_and_ends_the_session_on_reuse() {
         let sessions = Arc::new(InMemorySessionRepository::default());
         let session = Session::new(Uuid::now_v7(), Device::default(), clock::now());
-        let member = Member::new(MemberData {
-            workspace_id: Uuid::now_v7(),
-            workspace_kind: WorkspaceKind::Individual,
-            user_id: session.user_id(),
-            role: Role::Owner,
-            finance_granted: false,
-        })
-        .unwrap();
         let first_hash = secrets().hash(REFRESH_TOKEN, "first");
         sessions
-            .start(&session, &first_hash, "", None)
+            .start(&session, &first_hash, "", &person_event(session.user_id()))
             .await
             .unwrap();
-        let use_case = RefreshSessionUseCase::new(
-            sessions.clone(),
-            Arc::new(InMemoryMembershipRepository {
-                members: vec![member],
-            }),
-            secrets(),
-        );
+        let use_case = RefreshSessionUseCase::new(sessions.clone(), secrets());
         let refresh = async |token: &str| {
             use_case
                 .handle(RefreshSessionRequest {
@@ -127,7 +101,7 @@ mod tests {
         let second = refresh("first").await.unwrap().refresh_token.unwrap();
         assert!(refresh("first").await.unwrap().refresh_token.is_none());
         let third = refresh(&second).await.unwrap().refresh_token.unwrap();
-        assert!(sessions.events().is_empty());
+        assert_eq!(sessions.events().len(), 1);
         sessions.age_replaced_tokens();
 
         for token in ["first", &third, "unknown"] {
@@ -135,6 +109,9 @@ mod tests {
             assert!(matches!(refused.err(), Some(UseCaseError::Unauthorized)));
         }
         assert!(sessions.active().is_empty());
-        assert_eq!(sessions.events().len(), 1);
+        let events = sessions.events();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].kind, PersonEventKind::SessionEndedTokenReused);
+        assert_eq!(events[1].channel, Channel::System);
     }
 }

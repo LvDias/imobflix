@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use shared_kernel::{AuditAction, AuditChanges, Channel, SignedInUser, UseCaseError, clock};
+use shared_kernel::{SignedInUser, UseCaseError, clock};
 
 use crate::application::ports::Secrets;
-use crate::application::repositories::traits::{MembershipRepository, SessionRepository};
-use crate::application::session_audit::session_event;
+use crate::application::repositories::traits::SessionRepository;
 use crate::application::session_starter::REFRESH_TOKEN;
+use crate::enterprise::entities::{PersonEvent, PersonEventKind};
 
 pub struct SignOutRequest {
     pub user: Option<SignedInUser>,
@@ -14,19 +14,13 @@ pub struct SignOutRequest {
 
 pub struct SignOutUseCase {
     session_repository: Arc<dyn SessionRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
     secrets: Arc<dyn Secrets>,
 }
 
 impl SignOutUseCase {
-    pub fn new(
-        session_repository: Arc<dyn SessionRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
-        secrets: Arc<dyn Secrets>,
-    ) -> Self {
+    pub fn new(session_repository: Arc<dyn SessionRepository>, secrets: Arc<dyn Secrets>) -> Self {
         Self {
             session_repository,
-            membership_repository,
             secrets,
         }
     }
@@ -44,17 +38,10 @@ impl SignOutUseCase {
         let Some(user) = user else {
             return Ok(());
         };
-        let event = session_event(
-            self.membership_repository.as_ref(),
-            Channel::Web,
-            AuditAction::Deleted,
-            user.user_id,
-            user.session_id,
-            AuditChanges::new(),
-        )
-        .await?;
+        let now = clock::now();
+        let event = PersonEvent::by(&user, PersonEventKind::SessionEnded, now);
         self.session_repository
-            .end(user.user_id, user.session_id, clock::now(), event.as_ref())
+            .end(user.user_id, user.session_id, now, &event)
             .await?;
         Ok(())
     }
@@ -65,28 +52,23 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::repositories::fakes::{
-        InMemoryMembershipRepository, InMemorySessionRepository,
-    };
+    use crate::application::repositories::fakes::InMemorySessionRepository;
     use crate::enterprise::entities::Session;
     use crate::enterprise::value_objects::Device;
-    use crate::test_support::secrets;
+    use crate::test_support::{person_event, secrets};
 
     #[tokio::test]
     async fn ends_the_session_of_either_token_and_accepts_none() {
         let sessions = Arc::new(InMemorySessionRepository::default());
-        let use_case = SignOutUseCase::new(
-            sessions.clone(),
-            Arc::new(InMemoryMembershipRepository {
-                members: Vec::new(),
-            }),
-            secrets(),
-        );
+        let use_case = SignOutUseCase::new(sessions.clone(), secrets());
         let mut started = Vec::new();
         for token in ["a", "b", "c"] {
             let session = Session::new(Uuid::now_v7(), Device::default(), clock::now());
             let hash = secrets().hash(REFRESH_TOKEN, token);
-            sessions.start(&session, &hash, "", None).await.unwrap();
+            sessions
+                .start(&session, &hash, "", &person_event(session.user_id()))
+                .await
+                .unwrap();
             started.push(session);
         }
         let user = SignedInUser {

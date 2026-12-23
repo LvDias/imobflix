@@ -4,6 +4,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use axum::http::Uri;
 use shared_kernel::S3Config;
+use time::Duration;
 
 use crate::gateways::{Gateways, gateways};
 use crate::storage::StorageConfig;
@@ -71,6 +72,9 @@ impl Config {
                 web_url: web_url.clone(),
                 agency_creation_enabled: agency_creation_enabled(
                     env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
+                )?,
+                person_event_retention: person_event_retention(
+                    &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
             },
             gateways,
@@ -242,6 +246,16 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
+fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
+    if days.is_empty() {
+        return Ok(None);
+    }
+    match days.parse::<u16>() {
+        Ok(days) if days > 0 => Ok(Some(Duration::days(days.into()))),
+        _ => Err("PERSON_EVENT_RETENTION_DAYS must be empty or a number of days above zero".into()),
+    }
+}
+
 fn web_url(value: &str, development: bool) -> Result<String, String> {
     if !is_origin(value, development) {
         return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
@@ -344,6 +358,16 @@ mod tests {
         assert_eq!(custom.unwrap().daily_ceiling_cents, 500);
         for (ceiling, price) in [("20,00", "35"), ("-1", "35"), ("2000", "0"), ("2000", "")] {
             assert!(phone_code_budget(Some(ceiling), Some(price), "", true).is_err());
+        }
+    }
+
+    #[test]
+    fn person_events_are_kept_for_good_unless_a_number_of_days_is_given() {
+        assert_eq!(person_event_retention(""), Ok(None));
+        let half_a_year = person_event_retention("180");
+        assert_eq!(half_a_year, Ok(Some(Duration::days(180))));
+        for invalid in ["0", "-1", "6 months", "180.5"] {
+            assert!(person_event_retention(invalid).is_err(), "{invalid}");
         }
     }
 

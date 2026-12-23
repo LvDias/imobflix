@@ -34,6 +34,7 @@ pub async fn clean_up(context: AuthContext) {
     let cleanup = RunCleanupUseCase {
         cleanup_repository: Arc::new(PostgresCleanupRepository::new(context.pool.clone())),
         storage: context.storage.clone(),
+        person_event_retention: context.config.person_event_retention,
     };
     loop {
         cleanup.handle().await;

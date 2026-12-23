@@ -6,7 +6,6 @@ use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit,
 };
-use aws_lc_rs::hmac;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
@@ -35,6 +34,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod person_record;
 mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -199,6 +199,7 @@ fn auth_context(
             web_url: "http://localhost:3000".into(),
             support_email: None,
             agency_creation_enabled: false,
+            person_event_retention: None,
         },
         email_gateway,
         whatsapp_gateway,
@@ -343,8 +344,9 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 11] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 12] = [
     "/api/health",
+    "/api/me/security-events",
     "/api/sign-",
     "/api/sessions",
     "/api/active-workspace",
@@ -1314,87 +1316,6 @@ async fn a_real_sign_up_opens_a_workspace_with_subscription_and_masked_audit(poo
     assert_eq!(changes["holder_document"], "•••••••••25");
 }
 
-#[sqlx::test(migrations = false)]
-async fn private_profile_values_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let router = router(pool.clone());
-    let session = Person::bia(&pool, "owner").await.sign_in(&router).await;
-    for (method, path, body) in [
-        (
-            "PUT",
-            "/api/profile/identification",
-            json!({ "version": 0, "full_name": "Nome Reservado",
-                    "document": { "type": "cpf", "value": "529.982.247-25" } }),
-        ),
-        (
-            "PUT",
-            "/api/profile/contact",
-            json!({ "version": 0, "zip_code": "74987-654", "street": "Rua Reservada",
-                    "phones": ["62 3211-2233"], "website": "reservado.example.com",
-                    "social_links": [{ "network": "Rede", "address": "@reservada" }] }),
-        ),
-        (
-            "PUT",
-            "/api/profile/presentation",
-            json!({ "version": 0, "experience": "Vivência reservada" }),
-        ),
-        (
-            "PUT",
-            "/api/profile/bank-details",
-            json!({ "version": 0, "bank_name": "Banco Inventado", "bank_branch": "4321",
-                    "bank_account": "98765432-1", "bank_account_type": "savings",
-                    "pix_key": { "type": "email", "value": "pix-reservado@example.com" } }),
-        ),
-        (
-            "POST",
-            "/api/profile/reveals",
-            json!({ "field": "document" }),
-        ),
-        (
-            "POST",
-            "/api/profile/reveals",
-            json!({ "field": "pix_key" }),
-        ),
-    ] {
-        send(&router, method, path, &session, body).await;
-    }
-
-    dispatch_all(&pool).await;
-
-    let records: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM audit.records WHERE entity <> 'session'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(records, 6);
-    let stored: String = sqlx::query_scalar(
-        "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
-         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    for original in [
-        "Nome Reservado",
-        "52998224725",
-        "529.982.247-25",
-        "74987654",
-        "Rua Reservada",
-        "32112233",
-        "reservado.example",
-        "@reservada",
-        "Vivência",
-        "Banco Inventado",
-        "4321",
-        "98765432",
-        "savings",
-        "pix-reservado",
-    ] {
-        assert!(!stored.contains(original), "{original}");
-    }
-    assert_eq!(stored.matches("•••••••••25").count(), 2, "{stored}");
-}
-
 async fn send(
     router: &Router,
     method: &str,
@@ -1422,157 +1343,6 @@ async fn send(
         .join("; ");
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (cookies, serde_json::from_slice(&bytes).unwrap())
-}
-
-#[sqlx::test(migrations = false)]
-async fn changed_contacts_reach_neither_the_outbox_nor_the_audit_records_unmasked(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let ana = Person::ana(&pool).await;
-    let [user_id, workspace_id] = [ana.user_id, ana.workspace_id];
-    let emails = Arc::new(InMemoryEmailGateway::default());
-    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
-    let router = router_with(pool.clone(), emails.clone(), whatsapp.clone());
-    let session = ana.sign_in(&router).await;
-
-    let body = json!({ "email": "nova.ana@example.com", "current_password": PASSWORD });
-    send(&router, "PUT", "/api/contact-changes/email", &session, body).await;
-    let email_code: String = emails.sent()[0]
-        .text
-        .split(|character: char| !character.is_ascii_digit())
-        .find(|digits| digits.len() == 6)
-        .unwrap()
-        .into();
-    let uri = "/api/contact-changes/email/confirm";
-    send(
-        &router,
-        "POST",
-        uri,
-        &session,
-        json!({ "code": email_code }),
-    )
-    .await;
-    let body = json!({ "phone": "62987654321", "current_password": PASSWORD });
-    send(&router, "PUT", "/api/contact-changes/phone", &session, body).await;
-    let phone_code = whatsapp.sent()[0].1.clone();
-    let uri = "/api/contact-changes/phone/confirm";
-    send(
-        &router,
-        "POST",
-        uri,
-        &session,
-        json!({ "code": phone_code }),
-    )
-    .await;
-
-    dispatch_all(&pool).await;
-
-    let audited: Vec<Value> = sqlx::query_scalar(
-        "SELECT changes FROM audit.records WHERE entity = 'user' AND action = 'updated' \
-         AND entity_id = $1 AND actor_id = $1 AND workspace_id = $2 ORDER BY occurred_at",
-    )
-    .bind(user_id)
-    .bind(workspace_id)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(audited.len(), 2);
-    assert!(audited[0]["email"].is_string() && audited[1]["phone"].is_string());
-    let stored: String = sqlx::query_scalar(
-        "SELECT (SELECT string_agg((payload->'changes')::text, ' ') FROM kernel.outbox) \
-         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    for original in [
-        "ana@",
-        "nova.ana",
-        "example",
-        "62900000001",
-        "987654321",
-        PASSWORD,
-        &email_code,
-        &phone_code,
-    ] {
-        assert!(!stored.contains(original), "{original}");
-    }
-}
-
-fn totp(secret: &str) -> String {
-    let mut bits = 0_u64;
-    let mut key = Vec::new();
-    for (index, character) in secret.bytes().enumerate() {
-        let digit = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-            .iter()
-            .position(|candidate| *candidate == character)
-            .unwrap();
-        bits = bits << 5 | digit as u64;
-        if index % 8 == 7 {
-            key.extend_from_slice(&bits.to_be_bytes()[3..]);
-            bits = 0;
-        }
-    }
-    let step = clock::now().unix_timestamp() / 30;
-    let key = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, &key);
-    let tag = hmac::sign(&key, &step.to_be_bytes());
-    let offset = usize::from(tag.as_ref()[19] & 0x0f);
-    let number = u32::from_be_bytes(tag.as_ref()[offset..offset + 4].try_into().unwrap());
-    format!("{:06}", (number & 0x7fff_ffff) % 1_000_000)
-}
-
-#[sqlx::test(migrations = false)]
-async fn two_factor_secrets_reach_neither_the_outbox_nor_the_audit_records(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let ana = Person::ana(&pool).await;
-    let [user_id, workspace_id] = [ana.user_id, ana.workspace_id];
-    let router = router(pool.clone());
-    let session = ana.sign_in(&router).await;
-    let body = json!({ "current_password": PASSWORD });
-    let (_, setup) = send(&router, "POST", "/api/two-factor", &session, body).await;
-    let secret = setup["data"]["secret"].as_str().unwrap();
-    let app_code = totp(secret);
-    let body = json!({ "code": app_code });
-    let (_, confirmed) = send(&router, "POST", "/api/two-factor/confirm", &session, body).await;
-    let codes: Vec<String> =
-        serde_json::from_value(confirmed["data"]["recovery_codes"].clone()).unwrap();
-    let pending = ana.sign_in(&router).await;
-    let body = json!({ "code": codes[0] });
-    send(&router, "POST", "/api/sign-in/second-step", &pending, body).await;
-    let body = json!({ "current_password": PASSWORD, "code": codes[1] });
-    send(&router, "POST", "/api/two-factor/disable", &session, body).await;
-
-    dispatch_all(&pool).await;
-
-    let audited: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT action, changes FROM audit.records \
-         WHERE entity = 'two_factor' AND workspace_id = $1 AND actor_id = $2 ORDER BY occurred_at",
-    )
-    .bind(workspace_id)
-    .bind(user_id)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        audited,
-        [
-            ("created".to_string(), json!({})),
-            ("updated".to_string(), json!({ "recovery_code": "used" })),
-            ("deleted".to_string(), json!({})),
-        ]
-    );
-    let stored: String = sqlx::query_scalar(
-        "SELECT (SELECT string_agg(payload::text, ' ') FROM kernel.outbox) \
-         || (SELECT string_agg(changes::text, ' ') FROM audit.records)",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let stored = stored.to_lowercase();
-    for original in codes.iter().map(String::as_str).chain([secret, PASSWORD]) {
-        assert!(!stored.contains(&original.to_lowercase()));
-        assert!(!stored.contains(&original.replace('-', "").to_lowercase()));
-    }
-    assert!(!stored.contains(PASSWORD_HASH));
 }
 
 async fn app_role_pool(pool: &PgPool) -> PgPool {
@@ -1630,6 +1400,9 @@ async fn the_app_role_signs_in_and_delivers_the_audit(pool: PgPool) {
     let ana = Person::ana(&pool).await;
     let router = router(app.clone());
     let session = ana.sign_in(&router).await;
+    let invitation = json!({ "email": "nova@example.com", "role": "broker" });
+    let (status, _) = call(&router, &session, "POST", "/api/invitations", invitation).await;
+    assert_eq!(status, 201);
 
     let delivered = dispatcher::dispatch_once(&app, &dispatcher::Consumers::new(&app)).await;
 

@@ -40,6 +40,23 @@ The table "What changes in approved criteria" of the spec has the others, which 
 
 **Agencies stay off** (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. This is an exception to "Legal confirmations do not block the deploy" (2026-12-22): the code can be deployed, turned off.
 
+## 2026-12-23 — Record of the person (T3.1)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The entries already in the audit stay visible to the owner and admins,** neither copied nor erased. From this version on, the events of the person stay only with them, and the screen says so.
+- **The marketing consent enters the record too.** Its proof stays where it was, in `auth.users`.
+
+**For whoever writes the legal texts; the answer is a condition of the deploy of T4, not of T3.1:**
+
+- **For how long the record is kept.** The period is a setting, `PERSON_EVENT_RETENTION_DAYS`, empty for now: nothing is erased. [confirmar]
+- **Whether the record is enough without the IP address,** which is not stored now. An IP not stored cannot be recovered later. [confirmar]
+
+Taken by the developer of the task; all reversible.
+
+- **The record holds no values and no names of fields:** "Perfil alterado", not which part of it. The audit used to keep the names and masked values.
+- **Turning off the two-step verification through support** (`docs/ops/two-factor-reset.md`) writes in the record of the person, not in the audit.
+
 ## 2026-12-23 — Phase 3, commissions screen (3W9)
 
 All reversible. frontend-dev.

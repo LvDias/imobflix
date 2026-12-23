@@ -20,9 +20,7 @@ use crate::application::usecases::password::send_recovery_link::{
     SendRecoveryLinkRequest, SendRecoveryLinkUseCase,
 };
 use crate::context::AuthContext;
-use crate::infra::database::{
-    PostgresMembershipRepository, PostgresPasswordRepository, PostgresUserRepository,
-};
+use crate::infra::database::{PostgresPasswordRepository, PostgresUserRepository};
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::finish_even_if_disconnected;
 
@@ -43,12 +41,10 @@ struct PasswordState {
 
 pub fn router(context: &AuthContext) -> Router {
     let users = Arc::new(PostgresUserRepository::new(context.pool.clone()));
-    let memberships = Arc::new(PostgresMembershipRepository::new(context.pool.clone()));
     let passwords = Arc::new(PostgresPasswordRepository::new(context.pool.clone()));
     let state = PasswordState {
         change: Arc::new(ChangePasswordUseCase {
             user_repository: users.clone(),
-            membership_repository: memberships.clone(),
             password_repository: passwords.clone(),
             password_hasher: context.password_hasher.clone(),
             current_password: context.current_password_check(),
@@ -67,7 +63,6 @@ pub fn router(context: &AuthContext) -> Router {
         }),
         reset: Arc::new(ResetPasswordUseCase {
             user_repository: users,
-            membership_repository: memberships,
             password_repository: passwords,
             password_hasher: context.password_hasher.clone(),
             secrets: context.secrets.clone(),

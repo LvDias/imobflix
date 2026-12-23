@@ -61,6 +61,7 @@ mod tests {
     };
     use crate::enterprise::entities::{ActiveAccount, MemberData, Session};
     use crate::enterprise::value_objects::{Device, Role, WorkspaceKind};
+    use crate::test_support::person_event;
 
     #[tokio::test]
     async fn only_an_account_of_the_person_becomes_active_and_only_in_that_session() {
@@ -80,7 +81,10 @@ mod tests {
         let mut users = Vec::new();
         for token in ["phone", "laptop"] {
             let session = Session::new(ana, Device::default(), clock::now());
-            sessions.start(&session, token, "", None).await.unwrap();
+            sessions
+                .start(&session, token, "", &person_event(session.user_id()))
+                .await
+                .unwrap();
             users.push(SignedInUser {
                 user_id: ana,
                 session_id: session.id(),

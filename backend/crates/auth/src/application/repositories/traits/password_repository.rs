@@ -1,14 +1,14 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Notice, PasswordRecovery};
+use crate::enterprise::entities::{Notice, PasswordRecovery, PersonEvent};
 
 pub struct NewPassword<'a> {
     pub user_id: Uuid,
     pub password_hash: &'a str,
-    pub event: Option<&'a OutboxEvent>,
+    pub event: &'a PersonEvent,
     pub notice: &'a Notice,
     pub now: OffsetDateTime,
 }

@@ -1,9 +1,9 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Notice, RecoveryCode, SecondFactor, TwoFactor};
+use crate::enterprise::entities::{Notice, PersonEvent, RecoveryCode, SecondFactor, TwoFactor};
 
 #[async_trait]
 pub trait TwoFactorRepository: Send + Sync {
@@ -21,7 +21,7 @@ pub trait TwoFactorRepository: Send + Sync {
         used_step: i64,
         recovery_codes: &[RecoveryCode],
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError>;
 
@@ -30,7 +30,7 @@ pub trait TwoFactorRepository: Send + Sync {
         id: Uuid,
         factor: SecondFactor,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError>;
 
     async fn disable(
@@ -38,7 +38,7 @@ pub trait TwoFactorRepository: Send + Sync {
         id: Uuid,
         factor: SecondFactor,
         now: OffsetDateTime,
-        event: Option<&OutboxEvent>,
+        event: &PersonEvent,
         notice: &Notice,
     ) -> Result<bool, UseCaseError>;
 }
