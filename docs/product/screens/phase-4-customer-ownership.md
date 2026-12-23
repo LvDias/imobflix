@@ -21,7 +21,7 @@ Buttons a person cannot use are not rendered. The way in through a deal (`access
 
 **Vocabulary.** "Quem trouxe" for the origin, never "dono" or "origem" (that is already the lead source). "Responsável" for the person in charge. "Da imobiliária" for a customer of the agency.
 
-**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar de novo". An id that is not in the loaded list: "Pessoa que saiu da conta".
+**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar de novo", once per page, with the focus going to the title of the section; the lines say "Não carregado". An id that is not in the loaded list: "Pessoa que saiu da conta".
 
 ## 1. Record: who brought, person in charge
 
@@ -76,7 +76,7 @@ For who brought the customer, one `Alert` (`role="note"`, `History` icon) per it
 | `marital_status` | Sobre a pessoa | "o estado civil" |
 | `profession` | Sobre a pessoa | "a profissão" |
 
-- Text: "Outra pessoa alterou {dado} em 20/12/2026. Você pode voltar ao valor que tinha preenchido até 19/01/2027." The second date is the change plus 30 days, in `America/Sao_Paulo`.
+- Text: "Outra pessoa alterou {dado} em 20/12/2026. Até 19/01/2027, você pode voltar ao valor que tinha preenchido." The second date is the change plus 30 days, in `America/Sao_Paulo`.
 - Button "Voltar ao meu valor" (`outline`), accessible name "Voltar ao meu valor: {dado}".
 - `document` and `rg` need `customer:document`. Without it, the notice is not rendered.
 - Several in the same section: one `Alert`, a `<ul>` with text and button per item.

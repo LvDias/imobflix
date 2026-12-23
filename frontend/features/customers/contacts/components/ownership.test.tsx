@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { PrivacyActions } from "@/features/customers/privacy/components/privacy-actions";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
@@ -70,14 +71,18 @@ beforeEach(() => {
   );
 });
 
-it("adds nothing to the record of an individual account", async () => {
+it("adds nothing to the record of an individual account, not even a request", async () => {
   contact = bia;
+  const members = vi.fn();
+  server.use(http.get("*/api/members", () => void members()));
   openRecord(manager, "individual");
   await section("Contato");
   expect(screen.queryByRole("region", { name: "Atendimento" })).not.toBeInTheDocument();
   expect(screen.queryByRole("option", { name: "Atendimento" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Cadastro repetido" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Voltar ao meu valor/ })).not.toBeInTheDocument();
+  expect(await screen.findByText("Nenhuma próxima ação.")).toBeInTheDocument();
+  expect(members).not.toHaveBeenCalled();
 });
 
 describe("person in charge", () => {
@@ -166,13 +171,45 @@ describe("person in charge", () => {
     await waitFor(() => expect(sent).toEqual([{ version: 9, assignee_id: "davi" }]));
   });
 
+  it("does not close a sheet opened while the repeated customer was being read", async () => {
+    server.use(http.put("*/api/contacts/:id/assignee", () => refuse(409, "Já atende outro.", null, "refused")));
+    openRecord();
+    const first = await openSheet();
+    await userEvent.click(first.getByRole("radio", { name: "Davi Teste" }));
+    await userEvent.click(first.getByRole("button", { name: "Salvar" }));
+    const { held, release } = heldRequest();
+    let answered = false;
+    server.use(
+      http.get("*/api/contacts/:id", async () => {
+        await held;
+        answered = true;
+        return HttpResponse.json({ data: contact });
+      }),
+    );
+    const button = await first.findByRole("button", { name: "Ver cadastro repetido" });
+    await userEvent.click(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(first.getByRole("button", { name: "Cancelar" }));
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const second = await openSheet();
+    await userEvent.click(second.getByRole("radio", { name: "Eva Teste" }));
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(second.getByRole("radio", { name: "Eva Teste" })).toBeChecked();
+  });
+
   it("offers to try again when the names fail", async () => {
+    contact = { ...contact, origin: { ...agency, repeated: [{ id: "outro", name: "Beatriz Inventada", owner_id: "davi" }] } };
     server.use(http.get("*/api/members", () => refuse(500), { once: true }));
     openRecord();
     const attendance = within(await section("Atendimento"));
     expect(await attendance.findByText("Não foi possível carregar os nomes.")).toBeInTheDocument();
+    expect(screen.getAllByText("Não foi possível carregar os nomes.")).toHaveLength(1);
     await userEvent.click(attendance.getByRole("button", { name: "Tentar de novo" }));
     expect(await attendance.findByText("Caio Teste")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Atendimento" })).toHaveFocus();
   });
 });
 
@@ -193,7 +230,7 @@ describe("a value that someone else changed", () => {
     openRecord(broker);
     const about = await section("Sobre a pessoa");
     expect(about).toHaveTextContent(
-      "Outra pessoa alterou a profissão em 20/12/2026. Você pode voltar ao valor que tinha preenchido até 19/01/2027.",
+      "Outra pessoa alterou a profissão em 20/12/2026. Até 19/01/2027, você pode voltar ao valor que tinha preenchido.",
     );
     expect(await section("Documentos pessoais")).toHaveTextContent("Outra pessoa alterou o CPF");
     await restore();
@@ -201,6 +238,18 @@ describe("a value that someone else changed", () => {
     expect(sent).toEqual([{ version: 3, block: "profession" }]);
     expect(within(about).getByText("Engenheira")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sobre a pessoa" })).toHaveFocus());
+  });
+
+  it("hides again a CPF that was open", async () => {
+    server.use(http.post("*/api/contacts/:id/reveals", () => HttpResponse.json({ data: { value: "52998224725" } })));
+    openRecord(broker);
+    const documents = within(await section("Documentos pessoais"));
+    await press("Mostrar CPF");
+    expect(await documents.findByText("529.982.247-25")).toBeInTheDocument();
+    await press("Voltar ao meu valor: o CPF");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Voltar ao meu valor" }));
+    expect(await screen.findByText("Seu valor voltou.")).toBeInTheDocument();
+    await waitFor(() => expect(documents.queryByText("529.982.247-25")).not.toBeInTheDocument());
   });
 
   it("says nothing about a document to who cannot see documents", async () => {
@@ -217,7 +266,7 @@ describe("a value that someone else changed", () => {
       http.post("*/api/contacts/:id/restore-data", () => {
         const kept = code === "conflict" ? [changed("profession")] : [];
         contact = { ...contact, version: 5, origin: { ...agency, owner_id: "ana", changed_by_others: kept } };
-        return refuse(409, text, null, code);
+        return refuse(409, "Não há um valor seu para voltar neste dado.", null, code);
       }),
     );
     openRecord(broker);
@@ -268,6 +317,7 @@ describe("a broker who brought the customer", () => {
 
   it.each([
     ["only attends", { ...agency, assignee_id: "ana" }, broker],
+    ["attends who another broker brought", { ...agency, ownership: "broker" as const, owner_id: "davi", assignee_id: "ana" }, broker],
     ["cannot see documents", { ...agency, owner_id: "ana" }, ["customer:read", "customer:write"]],
   ])("has no merge when the reader %s", async (_, origin, permissions) => {
     contact = { ...contact, origin };

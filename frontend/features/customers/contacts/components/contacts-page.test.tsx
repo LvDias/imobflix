@@ -230,6 +230,11 @@ describe("new customer", () => {
     open("?novo=1");
     await sheet();
     expect(screen.queryByRole("radiogroup", { name: "Quem trouxe este cliente?" })).not.toBeInTheDocument();
+    const message = "Esta conta não separa quem trouxe o cliente.";
+    server.use(http.post("*/api/contacts", () => refuse(422, message, "ownership")));
+    await fill();
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("opens the closed fields when the problem is in one of them", async () => {

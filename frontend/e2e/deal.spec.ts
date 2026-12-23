@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, owner, test } from "./test";
+import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -272,3 +272,20 @@ test("without the permissions there is no fee and no file", async ({ page }) => 
   await expect(region(page, "Arquivos")).toHaveCount(0);
   expect(asked.filter((url) => url.includes("contact-documents"))).toEqual([]);
 });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {
+      await serve(page, { assignees: [] });
+      await asAgency(page);
+      const caio = { id: "caio", name: "Caio Teste de Sobrenome Bastante Comprido", email: null, role: "broker", finance_granted: false, is_current_user: false };
+      await page.route("**/api/members?*", (route) => route.fulfill({ json: { data: [caio], meta: { page: 1, per_page: 100, total: 1 } } }));
+      await open(page, width, colorScheme);
+      await page.getByRole("button", { name: "Editar Responsáveis e data" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("checkbox", { name: caio.name }).click();
+      await expect(sheet.getByText(/O cadastro completo não vai junto/)).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}

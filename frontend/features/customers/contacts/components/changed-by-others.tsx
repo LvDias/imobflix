@@ -18,6 +18,8 @@ import { taxDocumentType } from "./data-forms";
 
 type Change = Origin["changed_by_others"][number];
 
+const notKept = "Não há mais um valor seu guardado para este dado. Ele fica disponível por 30 dias.";
+
 function dataName(block: DataBlock, contact: Contact) {
   if (block === "document") return `o ${documentLabels[taxDocumentType(contact)]}`;
   return {
@@ -106,9 +108,9 @@ function ChangedItem({
       onRestored?.();
       toast.success("Seu valor voltou.");
     } catch (error) {
-      const conflict = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
-      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) await readAgain(contact.id);
-      if (conflict) onFailure({ text: "O cadastro mudou. Confira e tente de novo." });
+      const conflict = error instanceof ApiError && error.status === 409;
+      if (conflict || (error instanceof ApiError && error.status === 404)) await readAgain(contact.id);
+      if (conflict) onFailure({ text: error.detail?.code === "refused" ? notKept : "O cadastro mudou. Confira e tente de novo." });
       else if (error instanceof Error) onFailure({ text: failureText(error) });
     }
     setPending(false);
@@ -117,8 +119,8 @@ function ChangedItem({
   return (
     <li className="space-y-2">
       <p>
-        Outra pessoa alterou {data} em {formatDay(localDateTime(changed_at).date)}. Você pode voltar ao valor que tinha
-        preenchido até {keptUntil(changed_at)}.
+        Outra pessoa alterou {data} em {formatDay(localDateTime(changed_at).date)}. Até {keptUntil(changed_at)}, você pode voltar
+        ao valor que tinha preenchido.
       </p>
       <ConfirmDialog
         trigger={

@@ -15,13 +15,14 @@ async function readPage(page: number, signal: AbortSignal) {
   return data;
 }
 
-export function useCurrentMember() {
-  const { data, isPending } = useAllMembers();
+export function useCurrentMember(enabled = true) {
+  const { data, isPending } = useAllMembers(enabled);
   return { id: data?.find(({ is_current_user }) => is_current_user)?.id, isPending };
 }
 
-export function useAllMembers() {
+export function useAllMembers(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["customers", "members"],
     queryFn: async ({ signal }) => {
       const members: Member[] = [];

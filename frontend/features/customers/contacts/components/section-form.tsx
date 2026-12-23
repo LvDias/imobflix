@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
@@ -92,11 +92,21 @@ function Snapshot({
 }) {
   const { reload } = useContactWrites();
   const [start, setStart] = useState({ contact, reloads: 0 });
+  const id = useId();
 
   async function onReload() {
     const current = await reload(contact.id);
     if (current) setStart(({ reloads }) => ({ contact: current, reloads: reloads + 1 }));
   }
 
-  return <div key={start.reloads}>{children({ contact: start.contact, onSaved, onReload })}</div>;
+  // A save that ends after the sheet was discarded and opened again must not close the new one.
+  function closeOwn() {
+    if (document.getElementById(id)) onSaved();
+  }
+
+  return (
+    <div key={start.reloads} id={id}>
+      {children({ contact: start.contact, onSaved: closeOwn, onReload })}
+    </div>
+  );
 }
