@@ -1,0 +1,328 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Contact = components["schemas"]["ContactDto"];
+
+const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
+const cpf = "529.982.247-25";
+const bia: Contact = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  version: 3,
+  contact_type: "person",
+  name: longName,
+  whatsapp: "+5562999990000",
+  email: "bia.inventada.com.endereco.comprido@exemplo.com",
+  document: { type: "cpf", ending: "25" },
+  rg: { ending: "67" },
+  rg_issuer: "SSP-GO",
+  street: "Rua Exemplo",
+  number: "10",
+  city: "Goiânia",
+  state: "GO",
+  profiles: ["buyer", "investor"],
+  labels: [],
+  source: "agency_list",
+  first_contact_on: "2026-12-01",
+  legal_basis: "pre_contract",
+  notes: "Gosta de varanda.",
+};
+const other: Contact = {
+  ...bia,
+  id: "0193e0a0-0000-7000-8000-0000000000b2",
+  version: 7,
+  name: "Beatriz Inventada",
+  whatsapp: "+5562988880000",
+  email: "beatriz.outra.com.endereco.comprido@exemplo.com",
+  document: null,
+  street: "Avenida Inventada de Nome Comprido",
+  profession: "Arquiteta",
+  notes: "Prefere casa perto da escola, com quintal.",
+};
+const deal = {
+  id: "0193e0a0-0000-7000-8000-0000000000d1",
+  version: 1,
+  property_title: "Apartamento Exemplo no Residencial Inventado",
+  stage_id: "visita",
+  value_cents: 35_000_000,
+  updated_at: "2026-12-01T15:00:00Z",
+  created_at: "2026-12-01T15:00:00Z",
+  assignees: [],
+  labels: [],
+  leads: [],
+  is_late: false,
+  possible_duplicate: true,
+  parties: [{ contact_id: bia.id, role: "buyer", name: longName, whatsapp: bia.whatsapp, is_main: true }],
+};
+const file = {
+  id: "arquivo",
+  kind: "contract",
+  file_name: "contrato-de-compra-e-venda-assinado-por-todos.pdf",
+  content_type: "application/pdf",
+  size_bytes: 1_572_864,
+  created_at: "2026-12-01T15:00:00Z",
+  contact_id: bia.id,
+  deal_id: null,
+};
+
+async function serve(context: BrowserContext, { retained = false, limited = false } = {}) {
+  const people = new Map([bia, other].map((contact) => [contact.id, contact]));
+  const merges: unknown[] = [];
+  await context.route("**/api/**", async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const path = pathname.replace("/api/", "");
+    const method = request.method();
+    const list = (data: unknown[]) =>
+      route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+    const refuse = (status: number, error: object, headers = {}) =>
+      route.fulfill({ status, headers, json: { error: { code: "error", field: null, message: "Erro", ...error } } });
+    if (path === "me" || path.startsWith("finance")) return route.fallback();
+    if (path === "contacts") return list([...people.values()].filter(({ anonymized_on }) => !anonymized_on));
+    if (path === "contacts/matches") {
+      return route.fulfill({
+        json: { data: [{ id: other.id, name: other.name, whatsapp: bia.whatsapp, reasons: ["whatsapp"] }] },
+      });
+    }
+    if (path === "deals") return list([deal]);
+    if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
+    if (path.endsWith("/checklist") || path === "labels") return route.fulfill({ json: { data: [] } });
+    if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
+    if (path === "contact-documents") return route.fulfill({ json: { data: [file] } });
+    if (path === "follow-ups" || path === "members" || path.endsWith("/timeline")) return list([]);
+    const [, id = "", action] = path.split("/");
+    const contact = people.get(id);
+    if (!contact) return refuse(404, { code: "not_found" });
+    if (!action) return route.fulfill({ json: { data: contact } });
+    if (action === "merge") {
+      const body = request.postDataJSON();
+      merges.push([id, body]);
+      people.delete(body.other_id);
+      return route.fulfill({ json: { data: { id, version: 9 } } });
+    }
+    if (action === "exports") {
+      if (limited) return refuse(429, { code: "rate_limited" }, { "Retry-After": "600" });
+      return route.fulfill({ json: { data: { contact: { name: longName, document: { number: cpf } } } } });
+    }
+    if (action === "anonymize" && method === "GET") {
+      const deals_with_other_people = [
+        { id: deal.id, property_title: deal.property_title, is_removed: false },
+        { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
+      ];
+      return route.fulfill({ json: { data: { deals_with_other_people } } });
+    }
+    if (action === "anonymize") {
+      if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });
+      people.set(id, {
+        id,
+        version: 4,
+        contact_type: "person",
+        name: "Pessoa removida",
+        whatsapp: "",
+        profiles: [],
+        labels: [],
+        first_contact_on: bia.first_contact_on,
+        legal_basis: bia.legal_basis,
+        anonymized_on: "2026-12-23",
+      });
+      return route.fulfill({ status: 204 });
+    }
+    return refuse(404, { code: "not_found" });
+  });
+  return { merges };
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+const record = `/clientes/${bia.id}`;
+const privacy = (page: Page) => page.getByRole("region", { name: "Dados e privacidade" });
+const start = (page: Page, name: string) => privacy(page).getByRole("button", { name, exact: true }).press("Enter");
+
+async function toResult(page: Page) {
+  await start(page, "Unir com outro cadastro");
+  const dialog = page.getByRole("dialog", { name: "Unir cadastros" });
+  await dialog.getByRole("searchbox").fill("inventada");
+  await dialog.getByRole("button", { name: /^Beatriz/ }).press("Enter");
+  await expect(dialog.getByText("Vem do outro cadastro")).toBeVisible();
+  return dialog;
+}
+
+async function expectNothingCut(page: Page) {
+  const cut = await page.getByRole("dialog").evaluate((dialog) => {
+    const { left, right } = dialog.getBoundingClientRect();
+    return [...dialog.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => !element.closest(".sr-only, input[type=radio]"))
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.right > right + 1 || box.left < left - 1;
+      })
+      .map(({ tagName, className, textContent }) => `${tagName} ${className} ${textContent}`);
+  });
+  expect(cut).toEqual([]);
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`merging has no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await serve(context);
+      await open(page, record, width, colorScheme);
+      await expect(privacy(page).getByRole("button", { name: "Unir com outro cadastro" })).toBeVisible();
+      await expectAccessible(page, width);
+      const dialog = await toResult(page);
+      await expect(dialog.getByRole("heading", { name: "Qual cadastro fica?" })).toBeFocused();
+      await expect(dialog.getByRole("table")).toHaveCount(width < 768 ? 0 : 1);
+      await expectNothingCut(page);
+      await expectAccessible(page, width);
+      await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`exporting and anonymizing have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await serve(context, { retained: true, limited: true });
+      await open(page, record, width, colorScheme);
+      await start(page, "Exportar dados");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("button", { name: /^Abrir/ })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: /^Remover/ })).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
+      await expect(dialog.getByText(/limite de 10 exportações por hora. Tente de novo em 10 minutos/)).toBeVisible();
+      await expectNothingCut(page);
+      await expectAccessible(page, width);
+      await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
+      await expect(dialog).toBeHidden();
+      await start(page, "Anonimizar");
+      await expect(dialog.getByText("Casa Exemplo Removida")).toBeVisible();
+      await dialog.getByRole("button", { name: "Anonimizar" }).press("Enter");
+      await expect(dialog.getByText("O nome não confere.")).toBeVisible();
+      await expectNothingCut(page);
+      await expectAccessible(page, width);
+      await dialog.getByRole("textbox").fill(longName);
+      await dialog.getByRole("textbox").press("Enter");
+      await expect(dialog.getByRole("heading", { name: "Ainda não é possível anonimizar" })).toBeFocused();
+      await expect(dialog.getByText(/até 22\/12\/2031/)).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the notice of a duplicate has no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await serve(context);
+      await open(page, `/negocios/${deal.id}`, width, colorScheme);
+      const merge = page.getByRole("button", { name: `Unir cadastros com ${other.name}` });
+      await expect(merge).toBeVisible();
+      await expectAccessible(page, width);
+      await merge.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Unir cadastros" });
+      await expect(dialog.getByRole("heading", { name: "Qual cadastro fica?" })).toBeFocused();
+      await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
+      await expect(merge).toBeFocused();
+    });
+  }
+}
+
+for (const width of [768, 1024]) {
+  test(`everything fits at ${width}px`, async ({ page, context }) => {
+    await serve(context);
+    await open(page, record, width);
+    const dialog = await toResult(page);
+    await expect(dialog.getByRole("table")).toBeVisible();
+    await expectNothingCut(page);
+    await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
+    await start(page, "Anonimizar");
+    await expect(page.getByText("Casa Exemplo Removida")).toBeVisible();
+    await expectNothingCut(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("a merge goes to the record that stayed, and the other tab lets go of the old one", async ({ page, context }) => {
+  const { merges } = await serve(context);
+  const tab = await context.newPage();
+  await open(tab, `/clientes/${other.id}`, 1280);
+  await expect(tab.getByRole("heading", { level: 1, name: other.name })).toBeVisible();
+  await open(page, record, 360);
+  const dialog = await toResult(page);
+  await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  await expect(page.getByText("Cadastros unidos.")).toBeVisible();
+  await expect(page).toHaveURL(record);
+  expect(merges).toEqual([[bia.id, { version: 3, other_id: other.id, other_version: 7 }]]);
+  await expect(tab.getByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeVisible();
+  await expect(tab.locator("html")).not.toContainText(other.name);
+});
+
+test("nothing of an anonymized person is left in this tab, in another or behind Back", async ({ page, context }) => {
+  await serve(context);
+  const tab = await context.newPage();
+  await open(tab, `${record}#documentos`, 1280);
+  await expect(tab.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+  await open(page, "/clientes", 1280);
+  await page.getByRole("link", { name: longName }).click();
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName.toLowerCase());
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+  await expect(page).toHaveURL("/clientes");
+  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  expect(await page.content()).not.toContain(longName);
+  await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible();
+  await expect(tab.getByText("Os dados foram apagados a pedido, em 23/12/2026.")).toBeVisible();
+  expect(await tab.content()).not.toContain(bia.email);
+  await expectAccessible(tab, 1280);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  expect(await page.content()).not.toContain(longName);
+  const stored = await page.evaluate(() =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]),
+  );
+  expect(stored).not.toContain("Bia");
+});
+
+test("the export is a file with no name in it, and nothing stays in the browser", async ({ page, context }) => {
+  await serve(context);
+  await page.addInitScript(() => {
+    const revoke = URL.revokeObjectURL.bind(URL);
+    const later = window.setTimeout.bind(window);
+    Object.assign(window, { revoked: 0 });
+    URL.revokeObjectURL = (url) => {
+      Object.assign(window, { revoked: 1 });
+      revoke(url);
+    };
+    window.setTimeout = ((run: () => void, delay?: number) =>
+      later(run, delay === 40_000 ? 500 : delay)) as typeof window.setTimeout;
+  });
+  await open(page, record, 360);
+  await start(page, "Exportar dados");
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe("dados-do-cliente.json");
+  expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({
+    contact: { name: longName, document: { number: cpf } },
+  });
+  await expect(page.getByText("Arquivo baixado.")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { revoked: number }).revoked)).toBe(1);
+  const stored = await page.evaluate(async () =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, await caches.keys()]),
+  );
+  expect(stored).not.toContain("529");
+  expect(await page.content()).not.toContain(cpf);
+});
+
+test("without the permission there is no way to these actions", async ({ page, context }) => {
+  await serve(context);
+  const permissions = ["customer:read", "customer:write", "customer:document"];
+  await context.route("**/api/me", (route) =>
+    route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions } } } }),
+  );
+  await open(page, record, 1280);
+  await expect(privacy(page).getByRole("button")).toHaveText(["Remover cliente"]);
+  await page.goto(`/negocios/${deal.id}`);
+  await expect(page.getByText(/peça ao titular da conta para unir/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Unir cadastros/ })).toHaveCount(0);
+});

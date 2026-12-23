@@ -1,0 +1,454 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { useState } from "react";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import type { Person } from "@/features/customers/shared/components/privacy-slots";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import type { Contact } from "../api/use-privacy";
+import { ErasureWatch } from "./erasure-watch";
+import { mergeRows } from "./merge-rows";
+import { PrivacyActions } from "./privacy-actions";
+
+const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
+
+const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
+const bia: Contact = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  version: 3,
+  contact_type: "person",
+  name: "Bia Inventada",
+  whatsapp: "+5562999990000",
+  email: "bia@exemplo.com",
+  document: { type: "cpf", ending: "25" },
+  profiles: ["buyer"],
+  labels: [],
+  source: "ad",
+  first_contact_on: "2026-12-01",
+  legal_basis: "pre_contract",
+  notes: "Gosta de varanda.",
+};
+const beatriz: Contact = {
+  ...bia,
+  id: "0193e0a0-0000-7000-8000-0000000000b2",
+  version: 7,
+  name: "Beatriz Inventada",
+  whatsapp: "+5562988880000",
+  email: null,
+  document: null,
+  profession: "Arquiteta",
+  notes: "Prefere casa.",
+};
+const deal = { id: "0193e0a0-0000-7000-8000-0000000000d1", property_title: "Apartamento Exemplo" };
+const refuse = (status: number, error: object = {}, headers = {}) =>
+  HttpResponse.json({ error: { code: "error", field: null, message: "Erro", ...error } }, { status, headers });
+const page = (data: unknown[], total = data.length) =>
+  HttpResponse.json({ data, meta: { page: 1, per_page: 20, total } });
+
+let people: Record<string, Contact>;
+let sent: unknown[];
+let preview: components["schemas"]["SharedDealDto"][];
+
+function Actions({ start }: { start?: Person }) {
+  const [mergeWith, setMergeWith] = useState(start);
+  return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
+}
+
+const open = (start?: Person) =>
+  renderSignedIn(
+    <>
+      <ErasureWatch />
+      <Actions start={start} />
+      <Toaster />
+    </>,
+    owner,
+  );
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+
+function hold() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  return { held, release: () => release() };
+}
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  replaceDocument.mockReset();
+  people = { [bia.id]: bia, [beatriz.id]: beatriz };
+  sent = [];
+  preview = [];
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
+    http.get("*/api/contacts", () => page([bia, beatriz])),
+    http.get("*/api/contacts/:id", ({ params }) => {
+      const contact = people[String(params.id)];
+      return contact ? HttpResponse.json({ data: contact }) : refuse(404);
+    }),
+    http.get("*/api/deals", ({ request }) => page([], request.url.includes(bia.id) ? 2 : 1)),
+    http.get("*/api/contact-documents", () => HttpResponse.json({ data: [] })),
+    http.post("*/api/contacts/:id/merge", async ({ request, params }) => {
+      sent.push([params.id, await request.json()]);
+      return HttpResponse.json({ data: { id: params.id, version: 9 } });
+    }),
+    http.get("*/api/contacts/:id/anonymize", () =>
+      HttpResponse.json({ data: { deals_with_other_people: preview } }),
+    ),
+    http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+      sent.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+});
+
+describe("what a merge keeps", () => {
+  const outcome = (kept: Partial<Contact>, discarded: Partial<Contact>, label: string) => {
+    const row = mergeRows({ ...bia, ...kept }, { ...bia, ...discarded }).find((row) => row.label === label);
+    if (!row) return undefined;
+    const { container, unmount } = renderSignedIn(
+      <>
+        <p>{row.value}</p>
+        <p>{row.outcome}</p>
+      </>,
+    );
+    const texts = [...container.querySelectorAll("p")].map(({ textContent }) => textContent);
+    unmount();
+    return texts;
+  };
+
+  it("fills what is empty, and says what is lost", () => {
+    expect(outcome({ profession: null }, { profession: "Arquiteta" }, "Profissão")).toEqual([
+      "Arquiteta",
+      "Vem do outro cadastro",
+    ]);
+    expect(outcome({ email: "a@exemplo.com" }, { email: null }, "E-mail")).toEqual(["a@exemplo.com", "Fica como está"]);
+    expect(outcome({ notes: "Fica" }, { notes: "Sai" }, "Anotações")).toEqual(["Fica", "Será descartado: Sai"]);
+    expect(outcome({ profession: null }, { profession: null }, "Profissão")).toBeUndefined();
+  });
+
+  it("completes an address only when no line differs, as the API does", () => {
+    expect(outcome({ street: "Rua A", city: "Goiânia" }, { street: "Rua A", number: "10" }, "Endereço")).toEqual([
+      "Rua A, 10, Goiânia",
+      "Completado com o outro cadastro",
+    ]);
+    expect(outcome({ street: "Rua A" }, { street: "Rua B", number: "10" }, "Endereço")).toEqual([
+      "Rua A",
+      "Será descartado: Rua B, 10",
+    ]);
+  });
+
+  it("never mixes two RGs, and warns about two CPFs", () => {
+    expect(outcome({ rg: { ending: "67" } }, { rg: { ending: "11" }, rg_issuer: "SSP-GO" }, "RG")?.[1]).toMatch(
+      /^Será descartado: .*11 · SSP-GO$/,
+    );
+    expect(outcome({}, { document: { type: "cpf", ending: "30" } }, "CPF ou CNPJ")?.[1]).toMatch(
+      /É diferente no outro cadastro.*30.*não dá para unir/,
+    );
+  });
+});
+
+describe("merging", () => {
+  async function toResult() {
+    await press("Unir com outro cadastro");
+    await userEvent.type(await screen.findByRole("searchbox"), "inventada");
+    const found = await screen.findByRole("list", { name: "Clientes encontrados" });
+    expect(within(found).getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(within(found).getByRole("button", { name: /Beatriz/ }));
+    await screen.findByRole("region", { name: "Resultado" });
+  }
+  const confirm = async () => {
+    await press("Unir cadastros");
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unir cadastros" }));
+  };
+
+  it("shows who stays, sends the versions that were shown and reloads the page", async () => {
+    open();
+    await toResult();
+    expect(screen.getByRole("heading", { name: "Qual cadastro fica?" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: /Bia/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: /Beatriz/ }));
+    expect(screen.getByText("Resultado atualizado.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Resultado" })).toHaveTextContent(
+      "Fica o cadastro de Beatriz Inventada, (62) 98888-0000. O de Bia Inventada, (62) 99999-0000 será descartado.",
+    );
+    await press("Unir cadastros");
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(/Não dá para desfazer/);
+    expect(sent).toEqual([]);
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, "Cadastros unidos."));
+    expect(sent).toEqual([[beatriz.id, { version: 7, other_id: bia.id, other_version: 3 }]]);
+  });
+
+  it("keeps the choice when going back", async () => {
+    open(beatriz);
+    await userEvent.click(await screen.findByRole("radio", { name: /Beatriz/ }));
+    await press("Voltar");
+    expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
+    await press("Continuar");
+    expect(await screen.findByRole("radio", { name: /Beatriz/ })).toBeChecked();
+  });
+
+  it("asks for the other record before going on", async () => {
+    open();
+    await press("Unir com outro cadastro");
+    await press("Continuar");
+    expect(await screen.findByText("Escolha o outro cadastro.")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
+  it("compares again when one of them changed", async () => {
+    server.use(
+      http.post(
+        "*/api/contacts/:id/merge",
+        () => {
+          people[beatriz.id] = { ...beatriz, version: 8, profession: "Engenheira" };
+          return refuse(409, { code: "conflict" });
+        },
+        { once: true },
+      ),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    expect(await screen.findByText("Um dos cadastros mudou. Confira o resultado de novo.")).toBeInTheDocument();
+    expect(screen.getByText("Engenheira")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await confirm();
+    await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
+  });
+
+  it("names the deal where one buys and the other sells", async () => {
+    server.use(http.post("*/api/contacts/:id/merge", () => refuse(422, { code: "opposite_sides", deal })));
+    open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    await confirm();
+    expect(await screen.findByText(/um comprando e outro vendendo/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("href", `/negocios/${deal.id}`);
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("says when one of them is gone", async () => {
+    delete people[beatriz.id];
+    open(beatriz);
+    expect(await screen.findByRole("heading", { name: "Não encontramos um dos cadastros" })).toBeInTheDocument();
+  });
+});
+
+describe("exporting", () => {
+  let blobs: Blob[];
+  const click = vi.fn();
+
+  beforeEach(() => {
+    blobs = [];
+    click.mockReset();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: vi.fn((blob: Blob) => {
+          blobs.push(blob);
+          return "blob:exemplo";
+        }),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      click(this.download, this.getAttribute("href"));
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { contact: "529.982.247-25" } })));
+    const { client } = open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    await waitFor(() => expect(click).toHaveBeenCalledWith("dados-do-cliente.json", "blob:exemplo"));
+    expect(blobs).toHaveLength(1);
+    expect(blobs[0]?.type).toBe("application/json");
+    const revoke = timer.mock.calls.find(([, delay]) => delay === 40_000)?.[0];
+    if (typeof revoke === "function") revoke();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:exemplo");
+    const cached = [client.getQueryCache().getAll(), client.getMutationCache().getAll()].flat().map(({ state }) => state);
+    expect(JSON.stringify(cached)).not.toContain("529.982");
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, window.location.href])).not.toContain("529.982");
+  });
+
+  it("has its own text for the limit of the hour", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/exports", () => refuse(429, { code: "rate_limited" }, { "Retry-After": "600" })),
+    );
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    expect(
+      await screen.findByText("Você chegou ao limite de 10 exportações por hora. Tente de novo em 10 minutos."),
+    ).toBeInTheDocument();
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("downloads nothing after the sheet is closed", async () => {
+    const { held, release } = hold();
+    const answered = vi.fn();
+    server.use(
+      http.post("*/api/contacts/:id/exports", async () => {
+        await held;
+        answered();
+        return HttpResponse.json({ data: {} });
+      }),
+    );
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    await screen.findByRole("button", { name: "Preparando…" });
+    await press("Cancelar");
+    release();
+    await waitFor(() => expect(answered).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Exportar dados" })).toHaveFocus());
+    expect(click).not.toHaveBeenCalled();
+  });
+});
+
+describe("anonymizing", () => {
+  const type = async (name = "bia inventada") =>
+    userEvent.type(await screen.findByLabelText("Digite Bia Inventada para confirmar"), name);
+  const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+
+  it("shows the deals of the preview before the field, and leaves with a new page", async () => {
+    preview = [
+      { ...deal, is_removed: false },
+      { id: "removido", property_title: "Casa Exemplo", is_removed: true },
+    ];
+    open();
+    await press("Anonimizar");
+    const live = await screen.findByRole("list", { name: /Nestes negócios há outra pessoa/ });
+    expect(within(live).getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("target", "_blank");
+    const removed = screen.getByRole("list", { name: /Estes negócios removidos serão apagados/ });
+    expect(removed).toHaveTextContent("Casa Exemplo");
+    expect(within(removed).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText(/já saiu não aparecem aqui/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Apaga de vez/);
+    await type();
+    await submit();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
+    expect(sent).toEqual([{ name: "bia inventada" }]);
+  });
+
+  it("offers no confirmation while the preview has not come", async () => {
+    server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(422), { once: true }));
+    open();
+    await press("Anonimizar");
+    await screen.findByText("Não foi possível carregar os negócios desta pessoa.");
+    expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
+    await press("Tentar novamente");
+    expect(await screen.findByLabelText(/^Digite/)).toBeInTheDocument();
+  });
+
+  it("refuses another name on the field", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () => refuse(422, { field: "name", message: "O nome não confere." })),
+    );
+    open();
+    await press("Anonimizar");
+    await type("Bianca");
+    await submit();
+    expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+  });
+
+  it("says from which day it is allowed", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(await screen.findByRole("heading", { name: "Ainda não é possível anonimizar" })).toHaveFocus();
+    expect(
+      screen.getByText(
+        "Este cliente participou de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
+    await press("Entendi");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("goes to the export and back to its button", async () => {
+    open();
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite/);
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Exportar dados" }));
+    expect(await screen.findByRole("dialog", { name: "Exportar dados de Bia Inventada" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    await press("Cancelar");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Exportar dados" })).toHaveFocus());
+  });
+
+  it("does not close while it is being erased, nor pull back who already left", async () => {
+    const { held, release } = hold();
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async () => {
+        await held;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { client, rerender } = open();
+    client.setQueryData(["customers", "timeline", "contact", bia.id], "texto antigo");
+    await press("Anonimizar");
+    await type();
+    await submit();
+    await screen.findByRole("button", { name: "Anonimizando…" });
+    await press("Cancelar");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    rerender(<Toaster />);
+    release();
+    expect(await screen.findByText("Dados apagados.")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(client.getQueryData(["customers", "timeline", "contact", bia.id])).toBeUndefined();
+  });
+});
+
+describe("other tabs", () => {
+  const otherTab = new BroadcastChannel("customer-erasure");
+
+  it("reloads a page that shows the person", async () => {
+    open(beatriz);
+    await screen.findByRole("region", { name: "Resultado" });
+    otherTab.postMessage([bia.id]);
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+  });
+
+  it("only forgets what is kept when the page shows something else", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "contact", bia.id], bia);
+    otherTab.postMessage([bia.id]);
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("is told when a person is erased here", async () => {
+    const heard = new Promise((resolve) => (otherTab.onmessage = ({ data }) => resolve(data)));
+    open();
+    await press("Anonimizar");
+    await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+    expect(await heard).toEqual([bia.id]);
+    otherTab.onmessage = null;
+  });
+});

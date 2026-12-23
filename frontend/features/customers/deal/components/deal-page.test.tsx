@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
+import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
@@ -56,6 +57,62 @@ beforeEach(() => {
       return answerDeal();
     }),
   );
+});
+
+describe("a possible duplicate", () => {
+  const MergeSheet: MergeSheetType = ({ contact, other, sheet }) =>
+    sheet.open && (
+      <p>
+        Unir {contact.name} com {other?.name}
+      </p>
+    );
+  const show = (permissions = owner) =>
+    renderSignedIn(
+      <NuqsTestingAdapter>
+        <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
+        <Toaster />
+      </NuqsTestingAdapter>,
+      permissions,
+    );
+  const match = (id: string, name: string, reasons: string[]) => ({ id, name, whatsapp: "+5562999990000", reasons });
+
+  beforeEach(() => {
+    deal = { ...openDeal, possible_duplicate: true };
+    server.use(
+      http.post("*/api/contacts/matches", () =>
+        HttpResponse.json({
+          data: [
+            match(bia.contact_id, bia.name, ["whatsapp", "name"]),
+            match("beatriz", "Beatriz Inventada", ["whatsapp"]),
+            match("outra", "Bia Invente", ["name"]),
+          ],
+        }),
+      ),
+    );
+  });
+
+  it("lists who has the same WhatsApp and opens the merge with that person", async () => {
+    show();
+    const found = await screen.findByRole("list", { name: "Clientes com este WhatsApp" });
+    expect(within(found).getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Beatriz Inventada"]);
+    await press("Unir cadastros com Beatriz Inventada");
+    expect(screen.getByText("Unir Bia Inventada com Beatriz Inventada")).toBeInTheDocument();
+  });
+
+  it("tells the others whom to ask, and takes the mark away", async () => {
+    server.use(
+      http.delete("*/api/deals/:id/possible-duplicate", () => {
+        deal = { ...deal, possible_duplicate: false };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    show(assistant);
+    expect(await screen.findByText(/peça ao titular da conta/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Unir cadastros/ })).not.toBeInTheDocument();
+    await press("Não é repetido");
+    await waitFor(() => expect(screen.queryByText(/Há outros clientes/)).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
 });
 
 describe("the open card", () => {

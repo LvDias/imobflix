@@ -9,19 +9,20 @@ import { DateField } from "@/components/shared/date-field";
 import type { DocumentType } from "@/components/shared/document-number";
 import { FormField } from "@/components/shared/form-field";
 import { formatZipCode } from "@/components/shared/zip-code";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { RgField, RgIssuerField, TaxDocumentField } from "@/features/customers/shared/components/identity-fields";
+import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
+import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { addressSchema, type AddressValues } from "@/features/customers/shared/schemas/identity";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, revealField, useContactWrites, type Contact } from "../api/use-contacts";
 import {
   contactSchema,
   documentsSchema,
-  legalBasisLabels,
-  maritalStatusLabels,
   personalSchema,
   profileSchema,
 } from "../schemas/contact";
@@ -58,7 +59,11 @@ export function ContactForm(props: SectionFormProps) {
   );
 }
 
-export function DocumentsForm({ first, ...props }: SectionFormProps & { first?: NumberField }) {
+export function DocumentsForm({
+  first,
+  onMerge,
+  ...props
+}: SectionFormProps & { first?: NumberField; onMerge?: (other: Person) => void }) {
   const { contact } = props;
   const type = taxDocumentType(contact);
   const company = contact.contact_type === "company";
@@ -72,6 +77,7 @@ export function DocumentsForm({ first, ...props }: SectionFormProps & { first?: 
     },
   });
   const document = useWatch({ control: form.control, name: "document" });
+  const taken = owner?.document === document ? owner : undefined;
 
   async function findOwner(error: unknown) {
     if (!(error instanceof ApiError) || error.status !== 422 || error.detail?.field !== "document") return;
@@ -96,23 +102,28 @@ export function DocumentsForm({ first, ...props }: SectionFormProps & { first?: 
         saved={contact.document}
         reveal={revealField(contact.id, "document")}
         error={
-          owner && owner.document === document ? (
+          taken ? (
             <>
               Este documento já está em outro cadastro:{" "}
               <a
-                href={`/clientes/${owner.id}`}
+                href={`/clientes/${taken.id}`}
                 target="_blank"
                 rel="noopener"
-                aria-label={`${owner.name} (abre em nova aba)`}
+                aria-label={`${taken.name} (abre em nova aba)`}
                 className="inline-flex items-center gap-1 underline"
               >
-                {owner.name}
+                {taken.name}
                 <ExternalLink className="size-3.5 shrink-0" aria-hidden />
               </a>
             </>
           ) : undefined
         }
       />
+      {taken && onMerge && (
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => onMerge(taken)}>
+          Unir cadastros
+        </Button>
+      )}
       {!company && (
         <>
           <RgField recordId={contact.id} saved={contact.rg} reveal={revealField(contact.id, "rg")} />

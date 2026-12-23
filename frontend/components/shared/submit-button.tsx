@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button";
 
 export function SubmitButton({
   form,
+  destructive = false,
   pending,
   pendingLabel,
   children,
 }: {
   form?: string;
+  destructive?: boolean;
   pending: boolean;
   pendingLabel: string;
   children: React.ReactNode;
@@ -17,6 +19,7 @@ export function SubmitButton({
     <Button
       type="submit"
       form={form}
+      variant={destructive ? "destructive" : "default"}
       className="h-11 w-full"
       aria-disabled={pending}
       onClick={(event) => {

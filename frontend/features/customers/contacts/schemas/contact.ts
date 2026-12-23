@@ -8,21 +8,6 @@ import { text } from "@/features/customers/shared/schemas/text";
 import type { DocumentType } from "@/components/shared/document-number";
 import type { Contact } from "../api/use-contacts";
 
-export const maritalStatusLabels = {
-  single: "Solteiro(a)",
-  married: "Casado(a)",
-  stable_union: "União estável",
-  divorced: "Divorciado(a)",
-  separated: "Separado(a)",
-  widowed: "Viúvo(a)",
-};
-
-export const legalBasisLabels = {
-  consent: "Consentimento",
-  pre_contract: "Procedimentos para contrato",
-  legitimate_interest: "Interesse legítimo",
-};
-
 const person = {
   name: text(120).refine(Boolean, "Informe o nome."),
   whatsapp: z.string().refine(isValidInternationalPhone, invalidWhatsapp),

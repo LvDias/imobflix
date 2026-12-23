@@ -50,6 +50,20 @@ Taken by the developer of the task; all reversible, except for what was already 
 - **Open follow-ups of the anonymized person are removed;** the done ones stay without text.
 - **"Pode ser repetido" stays on the card after a merge,** until someone dismisses it.
 
+## 2026-12-23 — Phase 2, privacy screens (W7)
+
+All reversible. frontend-dev.
+
+- **Merging or anonymizing opens the next page as a new document,** and the other tabs of the same browser are told. On another device, the old data leaves the screen when the page asks the server again (on focus, for example).
+- **The confirmation of a merge names each record with its WhatsApp,** because two records of one person often have the same name.
+- **The comparison shows "Primeiro contato em",** not the registration date, which the API does not return.
+- **Two RGs with the same ending look the same in the comparison:** the screen only has the masked numbers. The one that stays is never changed.
+- **Different CPF or CNPJ already show in the comparison** that the merge will be refused; the API decides.
+- **While a merge or an erasure is being sent, the sheet does not close:** it can no longer be cancelled.
+- **The address of the exported file is dropped 40 seconds after the download starts,** because Safari may read it only after asking the person.
+- **A cancelled export may still count in the limit of the hour and in the audit,** if the request had already arrived.
+- **The highlight "Pode ser repetido" on the board card is still missing** (`screens/phase-2-board.md`); the open card has the notice.
+
 ## 2026-12-23 — Phase 2, closing screens (W4)
 
 All reversible. frontend-dev.

@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
+import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
-import { legalBasisLabels, maritalStatusLabels } from "../schemas/contact";
 import { ContactTags } from "./contact-tags";
 import {
   AddressForm,
@@ -25,7 +26,7 @@ import {
 } from "./data-forms";
 import { SectionSheet, type SectionFormProps } from "./section-form";
 
-type Section = { id: string; title: string; contact: Contact };
+type Section = { id: string; title: string; contact: Contact; onMerge?: (other: Person) => void };
 
 function EditableSection({
   id,
@@ -136,6 +137,13 @@ export function DocumentsSection(section: Section) {
             setSaves(saves + 1);
             props.onSaved();
           }}
+          onMerge={
+            section.onMerge &&
+            ((other) => {
+              props.onSaved();
+              section.onMerge?.(other);
+            })
+          }
         />
       )}
     >

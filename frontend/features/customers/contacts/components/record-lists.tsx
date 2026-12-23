@@ -17,7 +17,7 @@ type Block = { id: string; title: string; contactId: string };
 
 export const newDealPath = (contactId: string) => `/negocios?novo=1&cliente=${contactId}`;
 
-export function DealsBlock({ contactId, ...section }: Block) {
+export function DealsBlock({ contactId, readOnly = false, ...section }: Block & { readOnly?: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const query = useContactDeals(contactId);
@@ -28,9 +28,11 @@ export function DealsBlock({ contactId, ...section }: Block) {
           rows.length === 0 ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">Nenhum negócio ainda.</p>
-              <Button asChild variant="outline" className="h-11 md:h-9">
-                <Link href={newDealPath(contactId)}>Novo negócio</Link>
-              </Button>
+              {!readOnly && (
+                <Button asChild variant="outline" className="h-11 md:h-9">
+                  <Link href={newDealPath(contactId)}>Novo negócio</Link>
+                </Button>
+              )}
             </div>
           ) : (
             <>

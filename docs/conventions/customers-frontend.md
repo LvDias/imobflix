@@ -29,7 +29,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `LabelBadges`, `parseAsOption`, `sourceLabels` | labels of a record; a filter kept in the address in pt-BR; names of the sources |
 | `useLabels`, `searchContacts`, `findMatches` (`shared/api`) | every label of the account; search for `ContactSearch`; `find` for `usePossibleMatches` |
 | `pages`, `joinPages`, `useStageNames` (`shared/api`) | "Carregar mais" queries; name of each stage by id |
-| `FollowUpsBlock`, `FileList`, `useFiles`, `RecordBlock`, `Values` | blocks of a record, for a contact or a deal: `place` is `{ contact_id }` or `{ deal_id }`; `uploadTo` says who the file is of |
+| `FollowUpsBlock`, `FileList` (without `onRemove` it only opens), `useFiles`, `RecordBlock`, `Values` | blocks of a record, for a contact or a deal: `place` is `{ contact_id }` or `{ deal_id }`; `uploadTo` says who the file is of |
 | `ValueAndFee`, `schemas/fee.ts` | the value and the two linked fee fields, with the names of `FeeValues`. `toFeeBody` sends only the one that was typed. In the card the fee is optional; requiring it to close belongs to the schema of W4 |
 
 ## Rules
@@ -47,7 +47,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Sections of the record:** `EditableSection` with a `SectionForm`. Each one sends only its own fields and the version read when the sheet opened.
 - **Labels:** two requests. When editing, the labels go first, because they move no version. When creating, the contact goes first; if the labels fail, the person goes to the record with a warning and the contact is never sent again.
 - **Consents (C7):** go below "Base legal" in `ProfileSection`. Show `page_url` as text, never as a link.
-- **Privacy actions (W7):** go in `Privacy`, in `contact-page.tsx`, before "Remover cliente".
+- **Privacy actions:** see "Privacy (W7)" below.
 - **New deal (W2):** the record links to `/negocios?novo=1&cliente={id}`.
 
 ## Board (W2)
@@ -70,7 +70,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Focus:** `useSheet(headingRef)`, of `shared`, returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
 - **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.
-- **"Pode ser repetido" (C7)** goes above `SectionJump`, in `OpenDeal`. Text of a visitor is never a link.
+- **"Pode ser repetido"** is `DuplicateNotice`, above `SectionJump`, in `OpenDeal`. Text of a visitor is never a link.
 - **Links to a field of a customer:** `/clientes/{id}#documentos` and `#endereco`; the record focuses the section of the address.
 
 ## Closing (W4)
@@ -89,6 +89,16 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Moving a stage** changes the list at once and sends the whole order. Quick clicks go one after the other, and a refusal puts the list back.
 - **Ready HTML:** `leadFormHtml(form, origin)` in `components/lead-form-html.ts`. No blank lines and no `&&`, or some WordPress editors break it. Every value that comes from a person is escaped there.
 - **Consents (C7):** the code carries the version of the text, so a changed text only counts once the new code is pasted.
+
+## Privacy (W7)
+
+`features/customers/privacy`: "Unir cadastros", "Exportar dados" and "Anonimizar". Behavior: `product/screens/phase-2-privacy.md`; the API and its limits: `customers-privacy.md`.
+
+- **Entry points:** `app/` passes `PrivacyActions` to `ContactPage` and `MergeSheet` to `DealPage` (types in `shared/components/privacy-slots.ts`). "Unir cadastros" also starts from a CPF or CNPJ of another record (`DocumentsForm`) and from "Pode ser repetido" of the open card (`DuplicateNotice`). All need `useCanManagePrivacy`.
+- **After a merge or an erasure the page is replaced** (`replaceDocument`), never routed: Next keeps hidden pages alive, with the old data in them. `announceErasure(ids)` tells the other tabs of the browser: one that shows the person reloads, the others drop what they kept. Only ids go through the channel. `useFinalWrite` does all of it, keeps the sheet open while the request runs, and pulls nobody back who already left the page.
+- **A new query with data of a customer** must have its key under `["customers"]`, or `forgetContacts` will not find it.
+- **What a merge keeps** is computed in `merge-rows.tsx` with the rules of `filled_from` in `backend/crates/customers/src/enterprise/entities/contact.rs`. Change both together.
+- **The export** never goes through a query or a mutation, so the content stays in no cache. Closing the sheet cancels it.
 
 ## To confirm when the routes exist
 

@@ -17,6 +17,7 @@ import { FollowUpProvider } from "@/features/customers/shared/components/follow-
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -26,6 +27,7 @@ import { DealActions, type EndingSheetType } from "./deal-actions";
 import { DealDetails } from "./deal-details";
 import { DescriptionSection } from "./description-section";
 import { useFailureReport } from "./failure-report";
+import { DuplicateNotice } from "./duplicate-notice";
 import { FilesSection } from "./files-section";
 import { LeadsSection } from "./leads-section";
 import { isNearClosing } from "./missing";
@@ -39,7 +41,15 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 const mainPartyOf = ({ parties }: Deal) => parties.find(({ is_main }) => is_main) ?? parties[0];
 const focusTitle = () => document.querySelector("h1")?.focus();
 
-export function DealPage({ id, EndingSheet }: { id: string; EndingSheet?: EndingSheetType }) {
+export function DealPage({
+  id,
+  EndingSheet,
+  MergeSheet,
+}: {
+  id: string;
+  EndingSheet?: EndingSheetType;
+  MergeSheet?: MergeSheetType;
+}) {
   const query = useDeal(id);
   const stages = useStages();
   const back = useBackToDeals();
@@ -116,12 +126,20 @@ export function DealPage({ id, EndingSheet }: { id: string; EndingSheet?: Ending
         </LoadFailure>
       )}
       {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && <OpenDeal deal={deal} stages={stages.data} />}
+      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} />}
     </div>
   );
 }
 
-function OpenDeal({ deal, stages }: { deal: Deal; stages: Stage[] | undefined }) {
+function OpenDeal({
+  deal,
+  stages,
+  MergeSheet,
+}: {
+  deal: Deal;
+  stages: Stage[] | undefined;
+  MergeSheet?: MergeSheetType;
+}) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
   const propertyRef = useRef<HTMLHeadingElement>(null);
@@ -167,6 +185,7 @@ function OpenDeal({ deal, stages }: { deal: Deal; stages: Stage[] | undefined })
           </AlertDescription>
         </Alert>
       )}
+      {deal.possible_duplicate && main && <DuplicateNotice dealId={id} customer={main} MergeSheet={MergeSheet} />}
       <SectionJump sections={shown.map(([, section]) => section)} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
         {missing && (
