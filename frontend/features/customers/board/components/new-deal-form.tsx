@@ -17,7 +17,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { createDeal } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
@@ -40,6 +42,7 @@ export function NewDealForm({
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const noOwnership = useOwnershipStart();
   const form = useForm<z.input<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
     defaultValues: {
@@ -47,6 +50,7 @@ export function NewDealForm({
       registering: false,
       name: "",
       whatsapp: "",
+      ownership: noOwnership,
       intent: "buy",
       source: "",
       property_title: "",
@@ -68,17 +72,18 @@ export function NewDealForm({
     clear();
     setValue("contact", next.contact, { shouldDirty: true });
     setValue("registering", next.registering, { shouldDirty: true });
-    form.clearErrors(["contact", "name", "whatsapp"]);
+    setValue("ownership", noOwnership);
+    form.clearErrors(["contact", "name", "whatsapp", "ownership"]);
   }
 
   const save = (choice?: Customer | "new") =>
-    form.handleSubmit(async ({ contact, name, whatsapp, intent, source, property_title, value }) => {
+    form.handleSubmit(async ({ contact, name, whatsapp, ownership, intent, source, property_title, value }) => {
       setFailure(undefined);
       const chosen = typeof choice === "object" ? choice : contact;
       try {
         if (!chosen && !choice && !(await isNew({ name, whatsapp }))) return;
         const deal = await createDeal({
-          ...(chosen ? { contact_id: chosen.id } : { name, whatsapp }),
+          ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
           source: source || null,
           property_title: property_title || null,
@@ -160,6 +165,7 @@ export function NewDealForm({
               />
             )}
           />
+          <OwnershipField control={control} />
           <Button
             variant="outline"
             type="button"

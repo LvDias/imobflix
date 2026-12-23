@@ -25,13 +25,19 @@ const owner = [...assistant, "customer:document", "customer:manage", "deal:close
 let deal: Schemas["DealDto"];
 let changes: unknown[];
 
-const open = (permissions = owner, EndingSheet?: React.ComponentType<EndingRequest>, search = "") =>
+const open = (
+  permissions = owner,
+  EndingSheet?: React.ComponentType<EndingRequest>,
+  search = "",
+  kind?: "individual" | "agency",
+) =>
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
+    kind,
   );
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
@@ -418,6 +424,32 @@ describe("parties", () => {
       ],
     });
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
+  });
+
+  it("in an agency, asks who brought the new customer", async () => {
+    const registered: unknown[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", async ({ request }) => {
+        registered.push(await request.json());
+        return HttpResponse.json({ data: { id: dora.contact_id, name: dora.name } }, { status: 201 });
+      }),
+      http.get("*/api/contacts", () => list([])),
+      http.patch("*/api/deals/:id", () => answerDeal()),
+    );
+    open(owner, undefined, "", "agency");
+    const dialog = await add();
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    expect(await within(dialog).findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Eu trouxe" }));
+    await save(dialog);
+    await waitFor(() =>
+      expect(registered).toEqual([{ name: dora.name, whatsapp: "+5562999990001", ownership: "me" }]),
+    );
   });
 
   it("uses the record that already exists instead of registering again", async () => {
