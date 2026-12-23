@@ -63,7 +63,7 @@ e2e-stack-%: export RUSTFS_PORT := $(shell expr $(E2E_STACK_PORT) + 3)
 e2e-stack-%: export MAILPIT_SMTP_PORT := $(shell expr $(E2E_STACK_PORT) + 4)
 e2e-stack-%: export MAILPIT_UI_PORT := $(shell expr $(E2E_STACK_PORT) + 5)
 e2e-stack-%: export AGENCY_API_PORT := $(shell expr $(E2E_STACK_PORT) + 6)
-E2E_COMPOSE := docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml
+E2E_COMPOSE := docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml -f deploy/compose.e2e-agency.yml
 
 e2e-stack:
 	@trap '$(MAKE) e2e-stack-down' EXIT; $(MAKE) e2e-stack-up && $(MAKE) e2e-stack-run
