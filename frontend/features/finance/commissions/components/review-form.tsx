@@ -1,0 +1,260 @@
+"use client";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { businessDate, isValidDate } from "@/components/shared/business-date";
+import { DateField } from "@/components/shared/date-field";
+import { ErrorState } from "@/components/shared/error-state";
+import { FormField } from "@/components/shared/form-field";
+import { formatMoney, parseMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { Input } from "@/components/ui/input";
+import { NativeSelectOption } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Book } from "../../shared/api/use-books";
+import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
+import { BookPicker } from "../../shared/components/book-picker";
+import { CategoryChoices } from "../../shared/components/choices";
+import { BlockSkeleton } from "../../shared/components/finance-block";
+import { NoCategories } from "../../shared/components/no-categories";
+import { RecordForm } from "../../shared/components/record-form";
+import type { HeadingRef } from "../../shared/components/record-sheet";
+import { SelectField } from "../../shared/components/select-field";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { isTooLow } from "../../shared/installments";
+import { confirmCommission, type Commission, type Confirmation } from "../api/commissions";
+import { equalParts } from "../parts";
+import { confirmationSchema, differenceOf, readTimes, type ConfirmationInput } from "../schemas/confirmation";
+import { confirmationText } from "../texts";
+import { DifferenceDialog, type Difference } from "./difference-dialog";
+import { PartList, type ReviewFormReturn } from "./part-list";
+
+const suggestedCategory = "Vendas diretas";
+
+export function ReviewForm({
+  commission,
+  books,
+  headingRef,
+  onClose,
+}: {
+  commission: Commission;
+  books: Book[];
+  headingRef: HeadingRef;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { livro, href } = useFinanceAddress();
+  const form: ReviewFormReturn = useForm<ConfirmationInput, unknown, Confirmation>({
+    resolver: zodResolver(confirmationSchema),
+    defaultValues: {
+      book: (books.find(({ id }) => id === livro) ?? books[0]).id,
+      amount: formatMoney(commission.fee),
+      category: "",
+      installments: "1",
+      date: businessDate(),
+      parts: [],
+    },
+  });
+  const { control } = form;
+  const parts = useFieldArray({ control, name: "parts" });
+  const [bookId, amount, installments, date] = useWatch({
+    control,
+    name: ["book", "amount", "installments", "date"],
+  });
+  const [knownBooks] = useState(books);
+  const book = knownBooks.find(({ id }) => id === bookId) ?? knownBooks[0];
+  const edited = useRef({ amounts: false, dates: false });
+  const divided = useRef(commission.fee);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const partsRef = useRef<HTMLHeadingElement>(null);
+  const agreed = useRef<string>(undefined);
+  const [difference, setDifference] = useState<Difference>();
+
+  const count = readTimes(installments);
+  const total = parseMoney(amount);
+
+  const divide = ({ keep }: { keep: boolean }) => {
+    const values = form.getValues();
+    const [cents, times] = [parseMoney(values.amount), readTimes(values.installments)];
+    if (!cents || !times || !isValidDate(values.date) || isTooLow(cents, times)) return;
+    divided.current = cents;
+    if (times === 1) return parts.replace([]);
+    const equal = equalParts(cents, times, values.date);
+    const keeps = keep && values.parts.length === times ? edited.current : { amounts: false, dates: false };
+    edited.current = { ...keeps };
+    parts.replace(
+      equal.map((part, index) => ({
+        date: keeps.dates && index > 0 ? values.parts[index].date : part.date,
+        amount: keeps.amounts ? values.parts[index].amount : part.amount,
+      })),
+    );
+  };
+
+  const save = (body: Confirmation) =>
+    confirmCommission(commission.id, { ...body, accepts_difference: agreed.current === JSON.stringify(body) });
+
+  const askAboutDifference = (event: React.FormEvent) => {
+    const { data } = confirmationSchema.safeParse(form.getValues());
+    const found = data && differenceOf(data);
+    if (!found || agreed.current === JSON.stringify(data)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDifference(found);
+  };
+
+  const confirmDifference = () => {
+    agreed.current = JSON.stringify(confirmationSchema.parse(form.getValues()));
+    wrapper.current?.querySelector("form")?.requestSubmit();
+  };
+
+  return (
+    <div ref={wrapper} onSubmitCapture={askAboutDifference}>
+      <RecordForm
+        form={form}
+        onSave={save}
+        done={confirmationText}
+        doneTone={({ status }) => (status === "reopened" || status === "issue" ? "warning" : "success")}
+        doneAction={(saved) => {
+          if (saved.status !== "confirmed" || !saved.book) return undefined;
+          const address = href("/financeiro/lancamentos", { livro: saved.book.id, comissao: saved.id });
+          return { label: "Ver lançamentos", onClick: () => router.push(address) };
+        }}
+        saveLabel="Confirmar comissão"
+        headingRef={headingRef}
+        onClose={onClose}
+      >
+        <BookPicker
+          books={knownBooks}
+          book={book}
+          onChange={(next) => {
+            form.setValue("category", "");
+            form.setValue("book", next, { shouldDirty: true });
+          }}
+        />
+        <FormField
+          label="Valor da comissão em reais"
+          error={form.formState.errors.amount?.message}
+          help={total !== commission.fee && `O valor no negócio continua R$\u00a0${formatMoney(commission.fee)}.`}
+        >
+          {(field) => (
+            <MoneyField
+              {...field}
+              {...form.register("amount", {
+                onChange: (event: { target: { value: string } }) => {
+                  if (parseMoney(event.target.value) !== divided.current) divide({ keep: true });
+                },
+              })}
+              className="text-lg md:text-lg"
+            />
+          )}
+        </FormField>
+        <CategoryOfBook key={book.id} bookId={book.id} form={form} />
+        <div className="grid grid-cols-2 items-start gap-2">
+          <FormField label="Receber em" error={form.formState.errors.installments?.message}>
+            {(field) => (
+              <div className="relative">
+                <Input
+                  {...field}
+                  {...form.register("installments", {
+                    onChange: (event: { target: { value: string } }) => {
+                      const times = readTimes(event.target.value);
+                      if (times && times !== Math.max(1, form.getValues("parts").length)) divide({ keep: false });
+                    },
+                  })}
+                  autoComplete="off"
+                  inputMode="numeric"
+                  className="pr-16 tabular-nums"
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-muted-foreground md:text-sm">
+                  {count === 1 ? "vez" : "vezes"}
+                </span>
+              </div>
+            )}
+          </FormField>
+          <Controller
+            control={control}
+            name="date"
+            render={({ field, fieldState }) => (
+              <DateField
+                {...field}
+                label={count && count > 1 ? "Data da 1ª parcela" : "Data"}
+                error={fieldState.error?.message}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (next !== date) divide({ keep: true });
+                }}
+              />
+            )}
+          />
+        </div>
+        {parts.fields.length > 0 && (
+          <PartList
+            form={form}
+            ids={parts.fields.map(({ id }) => id)}
+            headingRef={partsRef}
+            onAmount={() => {
+              edited.current.amounts = true;
+            }}
+            onDate={(index, next) => {
+              if (index === 0) form.setValue("date", next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+              else edited.current.dates = true;
+            }}
+            onDivide={() => divide({ keep: false })}
+          />
+        )}
+        {count && (
+          <p className="text-sm wrap-anywhere">
+            Cria {count === 1 ? "1 receita" : `${count} receitas`} aguardando no livro {book.name}. Quando receber, marque
+            como efetivado.
+          </p>
+        )}
+      </RecordForm>
+      <DifferenceDialog
+        difference={difference}
+        onClose={() => setDifference(undefined)}
+        onConfirm={confirmDifference}
+        partsRef={partsRef}
+      />
+    </div>
+  );
+}
+
+function CategoryOfBook({ bookId, form }: { bookId: string; form: ReviewFormReturn }) {
+  const query = useCatalog(bookId);
+  if (query.data) return <CategoryField form={form} catalog={query.data} />;
+  if (query.isPending) {
+    return (
+      <BlockSkeleton>
+        <Skeleton className="h-16 w-full" />
+      </BlockSkeleton>
+    );
+  }
+  return (
+    <ErrorState
+      description="Não foi possível carregar as categorias deste livro."
+      retrying={query.isFetching}
+      onRetry={() => void query.refetch()}
+    />
+  );
+}
+
+function CategoryField({ form, catalog: { categories } }: { form: ReviewFormReturn; catalog: Catalog }) {
+  const income = categories.filter(({ group }) => group === "income");
+  const suggest = useEffectEvent(() => {
+    const suggested = income.find(({ name }) => name === suggestedCategory);
+    if (!suggested || form.getValues("category")) return;
+    form.register("category");
+    form.resetField("category", { defaultValue: suggested.id });
+  });
+  useEffect(() => suggest(), []);
+
+  if (income.length === 0) return <NoCategories group="income" />;
+  return (
+    <SelectField form={form} name="category" label="Categoria">
+      <NativeSelectOption value="">Escolha uma categoria</NativeSelectOption>
+      <CategoryChoices categories={income} groups={["income"]} />
+    </SelectField>
+  );
+}

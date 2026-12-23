@@ -1,4 +1,4 @@
-import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { answeredBody } from "./answered";
 import { financeKey } from "./use-books";
@@ -23,6 +23,13 @@ export function useChargeCount(scope: string | undefined) {
   });
 }
 
-export function useCommissionCount() {
-  return useQuery<number>({ queryKey: commissionCountKey, queryFn: skipToken });
+export function useCommissionCounts(enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: commissionCountKey,
+    queryFn: async () => {
+      const query = { view: "to_review", per_page: 1 } as const;
+      return (await answeredBody(api.GET("/api/finance/commissions", { params: { query } }))).counts;
+    },
+  });
 }

@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
 import { localDateTime, nearDay } from "./dates";
 import { documentKindLabels } from "./document-upload";
-import { rowAfter, useRemovalLanding } from "./focus-next";
+import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 
 function sizeText(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;

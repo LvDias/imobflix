@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
-import { rowAfter, useRemovalLanding } from "@/features/customers/shared/components/focus-next";
+import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";

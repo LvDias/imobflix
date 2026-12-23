@@ -8,7 +8,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
-import { rowAfter, useRemovalLanding } from "@/features/customers/shared/components/focus-next";
+import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { ItemAction } from "@/features/customers/shared/components/item-options";
 import { LabelBadge } from "@/features/customers/shared/components/label-badge";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";

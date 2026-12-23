@@ -39,6 +39,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   form,
   onSave,
   done,
+  doneTone,
   doneAction,
   fieldNames,
   saveLabel,
@@ -51,6 +52,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   form: UseFormReturn<Input, unknown, Output>;
   onSave: (values: Output) => Promise<Saved>;
   done: string | ((saved: Saved) => string);
+  doneTone?: (saved: Saved) => "success" | "warning";
   doneAction?: (saved: Saved) => { label: string; onClick: () => void } | undefined;
   fieldNames?: FieldNames;
   saveLabel?: string;
@@ -96,7 +98,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, nothingSaved);
     }
-    toast.success(typeof done === "string" ? done : done(saved), { action: doneAction?.(saved) });
+    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), { action: doneAction?.(saved) });
     if (!isClosed()) onSaved(saved);
   };
 

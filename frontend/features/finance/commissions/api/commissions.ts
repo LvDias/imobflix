@@ -1,0 +1,36 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import type { components, operations } from "@/lib/api/schema";
+import { answered, answeredBody } from "../../shared/api/answered";
+import { financeKey } from "../../shared/api/use-books";
+
+type Schemas = components["schemas"];
+
+export type Commission = Schemas["CommissionDto"];
+export type CommissionView = operations["listCommissions"]["parameters"]["query"]["view"];
+export type Confirmation = Schemas["ConfirmCommissionBody"];
+
+export const commissionsScope = "commissions";
+export const commissionsPerPage = 20;
+
+export function useCommissions(view: CommissionView, page: number) {
+  return useQuery({
+    queryKey: [...financeKey(commissionsScope), view, page],
+    queryFn: () =>
+      answeredBody(
+        api.GET("/api/finance/commissions", { params: { query: { view, page, per_page: commissionsPerPage } } }),
+      ),
+    placeholderData: (previous, query) => (query?.queryKey[2] === view ? previous : undefined),
+  });
+}
+
+const commissionPath = (id: string) => ({ params: { path: { id } } });
+
+export const confirmCommission = (id: string, body: Confirmation) =>
+  answered(api.POST("/api/finance/commissions/{id}/confirmation", { ...commissionPath(id), body }));
+export const discardCommission = (id: string) =>
+  answered(api.POST("/api/finance/commissions/{id}/discard", commissionPath(id)));
+export const restoreCommission = (id: string) =>
+  answered(api.POST("/api/finance/commissions/{id}/restore", commissionPath(id)));
+export const resolveCommission = (id: string) =>
+  answered(api.POST("/api/finance/commissions/{id}/resolution", commissionPath(id)));

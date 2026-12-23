@@ -24,6 +24,7 @@ Record money in seconds on the phone, and find any entry later.
 | "Situação" | `situacao` | select: the three states and "Efetivado e Aguardando" (`contados`) |
 | "Conta ou cartão" | `origem` | select, `<optgroup>` "Contas bancárias" / "Cartões" |
 
+- **Entries of one commission** (`comissao`, only by link): every date, without the period. "Só os lançamentos de uma comissão, de todas as datas." and "Ver todos os lançamentos".
 - **360 px:** search in sight; the others behind "Filtros" (with the count, "Filtros (2)"), in a sheet with "Aplicar" and "Limpar filtros".
 - **≥ md:** search, group, category and status in a row above the table; the rest behind "Mais filtros". Each applies on change.
 - Any filter change goes back to page 1 and announces "{N} lançamentos."

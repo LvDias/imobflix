@@ -12,7 +12,7 @@ import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Input } from "@/components/ui/input";
-import { useAfterRedraw } from "@/features/customers/shared/components/focus-next";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";

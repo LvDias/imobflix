@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { focusNext, rowAfter } from "@/features/customers/shared/components/focus-next";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";

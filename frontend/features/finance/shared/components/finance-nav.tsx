@@ -26,7 +26,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { useCurrentUser } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useBooks } from "../api/use-books";
-import { useChargeCount, useCommissionCount } from "../api/use-counts";
+import { useChargeCount, useCommissionCounts } from "../api/use-counts";
 import { useFinanceAddress } from "./use-finance-address";
 
 type FinancePlace = { label: string; path: string; icon: LucideIcon; inRow?: "always" | "wide" };
@@ -57,21 +57,22 @@ export function FinanceNav() {
   const { data: books = [] } = useBooks();
   const { data: user } = useCurrentUser();
   const { data: charges } = useChargeCount(livro ?? undefined);
-  const { data: commissions } = useCommissionCount();
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
 
   const seesBusiness = books.some(({ kind }) => kind === "business");
   const managesBooks = user?.workspace?.permissions.includes("finance:manage") ?? false;
+  const seesCommissions = seesBusiness || managesBooks;
+  const { data: commissions } = useCommissionCounts(seesCommissions);
   const isOpen = ({ path }: FinancePlace) =>
     path === "/financeiro" ? pathname === path : isActive(pathname, path);
   const counts: Record<string, number | undefined> = {
     "/financeiro/avisos": charges,
-    "/financeiro/comissoes": commissions,
+    "/financeiro/comissoes": commissions && commissions.to_review + commissions.issues,
   };
   const visible = places.filter(({ path }) => {
     if (path === "/financeiro/conciliacao") return seesBusiness;
-    if (path === "/financeiro/comissoes") return seesBusiness || managesBooks;
+    if (path === "/financeiro/comissoes") return seesCommissions;
     return true;
   });
   const inRow = ({ inRow }: FinancePlace) => inRow === "always" || (wide && inRow === "wide");

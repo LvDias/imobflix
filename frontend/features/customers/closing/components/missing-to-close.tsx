@@ -5,7 +5,7 @@ import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useSt
 import { Button } from "@/components/ui/button";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
-import { useAfterRedraw } from "@/features/customers/shared/components/focus-next";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Deal, Missing, Parties } from "../api/use-closing";

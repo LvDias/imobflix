@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Meter } from "@/components/shared/meter";
 import { Money } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entryGroups, formatShare } from "@/features/finance/shared/amounts";
 import { financeKey, type Book } from "@/features/finance/shared/api/use-books";
-import { commissionCountKey } from "@/features/finance/shared/api/use-counts";
 import { FinanceBlock, keepWithinBook } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
@@ -32,12 +31,6 @@ const rows = Array.from({ length: 12 }, (_, index) => ({
 const statuses = [entryStatuses, invoiceStatuses, chargeStatuses, budgetStatuses];
 
 export function FinanceGallery() {
-  const client = useQueryClient();
-
-  useEffect(() => {
-    client.setQueryData(commissionCountKey, 1);
-  }, [client]);
-
   return (
     <FinancePage
       title="Componentes"

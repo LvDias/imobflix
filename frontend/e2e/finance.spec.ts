@@ -100,6 +100,11 @@ test("navigation shows the counts and gives back the focus of Mais", async ({ pa
       },
     }),
   );
+  await page.route("**/api/finance/commissions?*", (route) =>
+    route.fulfill({
+      json: { data: [], meta: { page: 1, per_page: 1, total: 0 }, counts: { to_review: 0, issues: 1 } },
+    }),
+  );
   await open(page, gallery, 360);
   const nav = page.getByRole("navigation", { name: "Financeiro" });
   await expect(nav.getByRole("link")).toHaveText(["Resumo", "Lançamentos", /^Avisos \(3\)/]);

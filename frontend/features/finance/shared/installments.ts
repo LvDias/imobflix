@@ -1,12 +1,12 @@
 import { formatMoney } from "@/components/shared/money";
-import { shownDate } from "../shared/periods";
+import { shownDate } from "./periods";
 
 export const minInstallments = 2;
 export const maxInstallments = 120;
 
-export function readInstallments(text: string) {
+export function readInstallments(text: string, least = minInstallments) {
   const count = /^\d{1,3}$/.test(text.trim()) ? Number(text) : 0;
-  return count >= minInstallments && count <= maxInstallments ? count : undefined;
+  return count >= least && count <= maxInstallments ? count : undefined;
 }
 
 export const isTooLow = (total: number, count: number) => total < count;

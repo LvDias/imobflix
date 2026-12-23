@@ -52,6 +52,17 @@ describe("filters in the address", () => {
     expect(lastSearch()).toEqual({ ...base, category: people, subcategory: proLabore, payment_method: "credit_card", card });
   });
 
+  it("shows the entries of one commission in every date, and goes back to the month", async () => {
+    openEntries(`?livro=empresa&ano=2026&mes=12&comissao=${marketing}`);
+    await screen.findByRole("button", { name: "Lançamento a" });
+    expect(lastSearch()).toEqual({ commission: marketing, page: "1", per_page: "20" });
+    expect(screen.queryByRole("combobox", { name: "Mês" })).not.toBeInTheDocument();
+    await press("Ver todos os lançamentos");
+    await waitFor(() => expect(lastSearch()).toEqual(base));
+    expect(screen.getByRole("combobox", { name: "Mês" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lista de lançamentos" })).toHaveFocus();
+  });
+
   it("applies the search after typing, back on page 1, and announces the count", async () => {
     scene.total = 45;
     openEntries("?livro=empresa&ano=2026&mes=12&pagina=2");

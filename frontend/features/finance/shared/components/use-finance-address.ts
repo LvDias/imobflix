@@ -11,6 +11,7 @@ const parsers = {
   cartao: parseAsString,
   fatura: parseAsString,
   importacao: parseAsString,
+  comissao: parseAsString,
   pagina: parseAsString,
 };
 
@@ -22,6 +23,7 @@ const withoutBookFilters = {
   cartao: null,
   fatura: null,
   importacao: null,
+  comissao: null,
   pagina: null,
 };
 

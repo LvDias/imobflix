@@ -38,6 +38,11 @@ export const test = base.extend({
     await context.route("**/api/finance/charge-notices?*", (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] } }),
     );
+    await context.route("**/api/finance/commissions?*", (route) =>
+      route.fulfill({
+        json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: { to_review: 0, issues: 0 } },
+      }),
+    );
     await context.route(/\/api\/(follow-ups|contacts|contacts\/birthdays|deals|stages|labels)(\?.*)?$/, (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
     );

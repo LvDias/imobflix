@@ -1,0 +1,549 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { toast } from "sonner";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import type { Commission, CommissionView } from "../api/commissions";
+import { CommissionsPage } from "./commissions-page";
+
+type Schemas = components["schemas"];
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/financeiro/comissoes",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push }),
+}));
+
+const book = (id: string, name: string, kind: "business" | "personal" = "business"): Schemas["BookDto"] => ({
+  id,
+  name,
+  kind,
+  version: 1,
+  member_ids: null,
+});
+const company = book("empresa", "Empresa Exemplo");
+const branch = book("filial", "Filial Exemplo");
+const personal = book("pessoal", "Pessoal Exemplo", "personal");
+
+const commission = (id: string, more: Partial<Commission> = {}): Commission => ({
+  id,
+  status: "to_review",
+  deal: { id: `negocio-${id}`, property_title: `Casa ${id}`, buyer_name: "Cliente Exemplo" },
+  closed_on: "2026-12-20",
+  sale_value: 35_000_000,
+  fee: 800_000,
+  fee_percentage: "2.6000",
+  entries: { settled_count: 0, pending_count: 0, received: 0, pending: 0 },
+  has_other_issue: false,
+  ...more,
+});
+const name = (id: string) => `Casa ${id} · Cliente Exemplo`;
+
+let books: Schemas["BookDto"][];
+let permissions: string[];
+let lists: Record<CommissionView, Commission[]>;
+let total: number | undefined;
+let sent: { path: string; body: Record<string, unknown> | null }[];
+let answer: (path: string) => Response | Promise<Response>;
+
+const refuse = (status: number, code: string, message = "Recusado", field: string | null = null) =>
+  HttpResponse.json({ error: { code, message, field } }, { status });
+const saved = (more: Partial<Commission> = {}) =>
+  HttpResponse.json({
+    data: commission("a", { status: "confirmed", amount: 800_000, book: { id: "empresa", name: "Empresa Exemplo" }, ...more }),
+  });
+
+function showAt(width: number) {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      Object.assign(new EventTarget(), {
+        matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity),
+      }) as unknown as MediaQueryList,
+  );
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+  showAt(360);
+  push.mockClear();
+  toast.dismiss();
+  books = [company, personal];
+  permissions = ["finance:access", "customer:read"];
+  lists = { to_review: [commission("a"), commission("b")], issues: [], confirmed: [], closed: [] };
+  total = undefined;
+  sent = [];
+  answer = () => saved();
+  return () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  };
+});
+
+function open(search = "") {
+  const client = createQueryClient();
+  server.use(
+    http.get("*/api/me", () =>
+      HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions } } }),
+    ),
+    http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
+    http.get("*/api/finance/books/:id/catalog", ({ params }) =>
+      HttpResponse.json({
+        data: {
+          accounts: [],
+          cards: [],
+          categories: [
+            { id: `outras-${params.id}`, name: "Outras receitas", group: "income", version: 1 },
+            ...(params.id === "empresa" ? [{ id: "diretas", name: "Vendas diretas", group: "income", version: 1 }] : []),
+            { id: "marketing", name: "Marketing", group: "expense", version: 1 },
+          ],
+          subcategories: [],
+          ids_with_entries: [],
+        },
+      }),
+    ),
+    http.get("*/api/finance/commissions", ({ request }) => {
+      const { searchParams } = new URL(request.url);
+      const data = lists[searchParams.get("view") as CommissionView];
+      return HttpResponse.json({
+        data,
+        meta: { page: Number(searchParams.get("page") ?? 1), per_page: 20, total: total ?? data.length },
+        counts: { to_review: lists.to_review.length, issues: lists.issues.length },
+      });
+    }),
+    http.post("*/api/finance/commissions/:id/:step", async ({ request, params }) => {
+      const text = await request.text();
+      const path = `${params.id}/${params.step}`;
+      sent.push({ path, body: text ? JSON.parse(text) : null });
+      return answer(path);
+    }),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <NuqsTestingAdapter searchParams={search} hasMemory>
+        <CommissionsPage />
+      </NuqsTestingAdapter>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+const press = async (label: string | RegExp) => userEvent.click(await screen.findByRole("button", { name: label }));
+const fill = (label: string, value: string, within_: HTMLElement = document.body) =>
+  fireEvent.change(within(within_).getByLabelText(label), { target: { value } });
+const part = (number: number) => screen.getByRole("group", { name: `Parcela ${number}` });
+const amounts = () => screen.getAllByLabelText<HTMLInputElement>("Valor em reais").map(({ value }) => value);
+const review = async (id = "a") => {
+  await press(`Revisar ${name(id)}`);
+  await screen.findByRole("dialog", { name: "Revisar comissão" });
+  await screen.findByLabelText("Categoria");
+};
+const confirm = () => press("Confirmar comissão");
+
+describe("who sees it", () => {
+  it("asks who has no company book to talk to the owner, without asking the API", async () => {
+    books = [personal];
+    open();
+    expect(await screen.findByText("Você precisa ter acesso a um livro da empresa para ver as comissões.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Criar livro" })).not.toBeInTheDocument();
+  });
+
+  it("shows the waiting commissions to the owner without a company book, who creates one before reviewing", async () => {
+    books = [];
+    permissions.push("finance:manage");
+    open();
+    expect(await screen.findByText(name("a"))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Criar livro" })).toHaveAttribute(
+      "href",
+      "/financeiro/ajustes?secao=livros&novo=1",
+    );
+    expect(screen.queryByRole("button", { name: /^Revisar/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Descartar ${name("a")}` })).toBeInTheDocument();
+  });
+
+  it("takes the values away when the access ends", async () => {
+    const client = open();
+    await screen.findByText(name("a"));
+    server.use(http.get("*/api/finance/commissions", () => refuse(403, "forbidden")));
+    await act(() => client.invalidateQueries({ queryKey: ["finance"] }));
+    expect(await screen.findByText("Fale com o titular da conta.")).toBeInTheDocument();
+    expect(screen.queryByText(name("a"))).not.toBeInTheDocument();
+  });
+
+  it("links the deal only for who opens Negócios, and names it by the date when it cannot be read", async () => {
+    permissions = ["finance:access"];
+    lists.to_review = [commission("a", { deal: { id: "d" } })];
+    open();
+    expect(await screen.findByText("Negócio fechado em 20/12/2026")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Negócio fechado/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("the lists", () => {
+  it("shows what waits, with the counts, and the deal that has another pending matter", async () => {
+    lists.to_review = [commission("a", { has_other_issue: true })];
+    lists.issues = [commission("c", { status: "issue" })];
+    open();
+    expect(await screen.findByRole("link", { name: name("a") })).toHaveAttribute("href", "/negocios/negocio-a");
+    expect(screen.getByText("Este negócio tem outra comissão com pendência.")).toBeInTheDocument();
+    expect(screen.getByText(/^2,6% de/)).toHaveTextContent("2,6% de R$ 350.000,00");
+    const picker = screen.getByRole("combobox", { name: "Mostrar" });
+    await waitFor(() =>
+      expect(within(picker).getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+        "A revisar (1)",
+        "Pendências (1)",
+        "Confirmadas",
+        "Encerradas",
+      ]),
+    );
+    await userEvent.selectOptions(picker, "Pendências (1)");
+    expect(await screen.findByText("Negócio reaberto depois do recebimento")).toBeInTheDocument();
+    expect(picker).toHaveFocus();
+  });
+
+  it("explains each reason of a pending matter, and never says received for a transfer", async () => {
+    const entries = { settled_count: 1, pending_count: 1, received: 400_000, pending: 400_000 };
+    const inBook = { status: "issue", amount: 800_000, book: { id: "empresa", name: "Empresa Exemplo" } } as const;
+    lists.issues = [
+      commission("a", { ...inBook, issue_reason: "received", entries }),
+      commission("b", { ...inBook, issue_reason: "transfer", entries: { ...entries, received: 0 } }),
+    ];
+    open("?ver=pendencias&livro=pessoal");
+    const [received, linked] = (await screen.findAllByText(/^Ainda aguardando/)).map(
+      (text) => text.closest("li") as HTMLElement,
+    );
+    expect(received).toHaveTextContent("Já recebido: R$ 4.000,00");
+    expect(received).toHaveTextContent("Nada foi alterado. Decida o que fazer");
+    expect(linked).toHaveTextContent("Negócio reaberto com parcela ligada a uma transferência");
+    expect(linked).toHaveTextContent("Desfaça a ligação, decida o que fazer com os lançamentos");
+    expect(linked).not.toHaveTextContent("Já recebido");
+    expect(within(received).getByRole("link", { name: `Ver lançamentos de ${name("a")}` })).toHaveAttribute(
+      "href",
+      "/financeiro/lancamentos?livro=empresa&comissao=a",
+    );
+  });
+
+  it("shows the confirmed and the resolved with what was received", async () => {
+    const confirmed = { status: "confirmed", amount: 750_000, book: { id: "empresa", name: "Empresa Exemplo" } } as const;
+    lists.confirmed = [
+      commission("a", { ...confirmed, entries: { settled_count: 1, pending_count: 2, received: 1, pending: 2 } }),
+      commission("b", { ...confirmed, status: "resolved", resolved_on: "2026-12-21" }),
+    ];
+    open("?ver=confirmadas");
+    expect(await screen.findByText("1 de 3 recebidas")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 7.500,00")).toHaveLength(2);
+    expect(screen.getByText("Todos os lançamentos foram cancelados ou excluídos.")).toBeInTheDocument();
+    expect(screen.getByText("Negócio reaberto. Pendência resolvida em 21/12/2026.")).toBeInTheDocument();
+  });
+
+  it("says why each one is closed, and restores only the discarded", async () => {
+    lists.closed = [
+      commission("a", { status: "discarded", reviewed_on: "2026-12-21" }),
+      commission("b", { status: "reopened", reopened_on: "2026-12-21", amount: 800_000 }),
+      commission("c", { status: "reopened", reopened_on: "2026-12-20" }),
+    ];
+    open("?ver=encerradas");
+    expect(await screen.findByText("Descartada em 21/12/2026.")).toBeInTheDocument();
+    expect(
+      screen.getByText("O negócio foi reaberto em 21/12/2026. Os lançamentos passaram para Cancelado."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("O negócio foi reaberto em 20/12/2026.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Restaurar/ })).toHaveLength(1);
+    answer = () => {
+      lists.closed.shift();
+      return saved({ status: "to_review" });
+    };
+    await press(`Restaurar ${name("a")}`);
+    expect(await screen.findByText("Comissão de volta em A revisar.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "a/restore", body: null }]);
+  });
+
+  it("shows the empty texts and the error", async () => {
+    lists.to_review = [];
+    const client = open();
+    expect(await screen.findByText("Nenhuma comissão para revisar")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Confirmadas");
+    expect(await screen.findByText("Nenhuma comissão confirmada.")).toBeInTheDocument();
+    server.use(http.get("*/api/finance/commissions", () => refuse(422, "validation")));
+    await act(() => client.resetQueries({ queryKey: ["finance", "commissions"] }));
+    expect(await screen.findByText("Não foi possível carregar as comissões.")).toBeInTheDocument();
+  });
+
+  it("is a table with links from 768 px", async () => {
+    showAt(1280);
+    total = 45;
+    open("?pagina=2");
+    expect(await screen.findByRole("table", { name: "A revisar, página 2 de 3" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Comissões" });
+    expect(within(nav).getByRole("link", { name: /^A revisar/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Encerradas" })).toHaveAttribute(
+      "href",
+      "/financeiro/comissoes?ver=encerradas",
+    );
+  });
+});
+
+describe("the steps of a row", () => {
+  it("discards after asking and leaves the focus on the next row", async () => {
+    open();
+    answer = () => {
+      lists.to_review.shift();
+      return saved({ status: "discarded" });
+    };
+    await press(`Descartar ${name("a")}`);
+    const dialog = await screen.findByRole("alertdialog", { name: "Descartar a comissão?" });
+    expect(sent).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Descartar comissão" }));
+    expect(await screen.findByText("Comissão descartada.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(name("a"))).not.toBeInTheDocument());
+    expect(sent).toEqual([{ path: "a/discard", body: null }]);
+    await waitFor(() => expect(screen.getByRole("link", { name: name("b") }).closest("li")).toHaveFocus());
+  });
+
+  it("does not take the focus from the sheet opened while the answer was on the way", async () => {
+    open();
+    let arrive = () => {};
+    answer = () =>
+      new Promise((resolve) => {
+        arrive = () => {
+          lists.to_review.shift();
+          resolve(saved({ status: "discarded" }));
+        };
+      });
+    await press(`Descartar ${name("a")}`);
+    await press("Descartar comissão");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await review("b");
+    const amount = screen.getByLabelText("Valor da comissão em reais");
+    await userEvent.type(amount, "1");
+    arrive();
+    expect(await screen.findByText("Comissão descartada.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(name("a"))).not.toBeInTheDocument());
+    expect(amount).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Revisar comissão" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [409, "refused", "Esta comissão já foi revisada.", "Esta comissão já foi revisada."],
+    [409, "conflict", "x", /^Sua alteração não foi salva/],
+    [404, "not_found", "x", "Este registro não existe mais."],
+  ])("says what happened and reloads after %s %s", async (status, code, message, shown) => {
+    open();
+    answer = () => {
+      lists.to_review.shift();
+      return refuse(status, code, message);
+    };
+    await press(`Descartar ${name("a")}`);
+    await press("Descartar comissão");
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(name("a"))).not.toBeInTheDocument());
+  });
+
+  it("marks a pending matter as resolved", async () => {
+    lists.issues = [commission("a", { status: "issue", issue_reason: "received" })];
+    open("?ver=pendencias");
+    await press(`Marcar como resolvida: ${name("a")}`);
+    const dialog = await screen.findByRole("alertdialog", { name: "Marcar como resolvida?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Marcar como resolvida" }));
+    expect(await screen.findByText("Pendência resolvida.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "a/resolution", body: null }]);
+  });
+});
+
+describe("the review", () => {
+  it("confirms a single payment with the suggested category, and links to the entries", async () => {
+    open();
+    await review();
+    expect(screen.getByLabelText("Categoria")).toHaveValue("diretas");
+    expect(screen.getByText("Empresa Exemplo · Empresa (PJ)")).toBeInTheDocument();
+    expect(screen.queryByText(/O valor no negócio continua/)).not.toBeInTheDocument();
+    answer = () => {
+      lists.to_review.shift();
+      return saved();
+    };
+    await confirm();
+    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        path: "a/confirmation",
+        body: {
+          book: "empresa",
+          amount: 800_000,
+          category: "diretas",
+          date: "2026-12-22",
+          installments: 1,
+          accepts_difference: false,
+        },
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "A revisar" })).toHaveFocus());
+    await press("Ver lançamentos");
+    expect(push).toHaveBeenCalledWith("/financeiro/lancamentos?livro=empresa&comissao=a");
+  });
+
+  it("splits by month, keeps what was edited and starts over with Dividir igualmente", async () => {
+    open();
+    await review();
+    fill("Valor da comissão em reais", "1.000,00");
+    expect(screen.getByText(/O valor no negócio continua/)).toHaveTextContent("R$ 8.000,00.");
+    fill("Receber em", "3");
+    expect(amounts()).toEqual(["333,34", "333,33", "333,33"]);
+    expect(within(part(3)).getByLabelText("Data")).toHaveValue("2027-02-22");
+    expect(screen.getByText(/^Cria 3 receitas aguardando no livro Empresa Exemplo/)).toBeInTheDocument();
+
+    fill("Data da 1ª parcela", "2026-10-31");
+    expect(within(part(2)).getByLabelText("Data")).toHaveValue("2026-11-30");
+    fill("Data", "2026-12-05", part(2));
+    fill("Valor em reais", "300,00", part(2));
+    fill("Valor da comissão em reais", "1.100,00");
+    expect(amounts()).toEqual(["333,34", "300,00", "333,33"]);
+    expect(within(part(2)).getByLabelText("Data")).toHaveValue("2026-12-05");
+    expect(screen.getByText(/^Soma das parcelas/)).toHaveTextContent("R$ 966,67. Faltam R$ 133,33.");
+    fill("Data", "2026-11-01", part(1));
+    expect(screen.getByLabelText("Data da 1ª parcela")).toHaveValue("2026-11-01");
+
+    await press("Dividir igualmente");
+    expect(amounts()).toEqual(["366,68", "366,66", "366,66"]);
+    expect(within(part(2)).getByLabelText("Data")).toHaveValue("2026-12-01");
+    fill("Receber em", "1");
+    expect(screen.queryByRole("group", { name: "Parcela 1" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the focus on a part clicked right after the amount was typed", async () => {
+    open();
+    await review();
+    fill("Receber em", "2");
+    const amount = screen.getByLabelText("Valor da comissão em reais");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "1000");
+    const field = within(part(2)).getByLabelText("Valor em reais");
+    await userEvent.click(field);
+    expect(amount).toHaveValue("1.000,00");
+    expect(field).toHaveFocus();
+  });
+
+  it("asks before confirming a difference, and does not ask again for the same amounts", async () => {
+    open();
+    await review();
+    fill("Receber em", "2");
+    fill("Valor em reais", "3.900,00", part(2));
+    await confirm();
+    const dialog = await screen.findByRole("alertdialog", { name: "Confirmar com diferença?" });
+    expect(dialog).toHaveTextContent("As parcelas somam R$ 7.900,00 e a comissão é de R$ 8.000,00.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Rever parcelas" }));
+    expect(sent).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Parcelas" })).toHaveFocus());
+
+    answer = () => HttpResponse.error();
+    await confirm();
+    await press("Confirmar assim");
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    answer = () => saved();
+    await confirm();
+    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual(sent[1]);
+    expect(sent[0].body).toMatchObject({ amount: 800_000, accepts_difference: true });
+    expect(sent[0].body?.parts).toEqual([
+      { date: "2026-12-22", amount: 400_000 },
+      { date: "2027-01-22", amount: 390_000 },
+    ]);
+  });
+
+  it("points each wrong field and sends nothing", async () => {
+    open();
+    await review();
+    fill("Receber em", "2");
+    fill("Valor em reais", "", part(2));
+    fill("Receber em", "");
+    await confirm();
+    expect(await screen.findByText("Informe de 1 a 120.")).toBeInTheDocument();
+    expect(within(part(2)).getByText("Preencha este campo.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it("offers only the company books, and the category follows the book", async () => {
+    books = [company, branch, personal];
+    open("?livro=filial");
+    await review();
+    const picker = screen.getByLabelText("Livro");
+    expect(picker).toHaveValue("filial");
+    expect(within(picker).getAllByRole("option")).toHaveLength(2);
+    expect(screen.getByLabelText("Categoria")).toHaveValue("");
+    await userEvent.selectOptions(picker, "empresa");
+    await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue("diretas"));
+    await userEvent.selectOptions(picker, "filial");
+    await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue(""));
+  });
+
+  it.each([
+    ["reopened", /^O negócio foi reaberto, e os lançamentos/],
+    ["issue", /^Comissão confirmada, mas o negócio foi reaberto depois/],
+  ] as const)("does not say only that it was confirmed when the answer is %s", async (status, text) => {
+    open();
+    await review();
+    answer = () => saved({ status });
+    await confirm();
+    expect((await screen.findByText(text)).closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
+    expect(screen.queryByText("Comissão confirmada.")).not.toBeInTheDocument();
+  });
+
+  it("shows the refusal and reloads the list behind the sheet", async () => {
+    open();
+    await review();
+    answer = () => {
+      lists.to_review.shift();
+      return refuse(409, "refused", "Esta comissão já foi revisada.");
+    };
+    await confirm();
+    expect(await screen.findByText("Esta comissão já foi revisada.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(name("a"), { selector: "a" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+  });
+
+  it("offers to reload after a conflict", async () => {
+    open();
+    await review();
+    answer = () => {
+      lists.to_review.shift();
+      return refuse(409, "conflict");
+    };
+    await confirm();
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(name("a"))).not.toBeInTheDocument());
+  });
+
+  it("keeps what is typed when the list loses the commission", async () => {
+    const client = open();
+    await review();
+    fill("Valor da comissão em reais", "7.500,00");
+    lists.to_review = [];
+    await act(() => client.invalidateQueries({ queryKey: ["finance"] }));
+    expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
+  });
+
+  it("leaves the next review alone when the answer of the last one arrives", async () => {
+    open();
+    await review("a");
+    let arrive = () => {};
+    answer = () => new Promise((resolve) => (arrive = () => resolve(saved())));
+    await confirm();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await press("Cancelar");
+    await review("b");
+    fill("Valor da comissão em reais", "7.500,00");
+    arrive();
+    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Revisar comissão" })).toHaveTextContent(name("b"));
+    expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
+  });
+});
