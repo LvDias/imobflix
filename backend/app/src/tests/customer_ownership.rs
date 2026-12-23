@@ -1,3 +1,4 @@
+mod owner_notices;
 mod ownership_requests;
 
 use std::collections::BTreeSet;
@@ -511,8 +512,9 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 12] = [
+const SEARCHES: [(&str, &str, &str); 13] = [
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
+    ("GET", "/api/owner-notices", "/api/owner-notices"),
     ("GET", "/api/ownership-requests", "/api/ownership-requests"),
     ("GET", "/api/contacts", "/api/contacts?text=reservado"),
     ("GET", "/api/contacts/birthdays", "/api/contacts/birthdays"),
@@ -532,7 +534,8 @@ const SEARCHES: [(&str, &str, &str); 12] = [
 ];
 
 // Routes that carry nothing about one customer.
-const ABOUT_NO_CUSTOMER: [&str; 11] = [
+const ABOUT_NO_CUSTOMER: [&str; 12] = [
+    "POST /api/owner-notices/seen",
     "POST /api/contacts",
     "POST /api/labels",
     "PATCH /api/labels/{id}",
@@ -600,6 +603,10 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
     let birthday = json!({ "version": 1, "birth_date": clock::business_date(clock::now()).to_string().replacen("20", "19", 1) });
     let contact = format!("/api/contacts/{}", hidden.contact);
     let (status, answer) = call(&router, &of_bia, "PATCH", &contact, birthday).await;
+    assert_eq!(status, 200, "{answer}");
+    let told = json!({ "profession": "Reservada" });
+    let told = with_version(&router, &of_ana, &contact, told).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &contact, told).await;
     assert_eq!(status, 200, "{answer}");
     for uri in [contact, format!("/api/deals/{}", hidden.deal)] {
         let body = json!({ "add": [label], "remove": [] });

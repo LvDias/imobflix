@@ -1,4 +1,4 @@
-use shared_kernel::{Document, DocumentType, Encryption, UseCaseError};
+use shared_kernel::{Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
 use sqlx::{PgConnection, Postgres};
@@ -6,10 +6,13 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::data_facts;
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::add_history;
 use super::scope::sees_contact;
 use super::stored;
+use crate::application::audit::changed_contact_fields;
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Address, Contact, ContactData};
+use crate::enterprise::entities::{Address, Contact, ContactData, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, Origin, Rg, WhatsApp,
 };
@@ -163,8 +166,26 @@ pub async fn update(
     after: &Contact,
 ) -> Result<(), UseCaseError> {
     update_row(conn, encryption, before, after).await?;
-    if let Some(member_id) = scope.agency_member_id() {
-        data_facts::record_changes(conn, encryption, member_id, before, after).await?;
+    let Some(member_id) = scope.agency_member_id() else {
+        return Ok(());
+    };
+    data_facts::record_changes(conn, encryption, member_id, before, after).await?;
+    let fields = changed_contact_fields(before, after);
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let notice = Notice {
+        fields: &fields,
+        previous: Some((encryption, owner_notices::lost([before], after))),
+        ..Notice::default()
+    };
+    let (id, kind) = (after.id(), OwnerNoticeKind::ContactEdited);
+    if owner_notices::tell_owner(conn, scope, id, kind, notice, clock::now()).await? {
+        let change = HistoryChange::ContactEdited {
+            contact_id: id,
+            fields,
+        };
+        add_history(conn, after.workspace_id(), scope.author_id(), change).await?;
     }
     Ok(())
 }

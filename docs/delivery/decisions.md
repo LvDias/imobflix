@@ -21,6 +21,13 @@ Taken by the developer of the task (T5a); reversible:
 - **A merge that would make a deal follow a customer of another owner is refused,** like the same change made by hand.
 - **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure. It must also look at the deal itself: a proposal recorded in a deal already lost creates a live fact, and only a deal in progress is held.
 
+Notices to who brought the customer (T5b, criterion 36), **taken by the developer; the Maestro and Luan may revisit:**
+
+- **What tells:** editing, merging, exporting or changing the person in charge of the customer; editing, moving, closing, losing or reopening a deal of which they are the main customer; and each step of a request. Reordering inside a column, files, follow-ups, labels and comments do not tell.
+- **The old name, WhatsApp and e-mail** stay in the notice, encrypted, until the customer goes to the agency or is anonymized. `[confirmar]` with the legal review: for how long seen notices and these values are kept.
+- **The history** of the customer says who edited and which fields, never the values nor who became the person in charge.
+- **The e-mail** goes out from 8 a.m., at most one per day, person and account, and names no customer.
+
 Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
 
 - **The export of a customer brings the requests about them:** destination, state, reason and date, without who asked. The reason may name someone else, so it goes to the legal review **[confirmar]**.
@@ -28,7 +35,7 @@ Requests to change who brought a customer (T5b), proposed by the developer and *
 - **A customer that goes to a broker by request is not marked for review again,** because both sides agreed.
 - **Every owner and admin reads the reason of a request,** not only who asked.
 - **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. Accepted by the security review: the broker cannot provoke it, and learns only that another record has a CPF they already have.
-- **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active.
+- **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active. The screen needs a state for a member who is no longer in the list: today the question before accepting keeps loading forever.
 
 ## 2026-12-23 — Rule of the agency (T4)
 

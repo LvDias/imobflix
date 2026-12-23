@@ -207,6 +207,16 @@ enum TimelineChangeDto {
         to: OwnershipDto,
         status: RequestStatusDto,
     },
+    /// Only of a customer that a broker brought, when another person did it. The names of the audit, no value.
+    ContactEdited {
+        fields: Vec<String>,
+    },
+    ContactMerged,
+    ContactAssigned,
+    /// What has no line of its own in the history.
+    DealEdited {
+        fields: Vec<String>,
+    },
 }
 
 #[derive(Serialize, ToSchema)]
@@ -270,6 +280,12 @@ impl TimelineContentDto {
                     status: status.into(),
                 }
             }
+            HistoryChange::ContactEdited { fields, .. } => {
+                TimelineChangeDto::ContactEdited { fields }
+            }
+            HistoryChange::ContactMerged { .. } => TimelineChangeDto::ContactMerged,
+            HistoryChange::ContactAssigned { .. } => TimelineChangeDto::ContactAssigned,
+            HistoryChange::DealEdited { fields } => TimelineChangeDto::DealEdited { fields },
             HistoryChange::SiteForm {
                 form_name, message, ..
             } => {

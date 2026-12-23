@@ -13937,6 +13937,140 @@
         }
       }
     },
+    "/api/owner-notices": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listOwnerNotices",
+        "parameters": [
+          {
+            "name": "unseen",
+            "in": "query",
+            "description": "true: only the ones not seen yet.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNoticeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:read, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner-notices/seen": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "markOwnerNoticesSeen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkOwnerNoticesSeenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Marked. An id that is not of the reader is ignored"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:read, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field ids: more than 100",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ownership-requests": {
       "get": {
         "tags": [
@@ -19742,6 +19876,12 @@
             "items": {
               "$ref": "#/components/schemas/ExportedOwnershipRequestDto"
             }
+          },
+          "previous_contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedPreviousContactDto"
+            }
           }
         }
       },
@@ -21994,6 +22134,37 @@
           }
         }
       },
+      "ExportedPreviousContactDto": {
+        "type": "object",
+        "description": "A name, WhatsApp or e-mail that was replaced and is still stored",
+        "required": [
+          "replaced_at"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replaced_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "FeeBody": {
         "oneOf": [
           {
@@ -23179,6 +23350,22 @@
           "widowed"
         ]
       },
+      "MarkOwnerNoticesSeenBody": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          }
+        }
+      },
       "MarketingConsentBody": {
         "type": "object",
         "required": [
@@ -23616,6 +23803,50 @@
           }
         }
       },
+      "NoticeAboutDto": {
+        "type": "object",
+        "description": "deal is null when the reader does not see it. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized",
+        "required": [
+          "contact_id",
+          "contact_name",
+          "fields"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_name": {
+            "type": "string"
+          },
+          "deal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DealLinkDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PreviousContactDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "OpenInvitationBody": {
         "type": "object",
         "properties": {
@@ -23795,6 +24026,87 @@
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
+      "OwnerNoticeDto": {
+        "type": "object",
+        "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it. left_deal: the reader was taken out of the deal",
+        "required": [
+          "id",
+          "kind",
+          "actor_id",
+          "left_deal",
+          "occurred_at",
+          "is_seen"
+        ],
+        "properties": {
+          "about": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoticeAboutDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_seen": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnerNoticeKindDto"
+          },
+          "left_deal": {
+            "type": "boolean"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OwnerNoticeKindDto": {
+        "type": "string",
+        "enum": [
+          "contact_edited",
+          "contact_merged",
+          "contact_assigned",
+          "contact_exported",
+          "deal_edited",
+          "deal_moved",
+          "deal_closed",
+          "deal_lost",
+          "deal_reopened",
+          "request_opened",
+          "request_accepted",
+          "request_refused",
+          "request_cancelled"
+        ]
+      },
+      "OwnerNoticeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerNoticeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
           }
         }
       },
@@ -24360,6 +24672,29 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PreviousContactDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -27471,6 +27806,78 @@
               },
               "to": {
                 "$ref": "#/components/schemas/OwnershipDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Only of a customer that a broker brought, when another person did it. The names of the audit, no value.",
+            "required": [
+              "fields",
+              "kind"
+            ],
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "contact_edited"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "contact_merged"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "contact_assigned"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What has no line of its own in the history.",
+            "required": [
+              "fields",
+              "kind"
+            ],
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "deal_edited"
+                ]
               }
             }
           }

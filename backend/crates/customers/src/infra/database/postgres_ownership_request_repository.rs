@@ -7,6 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::owner_notices::{erase_previous, tell_broker};
 use super::ownership_requests::{add_history, status as stored_status};
 use super::scope::sees_contact;
 use super::{contacts, stored};
@@ -16,7 +17,8 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
-    AgencyMember, HistoryChange, OwnershipChange, OwnershipRequest, RequestSide, RequestStatus,
+    AgencyMember, HistoryChange, OwnerNoticeKind, OwnershipChange, OwnershipRequest, RequestSide,
+    RequestStatus,
 };
 use crate::enterprise::value_objects::Ownership;
 
@@ -165,8 +167,9 @@ async fn change_owner(
         )
         .bind(workspace_id)
         .bind(contact_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        erase_previous(conn, workspace_id, contact_id).await?;
     }
     Ok(())
 }
@@ -235,6 +238,8 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
             to: change.to,
         };
         add_history(&mut tx, workspace_id, Some(author_id), asked).await?;
+        let (broker, kind) = (change.broker_member_id, OwnerNoticeKind::RequestOpened);
+        tell_broker(&mut tx, scope, contact_id, broker, kind, clock::now()).await?;
         let step = RequestStep {
             contact_id,
             change,
@@ -333,6 +338,13 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
             status: step.status,
         };
         add_history(&mut tx, workspace_id, author, answered).await?;
+        let kind = match step.status {
+            RequestStatus::Accepted => OwnerNoticeKind::RequestAccepted,
+            RequestStatus::Refused => OwnerNoticeKind::RequestRefused,
+            _ => OwnerNoticeKind::RequestCancelled,
+        };
+        let (contact_id, broker) = (request.contact_id, change.broker_member_id);
+        tell_broker(&mut tx, scope, contact_id, broker, kind, clock::now()).await?;
         outbox::publish(&mut tx, &audit(step)?).await?;
         tx.commit().await?;
         if step.is_repeated {

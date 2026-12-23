@@ -36,5 +36,6 @@ ALTER TABLE customers.activities ADD CONSTRAINT activities_kind_check CHECK (kin
     'assignee_added', 'assignee_removed',
     'party_added', 'party_removed', 'party_role_changed',
     'deal_closed', 'deal_lost', 'deal_reopened', 'site_form',
-    'ownership_requested', 'ownership_answered'
+    'ownership_requested', 'ownership_answered',
+    'contact_edited', 'contact_merged', 'contact_assigned', 'deal_edited'
 )) NOT VALID;

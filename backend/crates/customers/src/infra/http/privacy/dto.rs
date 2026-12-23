@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp,
-    ExportedOwnershipRequest, KeptValue, SharedDeal,
+    ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, SharedDeal,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::enterprise::entities::{Contact, DealEnding};
@@ -382,6 +382,30 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     ownership_requests: Vec<ExportedOwnershipRequestDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    previous_contacts: Vec<ExportedPreviousContactDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A name, WhatsApp or e-mail that was replaced and is still stored")]
+struct ExportedPreviousContactDto {
+    name: Option<String>,
+    whatsapp: Option<String>,
+    email: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    replaced_at: OffsetDateTime,
+}
+
+impl From<ExportedPreviousContact> for ExportedPreviousContactDto {
+    fn from(old: ExportedPreviousContact) -> Self {
+        Self {
+            name: old.previous.name,
+            whatsapp: old.previous.whatsapp,
+            email: old.previous.email,
+            replaced_at: old.replaced_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -444,6 +468,11 @@ impl From<ContactExport> for ContactExportResponse {
                 follow_ups: exported(export.follow_ups, Into::into),
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
+                previous_contacts: export
+                    .previous_contacts
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
                 ownership_requests: export
                     .ownership_requests
                     .into_iter()

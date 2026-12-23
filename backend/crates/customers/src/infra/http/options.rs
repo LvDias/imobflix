@@ -2,7 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
-use crate::enterprise::entities::{DataBlock, RequestStatus};
+use crate::enterprise::entities::{DataBlock, OwnerNoticeKind, RequestStatus};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
@@ -40,6 +40,11 @@ macro_rules! option_dtos {
 option_dtos! {
     OwnershipDto = Ownership { Broker, Agency }
     RequestStatusDto = RequestStatus { Open, Accepted, Refused, Cancelled }
+    OwnerNoticeKindDto = OwnerNoticeKind {
+        ContactEdited, ContactMerged, ContactAssigned, ContactExported, DealEdited, DealMoved,
+        DealClosed, DealLost, DealReopened, RequestOpened, RequestAccepted, RequestRefused,
+        RequestCancelled
+    }
     DataBlockDto = DataBlock { Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }
     ContactProfileDto = ContactProfile { Buyer, Seller, Investor }

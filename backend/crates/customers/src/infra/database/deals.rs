@@ -4,12 +4,14 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::owner_notices::{self, Notice};
 use super::scope::{sees_contact, sees_deal};
 use super::{activities, contacts, hold_facts, stored};
+use crate::application::audit::changed_deal_fields;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, Closing, Deal, DealData, DealEnding, DealParty,
-    HistoryChange, Property,
+    HistoryChange, OwnerNoticeKind, Property,
 };
 use crate::enterprise::value_objects::{
     Fee, FeePercentage, LossReason, PartyRole, PropertyUse, StageKind,
@@ -320,6 +322,12 @@ pub async fn update(
             history.insert(0, HistoryChange::StageChanged { from, to, kinds });
         }
     }
+    let ending = outcome.as_ref().and_then(|outcome| match outcome {
+        HistoryChange::DealClosed { .. } => Some(OwnerNoticeKind::DealClosed),
+        HistoryChange::DealLost { .. } => Some(OwnerNoticeKind::DealLost),
+        HistoryChange::DealReopened { .. } => Some(OwnerNoticeKind::DealReopened),
+        _ => None,
+    });
     history.extend(outcome);
     let stays = before.data().stage_id == data.stage_id && before.data().position == data.position;
     let columns = ClosingColumns::from(data);
@@ -380,7 +388,60 @@ pub async fn update(
     if let Some([from, to]) = kinds {
         hold_facts::stage_reached(conn, scope, before.id(), Some(from), to, now).await?;
     }
+    history.extend(tell_owner(conn, scope, before, after, ending, now).await?);
     write_history(conn, after, history, author_id, now).await
+}
+
+/// What the history already tells on its own line.
+const TOLD_APART: [&str; 6] = [
+    "stage_id",
+    "closed_on",
+    "loss_reason",
+    "value_cents",
+    "assignees",
+    "parties",
+];
+
+async fn tell_owner(
+    conn: &mut PgConnection,
+    scope: Scope,
+    before: &Deal,
+    after: &Deal,
+    ending: Option<OwnerNoticeKind>,
+    now: OffsetDateTime,
+) -> Result<Option<HistoryChange>, UseCaseError> {
+    let Some(main) = after.main_contact_id() else {
+        return Ok(None);
+    };
+    if scope.agency_member_id().is_none() {
+        return Ok(None);
+    }
+    let mut fields = changed_deal_fields(before, after);
+    let has_moved = fields.iter().any(|field| field == "stage_id");
+    fields.retain(|field| !TOLD_APART[..3].contains(&field.as_str()));
+    let assignees = &after.data().assignees;
+    let removed: Vec<Uuid> = before
+        .data()
+        .assignees
+        .iter()
+        .copied()
+        .filter(|user_id| !assignees.contains(user_id))
+        .collect();
+    let moved = ending.or(has_moved.then_some(OwnerNoticeKind::DealMoved));
+    let edited = (!fields.is_empty()).then_some(OwnerNoticeKind::DealEdited);
+    let mut is_told = false;
+    for kind in [moved, edited].into_iter().flatten() {
+        let is_edit = kind == OwnerNoticeKind::DealEdited;
+        let notice = Notice {
+            deal_id: Some(after.id()),
+            fields: if is_edit { &fields[..] } else { &[] },
+            removed_user_ids: if is_edit { &removed[..] } else { &[] },
+            previous: None,
+        };
+        is_told = owner_notices::tell_owner(conn, scope, main, kind, notice, now).await?;
+    }
+    fields.retain(|field| !TOLD_APART.contains(&field.as_str()));
+    Ok((is_told && !fields.is_empty()).then_some(HistoryChange::DealEdited { fields }))
 }
 
 pub async fn remove(

@@ -52,7 +52,8 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
     migrate_to_one_account(&restored).await;
     if !has_t5_tables {
-        let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests";
+        let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
+                      customers.owner_notices, customers.owner_notice_emails";
         run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;
@@ -81,6 +82,19 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
                 .await
                 .unwrap();
         assert_eq!(requests, ["open", "refused"]);
+        let notices: Vec<(String, bool, bool, i64)> = sqlx::query_as(
+            "SELECT kind, deal_id IS NOT NULL, previous_value IS NOT NULL, \
+             (SELECT count(*) FROM customers.owner_notice_emails) \
+             FROM customers.owner_notices ORDER BY kind",
+        )
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+        let [edited, moved] = [("contact_edited", false, true), ("deal_moved", true, false)];
+        assert_eq!(
+            notices,
+            [edited, moved].map(|notice| (notice.0.into(), notice.1, notice.2, 1))
+        );
     }
     restored.close().await;
     run(pool, &format!("DROP DATABASE {name}")).await;

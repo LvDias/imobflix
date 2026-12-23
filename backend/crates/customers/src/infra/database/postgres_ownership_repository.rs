@@ -7,13 +7,14 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::ownership_requests::{Cancelled, cancel_open};
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::{Cancelled, add_history, cancel_open};
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
     AssignmentOfContactAudit, OwnershipRepository, OwnershipReview,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, DataBlock};
+use crate::enterprise::entities::{Contact, DataBlock, HistoryChange, OwnerNoticeKind};
 
 const ALREADY_ATTENDED: &str = "Esta pessoa já atende outro cadastro com este documento. Una os dois cadastros antes de trocar o responsável.";
 
@@ -78,8 +79,14 @@ impl OwnershipRepository for PostgresOwnershipRepository {
             return Ok(contact.version());
         }
         let workspace_id = scope.workspace_id();
+        let (id, kind) = (contact.id(), OwnerNoticeKind::ContactAssigned);
+        let notice = Notice::default();
+        if owner_notices::tell_owner(&mut tx, scope, id, kind, notice, clock::now()).await? {
+            let change = HistoryChange::ContactAssigned { contact_id: id };
+            add_history(&mut tx, workspace_id, scope.author_id(), change).await?;
+        }
         let which = Cancelled::OnlyToBroker;
-        let audit = cancel_open(&mut tx, workspace_id, contact.id(), which, audit(before)?).await?;
+        let audit = cancel_open(&mut tx, scope, contact.id(), which, audit(before)?).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(contact.version() + 1)

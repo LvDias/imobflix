@@ -50,6 +50,11 @@ VALUES (id('h', 1), id('a', 1), id('d', 3), id('m', 3), 'proposal', id('v', 3), 
 INSERT INTO customers.ownership_requests (id, workspace_id, contact_id, from_member_id, to_member_id, side, requested_by_member_id, reason, status, created_at, answered_at, answered_by_member_id)
 VALUES (id('q', 1), id('a', 1), id('c', 5), id('m', 3), NULL, 'broker', id('m', 3), 'why', 'refused', now(), now(), id('m', 1)),
        (id('q', 2), id('a', 1), id('c', 5), id('m', 3), NULL, 'agency', id('m', 1), NULL, 'open', now(), NULL, NULL);
+INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, previous_value, occurred_at)
+VALUES (id('n', 1), id('a', 1), id('m', 3), id('c', 5), id('d', 2), 'deal_moved', id('m', 1), '{}', NULL, now()),
+       (id('n', 2), id('a', 1), id('m', 3), id('c', 5), NULL, 'contact_edited', id('m', 1), '{whatsapp}', 'secret', now());
+INSERT INTO customers.owner_notice_emails (id, workspace_id, member_id, day, attempts, next_attempt_at, sent_at)
+VALUES (id('ne', 1), id('a', 1), id('m', 3), current_date, 1, now(), now());
 UPDATE customers.follow_ups SET deleted_at = now() WHERE id = id('w', 1);
 UPDATE customers.deal_checklist_items SET deleted_at = now() WHERE id = id('k', 1);
 UPDATE customers.contact_documents SET deleted_at = now(), file_name = '' WHERE id = id('b', 1);

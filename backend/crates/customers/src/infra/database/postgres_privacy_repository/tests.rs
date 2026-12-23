@@ -95,6 +95,14 @@ const TREATED: &[(&str, &str)] = &[
         "campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id",
     ),
     (
+        "owner_notice_emails",
+        "attempts day id member_id next_attempt_at sent_at workspace_id",
+    ),
+    (
+        "owner_notices",
+        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+    ),
+    (
         "ownership_requests",
         "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
     ),

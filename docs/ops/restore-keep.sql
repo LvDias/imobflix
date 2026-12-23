@@ -147,6 +147,18 @@ DO $$ BEGIN
         SELECT w.* FROM was_customers.ownership_requests w JOIN customers.contacts c ON c.id = w.contact_id;
     END IF;
 END $$;
+DO $$ BEGIN
+    IF to_regclass('customers.owner_notices') IS NOT NULL THEN
+        DELETE FROM customers.owner_notices;
+        INSERT INTO customers.owner_notices
+            (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, removed_user_ids, previous_value, occurred_at, seen_at, emailed_on)
+        SELECT w.id, w.workspace_id, w.member_id, w.contact_id, d.id, w.kind, w.actor_member_id, w.fields, w.removed_user_ids, w.previous_value, w.occurred_at, w.seen_at, w.emailed_on
+          FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
+          LEFT JOIN customers.deals d ON d.id = w.deal_id;
+        DELETE FROM customers.owner_notice_emails;
+        INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');

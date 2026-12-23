@@ -8,6 +8,7 @@ pub mod follow_up;
 pub mod label;
 pub mod lead;
 pub mod lead_form;
+pub mod owner_notice;
 pub mod ownership;
 pub mod privacy;
 pub mod stage;

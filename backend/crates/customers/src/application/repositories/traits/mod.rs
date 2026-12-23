@@ -7,6 +7,7 @@ mod follow_up_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
+mod owner_notice_repository;
 mod ownership_repository;
 mod ownership_request_repository;
 mod privacy_repository;
@@ -28,6 +29,7 @@ pub use follow_up_repository::{
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
+pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use ownership_request_repository::{
     ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
@@ -35,8 +37,8 @@ pub use ownership_request_repository::{
 };
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, ExportedOwnershipRequest, KeptValue, MergeResult,
-    PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedDeal, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue,
+    MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

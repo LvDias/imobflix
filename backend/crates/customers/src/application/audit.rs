@@ -174,6 +174,27 @@ pub fn deal_event(
     before: Option<&Deal>,
     after: &Deal,
 ) -> Result<OutboxEvent, UseCaseError> {
+    let changes = deal_changes(before, after);
+    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+}
+
+/// The names the audit gives to what changed, so that there is one vocabulary to translate.
+pub fn changed_contact_fields(before: &Contact, after: &Contact) -> Vec<String> {
+    names(contact_changes(Some(before), after))
+}
+
+pub fn changed_deal_fields(before: &Deal, after: &Deal) -> Vec<String> {
+    names(deal_changes(Some(before), after))
+}
+
+fn names(changes: AuditChanges) -> Vec<String> {
+    match Value::from(changes) {
+        Value::Object(changes) => changes.into_iter().map(|(field, _)| field).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
     let old = before.map(Deal::data);
     let new = after.data();
     let mut changes = AuditChanges::new();
@@ -268,7 +289,7 @@ pub fn deal_event(
     if old.and_then(|data| data.fee) != new.fee {
         changes = changes.changed("fee");
     }
-    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+    changes
 }
 
 fn closed_on(deal: &Deal) -> Option<String> {

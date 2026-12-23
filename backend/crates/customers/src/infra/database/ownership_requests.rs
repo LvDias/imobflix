@@ -3,11 +3,13 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::owner_notices::tell_broker;
 use super::{activities, stored};
 use crate::application::audit::with_cancelled_request;
 use crate::application::repositories::traits::ExportedOwnershipRequest;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, HistoryChange, RequestStatus,
+    Activity, ActivityContent, ActivityData, HistoryChange, OwnerNoticeKind, RequestStatus,
 };
 use crate::enterprise::value_objects::Ownership;
 
@@ -40,22 +42,24 @@ pub async fn add_history(
 /// For what makes an open request lose its sense. The caller holds the row of the contact.
 pub async fn cancel_open(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    scope: Scope,
     contact_id: Uuid,
     which: Cancelled,
     audit: OutboxEvent,
 ) -> Result<OutboxEvent, UseCaseError> {
-    let cancelled: Option<bool> = sqlx::query_scalar(
+    let workspace_id = scope.workspace_id();
+    let cancelled: Option<(bool, Uuid)> = sqlx::query_as(
         "UPDATE customers.ownership_requests SET status = 'cancelled', answered_at = now() \
          WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
-         AND ($3 OR to_member_id IS NOT NULL) RETURNING to_member_id IS NOT NULL",
+         AND ($3 OR to_member_id IS NOT NULL) \
+         RETURNING to_member_id IS NOT NULL, coalesce(from_member_id, to_member_id)",
     )
     .bind(workspace_id)
     .bind(contact_id)
     .bind(which == Cancelled::Any)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some(is_to_broker) = cancelled else {
+    let Some((is_to_broker, broker)) = cancelled else {
         return Ok(audit);
     };
     let change = HistoryChange::OwnershipAnswered {
@@ -64,6 +68,8 @@ pub async fn cancel_open(
         status: RequestStatus::Cancelled,
     };
     add_history(conn, workspace_id, None, change).await?;
+    let kind = OwnerNoticeKind::RequestCancelled;
+    tell_broker(conn, scope, contact_id, broker, kind, clock::now()).await?;
     Ok(with_cancelled_request(audit))
 }
 

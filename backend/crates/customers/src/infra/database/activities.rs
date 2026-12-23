@@ -53,6 +53,9 @@ enum Details {
     Form {
         form_name: String,
     },
+    Fields {
+        fields: Vec<String>,
+    },
     Ownership {
         to: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,6 +216,30 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                     status: Some(status.as_str().into()),
                 },
             ),
+            HistoryChange::ContactEdited { contact_id, fields } => party(
+                "contact_edited",
+                contact_id,
+                Details::Fields {
+                    fields: fields.clone(),
+                },
+            ),
+            HistoryChange::ContactMerged { contact_id } => Self {
+                kind: "contact_merged",
+                contact_id: Some(*contact_id),
+                ..base
+            },
+            HistoryChange::ContactAssigned { contact_id } => Self {
+                kind: "contact_assigned",
+                contact_id: Some(*contact_id),
+                ..base
+            },
+            HistoryChange::DealEdited { fields } => Self {
+                kind: "deal_edited",
+                details: Some(Details::Fields {
+                    fields: fields.clone(),
+                }),
+                ..base
+            },
         }
     }
 }
@@ -325,11 +352,28 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             to: Ownership::parse(to)?,
             status: RequestStatus::parse(status)?,
         },
+        ("contact_edited", Some(Details::Fields { fields })) => HistoryChange::ContactEdited {
+            contact_id: row.contact_id?,
+            fields: fields.clone(),
+        },
+        ("contact_merged", None) => HistoryChange::ContactMerged {
+            contact_id: row.contact_id?,
+        },
+        ("contact_assigned", None) => HistoryChange::ContactAssigned {
+            contact_id: row.contact_id?,
+        },
+        ("deal_edited", Some(Details::Fields { fields })) => HistoryChange::DealEdited {
+            fields: fields.clone(),
+        },
         _ => return None,
     };
     let is_of_contact = matches!(
         change,
-        HistoryChange::OwnershipRequested { .. } | HistoryChange::OwnershipAnswered { .. }
+        HistoryChange::OwnershipRequested { .. }
+            | HistoryChange::OwnershipAnswered { .. }
+            | HistoryChange::ContactEdited { .. }
+            | HistoryChange::ContactMerged { .. }
+            | HistoryChange::ContactAssigned { .. }
     );
     (is_of_contact == row.deal_id.is_none()).then_some(ActivityContent::History {
         deal_id: row.deal_id,

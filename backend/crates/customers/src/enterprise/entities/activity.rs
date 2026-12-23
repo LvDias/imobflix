@@ -63,6 +63,19 @@ pub enum HistoryChange {
         to: Ownership,
         status: RequestStatus,
     },
+    ContactEdited {
+        contact_id: Uuid,
+        fields: Vec<String>,
+    },
+    ContactMerged {
+        contact_id: Uuid,
+    },
+    ContactAssigned {
+        contact_id: Uuid,
+    },
+    DealEdited {
+        fields: Vec<String>,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -82,6 +95,10 @@ impl fmt::Debug for HistoryChange {
             Self::SiteForm { .. } => "SiteForm",
             Self::OwnershipRequested { .. } => "OwnershipRequested",
             Self::OwnershipAnswered { .. } => "OwnershipAnswered",
+            Self::ContactEdited { .. } => "ContactEdited",
+            Self::ContactMerged { .. } => "ContactMerged",
+            Self::ContactAssigned { .. } => "ContactAssigned",
+            Self::DealEdited { .. } => "DealEdited",
         })
     }
 }

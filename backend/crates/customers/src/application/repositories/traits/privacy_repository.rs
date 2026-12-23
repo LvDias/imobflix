@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::{ContactConsent, LabelTag};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, ContactDocument, DataBlock, Deal, Lead, RequestStatus};
+use crate::enterprise::entities::{
+    Contact, ContactDocument, DataBlock, Deal, Lead, PreviousContact, RequestStatus,
+};
 use crate::enterprise::value_objects::Ownership;
 
 pub type DealAudit<'a> =
@@ -95,7 +97,13 @@ pub struct ExportedOwnershipRequest {
     pub created_at: OffsetDateTime,
 }
 
+pub struct ExportedPreviousContact {
+    pub previous: PreviousContact,
+    pub replaced_at: OffsetDateTime,
+}
+
 pub struct ContactExport {
+    pub previous_contacts: Vec<ExportedPreviousContact>,
     pub ownership_requests: Vec<ExportedOwnershipRequest>,
     pub kept_values: Vec<KeptValue>,
     pub contact: Contact,

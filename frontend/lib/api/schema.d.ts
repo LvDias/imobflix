@@ -1991,6 +1991,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwnerNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner-notices/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markOwnerNoticesSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ownership-requests": {
         parameters: {
             query?: never;
@@ -3392,6 +3424,7 @@ export interface components {
             leads: components["schemas"]["ExportedDto_LeadDto"][];
             merged_contacts: components["schemas"]["ExportedContactDto"][];
             ownership_requests?: components["schemas"]["ExportedOwnershipRequestDto"][];
+            previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -3942,6 +3975,14 @@ export interface components {
             status: components["schemas"]["RequestStatusDto"];
             to: components["schemas"]["OwnershipDto"];
         };
+        /** @description A name, WhatsApp or e-mail that was replaced and is still stored */
+        ExportedPreviousContactDto: {
+            email?: string | null;
+            name?: string | null;
+            /** Format: date-time */
+            replaced_at: string;
+            whatsapp?: string | null;
+        };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
             /** Format: int64 */
@@ -4279,6 +4320,9 @@ export interface components {
         LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
         /** @enum {string} */
         MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
+        MarkOwnerNoticesSeenBody: {
+            ids: string[];
+        };
         MarketingConsentBody: {
             granted: boolean;
             /** @example 0.1 */
@@ -4409,6 +4453,15 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @description deal is null when the reader does not see it. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized */
+        NoticeAboutDto: {
+            /** Format: uuid */
+            contact_id: string;
+            contact_name: string;
+            deal?: components["schemas"]["DealLinkDto"] | null;
+            fields: string[];
+            previous?: components["schemas"]["PreviousContactDto"] | null;
+        };
         OpenInvitationBody: {
             token?: string;
         };
@@ -4459,6 +4512,25 @@ export interface components {
             kind: components["schemas"]["WorkspaceKindDto"];
             name: string;
             role: components["schemas"]["RoleDto"];
+        };
+        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it. left_deal: the reader was taken out of the deal */
+        OwnerNoticeDto: {
+            about?: components["schemas"]["NoticeAboutDto"] | null;
+            /** Format: uuid */
+            actor_id: string;
+            /** Format: uuid */
+            id: string;
+            is_seen: boolean;
+            kind: components["schemas"]["OwnerNoticeKindDto"];
+            left_deal: boolean;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        /** @enum {string} */
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled";
+        OwnerNoticeListResponse: {
+            data: components["schemas"]["OwnerNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
         };
         /** @enum {string} */
         OwnershipDto: "broker" | "agency";
@@ -4631,6 +4703,11 @@ export interface components {
             presentation?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        PreviousContactDto: {
+            email?: string | null;
+            name?: string | null;
+            whatsapp?: string | null;
         };
         PrivateProfileDto: {
             agency?: string | null;
@@ -5430,6 +5507,20 @@ export interface components {
             kind: "ownership_answered";
             status: components["schemas"]["RequestStatusDto"];
             to: components["schemas"]["OwnershipDto"];
+        } | {
+            fields: string[];
+            /** @enum {string} */
+            kind: "contact_edited";
+        } | {
+            /** @enum {string} */
+            kind: "contact_merged";
+        } | {
+            /** @enum {string} */
+            kind: "contact_assigned";
+        } | {
+            fields: string[];
+            /** @enum {string} */
+            kind: "deal_edited";
         };
         TimelineContentDto: {
             /** Format: int64 */
@@ -16178,6 +16269,107 @@ export interface operations {
                 };
             };
             /** @description page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listOwnerNotices: {
+        parameters: {
+            query?: {
+                /** @description true: only the ones not seen yet. */
+                unseen?: boolean;
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    markOwnerNoticesSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkOwnerNoticesSeenBody"];
+            };
+        };
+        responses: {
+            /** @description Marked. An id that is not of the reader is ignored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field ids: more than 100 */
             422: {
                 headers: {
                     [name: string]: unknown;

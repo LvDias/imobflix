@@ -11,6 +11,7 @@ pub const READ_ALL_PERMISSION: &str = "customer:read_all";
 pub struct Scope {
     workspace_id: Uuid,
     agency_member_id: Option<Uuid>,
+    author_id: Option<Uuid>,
     sees: Sees,
 }
 
@@ -32,6 +33,7 @@ impl From<&Actor> for Scope {
         Self {
             workspace_id: actor.workspace_id(),
             agency_member_id: actor.agency_member_id(),
+            author_id: Some(actor.user_id()),
             sees,
         }
     }
@@ -42,6 +44,7 @@ impl Scope {
         Self {
             workspace_id,
             agency_member_id: None,
+            author_id: None,
             sees: Sees::Everything,
         }
     }
@@ -58,6 +61,7 @@ impl Scope {
         Self {
             workspace_id,
             agency_member_id: member.is_in_agency.then_some(member.id),
+            author_id: Some(member.user_id),
             sees,
         }
     }
@@ -77,6 +81,10 @@ impl Scope {
 
     pub fn agency_member_id(&self) -> Option<Uuid> {
         self.agency_member_id
+    }
+
+    pub fn author_id(&self) -> Option<Uuid> {
+        self.author_id
     }
 
     pub fn agency_member(&self) -> Option<AgencyMember> {

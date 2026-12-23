@@ -5,7 +5,8 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
-use super::ownership_requests::Cancelled;
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
@@ -18,7 +19,7 @@ use crate::application::repositories::traits::{
     SharedDeal,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, ContactDocument};
+use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::retention;
 
 const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
@@ -132,6 +133,8 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.ownership_requests SET contact_id = $2 \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.owner_notices SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
@@ -182,6 +185,7 @@ async fn erase_contact(
          WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
@@ -307,6 +311,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await
         .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
+        let notice = Notice {
+            previous: Some((
+                &self.encryption,
+                owner_notices::lost([before, removed], after),
+            )),
+            ..Notice::default()
+        };
+        let kind = OwnerNoticeKind::ContactMerged;
+        if owner_notices::tell_owner(&mut tx, scope, kept_id, kind, notice, now).await? {
+            let change = HistoryChange::ContactMerged {
+                contact_id: kept_id,
+            };
+            add_history(&mut tx, workspace_id, Some(author_id), change).await?;
+        }
         for event in audit(new_assignee)? {
             outbox::publish(&mut tx, &event).await?;
         }
@@ -435,6 +453,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
         let export = ContactExport {
             ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
+            previous_contacts: owner_notices::list_previous(
+                &mut tx,
+                &self.encryption,
+                workspace_id,
+                id,
+            )
+            .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
             contact,
             merged_contacts,
@@ -485,6 +510,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 })
                 .collect::<Result<_, UseCaseError>>()?,
         };
+        let kind = OwnerNoticeKind::ContactExported;
+        owner_notices::tell_owner(&mut tx, scope, id, kind, Notice::default(), clock::now())
+            .await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(export)
@@ -654,8 +682,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         };
         let audit = audit(&erased)?;
         let audit =
-            ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any, audit)
-                .await?;
+            ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(AnonymizeResult::Anonymized(erased))
