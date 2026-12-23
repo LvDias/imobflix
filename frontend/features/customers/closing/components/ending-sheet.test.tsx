@@ -213,6 +213,22 @@ describe("closing", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("reads the deal again when the button is pressed, for data that a colleague filled in", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("restricted")] } };
+    open("close");
+    await screen.findByRole("region", { name: bia.name });
+    await fill("Honorários em reais", "9100");
+    deal = { ...ready, missing: { deal: [], contacts: [] } };
+    await confirm();
+    await waitFor(() => expect(screen.queryByRole("region", { name: bia.name })).not.toBeInTheDocument());
+    expect(screen.queryByText("Falta 1 item para fechar.")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("9.100,00");
+    expect(sent).toEqual([]);
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+  });
+
   it("saves only the missing fields on the record of the person, apart from the closing", async () => {
     drawFramesEarly();
     contacts = [contact("bia", bia.name, { zip_code: "74000000", street: "Rua Inventada", number: "10", district: "Centro", state: "GO" })];

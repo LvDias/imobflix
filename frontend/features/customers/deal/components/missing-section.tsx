@@ -82,37 +82,37 @@ function MissingList({
       {contacts.map(({ contact_id, name, fields: missing }) => {
         const fields = missing.filter((field) => field !== "restricted");
         return (
-        <li key={contact_id} className="space-y-1">
-          <p className="font-semibold wrap-anywhere">{name}</p>
-          {isRestricted(missing) && <RestrictedData />}
-          {fields.length > 0 && (
-          <ul className="flex flex-wrap gap-x-4">
-            {fields.map((field) => {
-              const label = capitalize(personFieldLabel(field, fields));
-              if (field !== "address" && !canSeeDocuments) {
+          <li key={contact_id} className="space-y-1">
+            <p className="font-semibold wrap-anywhere">{name}</p>
+            {isRestricted(missing) && <RestrictedData />}
+            {fields.length > 0 && (
+            <ul className="flex flex-wrap gap-x-4">
+              {fields.map((field) => {
+                const label = capitalize(personFieldLabel(field, fields));
+                if (field !== "address" && !canSeeDocuments) {
+                  return (
+                    <li key={field} className="flex min-h-11 items-center md:min-h-6">
+                      {label}
+                    </li>
+                  );
+                }
                 return (
-                  <li key={field} className="flex min-h-11 items-center md:min-h-6">
-                    {label}
+                  <li key={field}>
+                    <Link
+                      href={`/clientes/${contact_id}#${field === "address" ? "endereco" : "documentos"}`}
+                      className={itemClass}
+                    >
+                      {label} <span className="sr-only">de {name}</span>
+                    </Link>
                   </li>
                 );
-              }
-              return (
-                <li key={field}>
-                  <Link
-                    href={`/clientes/${contact_id}#${field === "address" ? "endereco" : "documentos"}`}
-                    className={itemClass}
-                  >
-                    {label} <span className="sr-only">de {name}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          )}
-          {!canSeeDocuments && fields.some((field) => field !== "address") && (
-            <p className="text-muted-foreground">Peça a quem tem acesso aos documentos.</p>
-          )}
-        </li>
+              })}
+            </ul>
+            )}
+            {!canSeeDocuments && fields.some((field) => field !== "address") && (
+              <p className="text-muted-foreground">Peça a quem tem acesso aos documentos.</p>
+            )}
+          </li>
         );
       })}
       {deal.length > 0 && (
