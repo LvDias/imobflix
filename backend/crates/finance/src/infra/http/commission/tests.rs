@@ -433,6 +433,71 @@ async fn pairing_and_reopening_at_once_end_in_one_of_the_two_whole_states(pool: 
 }
 
 #[sqlx::test(migrations = false)]
+async fn receiving_and_reopening_at_once_end_in_one_of_the_two_whole_states(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for round in 0..24 {
+        let (closed, uri) = scene.new_commission().await;
+        scene.confirm(&scene.bia, &uri).await;
+        let id = Uuid::parse_str(uri.rsplit('/').next().unwrap()).unwrap();
+        let entries = "SELECT id, status FROM finance.entries WHERE origin_id = $1 \
+                       ORDER BY entry_date";
+        let created: Vec<(Uuid, String)> = sqlx::query_as(entries)
+            .bind(id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let settlement = format!(
+            "/books/{}/entries/{}/settlement",
+            scene.company.book.book_id,
+            created[round % 2].0
+        );
+        let event = scene.reopened(&closed);
+        let delay = Duration::from_millis(round as u64 % 6 * 3);
+        let (before_settling, before_reopening) = match round % 4 {
+            0 | 1 => (delay, Duration::ZERO),
+            _ => (Duration::ZERO, delay),
+        };
+        let settle = async {
+            tokio::time::sleep(before_settling).await;
+            let body = json!({ "date": "2026-12-23", "version": 1 });
+            scene.send(&scene.bia, "POST", &settlement, body).await
+        };
+        let reopen = async {
+            tokio::time::sleep(before_reopening).await;
+            scene.deliver_until_done(&event).await;
+        };
+        let ((settled, body), ()) = tokio::join!(settle, reopen);
+        assert!([200, 409].contains(&settled), "{body}");
+        let commission: (String, Option<String>) =
+            sqlx::query_as("SELECT status, issue_reason FROM finance.commissions WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let ended: Vec<(Uuid, String)> = sqlx::query_as(entries)
+            .bind(id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let mut statuses = ended.iter().map(|(_, status)| status.as_str());
+        if settled == 200 {
+            assert_eq!(commission, ("issue".into(), Some("received".into())));
+            assert_eq!(
+                statuses
+                    .clone()
+                    .filter(|status| *status == "settled")
+                    .count(),
+                1
+            );
+            assert!(statuses.all(|status| status != "cancelled"));
+        } else {
+            assert_eq!(commission, ("reopened".into(), None));
+            assert!(statuses.all(|status| status == "cancelled"));
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn confirming_and_reopening_at_once_never_leave_a_live_entry(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let mut confirmed = 0;

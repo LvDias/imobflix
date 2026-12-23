@@ -44,6 +44,7 @@ Every change goes through `CommissionRepository::save`: one transaction that upd
 | `POST /finance/commissions/{id}/discard`, `/restore`, `/resolution` | |
 
 - `entries` in the answer is calculated from the entries of now: "1 de 3 recebidas" is `settled_count` of `settled_count + pending_count`.
+- Repeating a confirmation answers 200 with the commission as it is now and what was saved first, even when the body is another one or the deal was reopened meanwhile. **3W9**: read `data.status` before saying "Comissão confirmada."
 - "Os lançamentos passaram para Cancelado." is for `status` `reopened` with `amount` not null.
 - The entries of one commission are in `GET /finance/books/{book}/entries?commission={id}`.
 - 409 `refused`: show the message and reload. 409 `conflict`: reload.
