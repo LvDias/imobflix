@@ -9,9 +9,12 @@ const BEFORE_THE_OWNERSHIP: i64 = 20261222210801;
 
 async fn rows(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
-        "SELECT (to_jsonb(c) - ARRAY['ownership', 'owner_member_id', 'assignee_member_id', 'transferred_at', \
+        "SELECT * FROM (SELECT (to_jsonb(c) - ARRAY['ownership', 'owner_member_id', 'assignee_member_id', 'transferred_at', \
          'ownership_reviewed_at', 'ownership_reviewed_as_repeated'])::text || c.xmin::text \
-         FROM customers.contacts c ORDER BY id",
+         FROM customers.contacts c \
+         UNION ALL SELECT (to_jsonb(d) - 'transferred_at')::text || d.xmin::text FROM customers.deals d \
+         UNION ALL SELECT (to_jsonb(f) - 'sender_member_id')::text || f.xmin::text \
+         FROM customers.contact_documents f) old (line) ORDER BY line",
     )
     .fetch_all(pool)
     .await
@@ -58,7 +61,20 @@ async fn the_migration_touches_no_old_row_and_one_cpf_per_account_never_stops_be
             .await
             .unwrap();
     }
+    for sql in [
+        "INSERT INTO customers.stages (id, workspace_id, name, kind, position, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, 'Etapa', 'open', 1, now(), now())",
+        "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, created_at, updated_at, deleted_at) \
+         SELECT gen_random_uuid(), $1, 1, id, 1, now(), now(), gone FROM customers.stages, \
+         unnest(ARRAY[NULL, now()]) gone",
+        "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, storage_key, \
+         content_type, size_bytes, created_at, updated_at) SELECT gen_random_uuid(), $1, id, 'cpf', 'cpf.pdf', \
+         id::text, 'application/pdf', 1, now(), now() FROM customers.contacts WHERE workspace_id = $1",
+    ] {
+        sqlx::query(sql).bind(ana).execute(&pool).await.unwrap();
+    }
     let before = rows(&pool).await;
+    assert_eq!(before.len(), 7);
     assert_eq!(
         insert(&pool, ana, "52998224725", false).await.unwrap_err(),
         "contacts_document_unique"

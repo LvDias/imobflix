@@ -200,6 +200,8 @@ pub async fn merge(
     .bind([before.id(), removed.id()])
     .fetch_all(&mut *conn)
     .await?;
+    let mut moved = Vec::new();
+    let mut replaced = Vec::new();
     for fact in facts {
         let block = stored("contact_data_facts.block", DataBlock::parse(&fact.block))?;
         let [own, merged, other] =
@@ -210,11 +212,23 @@ pub async fn merge(
             if owner == Some(fact.member_id) && owner != Some(member_id) {
                 return Err(UseCaseError::Refused(DISCARDED.into()));
             }
-            continue;
+            if is_own {
+                replaced.push(block.as_str());
+            }
+        } else if !is_own {
+            moved.push((block, fact));
         }
-        if is_own {
-            continue;
-        }
+    }
+    sqlx::query(
+        "DELETE FROM customers.contact_data_facts \
+         WHERE workspace_id = $1 AND contact_id = $2 AND block = ANY ($3)",
+    )
+    .bind(before.workspace_id())
+    .bind(before.id())
+    .bind(replaced)
+    .execute(&mut *conn)
+    .await?;
+    for (block, fact) in moved {
         let kept_value = fact
             .kept_value
             .map(|value| decrypted(encryption, removed.id(), block, &value))

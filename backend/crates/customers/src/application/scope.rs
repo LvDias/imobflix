@@ -24,10 +24,9 @@ impl From<&Actor> for Scope {
         let sees = if actor.require(READ_ALL_PERMISSION).is_ok() {
             Sees::Everything
         } else {
-            Sees::Only {
-                member_id: actor.agency_member_id().unwrap_or(Uuid::nil()),
-                user_id: actor.user_id(),
-            }
+            let known = actor.agency_member_id().map(|id| (id, actor.user_id()));
+            let (member_id, user_id) = known.unwrap_or_default();
+            Sees::Only { member_id, user_id }
         };
         Self {
             workspace_id: actor.workspace_id(),
@@ -118,7 +117,9 @@ mod tests {
 
         let permissions = vec!["customer:read".into()];
         let unknown = Actor::new(known.user_id(), workspace_id, permissions, Channel::Web);
-        assert_eq!(Scope::from(&unknown).only_member(), Some(Uuid::nil()));
+        let unknown = Scope::from(&unknown);
+        assert_eq!(unknown.only_member(), Some(Uuid::nil()));
+        assert_eq!(unknown.only_user(), Some(Uuid::nil()));
     }
 
     #[test]

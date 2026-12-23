@@ -30,6 +30,7 @@ pub async fn hold(
     deal_id: Option<Uuid>,
 ) -> Result<(), UseCaseError> {
     if let Some(contact_id) = contact_id {
+        let scope = scope_of_contact(conn, scope, contact_id, deal_id).await?;
         contacts::hold(conn, scope, &[contact_id])
             .await
             .map_err(gone("contact_id", "Este cliente não está mais cadastrado."))?;
@@ -40,6 +41,35 @@ pub async fn hold(
             .map_err(gone("deal_id", "Este negócio não existe mais."))?;
     }
     Ok(())
+}
+
+pub async fn scope_of_contact(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_id: Uuid,
+    deal_id: Option<Uuid>,
+) -> Result<Scope, UseCaseError> {
+    let (Some(user_id), Some(deal_id)) = (scope.only_user(), deal_id) else {
+        return Ok(scope);
+    };
+    let sees = sees_deal("d", 4);
+    let is_in_seen_deal: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM customers.deal_parties p \
+         JOIN customers.deals d ON d.workspace_id = p.workspace_id AND d.id = p.deal_id \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND p.deal_id = $3 \
+         AND d.deleted_at IS NULL AND {sees})"
+    )))
+    .bind(scope.workspace_id())
+    .bind(contact_id)
+    .bind(deal_id)
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(if is_in_seen_deal {
+        Scope::everything_in(scope.workspace_id())
+    } else {
+        scope
+    })
 }
 
 fn gone(field: &'static str, message: &'static str) -> impl Fn(UseCaseError) -> UseCaseError {

@@ -6,7 +6,7 @@ Built by T3a. Only in an agency (`Workspace` of kind `agency`). In an individual
 
 - **`customer:read_all`** opens everything: every role of an individual account with customer access, and only owner and admin of an agency.
 - Without it, a person sees the customers they brought (`owner_member_id`) or attend (`assignee_member_id`), and the deals they are in charge of. Everything else answers like a record that does not exist.
-- Being in a deal does not open the whole customer: the party comes with `access: "deal"`, without what the person could not open.
+- Being in a deal does not open the whole customer: the party comes with `access: "deal"`, without what the person could not open, and what is missing to close is only `restricted`. In that deal the person still schedules follow-ups and sends files (`targets::scope_of_contact`); putting the customer in another deal is refused.
 - The rule fails closed: an `Actor` without the permission and without a known membership sees nothing.
 
 **One place each:** `application/scope.rs` turns the `Actor` into a `Scope`; `infra/database/scope.rs` writes the SQL. Repositories take a `Scope`, not a `workspace_id`. Never write `owner_member_id` or `deal_assignees` in a `WHERE` of visibility elsewhere. Another module asks `customers` (`deal_names`), never the tables.
@@ -20,6 +20,7 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 - Correcting what the broker who brought the customer filled keeps their last value, encrypted, in `kept_value`, for 30 days. The 6-hour cleanup erases the value; the fact and its date stay.
 - Emptying it is 409 `refused` for anybody else.
 - A merge between contacts of different origins is 409, and so is one that would drop the broker's value. A broker merges only two customers they brought.
+- After a merge, a block has only the facts of the contact its value came from. When a deal the person does not see puts the two on opposite sides, the refusal is 409 without the deal. The contact that stays takes the person in charge of the other when it has none.
 - `contact_documents.sender_member_id` says who sent a file; the file sent by who brought the customer is removed only by them (409).
 - The export brings `kept_values`; anonymizing deletes the facts.
 - A customer from a site form belongs to the agency and has nobody in charge.

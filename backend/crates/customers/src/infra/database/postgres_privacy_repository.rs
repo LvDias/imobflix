@@ -22,6 +22,8 @@ const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
      WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
      AND c.anonymized_at IS NULL)";
 
+const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
+
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
     encryption: Encryption,
@@ -246,6 +248,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 continue;
             };
             let Some(merged) = deal.with_merged_contact(kept_id, removed_id)? else {
+                if deals::find(&mut tx, scope, deal_id).await?.is_none() {
+                    return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+                }
                 return Ok(MergeResult::OppositeSides {
                     deal_id,
                     property_title: deal.data().property.title.clone(),
@@ -273,6 +278,18 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .execute(&mut *tx)
         .await?;
         contacts::update_row(&mut tx, &self.encryption, before, after).await?;
+        sqlx::query(
+            "UPDATE customers.contacts kept SET assignee_member_id = removed.assignee_member_id \
+             FROM customers.contacts removed WHERE kept.workspace_id = $1 AND kept.id = $2 \
+             AND removed.workspace_id = $1 AND removed.id = $3 AND kept.ownership IS NOT NULL \
+             AND kept.assignee_member_id IS NULL AND removed.assignee_member_id IS NOT NULL",
+        )
+        .bind(workspace_id)
+        .bind(kept_id)
+        .bind(removed_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;

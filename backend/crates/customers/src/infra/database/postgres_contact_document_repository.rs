@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::scope::{sees_contact, sees_deal};
-use super::{contacts, deals, stored};
+use super::{contacts, deals, stored, targets};
 use crate::application::repositories::traits::{
     ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS,
 };
@@ -85,6 +85,7 @@ async fn hold_room(
     let workspace_id = document.workspace_id();
     let data = document.data();
     if let Some(contact_id) = data.contact_id {
+        let scope = targets::scope_of_contact(conn, scope, contact_id, data.deal_id).await?;
         contacts::hold(conn, scope, &[contact_id]).await?;
     }
     if let Some(deal_id) = data.deal_id {
