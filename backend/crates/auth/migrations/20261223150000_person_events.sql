@@ -6,7 +6,7 @@ CREATE TABLE auth.person_events (
         'password_changed', 'password_recovered',
         'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used',
         'email_changed', 'phone_changed',
-        'profile_changed', 'profile_revealed',
+        'profile_changed', 'bank_details_changed', 'profile_revealed',
         'marketing_consent_granted', 'marketing_consent_withdrawn'
     )),
     session_id UUID,

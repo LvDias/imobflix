@@ -192,7 +192,7 @@ impl Stack {
             "profile_changed",
             "profile_changed",
             "profile_changed",
-            "profile_changed",
+            "bank_details_changed",
             "profile_revealed",
             "profile_revealed",
         ]
@@ -278,5 +278,13 @@ async fn what_happens_to_a_login_is_read_only_by_the_person_whatever_the_account
     assert_eq!(audit["meta"]["total"], 1);
     assert_eq!(audit["data"][0]["entity"], "session");
     assert_eq!(stack.count("SELECT count(*) FROM audit.records").await, 1);
+    let changed = sqlx::query("UPDATE auth.person_events SET channel = 'system'")
+        .execute(&app)
+        .await;
+    assert!(changed.is_err(), "the application can rewrite the record");
+    sqlx::query("DELETE FROM auth.person_events")
+        .execute(&app)
+        .await
+        .unwrap();
     app.close().await;
 }

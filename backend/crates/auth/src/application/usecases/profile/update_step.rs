@@ -103,8 +103,12 @@ impl UpdateProfileStepUseCase {
             return Err(UseCaseError::Conflict("profile".into()));
         }
 
+        let kind = match data {
+            StepData::BankDetails(_) => PersonEventKind::BankDetailsChanged,
+            _ => PersonEventKind::ProfileChanged,
+        };
         let event = (profile.step_data(step) != data)
-            .then(|| PersonEvent::by(signed_in, PersonEventKind::ProfileChanged, clock::now()));
+            .then(|| PersonEvent::by(signed_in, kind, clock::now()));
         self.profile_repository
             .save_step(actor.user_id(), &data, request.version, event.as_ref())
             .await?;
@@ -182,7 +186,7 @@ mod tests {
         let kept = save(&fixture, 1, bank(None, None)).await.unwrap();
         assert_eq!(kept.bank_details().account, text("12345678-9"));
         assert!(kept.bank_details().pix_key.is_some());
-        assert_eq!(fixture.events(), [PersonEventKind::ProfileChanged]);
+        assert_eq!(fixture.events(), [PersonEventKind::BankDetailsChanged]);
 
         let cleared = save(&fixture, 2, bank(Some(text("")), Some(None)))
             .await

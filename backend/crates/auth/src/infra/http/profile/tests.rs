@@ -339,7 +339,7 @@ async fn revealing_returns_the_value_and_enters_only_the_record_of_the_person(po
     let url = body["data"]["value"].as_str().unwrap();
     assert!(url.contains("creci_card-") && url.contains("expires_in=120"));
 
-    let mut expected = vec!["session_started", "profile_changed", "profile_changed"];
+    let mut expected = vec!["session_started", "bank_details_changed", "profile_changed"];
     expected.extend(["profile_revealed"; 7]);
     assert_eq!(person_events(&pool, ana.user_id).await, expected);
     let published: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")

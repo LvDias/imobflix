@@ -16,13 +16,14 @@ pub enum PersonEventKind {
     EmailChanged,
     PhoneChanged,
     ProfileChanged,
+    BankDetailsChanged,
     ProfileRevealed,
     MarketingConsentGranted,
     MarketingConsentWithdrawn,
 }
 
 impl PersonEventKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::SessionStarted,
         Self::SessionEnded,
         Self::AllSessionsEnded,
@@ -35,6 +36,7 @@ impl PersonEventKind {
         Self::EmailChanged,
         Self::PhoneChanged,
         Self::ProfileChanged,
+        Self::BankDetailsChanged,
         Self::ProfileRevealed,
         Self::MarketingConsentGranted,
         Self::MarketingConsentWithdrawn,
@@ -54,6 +56,7 @@ impl PersonEventKind {
             Self::EmailChanged => "email_changed",
             Self::PhoneChanged => "phone_changed",
             Self::ProfileChanged => "profile_changed",
+            Self::BankDetailsChanged => "bank_details_changed",
             Self::ProfileRevealed => "profile_revealed",
             Self::MarketingConsentGranted => "marketing_consent_granted",
             Self::MarketingConsentWithdrawn => "marketing_consent_withdrawn",

@@ -25041,6 +25041,7 @@
           "email_changed",
           "phone_changed",
           "profile_changed",
+          "bank_details_changed",
           "profile_revealed",
           "marketing_consent_granted",
           "marketing_consent_withdrawn"

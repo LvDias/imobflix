@@ -49,12 +49,12 @@ The table "What changes in approved criteria" of the spec has the others, which 
 
 **For whoever writes the legal texts; the answer is a condition of the deploy of T4, not of T3.1:**
 
-- **For how long the record is kept.** The period is a setting, `PERSON_EVENT_RETENTION_DAYS`, empty for now: nothing is erased. [confirmar]
+- **For how long the record is kept.** The period is a setting, `PERSON_EVENT_RETENTION_DAYS`, empty for now: nothing is erased. A value under 180 days is refused, so that a typing mistake erases nothing: 180 is our reading of article 15 of the Marco Civil. [confirmar]
 - **Whether the record is enough without the IP address,** which is not stored now. An IP not stored cannot be recovered later. [confirmar]
 
 Taken by the developer of the task; all reversible.
 
-- **The record holds no values and no names of fields:** "Perfil alterado", not which part of it. The audit used to keep the names and masked values.
+- **The record holds no values and no names of fields:** "Perfil alterado", not which part of it. The bank data and the Pix key have an event of their own, because that is the change a person most needs to notice. The audit used to keep the names and masked values.
 - **Turning off the two-step verification through support** (`docs/ops/two-factor-reset.md`) writes in the record of the person, not in the audit.
 
 ## 2026-12-23 — Phase 3, commissions screen (3W9)

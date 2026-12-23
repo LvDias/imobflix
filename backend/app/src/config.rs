@@ -251,8 +251,10 @@ fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
         return Ok(None);
     }
     match days.parse::<u16>() {
-        Ok(days) if days > 0 => Ok(Some(Duration::days(days.into()))),
-        _ => Err("PERSON_EVENT_RETENTION_DAYS must be empty or a number of days above zero".into()),
+        Ok(days) if days >= 180 => Ok(Some(Duration::days(days.into()))),
+        _ => {
+            Err("PERSON_EVENT_RETENTION_DAYS must be empty or a number of days from 180 up".into())
+        }
     }
 }
 
@@ -366,7 +368,7 @@ mod tests {
         assert_eq!(person_event_retention(""), Ok(None));
         let half_a_year = person_event_retention("180");
         assert_eq!(half_a_year, Ok(Some(Duration::days(180))));
-        for invalid in ["0", "-1", "6 months", "180.5"] {
+        for invalid in ["0", "179", "-1", "6 months", "180.5"] {
             assert!(person_event_retention(invalid).is_err(), "{invalid}");
         }
     }
