@@ -303,6 +303,20 @@ describe("saving a part", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Editar Imóvel e valores" })).toHaveFocus());
   });
 
+  it("stops saying the recalculated fee once the value is emptied", async () => {
+    open();
+    await press("Editar Imóvel e valores");
+    const value = await screen.findByLabelText("Valor em reais (opcional)");
+    await userEvent.clear(value);
+    await userEvent.type(value, "100000");
+    await userEvent.tab();
+    expect(screen.getByText(/^Honorários recalculados/)).toBeInTheDocument();
+    await userEvent.clear(value);
+    await userEvent.tab();
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("");
+    expect(screen.queryByText(/^Honorários recalculados/)).not.toBeInTheDocument();
+  });
+
   it("refuses a fee above the value", async () => {
     open();
     await press("Editar Imóvel e valores");

@@ -26,6 +26,9 @@ import { useDealAddress } from "./use-deal-address";
 
 export type EndingRequest = { ending: Ending; deal: DealCard; stage: Stage; onClose: () => void };
 
+// "Tentar de novo" leaves the sheet while it loads.
+const focusSheetTitle = () => document.querySelector<HTMLElement>("[data-slot=sheet-title]")?.focus();
+
 export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<EndingRequest> }) {
   const deals = useDealAddress();
   const { address, setAddress, showsList } = deals;
@@ -142,7 +145,13 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
             stagesQuery.isFetching && !stagesQuery.isError ? (
               <LoadingRows />
             ) : (
-              <LoadFailure retrying={stagesQuery.isFetching} onRetry={() => void stagesQuery.refetch()}>
+              <LoadFailure
+                retrying={stagesQuery.isFetching}
+                onRetry={() => {
+                  focusSheetTitle();
+                  void stagesQuery.refetch();
+                }}
+              >
                 Não foi possível carregar as etapas.
               </LoadFailure>
             )
@@ -174,7 +183,14 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
       >
         {customer.isLoading && <LoadingRows />}
         {customer.isError && !customer.isFetching && (
-          <LoadFailure onRetry={() => void customer.refetch()}>Não foi possível carregar o cliente.</LoadFailure>
+          <LoadFailure
+            onRetry={() => {
+              focusSheetTitle();
+              void customer.refetch();
+            }}
+          >
+            Não foi possível carregar o cliente.
+          </LoadFailure>
         )}
         {/* Reading the customer again keeps the form, with what was typed. */}
         {(!customer.isLoading || customer.errorUpdateCount > 0) && (

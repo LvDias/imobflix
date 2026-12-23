@@ -246,6 +246,7 @@ describe("DealsPage", () => {
       arrive(HttpResponse.json({ error: { code: "not_found", message: "x", field: null } }, { status: 404 }));
       await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
       await waitFor(() => expect(reads).toBe(2));
+      expect(screen.getByRole("heading", { name: "Mover negócio de Cliente a" })).toHaveFocus();
       stagesArrive();
       expect(await screen.findByRole("radio", { name: "Novo (etapa atual)" })).toBeChecked();
     });

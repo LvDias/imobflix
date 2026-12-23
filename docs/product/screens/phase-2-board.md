@@ -74,7 +74,7 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 
 ### "Mover para" (every width; the main way at 360 px)
 
-Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo".
+Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo", which sends the focus to the title of the sheet.
 
 First and last count the whole stage, even cards hidden by filters or not loaded yet.
 
