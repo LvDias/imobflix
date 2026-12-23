@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { requiredField } from "@/components/shared/messages";
-import { amountSchema, dateSchema, textSchema } from "../../shared/schemas/fields";
-import type { EntryStatus } from "../api/entries";
-import { statusFor } from "../options";
-import { noteSchema } from "./entry";
+import type { Entry } from "../api/entry-invoice";
+import { statusOn } from "../options";
+import { amountSchema, dateSchema, noteSchema, textSchema } from "./fields";
 
 export const parts = ["sender", "receiver", "expense"] as const;
 export type Part = (typeof parts)[number];
@@ -15,7 +14,7 @@ const partDescription = textSchema(200);
 const fields = z.object({
   amount: amountSchema,
   date: dateSchema,
-  status: z.custom<EntryStatus | "">(),
+  status: z.custom<Entry["status"] | "">(),
   description: partDescription,
   separate: z.boolean(),
   note: noteSchema,
@@ -65,7 +64,7 @@ export const transferSchema = withParts
   })
   .transform((values) => ({
     ...values,
-    status: statusFor({ status: values.status, date: values.date, source: "" }),
+    status: statusOn(values.date, values.status),
     note: values.note || null,
   }));
 

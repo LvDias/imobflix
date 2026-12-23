@@ -10,17 +10,20 @@ export function BookPicker({
   label = "Livro",
   books,
   book,
+  withKind = true,
   onChange,
 }: {
   label?: string;
   books: Book[];
   book: Book;
+  withKind?: boolean;
   onChange: (id: string) => void;
 }) {
+  const text = (option: Book) => (withKind ? bookLabel(option) : option.name);
   if (books.length === 1) {
     return (
       <p className="text-base wrap-anywhere md:flex md:min-h-9 md:items-center md:gap-1 md:text-sm">
-        <span className="font-semibold">{label}:</span> {bookLabel(book)}
+        <span className="font-semibold">{label}:</span> {text(book)}
       </p>
     );
   }
@@ -30,7 +33,7 @@ export function BookPicker({
         <NativeSelect {...control} value={book.id} onChange={(event) => onChange(event.target.value)}>
           {books.map((option) => (
             <NativeSelectOption key={option.id} value={option.id}>
-              {bookLabel(option)}
+              {text(option)}
             </NativeSelectOption>
           ))}
         </NativeSelect>

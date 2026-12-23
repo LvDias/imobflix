@@ -20,10 +20,10 @@ import {
   transferSchema,
   type TransferInput,
   type TransferOutput,
-} from "../schemas/transfer";
-import { companyContribution, personalExpense } from "../suggestions";
+} from "../../shared/schemas/transfer";
+import { companyContribution, personalExpense } from "../../shared/suggestions";
 import { AmountField, EntryDateField, NoteField, StatusField } from "./common-fields";
-import { senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
+import { senderGroups, SideFields, type TransferFormReturn } from "../../shared/components/side-fields";
 
 export function PersonalMoneyForm({
   book,

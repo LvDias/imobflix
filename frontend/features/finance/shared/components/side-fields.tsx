@@ -5,14 +5,14 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 import { ErrorState } from "@/components/shared/error-state";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { EntryGroup } from "../../shared/amounts";
-import type { Entry } from "../../shared/api/entry-invoice";
-import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
-import { BlockSkeleton } from "../../shared/components/finance-block";
-import { optionsOf, SelectField } from "../../shared/components/select-field";
+import type { EntryGroup } from "../amounts";
+import type { Entry } from "../api/entry-invoice";
+import { useCatalog, type Catalog } from "../api/use-catalog";
+import { BlockSkeleton } from "./finance-block";
+import { optionsOf, SelectField } from "./select-field";
 import { subcategoriesOf, withCurrent } from "../options";
 import type { Part, TransferInput, TransferOutput } from "../schemas/transfer";
-import { CategoryChoices } from "../../shared/components/choices";
+import { CategoryChoices } from "./choices";
 
 export type TransferFormReturn = UseFormReturn<TransferInput, unknown, TransferOutput>;
 

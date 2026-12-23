@@ -25,9 +25,9 @@ import {
   type PartInput,
   type TransferInput,
   type TransferOutput,
-} from "../schemas/transfer";
+} from "../../shared/schemas/transfer";
 import { AmountField, EntryDateField, NoteField, StatusField } from "./common-fields";
-import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
+import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "../../shared/components/side-fields";
 
 type Props = { headingRef: HeadingRef; onClose: () => void };
 

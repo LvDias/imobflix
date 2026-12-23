@@ -30,6 +30,7 @@ export function ResultStep({
 }) {
   const { href } = useFinanceAddress();
   const [year, month] = result.newestOn.split("-");
+  const newest = { ano: year, mes: String(Number(month)) };
   const leftOut = leftOutText(result);
   return (
     <div className="max-w-xl space-y-6">
@@ -44,7 +45,7 @@ export function ResultStep({
         {result.betweenBooks && (
           <p>
             <Link
-              href={href("/financeiro/conciliacao")}
+              href={href("/financeiro/conciliacao", newest)}
               className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-6"
             >
               Conciliar com o livro pessoal
@@ -54,7 +55,7 @@ export function ResultStep({
       </div>
       <div className="flex flex-col gap-2 md:flex-row">
         <Button asChild className="h-11 md:h-9">
-          <Link href={href("/financeiro/lancamentos", { ano: year, mes: String(Number(month)) })}>Ver lançamentos</Link>
+          <Link href={href("/financeiro/lancamentos", newest)}>Ver lançamentos</Link>
         </Button>
         <Button variant="outline" className="h-11 md:h-9" onClick={onRestart}>
           Importar outro arquivo

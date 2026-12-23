@@ -33,7 +33,7 @@ Both sides, date and amount of each, and "Desfazer par". `ConfirmDialog` "Desfaz
 ## Layout
 
 - **360 px:** each PJ entry is a card; its suggestions sit under a divider, with "Parear" full width in each.
-- **≥ lg:** two columns per row, PJ on the left and PF on the right, with headers "Empresa" and "Pessoal".
+- **≥ lg:** two columns per row, PJ on the left and PF on the right, with headers "Empresa" and "Pessoal" ("Outro lado" in Pareados, because the pair may be in any book).
 
 ## States
 

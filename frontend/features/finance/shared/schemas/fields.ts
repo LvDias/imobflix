@@ -42,6 +42,8 @@ export const textSchema = (max: number) =>
     .trim()
     .refine((value) => [...value].length <= max, `Use até ${max.toLocaleString("pt-BR")} caracteres.`);
 
+export const noteSchema = textSchema(2000);
+
 export const nameSchema = textSchema(60).min(1, requiredField);
 
 export const dateSchema = z.string().min(1, requiredField).refine((date) => !date || isValidDate(date), invalidDate);

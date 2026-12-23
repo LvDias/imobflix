@@ -451,6 +451,17 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Without "Aportes dos sócios" or "Empresa", the form of personal money asks for that category; otherwise it is not shown when creating.
 - Pending: "Mais ações" and the fixed button on Resumo, "Lançar no cartão" on Cartões, and opening an entry of an invoice in this sheet. They belong to other areas.
 
+### Reconciliation screen (3W10), all reversible. frontend-dev.
+
+- The menu carries the open book. When it is a personal one, it becomes "Livro pessoal" and the first company book opens beside it.
+- When the access to one of the two books ends, the page says only "Livro não encontrado", never which one, and forgets the answers of both.
+- On wide screens the second column of "Pareados" is "Outro lado", not "Pessoal": a withdrawal may be paired with any book. The name of the book shows when it is not the chosen one.
+- A pair with a book the person cannot open shows only the side of the company, without "Desfazer par".
+- With 20 suggestions, the most the API sends, the entry says that only the nearest are there.
+- The lists have pages of 20. A page that empties after a pairing gives way to the last one.
+- After an action, the focus moves to the next entry only if the person has not gone elsewhere. A refusal is a toast, and the list reloads.
+- The fields and rules of a transfer moved from Lançamentos to `shared`, so that "Criar o lado que falta" uses the same.
+
 ### Finance goals and reserve (3B7), all reversible. backend-dev.
 
 - Changing a goal in one month leaves a later change already made as it was: it holds until changed, and that change exists. Ending it drops the later ones too, because "from the chosen month on" has no end.

@@ -2,6 +2,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 
 const parsers = {
   livro: parseAsString,
+  pessoal: parseAsString,
   ano: parseAsString,
   mes: parseAsString,
   categoria: parseAsString,
@@ -14,6 +15,7 @@ const parsers = {
 };
 
 const withoutBookFilters = {
+  pessoal: null,
   categoria: null,
   subcategoria: null,
   origem: null,
@@ -24,7 +26,7 @@ const withoutBookFilters = {
 };
 
 export function useFinanceAddress() {
-  const [{ livro, ano, mes }, setAddress] = useQueryStates(parsers);
+  const [{ livro, pessoal, ano, mes, pagina }, setAddress] = useQueryStates(parsers);
 
   const href = (path: string, params: Record<string, string | null> = {}) => {
     const search = new URLSearchParams();
@@ -41,5 +43,5 @@ export function useFinanceAddress() {
 
   const openBook = (id: string | null) => void setAddress({ ...withoutBookFilters, livro: id }, { history: "push" });
 
-  return { livro, ano, mes, setAddress, openBook, href, entriesOf };
+  return { livro, pessoal, ano, mes, pagina, setAddress, openBook, href, entriesOf };
 }

@@ -295,6 +295,20 @@ test("a category for many lines spares the ones that already have it", async () 
   expect(await screen.findByRole("link", { name: "Conciliar com o livro pessoal" })).toBeInTheDocument();
 });
 
+test("both links of the result open the date of the newest entry, not the one of the address", async () => {
+  scene.lines = [line(1, { date: "2024-12-30" }), line(3, { date: "2025-01-02" })];
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, newest_on: "2025-01-02" } });
+  open(`?livro=empresa&ano=2026&mes=12&importacao=${importId}`);
+  await row(1);
+  await press("Definir categoria");
+  await choose("Entradas (2)", "Aportes");
+  await press("Definir");
+  await press("Importar 2 lançamentos");
+  const address = async (name: string) => (await screen.findByRole("link", { name })).getAttribute("href");
+  expect(await address("Ver lançamentos")).toBe("/financeiro/lancamentos?livro=empresa&ano=2025&mes=1");
+  expect(await address("Conciliar com o livro pessoal")).toBe("/financeiro/conciliacao?livro=empresa&ano=2025&mes=1");
+});
+
 test("5.000 lines show 50 at a time, and the choices hold on every page", async () => {
   scene.lines = Array.from({ length: 5_000 }, (_, index) => line(index + 1));
   openPreview();
