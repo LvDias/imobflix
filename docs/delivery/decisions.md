@@ -20,7 +20,7 @@ From the security review:
 - **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
 - **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
 
-**Still open, for the Maestro:** whether the customers the broker had removed follow the clock of criterion 74 (30 days, turned off by configuration). Without it they stay in the agency for good.
+- **The customers the broker had removed get the clock of criterion 74,** built turned off, with a configuration key of its own. Nothing is erased by a term without Luan's OK, and he has not been asked about this case yet. Until then they stay in the agency.
 
 The open questions for Luan and for the legal review block turning agencies on, not building.
 
