@@ -1,6 +1,7 @@
 pub mod anonymize;
 pub mod export;
 pub mod merge;
+pub mod preview_anonymization;
 
 use shared_kernel::{Actor, Channel, UseCaseError};
 

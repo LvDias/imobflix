@@ -13,6 +13,7 @@ const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * hour).toISOStr
 const note: TimelineEntry = {
   id: "nota",
   type: "record",
+  version: 3,
   kind: "note",
   occurred_at: at(72),
   author: "Ana Exemplo",
@@ -22,6 +23,7 @@ const note: TimelineEntry = {
 const proposal: TimelineEntry = {
   id: "proposta",
   type: "record",
+  version: 1,
   kind: "proposal",
   occurred_at: at(48),
   author: "Caio Teste",
@@ -45,7 +47,8 @@ function Example({
   place = "contact",
   onSave = vi.fn(),
   onRemove = async () => {},
-}: { first: TimelineEntry[]; more?: TimelineEntry[]; place?: TimelinePlace } & Partial<Actions>) {
+  current = first,
+}: { first: TimelineEntry[]; more?: TimelineEntry[]; place?: TimelinePlace; current?: TimelineEntry[] } & Partial<Actions>) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [entries, setEntries] = useState(first);
   const [loaded, setLoaded] = useState(false);
@@ -71,7 +74,10 @@ function Example({
           isFetchingNextPage: false,
           isFetchNextPageError: false,
           hasNextPage: more !== undefined && !loaded,
-          refetch: vi.fn(),
+          refetch: async () => {
+            setEntries(current);
+            return { data: { rows: current } } as never;
+          },
           fetchNextPage,
         }}
         onSave={onSave}
@@ -146,11 +152,36 @@ describe("Timeline", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /^Editar/ })).toHaveFocus());
     expect(onSave).toHaveBeenCalledWith("nota", {
+      version: 3,
       kind: "note",
       occurred_at: note.occurred_at,
       amount_cents: null,
       text: `${note.type === "record" ? note.text : ""}!`,
     });
+  });
+
+  it("offers the current version after a conflict, and saves with it", async () => {
+    const current: TimelineEntry = { ...note, version: 4, text: "Outra pessoa escreveu" } as TimelineEntry;
+    const onSave = vi.fn().mockRejectedValueOnce(refusal(409)).mockResolvedValue(undefined);
+    renderSignedIn(<Example first={[note]} current={[current]} onSave={onSave} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar/ }));
+    await userEvent.type(screen.getByLabelText("Detalhes"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(screen.getByLabelText("Detalhes")).toHaveValue("Outra pessoa escreveu"));
+    await userEvent.type(screen.getByLabelText("Detalhes"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave).toHaveBeenLastCalledWith("nota", expect.objectContaining({ version: 4, text: "Outra pessoa escreveu!" }));
+  });
+
+  it("closes the sheet when the entry is gone after a conflict", async () => {
+    renderSignedIn(<Example first={[note]} current={[]} onSave={() => Promise.reject(refusal(409))} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recarregar" }));
+    expect(await screen.findByText("Este registro não pode mais ser editado.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("names every change, never the fee", () => {

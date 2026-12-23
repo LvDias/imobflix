@@ -36,7 +36,7 @@ export function useTimelineWrites(dealId: string) {
 
   return {
     register: (body: Activity) => saved(answer(api.POST("/api/activities", { body: { ...body, deal_id: dealId } }))),
-    update: (id: string, body: Activity) =>
+    update: (id: string, body: Activity & { version: number }) =>
       saved(answer(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
     remove: (id: string) => saved(answer(api.DELETE("/api/activities/{id}", { params: { path: { id } } }))),
   };

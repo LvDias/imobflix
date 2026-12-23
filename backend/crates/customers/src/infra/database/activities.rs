@@ -11,12 +11,13 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
 
-pub const COLUMNS: &str = "id, workspace_id, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
+pub const COLUMNS: &str = "id, workspace_id, version, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
 
 #[derive(sqlx::FromRow)]
 pub struct ActivityRow {
     id: Uuid,
     workspace_id: Uuid,
+    version: i64,
     contact_id: Option<Uuid>,
     deal_id: Option<Uuid>,
     author_id: Option<Uuid>,
@@ -197,7 +198,12 @@ impl TryFrom<ActivityRow> for Activity {
             occurred_at: row.occurred_at,
             content,
         };
-        Ok(Activity::restore(row.id, row.workspace_id, data))
+        Ok(Activity::restore(
+            row.id,
+            row.workspace_id,
+            row.version,
+            data,
+        ))
     }
 }
 
@@ -280,8 +286,8 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     let columns = Columns::from(&data.content);
     sqlx::query(
         "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
-         amount_cents, details, occurred_at, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())",
+         amount_cents, details, occurred_at, version, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
     )
     .bind(activity.id())
     .bind(activity.workspace_id())
@@ -293,6 +299,7 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     .bind(columns.amount_cents)
     .bind(columns.details.map(Json))
     .bind(data.occurred_at)
+    .bind(activity.version())
     .execute(conn)
     .await?;
     Ok(())
@@ -302,13 +309,13 @@ pub async fn update(
     conn: &mut PgConnection,
     before: &Activity,
     after: &Activity,
-) -> Result<bool, UseCaseError> {
+) -> Result<(), UseCaseError> {
     let data = after.data();
     let columns = Columns::from(&data.content);
     let updated = sqlx::query(
         "UPDATE customers.activities SET kind = $3, body = $4, amount_cents = $5, occurred_at = $6, \
-         updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
-         AND body IS NOT DISTINCT FROM $7",
+         version = $8, updated_at = now() \
+         WHERE workspace_id = $1 AND id = $2 AND version = $7 AND deleted_at IS NULL",
     )
     .bind(after.workspace_id())
     .bind(after.id())
@@ -316,10 +323,14 @@ pub async fn update(
     .bind(columns.body)
     .bind(columns.amount_cents)
     .bind(data.occurred_at)
-    .bind(Columns::from(&before.data().content).body)
+    .bind(before.version())
+    .bind(after.version())
     .execute(conn)
     .await?;
-    Ok(updated.rows_affected() > 0)
+    if updated.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("activity".into()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

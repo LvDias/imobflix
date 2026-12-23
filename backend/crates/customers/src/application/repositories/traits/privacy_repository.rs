@@ -43,11 +43,22 @@ pub enum AnonymizeResult {
     Retained { closed_on: Date },
 }
 
+pub struct Exported<T> {
+    pub item: T,
+    pub is_removed: bool,
+}
+
+pub struct SharedDeal {
+    pub id: Uuid,
+    pub property_title: Option<String>,
+    pub is_removed: bool,
+}
+
 pub struct ExportedDeal {
     pub deal: Deal,
     pub stage: String,
     pub is_only_person: bool,
-    pub checklist: Vec<(String, bool)>,
+    pub checklist: Vec<Exported<(String, bool)>>,
 }
 
 pub struct ExportedActivity {
@@ -69,13 +80,13 @@ pub struct ExportedFollowUp {
 pub struct ContactExport {
     pub contact: Contact,
     pub merged_contacts: Vec<Contact>,
-    pub labels: Vec<LabelTag>,
-    pub leads: Vec<Lead>,
+    pub labels: Vec<Exported<LabelTag>>,
+    pub leads: Vec<Exported<Lead>>,
     pub consents: Vec<ContactConsent>,
-    pub deals: Vec<ExportedDeal>,
-    pub activities: Vec<ExportedActivity>,
-    pub follow_ups: Vec<ExportedFollowUp>,
-    pub documents: Vec<ContactDocument>,
+    pub deals: Vec<Exported<ExportedDeal>>,
+    pub activities: Vec<Exported<ExportedActivity>>,
+    pub follow_ups: Vec<Exported<ExportedFollowUp>>,
+    pub documents: Vec<Exported<ContactDocument>>,
 }
 
 #[async_trait]
@@ -90,6 +101,12 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
         audit: OutboxEvent,
     ) -> Result<ContactExport, UseCaseError>;
+
+    async fn list_shared_deals(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<SharedDeal>, UseCaseError>;
 
     async fn anonymize(
         &self,

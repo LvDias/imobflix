@@ -108,7 +108,7 @@ fn phone_digits(text: &str) -> Option<String> {
     (phone && !digits.is_empty()).then_some(digits)
 }
 
-pub(super) async fn labels_of(
+async fn labels_of(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_ids: &[Uuid],

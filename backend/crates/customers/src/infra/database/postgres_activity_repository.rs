@@ -4,7 +4,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, COLUMNS};
-use super::contacts;
 use super::targets::{self, LIVE};
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
@@ -153,16 +152,7 @@ impl ActivityRepository for PostgresActivityRepository {
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        if let ActivityContent::Record {
-            target: ActivityTarget::Contact(id),
-            ..
-        } = after.data().content
-        {
-            contacts::hold(&mut tx, after.workspace_id(), &[id]).await?;
-        }
-        if !activities::update(&mut tx, before, after).await? {
-            return Err(UseCaseError::NotFound("activity"));
-        }
+        activities::update(&mut tx, before, after).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

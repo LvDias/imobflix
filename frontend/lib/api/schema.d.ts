@@ -267,7 +267,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["previewAnonymization"];
         put?: never;
         post: operations["anonymizeContact"];
         delete?: never;
@@ -2373,9 +2373,17 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             text?: string | null;
+            /** Format: int64 */
+            version: number;
         };
         ActivityResponse: {
             data: components["schemas"]["ActivityDto"];
+        };
+        AnonymizationPreviewDto: {
+            deals_with_other_people: components["schemas"]["SharedDealDto"][];
+        };
+        AnonymizationPreviewResponse: {
+            data: components["schemas"]["AnonymizationPreviewDto"];
         };
         /** @description The name of the contact, typed to confirm. Case, accents and repeated spaces do not matter */
         AnonymizeContactBody: {
@@ -3084,16 +3092,16 @@ export interface components {
             whatsapp: string;
             zip_code?: string | null;
         };
-        /** @description merged_contacts is what was left of the records of this person that were merged into this one. files are opened with revealContactDocument */
+        /** @description merged_contacts is what was left of the records of this person that were merged into this one. is_removed marks what was removed from the screens and is still stored; the name of a removed file is empty. files are opened with revealContactDocument */
         ContactExportDto: {
-            activities: components["schemas"]["ExportedActivityDto"][];
+            activities: components["schemas"]["ExportedDto_ExportedActivityDto"][];
             consents: components["schemas"]["ContactConsentDto"][];
             contact: components["schemas"]["ExportedContactDto"];
-            deals: components["schemas"]["ExportedDealDto"][];
-            files: components["schemas"]["ContactDocumentDto"][];
-            follow_ups: components["schemas"]["ExportedFollowUpDto"][];
-            labels: components["schemas"]["LabelTagDto"][];
-            leads: components["schemas"]["LeadDto"][];
+            deals: components["schemas"]["ExportedDto_ExportedDealDto"][];
+            files: components["schemas"]["ExportedDto_ContactDocumentDto"][];
+            follow_ups: components["schemas"]["ExportedDto_ExportedFollowUpDto"][];
+            labels: components["schemas"]["ExportedDto_LabelTagDto"][];
+            leads: components["schemas"]["ExportedDto_LeadDto"][];
             merged_contacts: components["schemas"]["ExportedContactDto"][];
         };
         ContactExportResponse: {
@@ -3458,21 +3466,6 @@ export interface components {
             field?: string | null;
             message: string;
         };
-        ExportedActivityDto: {
-            /** Format: int64 */
-            amount_cents?: number | null;
-            /** Format: uuid */
-            deal_id?: string | null;
-            /** @example visit */
-            kind: string;
-            /** Format: date-time */
-            occurred_at: string;
-            text?: string | null;
-        };
-        ExportedChecklistItemDto: {
-            done: boolean;
-            text: string;
-        };
         ExportedContactDto: {
             /** Format: date */
             birth_date?: string | null;
@@ -3502,9 +3495,48 @@ export interface components {
             whatsapp: string;
             zip_code?: string | null;
         };
-        /** @description With another person in the deal, description, contract_url, external_reference and checklist are left out, because they may speak of that person */
-        ExportedDealDto: {
-            checklist: components["schemas"]["ExportedChecklistItemDto"][];
+        ExportedDocumentDto: {
+            number: string;
+            type: components["schemas"]["ContactDocumentTypeDto"];
+        };
+        ExportedDto_ContactDocumentDto: {
+            /** Format: uuid */
+            contact_id?: string | null;
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocumentKindDto"];
+            /** Format: int64 */
+            size_bytes: number;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_ExportedActivityDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** @example visit */
+            kind: string;
+            /** Format: date-time */
+            occurred_at: string;
+            text?: string | null;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_ExportedChecklistItemDto: {
+            done: boolean;
+            text: string;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_ExportedDealDto: {
+            checklist: components["schemas"]["ExportedDto_ExportedChecklistItemDto"][];
             /** Format: date */
             closed_on?: string | null;
             contract_url?: string | null;
@@ -3525,12 +3557,10 @@ export interface components {
             stage: string;
             /** Format: int64 */
             value_cents?: number | null;
+        } & {
+            is_removed: boolean;
         };
-        ExportedDocumentDto: {
-            number: string;
-            type: components["schemas"]["ContactDocumentTypeDto"];
-        };
-        ExportedFollowUpDto: {
+        ExportedDto_ExportedFollowUpDto: {
             action: string;
             /** Format: date-time */
             completed_at?: string | null;
@@ -3540,6 +3570,46 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_LabelTagDto: {
+            /** @example blue */
+            color: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_LeadDto: {
+            campaign?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            /** Format: int64 */
+            desired_installment_cents?: number | null;
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            intent: components["schemas"]["LeadIntentDto"];
+            message?: string | null;
+            property_of_interest?: string | null;
+            /** Format: date-time */
+            received_at: string;
+            source?: components["schemas"]["LeadSourceDto"] | null;
+            utm_campaign?: string | null;
+            utm_content?: string | null;
+            utm_medium?: string | null;
+            utm_source?: string | null;
+            utm_term?: string | null;
+            /** Format: int64 */
+            version: number;
+        } & {
+            is_removed: boolean;
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -4607,6 +4677,13 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person */
+        SharedDealDto: {
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            property_title?: string | null;
+        };
         SignInBody: {
             email?: string;
             password?: string;
@@ -4850,6 +4927,8 @@ export interface components {
             text?: string | null;
             /** @enum {string} */
             type: "record";
+            /** Format: int64 */
+            version: number;
         } | {
             change: components["schemas"]["TimelineChangeDto"];
             /** @enum {string} */
@@ -4934,6 +5013,8 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             text?: string | null;
+            /** Format: int64 */
+            version: number;
         };
         UpdateAssetBody: components["schemas"]["AssetFields"] & {
             /** Format: int32 */
@@ -5212,6 +5293,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description refused: everybody in the deal was anonymized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents */
             422: {
                 headers: {
@@ -5267,6 +5357,15 @@ export interface operations {
             };
             /** @description Not found in this workspace, or an entry written by the system */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed by someone else, or erased, meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5804,6 +5903,15 @@ export interface operations {
             };
             /** @description The contact or deal is not in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: everybody in the deal was anonymized */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6373,6 +6481,55 @@ export interface operations {
             };
             /** @description Invalid field, or a document that is in another contact (field document) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewAnonymization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to show before confirming: the deals where there is another person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymizationPreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or already anonymized */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7271,6 +7428,15 @@ export interface operations {
             };
             /** @description Deal not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: everybody in the deal was anonymized */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

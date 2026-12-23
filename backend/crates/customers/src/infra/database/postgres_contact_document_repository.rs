@@ -11,7 +11,7 @@ use crate::application::repositories::traits::{
 use crate::enterprise::entities::{ContactDocument, ContactDocumentData};
 use crate::enterprise::value_objects::{DocumentKind, FileType};
 
-pub(super) const SELECT: &str = "SELECT f.id, f.workspace_id, f.contact_id, d.id AS deal_id, f.kind, f.file_name, \
+const SELECT: &str = "SELECT f.id, f.workspace_id, f.contact_id, d.id AS deal_id, f.kind, f.file_name, \
      f.storage_key, f.content_type, f.size_bytes, f.created_at FROM customers.contact_documents f \
      LEFT JOIN customers.deals d \
      ON d.workspace_id = f.workspace_id AND d.id = f.deal_id AND d.deleted_at IS NULL \

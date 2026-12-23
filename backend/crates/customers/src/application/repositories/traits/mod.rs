@@ -26,8 +26,8 @@ pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelU
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
 pub use privacy_repository::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, MergeResult, PrivacyRepository,
+    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
+    ExportedDeal, ExportedFollowUp, MergeResult, PrivacyRepository, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

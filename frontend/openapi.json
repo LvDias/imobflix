@@ -56,6 +56,16 @@
               }
             }
           },
+          "409": {
+            "description": "refused: everybody in the deal was anonymized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents",
             "content": {
@@ -129,6 +139,16 @@
           },
           "404": {
             "description": "Not found in this workspace, or an entry written by the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: changed by someone else, or erased, meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -836,6 +856,16 @@
           },
           "404": {
             "description": "The contact or deal is not in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: everybody in the deal was anonymized",
             "content": {
               "application/json": {
                 "schema": {
@@ -1585,6 +1615,65 @@
       }
     },
     "/api/contacts/{id}/anonymize": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "previewAnonymization",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to show before confirming: the deals where there is another person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymizationPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:manage or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or already anonymized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "contact"
@@ -2847,6 +2936,16 @@
           },
           "404": {
             "description": "Deal not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: everybody in the deal was anonymized",
             "content": {
               "application/json": {
                 "schema": {
@@ -15436,6 +15535,7 @@
         "type": "object",
         "required": [
           "id",
+          "version",
           "kind",
           "occurred_at"
         ],
@@ -15477,6 +15577,10 @@
               "string",
               "null"
             ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -15488,6 +15592,31 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ActivityDto"
+          }
+        }
+      },
+      "AnonymizationPreviewDto": {
+        "type": "object",
+        "required": [
+          "deals_with_other_people"
+        ],
+        "properties": {
+          "deals_with_other_people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedDealDto"
+            }
+          }
+        }
+      },
+      "AnonymizationPreviewResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AnonymizationPreviewDto"
           }
         }
       },
@@ -18116,7 +18245,7 @@
       },
       "ContactExportDto": {
         "type": "object",
-        "description": "merged_contacts is what was left of the records of this person that were merged into this one. files are opened with revealContactDocument",
+        "description": "merged_contacts is what was left of the records of this person that were merged into this one. is_removed marks what was removed from the screens and is still stored; the name of a removed file is empty. files are opened with revealContactDocument",
         "required": [
           "contact",
           "merged_contacts",
@@ -18132,7 +18261,7 @@
           "activities": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ExportedActivityDto"
+              "$ref": "#/components/schemas/ExportedDto_ExportedActivityDto"
             }
           },
           "consents": {
@@ -18147,31 +18276,31 @@
           "deals": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ExportedDealDto"
+              "$ref": "#/components/schemas/ExportedDto_ExportedDealDto"
             }
           },
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ContactDocumentDto"
+              "$ref": "#/components/schemas/ExportedDto_ContactDocumentDto"
             }
           },
           "follow_ups": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ExportedFollowUpDto"
+              "$ref": "#/components/schemas/ExportedDto_ExportedFollowUpDto"
             }
           },
           "labels": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LabelTagDto"
+              "$ref": "#/components/schemas/ExportedDto_LabelTagDto"
             }
           },
           "leads": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LeadDto"
+              "$ref": "#/components/schemas/ExportedDto_LeadDto"
             }
           },
           "merged_contacts": {
@@ -19582,58 +19711,6 @@
           }
         }
       },
-      "ExportedActivityDto": {
-        "type": "object",
-        "required": [
-          "kind",
-          "occurred_at"
-        ],
-        "properties": {
-          "amount_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "deal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "example": "visit"
-          },
-          "occurred_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "text": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "ExportedChecklistItemDto": {
-        "type": "object",
-        "required": [
-          "text",
-          "done"
-        ],
-        "properties": {
-          "done": {
-            "type": "boolean"
-          },
-          "text": {
-            "type": "string"
-          }
-        }
-      },
       "ExportedContactDto": {
         "type": "object",
         "required": [
@@ -19789,127 +19866,6 @@
           }
         }
       },
-      "ExportedDealDto": {
-        "type": "object",
-        "description": "With another person in the deal, description, contract_url, external_reference and checklist are left out, because they may speak of that person",
-        "required": [
-          "id",
-          "stage",
-          "has_other_people",
-          "checklist"
-        ],
-        "properties": {
-          "checklist": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExportedChecklistItemDto"
-            }
-          },
-          "closed_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "contract_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "development": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "due_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "external_reference": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "floor_plan": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "has_other_people": {
-            "type": "boolean"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "loss_reason": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LossReasonDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "property_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_type": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_use": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PropertyUseDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "role": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PartyRoleDto"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stage": {
-            "type": "string"
-          },
-          "value_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          }
-        }
-      },
       "ExportedDocumentDto": {
         "type": "object",
         "required": [
@@ -19925,42 +19881,503 @@
           }
         }
       },
-      "ExportedFollowUpDto": {
-        "type": "object",
-        "required": [
-          "action",
-          "due_on"
-        ],
-        "properties": {
-          "action": {
-            "type": "string"
-          },
-          "completed_at": {
-            "type": [
-              "string",
-              "null"
+      "ExportedDto_ContactDocumentDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "file_name",
+              "content_type",
+              "size_bytes",
+              "created_at"
             ],
-            "format": "date-time"
+            "properties": {
+              "contact_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "content_type": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "deal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "file_name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/DocumentKindDto"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
           },
-          "deal_id": {
-            "type": [
-              "string",
-              "null"
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
             ],
-            "format": "uuid"
-          },
-          "due_on": {
-            "type": "string",
-            "format": "date"
-          },
-          "due_time": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "14:30"
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
           }
-        }
+        ]
+      },
+      "ExportedDto_ExportedActivityDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "occurred_at"
+            ],
+            "properties": {
+              "amount_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "deal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "example": "visit"
+              },
+              "occurred_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_ExportedChecklistItemDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "done"
+            ],
+            "properties": {
+              "done": {
+                "type": "boolean"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_ExportedDealDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "With another person in the deal, loss_reason, description, contract_url, external_reference and checklist are left out, because they may speak of that person",
+            "required": [
+              "id",
+              "stage",
+              "has_other_people",
+              "checklist"
+            ],
+            "properties": {
+              "checklist": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedDto_ExportedChecklistItemDto"
+                }
+              },
+              "closed_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "contract_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "development": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "due_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "external_reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "floor_plan": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_other_people": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "loss_reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LossReasonDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "property_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "property_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "property_use": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PropertyUseDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "role": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PartyRoleDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "stage": {
+                "type": "string"
+              },
+              "value_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_ExportedFollowUpDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "due_on"
+            ],
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "completed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "deal_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "due_on": {
+                "type": "string",
+                "format": "date"
+              },
+              "due_time": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "14:30"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_LabelTagDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "color"
+            ],
+            "properties": {
+              "color": {
+                "type": "string",
+                "example": "blue"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_LeadDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "version",
+              "contact_id",
+              "deal_id",
+              "intent",
+              "received_at"
+            ],
+            "properties": {
+              "campaign": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contact_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "deal_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "desired_installment_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "down_payment_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "external_reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "intent": {
+                "$ref": "#/components/schemas/LeadIntentDto"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "property_of_interest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "received_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LeadSourceDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "utm_campaign": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "utm_content": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "utm_medium": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "utm_source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "utm_term": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
       },
       "FeeBody": {
         "oneOf": [
@@ -23866,6 +24283,29 @@
           }
         }
       },
+      "SharedDealDto": {
+        "type": "object",
+        "description": "A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person",
+        "required": [
+          "id",
+          "is_removed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SignInBody": {
         "type": "object",
         "properties": {
@@ -24815,6 +25255,7 @@
           {
             "type": "object",
             "required": [
+              "version",
               "kind",
               "can_edit",
               "type"
@@ -24844,6 +25285,10 @@
                 "enum": [
                   "record"
                 ]
+              },
+              "version": {
+                "type": "integer",
+                "format": "int64"
               }
             }
           },
@@ -25146,6 +25591,7 @@
         "type": "object",
         "description": "The whole record: an omitted text or amount_cents is erased",
         "required": [
+          "version",
           "kind",
           "occurred_at"
         ],
@@ -25171,6 +25617,10 @@
               "null"
             ],
             "maxLength": 2000
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

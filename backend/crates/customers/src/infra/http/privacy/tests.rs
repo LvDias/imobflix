@@ -106,6 +106,7 @@ async fn merged_exported_and_anonymized_over_http(pool: PgPool) {
     assert_eq!(data["deals"][0]["id"], json!(deal.id()));
     assert_eq!(data["deals"][0]["role"], "buyer");
     assert_eq!(data["files"][0]["file_name"], "cpf.pdf");
+    assert_eq!(data["files"][0]["is_removed"], false);
     assert!(!export.to_string().contains(key));
 
     let anonymize = uri(&kept, "/anonymize");
@@ -205,4 +206,68 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
     let body = json!({ "version": 1, "other_id": foreign.id(), "other_version": 1 });
     let (status, _) = send(&app, &manager, "POST", &merge, body).await;
     assert_eq!(status, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let comment = json!({
+        "deal_id": deal.id(), "kind": "note", "text": "Texto reservado",
+        "occurred_at": "2026-01-10T12:00:00Z",
+    });
+    let (status, _) = send(&app, &manager, "POST", "/activities", comment).await;
+    assert_eq!(status, 201);
+    let timeline = format!("/deals/{}/timeline?type=record", deal.id());
+    let (_, read) = send(&app, &manager, "GET", &timeline, json!({})).await;
+    let read = &read["data"][0];
+    let uri = format!("/activities/{}", read["id"].as_str().unwrap());
+    let anonymize = format!("/contacts/{}/anonymize", ana.id());
+    let (status, preview) = send(&app, &manager, "GET", &anonymize, json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(preview["data"], json!({ "deals_with_other_people": [] }));
+    let name = json!({ "name": ana.data().name });
+    assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);
+
+    let old_form = json!({
+        "version": read["version"], "kind": read["kind"], "text": read["text"],
+        "occurred_at": read["occurred_at"],
+    });
+    let (status, refused) = send(&app, &manager, "PUT", &uri, old_form).await;
+
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM customers.activities WHERE body IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, 0);
+    let without_version = json!({ "kind": "call", "occurred_at": read["occurred_at"] });
+    let (status, _) = send(&app, &manager, "PUT", &uri, without_version).await;
+    assert_eq!(status, 422);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_loss_reason_is_exported_only_when_nobody_else_is_in_the_deal(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert_full(&pool, workspace_id).await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    insert_deal(&pool, &[&ana]).await;
+    insert_deal(&pool, &[&ana, &bia]).await;
+    sqlx::query("UPDATE customers.deals SET loss_reason = 'price'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/contacts/{}/exports", ana.id());
+    let (_, export) = send(&app, &actor(workspace_id, MANAGER), "POST", &uri, json!({})).await;
+    let reasons = [0, 1].map(|deal| &export["data"]["deals"][deal]["loss_reason"]);
+    assert_eq!(reasons, [&json!("price"), &Value::Null]);
+    assert_eq!(export["data"]["deals"][1]["has_other_people"], true);
 }

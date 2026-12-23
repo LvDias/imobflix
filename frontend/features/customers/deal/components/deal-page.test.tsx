@@ -606,6 +606,32 @@ describe("comments and history", () => {
     expect(field).toHaveFocus();
   });
 
+  it("edits an entry with the version that was read", async () => {
+    const changes: unknown[] = [];
+    const entry = {
+      id: "nota",
+      type: "record",
+      version: 3,
+      kind: "note",
+      text: "Gosta de varanda",
+      occurred_at: "2026-12-01T15:00:00Z",
+      can_edit: true,
+    };
+    server.use(
+      http.get("*/api/deals/:id/timeline", () => list([entry])),
+      http.put("*/api/activities/nota", async ({ request }) => {
+        changes.push(await request.json());
+        return HttpResponse.json({ data: {} });
+      }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: /^Editar: / }));
+    await userEvent.type(await screen.findByLabelText("Detalhes"), "!");
+    await press("Salvar");
+    expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
+    expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
   it("filters by type and offers to clear the filter", async () => {
     const asked: (string | null)[] = [];
     server.use(

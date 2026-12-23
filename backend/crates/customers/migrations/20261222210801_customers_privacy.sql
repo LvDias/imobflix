@@ -8,5 +8,8 @@ ALTER TABLE customers.contacts
         deleted_at IS NOT NULL OR num_nonnulls(merged_into_id, anonymized_at) = 0
     );
 
+ALTER TABLE customers.activities
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 1;
+
 CREATE INDEX contacts_merged_into_idx ON customers.contacts (workspace_id, merged_into_id)
     WHERE merged_into_id IS NOT NULL;

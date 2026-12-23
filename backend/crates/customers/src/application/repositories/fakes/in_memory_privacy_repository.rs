@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    PrivacyRepository,
+    PrivacyRepository, SharedDeal,
 };
 use crate::enterprise::entities::Contact;
 
@@ -78,6 +78,19 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             follow_ups: Vec::new(),
             documents: Vec::new(),
         })
+    }
+
+    async fn list_shared_deals(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<SharedDeal>, UseCaseError> {
+        self.require(workspace_id, id)?;
+        Ok(vec![SharedDeal {
+            id,
+            property_title: None,
+            is_removed: false,
+        }])
     }
 
     async fn anonymize(

@@ -107,7 +107,7 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
     }
     if (path === `deals/${id}/timeline`) return list(entries);
     if (path === "activities") {
-      entries.unshift({ ...request.postDataJSON(), id: "comentario", type: "record", author: "Ana Exemplo", can_edit: true });
+      entries.unshift({ ...request.postDataJSON(), id: "comentario", type: "record", version: 1, author: "Ana Exemplo", can_edit: true });
       return route.fulfill({ status: 201, json: { data: {} } });
     }
     if (path === `deals/${id}/checklist`) {

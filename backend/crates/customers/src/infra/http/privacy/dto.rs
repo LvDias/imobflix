@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, ExportedActivity, ExportedDeal, ExportedFollowUp,
+    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, SharedDeal,
 };
 use crate::enterprise::entities::{Contact, DealEnding};
 use crate::infra::http::activity::dto::DealLinkDto;
@@ -115,6 +115,61 @@ impl AnonymizeContactErrorBody {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person"
+)]
+struct SharedDealDto {
+    id: Uuid,
+    property_title: Option<String>,
+    is_removed: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+struct AnonymizationPreviewDto {
+    deals_with_other_people: Vec<SharedDealDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AnonymizationPreviewResponse {
+    data: AnonymizationPreviewDto,
+}
+
+impl From<Vec<SharedDeal>> for AnonymizationPreviewResponse {
+    fn from(deals: Vec<SharedDeal>) -> Self {
+        let deals_with_other_people = deals
+            .into_iter()
+            .map(|deal| SharedDealDto {
+                id: deal.id,
+                property_title: deal.property_title,
+                is_removed: deal.is_removed,
+            })
+            .collect();
+        Self {
+            data: AnonymizationPreviewDto {
+                deals_with_other_people,
+            },
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedDto<T> {
+    #[serde(flatten)]
+    item: T,
+    is_removed: bool,
+}
+
+fn exported<T, D>(items: Vec<Exported<T>>, dto: impl Fn(T) -> D) -> Vec<ExportedDto<D>> {
+    items
+        .into_iter()
+        .map(|exported| ExportedDto {
+            item: dto(exported.item),
+            is_removed: exported.is_removed,
+        })
+        .collect()
+}
+
+#[derive(Serialize, ToSchema)]
 struct ExportedDocumentDto {
     r#type: ContactDocumentTypeDto,
     number: String,
@@ -193,7 +248,7 @@ struct ExportedChecklistItemDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "With another person in the deal, description, contract_url, external_reference and checklist are left out, because they may speak of that person"
+    description = "With another person in the deal, loss_reason, description, contract_url, external_reference and checklist are left out, because they may speak of that person"
 )]
 struct ExportedDealDto {
     id: Uuid,
@@ -214,7 +269,7 @@ struct ExportedDealDto {
     description: Option<String>,
     contract_url: Option<String>,
     external_reference: Option<String>,
-    checklist: Vec<ExportedChecklistItemDto>,
+    checklist: Vec<ExportedDto<ExportedChecklistItemDto>>,
 }
 
 impl ExportedDealDto {
@@ -222,7 +277,7 @@ impl ExportedDealDto {
         let deal = exported.deal.data().clone();
         let own = |text: Option<String>| text.filter(|_| exported.is_only_person);
         let loss_reason = match deal.ending {
-            Some(DealEnding::Lost(reason)) => Some(reason.into()),
+            Some(DealEnding::Lost(reason)) if exported.is_only_person => Some(reason.into()),
             _ => None,
         };
         let mut parties = deal.parties.iter();
@@ -245,11 +300,9 @@ impl ExportedDealDto {
             description: own(deal.description),
             contract_url: own(deal.contract_url),
             external_reference: own(deal.external_reference),
-            checklist: exported
-                .checklist
-                .into_iter()
-                .map(|(text, done)| ExportedChecklistItemDto { text, done })
-                .collect(),
+            checklist: self::exported(exported.checklist, |(text, done)| {
+                ExportedChecklistItemDto { text, done }
+            }),
         }
     }
 }
@@ -305,18 +358,18 @@ impl From<ExportedFollowUp> for ExportedFollowUpDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "merged_contacts is what was left of the records of this person that were merged into this one. files are opened with revealContactDocument"
+    description = "merged_contacts is what was left of the records of this person that were merged into this one. is_removed marks what was removed from the screens and is still stored; the name of a removed file is empty. files are opened with revealContactDocument"
 )]
 pub struct ContactExportDto {
     contact: ExportedContactDto,
     merged_contacts: Vec<ExportedContactDto>,
-    labels: Vec<LabelTagDto>,
-    leads: Vec<LeadDto>,
+    labels: Vec<ExportedDto<LabelTagDto>>,
+    leads: Vec<ExportedDto<LeadDto>>,
     consents: Vec<ContactConsentDto>,
-    deals: Vec<ExportedDealDto>,
-    activities: Vec<ExportedActivityDto>,
-    follow_ups: Vec<ExportedFollowUpDto>,
-    files: Vec<ContactDocumentDto>,
+    deals: Vec<ExportedDto<ExportedDealDto>>,
+    activities: Vec<ExportedDto<ExportedActivityDto>>,
+    follow_ups: Vec<ExportedDto<ExportedFollowUpDto>>,
+    files: Vec<ExportedDto<ContactDocumentDto>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -331,17 +384,13 @@ impl From<ContactExport> for ContactExportResponse {
             data: ContactExportDto {
                 contact: export.contact.into(),
                 merged_contacts: export.merged_contacts.into_iter().map(Into::into).collect(),
-                labels: export.labels.into_iter().map(Into::into).collect(),
-                leads: export.leads.into_iter().map(Into::into).collect(),
+                labels: exported(export.labels, Into::into),
+                leads: exported(export.leads, Into::into),
                 consents: export.consents.into_iter().map(Into::into).collect(),
-                deals: export
-                    .deals
-                    .into_iter()
-                    .map(|deal| ExportedDealDto::new(id, deal))
-                    .collect(),
-                activities: export.activities.into_iter().map(Into::into).collect(),
-                follow_ups: export.follow_ups.into_iter().map(Into::into).collect(),
-                files: export.documents.iter().map(Into::into).collect(),
+                deals: exported(export.deals, |deal| ExportedDealDto::new(id, deal)),
+                activities: exported(export.activities, Into::into),
+                follow_ups: exported(export.follow_ups, Into::into),
+                files: exported(export.documents, |document| (&document).into()),
             },
         }
     }

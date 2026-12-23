@@ -4,14 +4,13 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::postgres_contact_document_repository::{ContactDocumentRow, SELECT as DOCUMENTS};
-use super::postgres_contact_repository::labels_of;
+use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_site_lead_repository::consents;
 use super::targets::LIVE;
 use super::{contacts, deals, leads};
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, MergeResult, PrivacyRepository,
+    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, SharedDeal,
 };
 use crate::enterprise::entities::{Contact, ContactDocument};
 use crate::enterprise::value_objects::retention;
@@ -30,6 +29,33 @@ impl PostgresPrivacyRepository {
     pub fn new(pool: PgPool, encryption: Encryption) -> Self {
         Self { pool, encryption }
     }
+}
+
+#[derive(sqlx::FromRow)]
+struct ActivityRow {
+    kind: String,
+    deal_id: Option<Uuid>,
+    occurred_at: OffsetDateTime,
+    body: Option<String>,
+    amount_cents: Option<i64>,
+    is_removed: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct FollowUpRow {
+    action: String,
+    deal_id: Option<Uuid>,
+    due_on: Date,
+    due_time: Option<Time>,
+    completed_at: Option<OffsetDateTime>,
+    is_removed: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct DocumentRow {
+    #[sqlx(flatten)]
+    document: ContactDocumentRow,
+    is_removed: bool,
 }
 
 async fn lock_unchanged(
@@ -127,7 +153,7 @@ async fn erase_contact(
          down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
          external_reference = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.activities SET body = NULL, updated_at = $3 \
+        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
@@ -167,7 +193,7 @@ async fn erase_deals(
         "UPDATE customers.deal_checklist_items SET text = '', version = version + 1, \
          deleted_at = coalesce(deleted_at, $3), updated_at = $3 \
          WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-        "UPDATE customers.activities SET body = NULL, updated_at = $3 \
+        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND deal_id = ANY ($2)",
     ] {
         sqlx::query(sql)
@@ -211,7 +237,15 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     property_title: deal.data().property.title.clone(),
                 });
             };
-            deals::save_merged_parties(&mut tx, &deal, &merged, author_id, now).await?;
+            deals::save_merged_parties(
+                &mut tx,
+                &deal,
+                &merged,
+                [kept_id, removed_id],
+                author_id,
+                now,
+            )
+            .await?;
             outbox::publish(&mut tx, &deal_audit(&deal, &merged)?).await?;
         }
         sqlx::query(
@@ -248,17 +282,22 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .ok_or(UseCaseError::NotFound("contact"))?;
         let merged_contacts =
             contacts::list_merged_into(&mut tx, &self.encryption, workspace_id, id).await?;
-        let labels = labels_of(&mut tx, workspace_id, &[id])
-            .await?
-            .remove(&id)
-            .unwrap_or_default();
+        let labels: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
+            "SELECT l.id, l.name, l.color, l.deleted_at IS NOT NULL FROM customers.contact_labels cl \
+             JOIN customers.labels l ON l.workspace_id = cl.workspace_id AND l.id = cl.label_id \
+             WHERE cl.workspace_id = $1 AND cl.contact_id = $2 ORDER BY l.name_key, l.id",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
 
-        let takes_part: Vec<(Uuid, String, bool)> =
+        let takes_part: Vec<(Uuid, String, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT d.id, s.name, {ONLY_PERSON} FROM customers.deals d \
+                "SELECT d.id, s.name, {ONLY_PERSON}, d.deleted_at IS NOT NULL FROM customers.deals d \
                  JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
                  JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
-                 WHERE d.workspace_id = $1 AND p.contact_id = $2 AND d.deleted_at IS NULL ORDER BY d.id"
+                 WHERE d.workspace_id = $1 AND p.contact_id = $2 ORDER BY d.id"
             )))
             .bind(workspace_id)
             .bind(id)
@@ -266,67 +305,70 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?;
         let mut exported_deals = Vec::new();
         let mut own_deals = Vec::new();
-        for (deal_id, stage, is_only_person) in takes_part {
-            let Some(deal) = deals::find(&mut tx, workspace_id, deal_id).await? else {
+        for (deal_id, stage, is_only_person, is_removed) in takes_part {
+            let Some(deal) = deals::find_even_removed(&mut tx, workspace_id, deal_id).await? else {
                 continue;
             };
-            let mut checklist = Vec::new();
+            let mut checklist: Vec<(String, bool, bool)> = Vec::new();
             if is_only_person {
                 own_deals.push(deal_id);
                 checklist = sqlx::query_as(
-                    "SELECT text, done FROM customers.deal_checklist_items \
-                     WHERE workspace_id = $1 AND deal_id = $2 AND deleted_at IS NULL ORDER BY position, id",
+                    "SELECT text, done, deleted_at IS NOT NULL FROM customers.deal_checklist_items \
+                     WHERE workspace_id = $1 AND deal_id = $2 ORDER BY position, id",
                 )
                 .bind(workspace_id)
                 .bind(deal_id)
                 .fetch_all(&mut *tx)
                 .await?;
             }
-            exported_deals.push(ExportedDeal {
-                deal,
-                stage,
-                is_only_person,
-                checklist,
+            let checklist = checklist
+                .into_iter()
+                .map(|(text, done, is_removed)| Exported {
+                    item: (text, done),
+                    is_removed,
+                })
+                .collect();
+            exported_deals.push(Exported {
+                item: ExportedDeal {
+                    deal,
+                    stage,
+                    is_only_person,
+                    checklist,
+                },
+                is_removed,
             });
         }
 
-        type ActivityColumns = (
-            String,
-            Option<Uuid>,
-            OffsetDateTime,
-            Option<String>,
-            Option<i64>,
-        );
-        let activities: Vec<ActivityColumns> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT t.kind, t.deal_id, t.occurred_at, t.body, t.amount_cents FROM customers.activities t \
-             WHERE t.workspace_id = $1 AND t.deleted_at IS NULL \
-             AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) AND {LIVE} ORDER BY t.occurred_at, t.id"
+        let activities: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.kind, t.deal_id, t.occurred_at, t.body, t.amount_cents, \
+             t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.activities t \
+             WHERE t.workspace_id = $1 AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) \
+             ORDER BY t.occurred_at, t.id"
         )))
         .bind(workspace_id)
         .bind(id)
         .bind(&own_deals)
         .fetch_all(&mut *tx)
         .await?;
-        type FollowUpColumns = (
-            String,
-            Option<Uuid>,
-            Date,
-            Option<Time>,
-            Option<OffsetDateTime>,
-        );
-        let follow_ups: Vec<FollowUpColumns> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT t.action, t.deal_id, t.due_on, t.due_time, t.completed_at FROM customers.follow_ups t \
-             WHERE t.workspace_id = $1 AND t.contact_id = $2 AND t.deleted_at IS NULL AND {LIVE} \
-             ORDER BY t.due_on, t.due_time, t.id"
+        let follow_ups: Vec<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.action, t.deal_id, t.due_on, t.due_time, t.completed_at, \
+             t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.follow_ups t \
+             WHERE t.workspace_id = $1 AND t.contact_id = $2 ORDER BY t.due_on, t.due_time, t.id"
         )))
         .bind(workspace_id)
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
-        let documents: Vec<ContactDocumentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{DOCUMENTS} AND (f.contact_id = $2 OR (f.contact_id IS NULL AND f.deal_id = ANY ($3))) \
-             ORDER BY f.created_at, f.id"
-        )))
+        let documents: Vec<DocumentRow> = sqlx::query_as(
+            "SELECT f.id, f.workspace_id, f.contact_id, f.deal_id, f.kind, f.file_name, f.storage_key, \
+             f.content_type, f.size_bytes, f.created_at, f.deleted_at IS NOT NULL \
+             OR (f.contact_id IS NULL AND d.deleted_at IS NOT NULL) AS is_removed \
+             FROM customers.contact_documents f \
+             LEFT JOIN customers.deals d ON d.workspace_id = f.workspace_id AND d.id = f.deal_id \
+             WHERE f.workspace_id = $1 \
+             AND (f.contact_id = $2 OR (f.contact_id IS NULL AND f.deal_id = ANY ($3))) \
+             ORDER BY f.created_at, f.id",
+        )
         .bind(workspace_id)
         .bind(id)
         .bind(&own_deals)
@@ -336,42 +378,83 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let export = ContactExport {
             contact,
             merged_contacts,
-            labels,
-            leads: leads::list_by_contact(&mut tx, workspace_id, id).await?,
+            labels: labels
+                .into_iter()
+                .map(|(id, name, color, is_removed)| Exported {
+                    item: LabelTag { id, name, color },
+                    is_removed,
+                })
+                .collect(),
+            leads: leads::list_even_removed(&mut tx, workspace_id, id).await?,
             consents: consents(&mut tx, workspace_id, id, None).await?,
             deals: exported_deals,
             activities: activities
                 .into_iter()
-                .map(
-                    |(kind, deal_id, occurred_at, text, amount_cents)| ExportedActivity {
-                        kind,
-                        deal_id,
-                        occurred_at,
-                        text,
-                        amount_cents,
+                .map(|row| Exported {
+                    item: ExportedActivity {
+                        kind: row.kind,
+                        deal_id: row.deal_id,
+                        occurred_at: row.occurred_at,
+                        text: row.body,
+                        amount_cents: row.amount_cents,
                     },
-                )
+                    is_removed: row.is_removed,
+                })
                 .collect(),
             follow_ups: follow_ups
                 .into_iter()
-                .map(
-                    |(action, deal_id, due_on, due_time, completed_at)| ExportedFollowUp {
-                        action,
-                        deal_id,
-                        due_on,
-                        due_time,
-                        completed_at,
+                .map(|row| Exported {
+                    item: ExportedFollowUp {
+                        action: row.action,
+                        deal_id: row.deal_id,
+                        due_on: row.due_on,
+                        due_time: row.due_time,
+                        completed_at: row.completed_at,
                     },
-                )
+                    is_removed: row.is_removed,
+                })
                 .collect(),
             documents: documents
                 .into_iter()
-                .map(TryInto::try_into)
-                .collect::<Result<Vec<ContactDocument>, _>>()?,
+                .map(|row| {
+                    Ok(Exported {
+                        item: ContactDocument::try_from(row.document)?,
+                        is_removed: row.is_removed,
+                    })
+                })
+                .collect::<Result<_, UseCaseError>>()?,
         };
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(export)
+    }
+
+    async fn list_shared_deals(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<SharedDeal>, UseCaseError> {
+        self.find(workspace_id, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let deals: Vec<(Uuid, Option<String>, bool)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT d.id, d.property_title, d.deleted_at IS NOT NULL FROM customers.deals d \
+                 JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
+                 WHERE d.workspace_id = $1 AND p.contact_id = $2 AND NOT {ONLY_PERSON} ORDER BY d.id DESC"
+            )))
+            .bind(workspace_id)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(deals
+            .into_iter()
+            .map(|(id, property_title, is_removed)| SharedDeal {
+                id,
+                property_title,
+                is_removed,
+            })
+            .collect())
     }
 
     async fn anonymize(
@@ -396,7 +479,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
         let closed_on: Option<Date> = sqlx::query_scalar(
-            "SELECT max(closed_on) FROM customers.deals WHERE workspace_id = $1 AND id = ANY ($2)",
+            "SELECT max(coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+             FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
+             AND a.kind = 'deal_closed'))) \
+             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2)",
         )
         .bind(workspace_id)
         .bind(&deal_ids)
@@ -411,9 +497,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Ok(AnonymizeResult::OtherName);
         }
 
-        let own_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT d.id FROM customers.deals d \
-             WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND {ONLY_PERSON} ORDER BY d.id"
+             WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND (d.deleted_at IS NOT NULL OR {ONLY_PERSON}) \
+             ORDER BY d.id"
         )))
         .bind(workspace_id)
         .bind(id)
@@ -421,7 +508,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_all(&mut *tx)
         .await?;
         erase_contact(&mut tx, workspace_id, id, now).await?;
-        erase_deals(&mut tx, workspace_id, &own_deals, now).await?;
+        erase_deals(&mut tx, workspace_id, &erased_deals, now).await?;
         let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
             "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
              WHERE workspace_id = $1 AND deleted_at IS NULL \
@@ -430,14 +517,14 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         )
         .bind(workspace_id)
         .bind(id)
-        .bind(&own_deals)
+        .bind(&erased_deals)
         .bind(now)
         .fetch_all(&mut *tx)
         .await?
         .into_iter()
         .unzip();
         let erased = Erased {
-            deal_ids: own_deals,
+            deal_ids: erased_deals,
             contact_document_ids,
             storage_keys,
         };

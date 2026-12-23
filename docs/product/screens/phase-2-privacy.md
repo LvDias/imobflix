@@ -40,6 +40,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 - "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
+- When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos e arquivos ficam; confira se citam quem pediu." and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.".
 - "Não dá para desfazer. Se a pessoa pediu uma cópia, exporte antes." with the link "Exportar dados".
 - Field "Digite {nome} para confirmar". Case, accents and extra spaces do not matter; pasting is allowed. Wrong: "O nome não confere.". The button is never disabled for this; the error appears on submit.
 - Destructive button "Anonimizar" / "Anonimizando…". No second dialog: typing the name is the confirmation. Success: `/clientes`, toast "Dados apagados.".

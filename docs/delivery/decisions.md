@@ -19,19 +19,23 @@ Taken by the developer of the task; all reversible.
 **Assumed by the Maestro; Luan may revisit:**
 
 1. **The discarded record of a merge stays, removed, with `merged_into_id`,** and is anonymized together with the one that stayed, in the same transaction, however long the chain of merges. An export brings what was left of those records in a section of its own. The old link answers 404.
-2. **A deal is erased (description, contract link, reference, checklist, comments, files) only when nobody else is in it,** or when everybody else was already anonymized. **Known limit:** with another person in the deal, its description and comments may still mention who asked for the erasure.
-3. **The 5 years of a closed deal (criterion 72) come before everything,** also when the deal came from a merged record or was removed later.
+2. **A deal is erased (description, contract link, reference, checklist, comments, files) only when nobody else is in it,** or when everybody else was already anonymized. **Known limit:** with another person in the deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who asked for the erasure. The API lists those deals (`GET /contacts/{id}/anonymize`) and the W7 screen shows them before confirming. If the other person leaves the deal later, the texts still stay. [confirmar] whether the notice is enough.
+3. **The 5 years of a closed deal (criterion 72) come before everything,** also when the deal came from a merged record, was removed later or was **reopened**: then they count from the last closing in the history. The history has the day the closing was registered, which can be later than the close date but never earlier, so the data may be kept a little longer, never less. [confirmar]
 4. **What stays after anonymizing has no personal value:** type of customer, first contact, source, legal basis, property and amounts of the deals, dates, and the proof of the consent (date, form, version of the text).
-5. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name.
-6. **LGPD pending, for Luan:** a contact removed with "Remover" (criterion 11) keeps its data in the database and is out of C8. Consequence: **whoever was removed before cannot be anonymized through the screen.**
+5. **A removed deal is always erased, texts and files, even with another person in it,** after the 5 years. This may delete text that speaks of the other person; the list before confirming includes these deals.
+6. **The export includes what was removed and is still in the database,** marked `is_removed`: it is a copy of what exists.
+7. **Activities have a version,** sent back on every edit, so a form opened before the erasure cannot write the text back.
+8. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name. The contact keeps its id, so the masked values can still be linked to the record. [confirmar]
+9. **LGPD pending, for Luan:** a contact removed with "Remover" (criterion 11) keeps its data in the database and is out of C8. Consequence: **whoever was removed before cannot be anonymized through the screen.**
 
 Taken by the developer of the task; all reversible, except for what was already merged or erased:
 
 - **Only owner and admin, only on the web:** an MCP token never merges, exports or anonymizes. Exporting also needs `customer:document`, since CPF, CNPJ and RG go unmasked.
 - **At most 10 exports per person and hour.** Each one is audited as `revealed`.
 - **A merge fills the address and the RG with its issuer as a block:** when a line that both have differs, the one that stays is not touched, so two addresses are never mixed.
+- **A deal where everybody was anonymized takes no new comment, checklist item or file** until another person enters it.
 - **Two different CPF or CNPJ refuse the merge** (422 on `document`).
-- **The export leaves out the fee, the names of other people, the people in charge, authors and removed items.** With another person in the deal, it also leaves out the description, the contract link, the reference, the checklist and the comments, and says so in `has_other_people`.
+- **The export leaves out the fee, the names of other people, the people in charge and authors.** With another person in the deal, it also leaves out the loss reason, the description, the contract link, the reference, the checklist and the comments, and says so in `has_other_people`.
 - **Open follow-ups of the anonymized person are removed;** the done ones stay without text.
 - **"Pode ser repetido" stays on the card after a merge,** until someone dismisses it.
 

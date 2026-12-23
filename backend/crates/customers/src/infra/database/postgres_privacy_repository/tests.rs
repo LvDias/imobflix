@@ -6,14 +6,19 @@ use time::macros::{date, datetime};
 
 use super::*;
 use crate::application::audit::{contact_anonymized, contact_merged, contact_revealed, deal_event};
-use crate::application::repositories::traits::{ActivityRepository, LeadRepository};
-use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, ActivityTarget, Closing, ContactData, Deal, DealData,
-    DealEnding, DealParty,
+use crate::application::repositories::traits::{
+    ActivityRepository, ChecklistRepository, ContactDocumentRepository, LeadRepository,
 };
-use crate::enterprise::value_objects::{PartyRole, RecordKind, WhatsApp};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, ActivityTarget, ChecklistItem, Closing, ContactData,
+    ContactDocumentData, Deal, DealData, DealEnding, DealParty,
+};
+use crate::enterprise::value_objects::{DocumentKind, FileType, PartyRole, RecordKind, WhatsApp};
 use crate::infra::database::deals::DealUpdate;
-use crate::infra::database::{PostgresActivityRepository, PostgresLeadRepository};
+use crate::infra::database::{
+    PostgresActivityRepository, PostgresChecklistRepository, PostgresContactDocumentRepository,
+    PostgresLeadRepository,
+};
 use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 15:00 UTC);
@@ -31,7 +36,7 @@ const SECRETS: [&str; 8] = [
 const TREATED: &[(&str, &str)] = &[
     (
         "activities",
-        "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at workspace_id",
+        "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
         "contact_documents",
@@ -452,6 +457,7 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
     let empty: i64 = count(
         &pool,
         "SELECT count(*) FROM customers.contacts WHERE workspace_id = $1 AND rg IS NULL AND document IS NULL \
+         AND street_number IS NULL AND state IS NULL AND profiles = '{}' \
          AND name = 'Pessoa removida' AND whatsapp = '' AND anonymized_at IS NOT NULL AND legal_basis = 'pre_contract'",
         workspace_id,
     )
@@ -636,7 +642,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
     let own = deal(&pool, &own).await;
     let leads_repository = PostgresLeadRepository::new(pool.clone());
     let mut conn = pool.acquire().await.unwrap();
-    let [lead] = leads::list_by_contact(&mut conn, workspace_id, ana.id())
+    let [lead] = leads::list_even_removed(&mut conn, workspace_id, ana.id())
         .await
         .unwrap()
         .try_into()
@@ -673,14 +679,16 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
 
     for (before, after, audit) in &records {
         let refused = activities.update(before, after, audit).await;
-        assert_eq!(refused.unwrap_err().status(), 404);
+        assert_eq!(refused.unwrap_err().status(), 409);
     }
-    let changed = lead.updated(lead.data().clone()).unwrap();
+    let changed = lead.item.updated(lead.item.data().clone()).unwrap();
     let refused = leads_repository
-        .update(&lead, &changed, &records[0].2)
+        .update(&lead.item, &changed, &records[0].2)
         .await;
     assert_eq!(refused.unwrap_err().status(), 409);
-    let found = leads_repository.find_by_id(workspace_id, lead.id()).await;
+    let found = leads_repository
+        .find_by_id(workspace_id, lead.item.id())
+        .await;
     assert!(found.unwrap().is_none());
     let refused = change_deal(&pool, &own, own.data().clone()).await;
     assert_eq!(refused.unwrap_err().status(), 409);
@@ -793,6 +801,16 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     fill(&pool, &old, &own).await;
     let shared = insert_deal(&pool, &[&bia, &ana]).await;
     fill(&pool, &bia, &shared).await;
+    let gone = insert_deal(&pool, &[&old]).await;
+    fill(&pool, &old, &gone).await;
+    sqlx::query("UPDATE customers.labels SET deleted_at = now() WHERE id = $1")
+        .bind(gone.id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    drop(conn);
     merge(&repository, &ana, &old).await.unwrap();
     let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "export").unwrap();
 
@@ -806,20 +824,44 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
         panic!("one merged contact");
     };
     assert!(merged.data() == old.data());
-    let alone: Vec<(Uuid, bool, usize)> = export
+    let deals: Vec<(Uuid, bool, usize, bool)> = export
         .deals
         .iter()
         .map(|exported| {
-            let id = exported.deal.id();
-            (id, exported.is_only_person, exported.checklist.len())
+            let deal = &exported.item;
+            let checklist = deal.checklist.len();
+            (
+                deal.deal.id(),
+                deal.is_only_person,
+                checklist,
+                exported.is_removed,
+            )
         })
         .collect();
-    assert_eq!(alone, [(own.id(), true, 1), (shared.id(), false, 0)]);
-    assert_eq!((export.leads.len(), export.consents.len()), (1, 1));
-    assert_eq!((export.labels.len(), export.follow_ups.len()), (1, 2));
-    assert_eq!(export.documents.len(), 2);
-    let texts = export.activities.iter().filter(|item| item.text.is_some());
-    assert_eq!(texts.count(), 4);
+    let expected = [
+        (own.id(), true, 2, false),
+        (shared.id(), false, 0, false),
+        (gone.id(), true, 2, true),
+    ];
+    assert_eq!(deals, expected);
+    let checklist = &export.deals[0].item.checklist;
+    assert_eq!(checklist.iter().filter(|item| item.is_removed).count(), 1);
+    let marks = |marks: Vec<bool>| {
+        let removed = marks.iter().filter(|is_removed| **is_removed).count();
+        (marks.len() - removed, removed)
+    };
+    fn removed<T>(items: &[Exported<T>]) -> Vec<bool> {
+        items.iter().map(|item| item.is_removed).collect()
+    }
+    assert_eq!(marks(removed(&export.leads)), (1, 1));
+    assert_eq!(marks(removed(&export.labels)), (1, 1));
+    assert_eq!(marks(removed(&export.follow_ups)), (2, 4));
+    assert_eq!(marks(removed(&export.documents)), (3, 1));
+    assert_eq!(export.consents.len(), 2);
+    let texts = export.activities.iter();
+    let texts = texts.filter(|item| item.item.text.is_some());
+    let texts = texts.map(|item| item.is_removed).collect();
+    assert_eq!(marks(texts), (5, 5));
     for (workspace, id) in [(elsewhere, ana.id()), (workspace_id, old.id())] {
         let missing = repository.export(workspace, id, audit.clone()).await;
         assert_eq!(missing.err().unwrap().status(), 404);
@@ -831,4 +873,247 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     .await
     .unwrap();
     assert_eq!(revealed, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_reopened_deal_still_holds_the_data_from_its_last_closing(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert(&pool, workspace_id, secret_data("Ana Inventada")).await;
+    let reopened = insert_deal(&pool, &[&ana]).await;
+    for closed_at in [
+        datetime!(2020-03-01 12:00 UTC),
+        datetime!(2026-12-23 01:00 UTC),
+    ] {
+        sqlx::query(
+            "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, amount_cents, occurred_at, \
+             created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'deal_closed', 100, $3, now(), now())",
+        )
+        .bind(workspace_id)
+        .bind(reopened.id())
+        .bind(closed_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let closed_on = date!(2026 - 12 - 22);
+    let refused = anonymize(&repository, &ana, NOW).await.unwrap();
+    assert_eq!(refused, AnonymizeResult::Retained { closed_on });
+    let allowed = datetime!(2031-12-22 03:00 UTC);
+    let done = anonymize(&repository, &ana, allowed).await.unwrap();
+    assert!(matches!(done, AnonymizeResult::Anonymized(_)));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_so(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert(&pool, workspace_id, secret_data("Segredo Ana")).await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let alone = insert_deal(&pool, &[&ana]).await;
+    let shared = insert_deal(&pool, &[&ana, &bia]).await;
+    let gone = insert_deal(&pool, &[&ana, &bia]).await;
+    fill(&pool, &ana, &shared).await;
+    fill(&pool, &ana, &gone).await;
+    let mut conn = pool.acquire().await.unwrap();
+    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    drop(conn);
+
+    let preview = repository.list_shared_deals(workspace_id, ana.id()).await;
+    let preview: Vec<(Uuid, bool)> = preview
+        .unwrap()
+        .iter()
+        .map(|deal| (deal.id, deal.is_removed))
+        .collect();
+    assert_eq!(preview, [(gone.id(), true), (shared.id(), false)]);
+    assert!(!preview.iter().any(|(id, _)| *id == alone.id()));
+    let elsewhere = repository.list_shared_deals(Uuid::now_v7(), ana.id()).await;
+    assert_eq!(elsewhere.err().unwrap().status(), 404);
+
+    let AnonymizeResult::Anonymized(erased) = anonymize(&repository, &ana, NOW).await.unwrap()
+    else {
+        panic!("refused");
+    };
+    assert_eq!(erased.deal_ids, [alone.id(), gone.id()]);
+    assert_eq!(erased.storage_keys.len(), 3);
+    let texts = "SELECT count(*) FROM customers.activities WHERE deal_id = $1 AND body IS NOT NULL";
+    assert_eq!(count(&pool, texts, gone.id()).await, 0);
+    assert_eq!(count(&pool, texts, shared.id()).await, 2);
+    let described =
+        "SELECT count(*) FROM customers.deals WHERE id = $1 AND description IS NOT NULL";
+    assert_eq!(count(&pool, described, gone.id()).await, 0);
+    assert_eq!(count(&pool, described, shared.id()).await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_does_not_wait_for_another_person_of_the_same_deal(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let kept = insert_contact(&pool, workspace_id, "Ana I.").await;
+    let removed = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let third = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let shared = insert_deal(&pool, &[&removed, &third, &kept]).await;
+    let mut other = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(third.id())
+        .execute(&mut *other)
+        .await
+        .unwrap();
+
+    let merging = merge(&repository, &kept, &removed);
+    let merged = tokio::time::timeout(std::time::Duration::from_secs(5), merging).await;
+    assert!(merged.expect("waited for the third person").unwrap() == MergeResult::Merged);
+    other.rollback().await.unwrap();
+    let parties: Vec<Uuid> = deal(&pool, &shared)
+        .await
+        .data()
+        .parties
+        .iter()
+        .map(|party| party.contact_id)
+        .collect();
+    assert_eq!(parties, [kept.id(), third.id()]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn closing_and_erasing_at_once_never_erase_a_closed_deal(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for _ in 0..8 {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert(&pool, workspace_id, secret_data("Segredo Ana")).await;
+        let own = insert_deal(&pool, &[&ana]).await;
+        fill(&pool, &ana, &own).await;
+        let own = deal(&pool, &own).await;
+        let closing = Closing {
+            id: Uuid::now_v7(),
+            closed_on: date!(2026 - 12 - 22),
+        };
+        let data = DealData {
+            ending: Some(DealEnding::Closed(closing)),
+            ..own.data().clone()
+        };
+
+        let (closed, erased) = tokio::join!(
+            change_deal(&pool, &own, data),
+            anonymize(&repository, &ana, NOW)
+        );
+
+        let is_erased = matches!(erased.unwrap(), AnonymizeResult::Anonymized(_));
+        assert!(closed.is_ok() != is_erased);
+        let left = dump(&pool, workspace_id).await;
+        assert_eq!(left.contains("segredo"), !is_erased);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_merges_in_a_row_and_an_edit_of_the_deal_at_once_never_lose_a_party(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for _ in 0..8 {
+        let workspace_id = Uuid::now_v7();
+        let first = insert_contact(&pool, workspace_id, "Ana A").await;
+        let second = insert_contact(&pool, workspace_id, "Ana B").await;
+        let last = insert_contact(&pool, workspace_id, "Ana C").await;
+        let shared = insert_deal(&pool, &[&first, &second]).await;
+        let shared = deal(&pool, &shared).await;
+        let data = DealData {
+            description: Some("Editado junto".into()),
+            ..shared.data().clone()
+        };
+
+        let (one, two, edited) = tokio::join!(
+            merge(&repository, &second, &first),
+            merge(&repository, &last, &second),
+            change_deal(&pool, &shared, data)
+        );
+
+        let failures = [
+            one.as_ref().err(),
+            two.as_ref().err(),
+            edited.as_ref().err(),
+        ];
+        for error in failures.into_iter().flatten() {
+            assert_eq!(error.status(), 409, "{error}");
+        }
+        assert!(one.is_ok() != two.is_ok());
+        let parties = deal(&pool, &shared).await.data().parties.clone();
+        let ids: Vec<Uuid> = parties.iter().map(|party| party.contact_id).collect();
+        let expected = if one.is_ok() {
+            vec![second.id()]
+        } else {
+            vec![first.id(), last.id()]
+        };
+        assert_eq!(ids, expected);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
+    repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let own = insert_deal(&pool, &[&ana]).await;
+    let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "x").unwrap();
+    let document = || {
+        let data = ContactDocumentData {
+            contact_id: None,
+            deal_id: Some(own.id()),
+            kind: DocumentKind::Identity,
+            file_name: "segredo.pdf".into(),
+            file_type: FileType::Pdf,
+            size_bytes: 1,
+            created_at: NOW,
+        };
+        ContactDocument::new(workspace_id, data).unwrap()
+    };
+    let documents = Arc::new(PostgresContactDocumentRepository::new(pool.clone()));
+
+    let mut erasing = pool.begin().await.unwrap();
+    lock_deals(&mut erasing, workspace_id, ana.id())
+        .await
+        .unwrap();
+    let uploading = tokio::spawn({
+        let (documents, document, audit) = (documents.clone(), document(), audit.clone());
+        async move { documents.register(&document, audit).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!uploading.is_finished());
+    erase_contact(&mut erasing, workspace_id, ana.id(), NOW)
+        .await
+        .unwrap();
+    erasing.commit().await.unwrap();
+
+    let refused = |result: Result<(), UseCaseError>| {
+        assert!(matches!(result, Err(UseCaseError::Refused(_))));
+    };
+    refused(uploading.await.unwrap());
+    refused(documents.register(&document(), audit.clone()).await);
+    let item = ChecklistItem::new(workspace_id, own.id(), "Segredo".into(), false).unwrap();
+    let checklists = PostgresChecklistRepository::new(pool.clone());
+    refused(checklists.register(&item, None, audit.clone()).await);
+    let comment = ActivityData {
+        author_id: None,
+        occurred_at: clock::now(),
+        content: ActivityContent::Record {
+            target: ActivityTarget::Deal(own.id()),
+            kind: RecordKind::Note,
+            text: Some("Segredo".into()),
+            amount_cents: None,
+        },
+    };
+    let comment = Activity::new(workspace_id, comment, clock::now()).unwrap();
+    let activities = PostgresActivityRepository::new(pool.clone());
+    refused(activities.insert(&comment, &audit).await);
+    assert!(!dump(&pool, workspace_id).await.contains("segredo"));
+
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let current = deal(&pool, &own).await;
+    let data = DealData {
+        parties: vec![
+            party(&ana, PartyRole::Buyer),
+            party(&bia, PartyRole::CoBuyer),
+        ],
+        ..current.data().clone()
+    };
+    change_deal(&pool, &current, data).await.unwrap();
+    activities.insert(&comment, &audit).await.unwrap();
 }

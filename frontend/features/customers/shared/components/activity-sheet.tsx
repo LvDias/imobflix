@@ -34,8 +34,9 @@ export function ActivitySheet({
 }: Omit<React.ComponentProps<typeof FormSheet>, "title" | "children"> & {
   saved?: ActivityRecord;
   onSave: SaveActivity;
+  onReload?: () => Promise<unknown>;
 }) {
-  const { saved, onSave, ...props } = sheet;
+  const { saved, onSave, onReload, ...props } = sheet;
   return (
     <FormSheet
       {...props}
@@ -43,7 +44,7 @@ export function ActivitySheet({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <ActivityForm saved={saved} onSave={onSave} onSaved={() => onOpenChange(false)} />
+      <ActivityForm saved={saved} onSave={onSave} onReload={onReload} onSaved={() => onOpenChange(false)} />
     </FormSheet>
   );
 }
@@ -51,10 +52,12 @@ export function ActivitySheet({
 function ActivityForm({
   saved,
   onSave,
+  onReload,
   onSaved,
 }: {
   saved?: ActivityRecord;
   onSave: SaveActivity;
+  onReload?: () => Promise<unknown>;
   onSaved: () => void;
 }) {
   const [start] = useState(() => localDateTime(saved?.occurred_at));
@@ -92,7 +95,7 @@ function ActivityForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} onReload={onReload} />}
       <Controller
         control={control}
         name="kind"

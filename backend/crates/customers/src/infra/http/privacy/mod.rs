@@ -8,15 +8,16 @@ use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AnonymizeContactBody, AnonymizeContactErrorBody, ContactExportResponse, MergeContactsBody,
-    MergeContactsErrorBody, MergedContactDto, MergedContactResponse,
+    AnonymizationPreviewResponse, AnonymizeContactBody, AnonymizeContactErrorBody,
+    ContactExportResponse, MergeContactsBody, MergeContactsErrorBody, MergedContactDto,
+    MergedContactResponse,
 };
 use super::activity::dto::DealLinkDto;
 use super::contact::contact_id;
@@ -27,17 +28,26 @@ use crate::application::usecases::privacy::export::{ExportContactRequest, Export
 use crate::application::usecases::privacy::merge::{
     MergeAttempt, MergeContactsRequest, MergeContactsUseCase,
 };
+use crate::application::usecases::privacy::preview_anonymization::{
+    PreviewAnonymizationRequest, PreviewAnonymizationUseCase,
+};
 use crate::context::CustomersContext;
 use crate::infra::database::PostgresPrivacyRepository;
 
 #[derive(OpenApi)]
-#[openapi(paths(merge_contacts, export_contact, anonymize_contact))]
+#[openapi(paths(
+    merge_contacts,
+    export_contact,
+    preview_anonymization,
+    anonymize_contact
+))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
 struct PrivacyState {
     merge: Arc<MergeContactsUseCase>,
     export: Arc<ExportContactUseCase>,
+    preview: Arc<PreviewAnonymizationUseCase>,
     anonymize: Arc<AnonymizeContactUseCase>,
 }
 
@@ -49,13 +59,17 @@ pub fn router(context: &CustomersContext) -> Router {
     Router::new()
         .route("/contacts/{id}/merge", post(merge_contacts))
         .route("/contacts/{id}/exports", post(export_contact))
-        .route("/contacts/{id}/anonymize", post(anonymize_contact))
+        .route(
+            "/contacts/{id}/anonymize",
+            get(preview_anonymization).post(anonymize_contact),
+        )
         .with_state(PrivacyState {
             merge: Arc::new(MergeContactsUseCase::new(privacy.clone())),
             export: Arc::new(ExportContactUseCase::new(
                 privacy.clone(),
                 context.limits.clone(),
             )),
+            preview: Arc::new(PreviewAnonymizationUseCase::new(privacy.clone())),
             anonymize: Arc::new(AnonymizeContactUseCase::new(
                 privacy,
                 context.storage.clone(),
@@ -137,6 +151,31 @@ async fn export_contact(
         id: contact_id(id)?,
     };
     let response = state.export.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/contacts/{id}/anonymize",
+    tag = "contact",
+    operation_id = "previewAnonymization",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "What to show before confirming: the deals where there is another person", body = AnonymizationPreviewResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
+    )
+)]
+async fn preview_anonymization(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<AnonymizationPreviewResponse>, UseCaseError> {
+    let request = PreviewAnonymizationRequest {
+        id: contact_id(id)?,
+    };
+    let response = state.preview.handle(&actor, request).await?;
     Ok(Json(response.data.into()))
 }
 

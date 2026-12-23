@@ -128,13 +128,7 @@ pub struct DealUpdate<'a> {
     pub outcome: Option<HistoryChange>,
 }
 
-pub async fn find(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
-) -> Result<Option<Deal>, UseCaseError> {
-    sqlx::query_as::<_, DealRow>(
-        "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_title, d.development, \
+const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_title, d.development, \
          d.floor_plan, d.property_use, d.property_type, d.value_cents, d.fee_cents, \
          d.fee_percentage, d.contract_url, d.closing_id, d.closed_on, d.loss_reason, d.description, d.due_on, \
          d.external_reference, \
@@ -144,14 +138,38 @@ pub async fn find(
                WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id ORDER BY p.position) AS party_ids, \
          ARRAY(SELECT p.role FROM customers.deal_parties p \
                WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id ORDER BY p.position) AS party_roles \
-         FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = $2 AND d.deleted_at IS NULL",
-    )
-    .bind(workspace_id)
-    .bind(id)
-    .fetch_optional(conn)
-    .await?
-    .map(TryInto::try_into)
-    .transpose()
+         FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = $2";
+
+pub async fn find(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Deal>, UseCaseError> {
+    let sql = format!("{SELECT} AND d.deleted_at IS NULL");
+    fetch(conn, sql, workspace_id, id).await
+}
+
+pub async fn find_even_removed(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Deal>, UseCaseError> {
+    fetch(conn, SELECT.into(), workspace_id, id).await
+}
+
+async fn fetch(
+    conn: &mut PgConnection,
+    sql: String,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Deal>, UseCaseError> {
+    sqlx::query_as::<_, DealRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
 }
 
 pub async fn hold(
@@ -165,10 +183,32 @@ pub async fn hold(
     )
     .bind(workspace_id)
     .bind(id)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?
-    .map(|_| ())
-    .ok_or(UseCaseError::NotFound("deal"))
+    .ok_or(UseCaseError::NotFound("deal"))?;
+    refuse_erased(conn, workspace_id, id).await
+}
+
+pub async fn refuse_erased(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<(), UseCaseError> {
+    let everybody_is_gone: Option<bool> = sqlx::query_scalar(
+        "SELECT bool_and(c.anonymized_at IS NOT NULL) FROM customers.deal_parties p \
+         JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+         WHERE p.workspace_id = $1 AND p.deal_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    if everybody_is_gone == Some(true) {
+        return Err(UseCaseError::Refused(
+            "Os dados deste negócio foram apagados a pedido da pessoa.".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub async fn insert(
@@ -282,7 +322,12 @@ pub async fn update(
         return Err(UseCaseError::Conflict("deal".into()));
     }
     if parties_changed {
-        save_parties(conn, after).await?;
+        sqlx::query("DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2")
+            .bind(workspace_id)
+            .bind(before.id())
+            .execute(&mut *conn)
+            .await?;
+        insert_parties(conn, after).await?;
     }
     if before.data().assignees != data.assignees {
         sqlx::query(
@@ -322,6 +367,7 @@ pub async fn save_merged_parties(
     conn: &mut PgConnection,
     before: &Deal,
     after: &Deal,
+    [kept, removed]: [Uuid; 2],
     author_id: Uuid,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
@@ -339,7 +385,33 @@ pub async fn save_merged_parties(
     if updated.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("deal".into()));
     }
-    save_parties(conn, after).await?;
+    let position: Option<i32> = sqlx::query_scalar(
+        "WITH gone AS (DELETE FROM customers.deal_parties \
+         WHERE workspace_id = $1 AND deal_id = $2 AND contact_id = ANY ($3) RETURNING position) \
+         SELECT min(position) FROM gone",
+    )
+    .bind(before.workspace_id())
+    .bind(before.id())
+    .bind([kept, removed])
+    .fetch_one(&mut *conn)
+    .await?;
+    let role = after
+        .data()
+        .parties
+        .iter()
+        .find(|party| party.contact_id == kept)
+        .map(|party| party.role.as_str());
+    sqlx::query(
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(before.workspace_id())
+    .bind(before.id())
+    .bind(kept)
+    .bind(role)
+    .bind(position)
+    .execute(&mut *conn)
+    .await?;
     let mut history = after.history_since(before);
     history.retain(|change| matches!(change, HistoryChange::PartyRoleChanged { .. }));
     write_history(conn, after, history, Some(author_id), now).await
@@ -347,15 +419,6 @@ pub async fn save_merged_parties(
 
 fn contact_ids(parties: &[DealParty]) -> Vec<Uuid> {
     parties.iter().map(|party| party.contact_id).collect()
-}
-
-async fn save_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
-    sqlx::query("DELETE FROM customers.deal_parties WHERE workspace_id = $1 AND deal_id = $2")
-        .bind(deal.workspace_id())
-        .bind(deal.id())
-        .execute(&mut *conn)
-        .await?;
-    insert_parties(conn, deal).await
 }
 
 async fn hold_stage(

@@ -142,6 +142,7 @@ async fn the_timeline_of_a_contact_joins_its_own_entries_and_those_of_its_deals(
             "text": "Aceita?\nTalvez",
             "amount_cents": 100,
             "can_edit": true,
+            "version": 1,
         })
     );
     assert_eq!(entries[2]["kind"], "call");
@@ -342,7 +343,7 @@ async fn a_record_changes_only_by_its_author_or_the_owner_and_history_never(pool
     });
     let (_, created) = send(&app, &author, "POST", "/activities", body.clone()).await;
     let uri = format!("/activities/{}", created["data"]["id"].as_str().unwrap());
-    let changed = json!({ "kind": "call", "occurred_at": minutes_ago(1) });
+    let changed = json!({ "version": 1, "kind": "call", "occurred_at": minutes_ago(1) });
     let stranger = actor(Uuid::now_v7(), OWNER);
 
     for (who, status) in [(&colleague, 403), (&stranger, 404)] {

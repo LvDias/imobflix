@@ -64,6 +64,7 @@ const firstEntries: TimelineEntry[] = [
   {
     id: "nota",
     type: "record",
+    version: 1,
     kind: "note",
     occurred_at: daysAgo(2),
     author: "Ana Exemplo",
@@ -81,7 +82,7 @@ const firstEntries: TimelineEntry[] = [
   },
 ];
 const olderEntries: TimelineEntry[] = [
-  { id: "ligacao", type: "record", kind: "call", occurred_at: daysAgo(9), author: "Caio Teste", can_edit: false },
+  { id: "ligacao", type: "record", version: 1, kind: "call", occurred_at: daysAgo(9), author: "Caio Teste", can_edit: false },
 ];
 
 export function CustomersGallery() {

@@ -10,13 +10,16 @@ All need `customer:manage` (owner and admin) and the web channel.
 |---|---|---|
 | `POST /contacts/{id}/merge` | `version`, `other_id`, `other_version` | `{ id, version }` of the one that stays (`{id}`) |
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
+| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
-- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name.
+- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
 
 ## Every table of `customers` with data of the person
+
+The export also brings what was removed and is still stored, with `is_removed: true` (the name of a removed file is already empty). "Nobody else" below means nobody else who was not anonymized; **a removed deal is erased whoever is in it.**
 
 The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fails when a table or column is created. Decide the three columns below, change the repository, this list and the list of the test.
 
@@ -31,7 +34,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
-| `deals` | version goes up | property, stage, value, dates; texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
+| `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
 | `deal_checklist_items` | no | only with nobody else in the deal | same rule: text erased and removed |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
@@ -40,7 +43,9 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 ## Rules
 
 - **One transaction each.** Order of the locks: contacts by id, then deals by id. The checks (5 years, who else is in the deal) run after the locks.
-- **Whoever writes text about a person must hold the contact or compare the version,** or a form opened before the erasure writes the data back. `contacts::hold` refuses who was merged or anonymized. `activities::update` compares the old text.
+- **Every edit of a text about a person carries the version that the screen read,** or a form opened before the erasure writes the text back: contacts, leads, deals, checklist and activities do, and anonymizing moves them all. Follow-ups have no version and need none: the open ones are removed, and a completed one refuses edits.
+- **A deal where everybody was anonymized takes no new comment, checklist item or file** (409 `refused`), or an upload or a form already open would leave data that nothing erases anymore. The check is `deals::refuse_erased`, always after locking the deal; `deals::hold` already calls it. With a new person in the deal, it takes them again. The object of a refused upload leaves the bucket with the cleanup.
+- **A merge touches only the rows of the two merged people** in `deal_parties`. Rewriting the others would wait for their contacts, and two operations in the same deal could deadlock.
 - **`contacts::hold_parties`** lets an anonymized person stay in a deal being edited, never enter one.
 - **Chain:** merging repoints `merged_into_id` of the older ones to the one that stays, so it is always one step.
 - **Never automatic:** nothing anonymizes by date or in a migration.
@@ -48,6 +53,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 
 ## Known limits
 
-- With another person in the deal, its description and comments may still mention who was anonymized.
+- With another person in a live deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who was anonymized. If that other person leaves the deal later, they stay too. **For W7:** before confirming, show the deals of `GET /contacts/{id}/anonymize`, so they are reviewed by hand; for the removed ones, say that they will be erased.
+- In a removed deal, the erasure may delete text that speaks of the other person.
 - A contact removed with "Remover" cannot be anonymized through the screen (pending, `delivery/decisions.md`).
 - Backups keep the data until they expire.
