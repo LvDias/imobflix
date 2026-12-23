@@ -299,6 +299,184 @@
         }
       }
     },
+    "/api/agency-rule": {
+      "get": {
+        "tags": [
+          "agency-rule"
+        ],
+        "operationId": "getAgencyRule",
+        "responses": {
+          "200": {
+            "description": "The rule of the active agency, and what the caller accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRuleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The active account is not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "agency-rule"
+        ],
+        "operationId": "updateAgencyRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgencyRuleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Holds for whoever joins from now on, invitations already sent included. Members keep the one they accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRuleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner of an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "hold_days is not a whole number from 1 to 180",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agency-rule/acceptances": {
+      "post": {
+        "tags": [
+          "agency-rule"
+        ],
+        "operationId": "acceptAgencyRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current rule holds for the caller. Repeating it records nothing new",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRuleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The active account is not an agency, or the caller owns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Accepted meanwhile, or the agency has no deadline yet (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not accepted (accepted), or the rule changed since it was shown (text_version, hold_days)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-records": {
       "get": {
         "tags": [
@@ -13044,6 +13222,68 @@
         }
       }
     },
+    "/api/me/rule-acceptances": {
+      "get": {
+        "tags": [
+          "agency-rule"
+        ],
+        "operationId": "listAcceptedRules",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every rule the caller accepted, newest first, also of agencies they left. Needs no active account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedRuleListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/security-events": {
       "get": {
         "tags": [
@@ -13423,6 +13663,23 @@
           "invitation"
         ],
         "operationId": "acceptOpenedInvitation",
+        "requestBody": {
+          "description": "Needed only in an agency, with what the invitation showed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AcceptInvitationBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The caller is now a member",
@@ -13465,7 +13722,17 @@
             }
           },
           "409": {
-            "description": "The caller already has a workspace",
+            "description": "The caller already has a workspace, or the agency has no deadline yet (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again",
             "content": {
               "application/json": {
                 "schema": {
@@ -15957,6 +16224,63 @@
   },
   "components": {
     "schemas": {
+      "AcceptInvitationBody": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleAnswerBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AcceptedRuleDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RuleAcceptanceDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "workspace_name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "workspace_name": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "workspace_name is the name of the agency when the rule was accepted, not the current one"
+      },
+      "AcceptedRuleListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptedRuleDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
       "AccountDto": {
         "type": "object",
         "required": [
@@ -16073,6 +16397,43 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ActivityDto"
+          }
+        }
+      },
+      "AgencyRuleDto": {
+        "type": "object",
+        "description": "current: what the agency asks for now, null while it has no deadline. accepted: the last one the caller accepted, always null for the owner",
+        "properties": {
+          "accepted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleAcceptanceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleTermsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AgencyRuleResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgencyRuleDto"
           }
         }
       },
@@ -22672,6 +23033,7 @@
       },
       "OpenedInvitationDto": {
         "type": "object",
+        "description": "rule comes only in an agency that has a deadline: what the caller has to accept before joining",
         "required": [
           "workspace_name",
           "workspace_kind",
@@ -22681,6 +23043,16 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          },
+          "rule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleTermsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "viewer": {
             "$ref": "#/components/schemas/InvitationViewerDto"
@@ -24906,6 +25278,65 @@
           "assistant"
         ]
       },
+      "RuleAcceptanceDto": {
+        "type": "object",
+        "required": [
+          "text_version",
+          "hold_days",
+          "accepted_at"
+        ],
+        "properties": {
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hold_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RuleAnswerBody": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "hold_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text_version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RuleTermsDto": {
+        "type": "object",
+        "required": [
+          "text_version",
+          "hold_days"
+        ],
+        "properties": {
+          "hold_days": {
+            "type": "integer",
+            "format": "int32",
+            "example": 90,
+            "maximum": 180,
+            "minimum": 1
+          },
+          "text_version": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
+          }
+        }
+      },
       "SavedDealDto": {
         "type": "object",
         "required": [
@@ -26578,6 +27009,17 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "UpdateAgencyRuleBody": {
+        "type": "object",
+        "properties": {
+          "hold_days": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 180,
+            "minimum": 1
           }
         }
       },

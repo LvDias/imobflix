@@ -98,7 +98,7 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
 
 ### The index `members_user_key`
 
-`auth.members` has `UNIQUE (user_id) WHERE deleted_at IS NULL`, which is what enforces one workspace per person. It becomes `UNIQUE (workspace_id, user_id) WHERE deleted_at IS NULL`.
+`auth.members` has `UNIQUE (user_id) WHERE deleted_at IS NULL`, which is what enforces one workspace per person. It becomes `UNIQUE (user_id, workspace_id) WHERE deleted_at IS NULL`: the person comes first, because every request looks up the memberships of a person.
 
 **The index cannot go first.** With it, the only membership of a person says which workspace a request is about. Without it, that has to come from the active account. Every use, all in `backend/crates/auth/src`:
 
@@ -164,8 +164,8 @@ This replaces "Target user is the individual broker, not agencies" (`decisions.m
 
 15. Before the accept button, `/convite` shows: who keeps each customer; that owner and admins see what the broker registers in the agency; that they never see the individual account; which deals are held, including the 30 days of criterion 42, and the deadline in days; which customer data goes along and which does not (criterion 39); that customers who arrive in the individual account are seen by everyone with access to customers there, and their CPF, RG and files by its owner, admins and brokers; and that a change of origin needs both sides. [L; visibility, data and team notices R]
 16. Joining an agency requires ticking an unticked checkbox. Without it, or with a text version or deadline that is no longer the current one, the answer is 422 and nobody joins. [L; versions R]
-17. The membership stores the text version, the deadline shown and the time of acceptance. The broker can read what they accepted, at any time, including after leaving. [R]
-18. The deadline is a number of whole days per agency, changed only by the owner, from 1 to 180, starting at **90 (provisional)**. A departure uses the number **that broker accepted**. A new number applies to new invitations, and to a current member only after they accept it. [L: configurable, 90 provisional; the rest R, Q2] The API gets `UPDATE` on that column only.
+17. Each acceptance is stored with the membership, the name of the agency at that moment, the text version, the deadline shown and the time, and is never changed: a new one is added. The broker can read what they accepted, at any time, including after leaving. [R]
+18. The deadline is a number of whole days per agency, changed only by the owner, from 1 to 180, starting at **90 (provisional)**. A departure uses the number **that broker accepted**. A new number applies to whoever joins from then on, also through an invitation already sent, and to a current member only after they accept it. If it changed after the person opened the invitation, criterion 16 refuses and the page shows the new one. [L: configurable, 90 provisional; the rest R, Q2] The API gets `UPDATE` on that column only.
 19. An admin joins under the same rule. The owner accepts nothing and has no departure: transferring an agency is out of scope. [R]
 
 ### Who brought the customer

@@ -40,7 +40,7 @@ async fn own(
 async fn rows(pool: &PgPool) -> Vec<String> {
     let mut rows = Vec::new();
     for sql in [
-        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind') FROM auth.workspaces w ORDER BY id",
+        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days') FROM auth.workspaces w ORDER BY id",
         "SELECT concat(ctid, xmin, to_jsonb(m) - 'kind') FROM auth.members m ORDER BY id",
     ] {
         rows.extend(
@@ -300,7 +300,13 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
     let cookie = format!("__Host-invitation={token}");
     let path = "/opened-invitation/accept";
     let joined = api
-        .call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+        .call(
+            Method::POST,
+            path,
+            Some(nova),
+            Some(&cookie),
+            json!({ "rule": { "accepted": true, "text_version": 1, "hold_days": 90 } }),
+        )
         .await;
     assert_eq!(joined.status, StatusCode::OK);
     for (user, role) in [(ana, "owner"), (nova, "broker")] {

@@ -3,17 +3,22 @@ use std::sync::Arc;
 use shared_kernel::{
     AuditAction, AuditChanges, AuditEntry, Channel, SignedInUser, UseCaseError, clock,
 };
+use uuid::Uuid;
 
 use super::InvitationToken;
 use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase};
 use crate::application::repositories::traits::{
     Acceptance, InvitationRepository, MembershipRepository,
 };
-use crate::enterprise::entities::{Member, MemberData, Workspace};
-use crate::enterprise::value_objects::Role;
+use crate::application::usecases::agency_rule::{RuleAnswer, ensure_answers, rule_changed};
+use crate::enterprise::entities::{
+    Member, MemberData, RULE_TEXT_VERSION, RuleAcceptance, Workspace,
+};
+use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 pub struct AcceptInvitationRequest {
     pub token: InvitationToken,
+    pub rule: Option<RuleAnswer>,
     pub channel: Channel,
 }
 
@@ -61,6 +66,13 @@ impl AcceptInvitationUseCase {
             return Err(already_member());
         }
 
+        let hold_days = match opened.workspace.kind() {
+            WorkspaceKind::Agency => {
+                Some(ensure_answers(&opened.workspace, request.rule.as_ref())?)
+            }
+            WorkspaceKind::Individual => None,
+        };
+
         let invitation = &opened.invitation;
         let member = Member::new(MemberData {
             workspace_id: invitation.workspace_id(),
@@ -69,19 +81,41 @@ impl AcceptInvitationUseCase {
             role: invitation.role(),
             finance_granted: false,
         })?;
+        let now = clock::now();
+        let rule = hold_days.map(|hold_days| RuleAcceptance {
+            id: Uuid::now_v7(),
+            workspace_id: member.workspace_id(),
+            member_id: member.id(),
+            text_version: RULE_TEXT_VERSION,
+            hold_days,
+            accepted_at: now,
+        });
+        let mut changes = AuditChanges::new()
+            .value("role", member.role().as_str())
+            .value("invitation_id", invitation.id().to_string());
+        if let Some(rule) = &rule {
+            changes = changes
+                .value("hold_days", rule.hold_days.days())
+                .value("rule_text_version", rule.text_version);
+        }
         let event = AuditEntry::new(
             &member.actor(request.channel),
             AuditAction::Created,
             "member",
             member.id(),
-            AuditChanges::new()
-                .value("role", member.role().as_str())
-                .value("invitation_id", invitation.id().to_string()),
+            changes,
         )
         .into_event(member.workspace_id())?;
         match self
             .invitation_repository
-            .accept(invitation, &member, user.session_id, clock::now(), &event)
+            .accept(
+                invitation,
+                &member,
+                rule.as_ref(),
+                user.session_id,
+                now,
+                &event,
+            )
             .await?
         {
             Acceptance::Accepted => Ok(AcceptInvitationResponse {
@@ -92,16 +126,14 @@ impl AcceptInvitationUseCase {
             }),
             Acceptance::NoLongerValid => Err(UseCaseError::NotFound("invitation")),
             Acceptance::AlreadyMember => Err(already_member()),
+            Acceptance::RuleChanged => Err(rule_changed("hold_days")),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
-
     use super::*;
-    use crate::enterprise::value_objects::WorkspaceKind;
     use crate::test_support::InvitationFixture;
 
     async fn accept(
@@ -120,6 +152,7 @@ mod tests {
             },
             AcceptInvitationRequest {
                 token: fixture.last_token(),
+                rule: None,
                 channel: Channel::Web,
             },
         )

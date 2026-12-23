@@ -1698,3 +1698,29 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
         (&json!(bia_id), &json!("Ligar"))
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_app_role_changes_the_deadline_and_records_who_accepts_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let router = router(app.clone());
+    let owner = ana.sign_in(&router).await;
+    let broker = bia.sign_in(&router).await;
+
+    let body = json!({ "hold_days": 45 });
+    let (status, answer) = call(&router, &owner, "PUT", "/api/agency-rule", body).await;
+    assert_eq!(status, 200, "{answer}");
+    let body = json!({ "accepted": true, "text_version": 1, "hold_days": 45 });
+    let (status, answer) = call(
+        &router,
+        &broker,
+        "POST",
+        "/api/agency-rule/acceptances",
+        body,
+    )
+    .await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["data"]["accepted"]["hold_days"], 45);
+    app.close().await;
+}

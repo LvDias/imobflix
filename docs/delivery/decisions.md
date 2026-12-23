@@ -2,6 +2,22 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Rule of the agency (T4)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
+- **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
+- **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+
+**For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
+
+Taken by the developer of the task; reversible:
+
+- **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
+- **Any member of an agency reads its rule;** only the owner changes the deadline.
+
 ## 2026-12-23 — Agencies, team and new look
 
 Spec: `docs/product/accounts-and-team.md`.

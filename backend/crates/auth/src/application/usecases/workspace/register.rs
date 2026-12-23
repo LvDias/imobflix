@@ -84,6 +84,17 @@ impl RegisterWorkspaceUseCase {
             role: Role::Owner,
             finance_granted: false,
         })?;
+        let mut changes = AuditChanges::new()
+            .value("name", workspace.name())
+            .value("kind", kind.as_str())
+            .value(
+                "holder_document_type",
+                workspace.holder_document().document_type().as_str(),
+            )
+            .masked("holder_document", workspace.holder_document().number());
+        if let Some(hold_days) = workspace.hold_days() {
+            changes = changes.value("hold_days", hold_days.days());
+        }
         let events = [
             created_event(&workspace)?,
             AuditEntry::new(
@@ -91,14 +102,7 @@ impl RegisterWorkspaceUseCase {
                 AuditAction::Created,
                 "workspace",
                 workspace.id(),
-                AuditChanges::new()
-                    .value("name", workspace.name())
-                    .value("kind", kind.as_str())
-                    .value(
-                        "holder_document_type",
-                        workspace.holder_document().document_type().as_str(),
-                    )
-                    .masked("holder_document", workspace.holder_document().number()),
+                changes,
             )
             .into_event(workspace.id())?,
         ];

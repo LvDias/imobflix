@@ -1,3 +1,4 @@
+mod agency_rule_repository;
 mod cleanup_repository;
 mod contact_change_repository;
 mod invitation_repository;
@@ -14,6 +15,7 @@ mod two_factor_repository;
 mod user_repository;
 mod workspace_repository;
 
+pub use agency_rule_repository::{AcceptedRule, AgencyRuleRepository, RuleRecording};
 pub use cleanup_repository::CleanupRepository;
 pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepository};
 pub use invitation_repository::{Acceptance, InvitationRepository};

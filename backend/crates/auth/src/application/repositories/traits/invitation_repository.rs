@@ -3,13 +3,14 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Invitation, Member};
+use crate::enterprise::entities::{Invitation, Member, RuleAcceptance};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Acceptance {
     Accepted,
     NoLongerValid,
     AlreadyMember,
+    RuleChanged,
 }
 
 #[async_trait]
@@ -54,6 +55,7 @@ pub trait InvitationRepository: Send + Sync {
         &self,
         invitation: &Invitation,
         member: &Member,
+        rule: Option<&RuleAcceptance>,
         session_id: Uuid,
         now: OffsetDateTime,
         event: &OutboxEvent,

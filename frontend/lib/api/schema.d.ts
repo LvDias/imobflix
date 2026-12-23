@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agency-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAgencyRule"];
+        put: operations["updateAgencyRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agency-rule/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptAgencyRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -1831,6 +1863,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/rule-acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAcceptedRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/security-events": {
         parameters: {
             query?: never;
@@ -2444,6 +2492,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptInvitationBody: {
+            rule?: components["schemas"]["RuleAnswerBody"] | null;
+        };
+        /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
+        AcceptedRuleDto: components["schemas"]["RuleAcceptanceDto"] & {
+            /** Format: uuid */
+            id: string;
+            workspace_name: string;
+        };
+        AcceptedRuleListResponse: {
+            data: components["schemas"]["AcceptedRuleDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         AccountDto: {
             bank?: string | null;
             /** Format: uuid */
@@ -2477,6 +2538,14 @@ export interface components {
         };
         ActivityResponse: {
             data: components["schemas"]["ActivityDto"];
+        };
+        /** @description current: what the agency asks for now, null while it has no deadline. accepted: the last one the caller accepted, always null for the owner */
+        AgencyRuleDto: {
+            accepted?: components["schemas"]["RuleAcceptanceDto"] | null;
+            current?: components["schemas"]["RuleTermsDto"] | null;
+        };
+        AgencyRuleResponse: {
+            data: components["schemas"]["AgencyRuleDto"];
         };
         AnonymizationPreviewDto: {
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
@@ -4221,8 +4290,10 @@ export interface components {
         OpenInvitationBody: {
             token?: string;
         };
+        /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             role: components["schemas"]["RoleDto"];
+            rule?: components["schemas"]["RuleTermsDto"] | null;
             viewer: components["schemas"]["InvitationViewerDto"];
             workspace_kind: components["schemas"]["WorkspaceKindDto"];
             workspace_name: string;
@@ -4809,6 +4880,33 @@ export interface components {
         RiskDto: "high" | "medium" | "low";
         /** @enum {string} */
         RoleDto: "owner" | "admin" | "broker" | "finance" | "assistant";
+        RuleAcceptanceDto: {
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: int32 */
+            hold_days: number;
+            /** Format: int32 */
+            text_version: number;
+        };
+        RuleAnswerBody: {
+            accepted?: boolean;
+            /** Format: int64 */
+            hold_days?: number;
+            /** Format: int64 */
+            text_version?: number;
+        };
+        RuleTermsDto: {
+            /**
+             * Format: int32
+             * @example 90
+             */
+            hold_days: number;
+            /**
+             * Format: int32
+             * @example 1
+             */
+            text_version: number;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -5239,6 +5337,10 @@ export interface components {
             text?: string | null;
             /** Format: int64 */
             version: number;
+        };
+        UpdateAgencyRuleBody: {
+            /** Format: int64 */
+            hold_days?: number;
         };
         UpdateAssetBody: components["schemas"]["AssetFields"] & {
             /** Format: int32 */
@@ -5710,6 +5812,164 @@ export interface operations {
             };
             /** @description Not found in this workspace, or an entry written by the system */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAgencyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule of the active agency, and what the caller accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRuleResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The active account is not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateAgencyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgencyRuleBody"];
+            };
+        };
+        responses: {
+            /** @description Holds for whoever joins from now on, invitations already sent included. Members keep the one they accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRuleResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only the owner of an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description hold_days is not a whole number from 1 to 180 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptAgencyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description The current rule holds for the caller. Repeating it records nothing new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRuleResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The active account is not an agency, or the caller owns it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Accepted meanwhile, or the agency has no deadline yet (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not accepted (accepted), or the rule changed since it was shown (text_version, hold_days) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15186,6 +15446,47 @@ export interface operations {
             };
         };
     };
+    listAcceptedRules: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every rule the caller accepted, newest first, also of agencies they left. Needs no active account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedRuleListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listSecurityEvents: {
         parameters: {
             query?: {
@@ -15493,7 +15794,12 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Needed only in an agency, with what the invitation showed */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationBody"] | null;
+            };
+        };
         responses: {
             /** @description The caller is now a member */
             200: {
@@ -15531,8 +15837,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller already has a workspace */
+            /** @description The caller already has a workspace, or the agency has no deadline yet (refused) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
