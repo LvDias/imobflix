@@ -13,6 +13,7 @@ import { RecordBlock } from "@/features/customers/shared/components/record-block
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
 import { exportContact } from "../api/use-privacy";
+import { customers, goneText, type CustomerList } from "./use-final-write";
 
 const revokeAfterMs = 40_000;
 
@@ -25,7 +26,7 @@ function download(content: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
 }
 
-function exportFailure(error: Error, inAgency: boolean) {
+function exportFailure(error: Error, inAgency: boolean, list: CustomerList) {
   if (!(error instanceof ApiError)) return "Não foi possível preparar o arquivo. Tente de novo.";
   if (error.status === 429) {
     const minutes = Math.ceil((error.retryAfter ?? 0) / 60);
@@ -39,12 +40,20 @@ function exportFailure(error: Error, inAgency: boolean) {
       ? `Você chegou ao limite de exportações, de 10 por hora e 50 por dia. ${wait}`
       : `Você chegou ao limite de 10 exportações por hora. ${wait}`;
   }
-  if (error.status === 404) return "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.";
+  if (error.status === 404) return goneText(list);
   if (error.status === 403) return failureText(error);
   return "Não foi possível preparar o arquivo. Tente de novo.";
 }
 
-export function ExportSheet({ contact, sheet }: { contact: Person; sheet: SheetControl["sheet"] }) {
+export function ExportSheet({
+  contact,
+  list = customers,
+  sheet,
+}: {
+  contact: Person;
+  list?: CustomerList;
+  sheet: SheetControl["sheet"];
+}) {
   const runningRef = useRef<AbortController>(undefined);
   return (
     <FormSheet
@@ -56,20 +65,20 @@ export function ExportSheet({ contact, sheet }: { contact: Person; sheet: SheetC
         sheet.onOpenChange(open);
       }}
     >
-      <ExportForm contactId={contact.id} runningRef={runningRef} />
+      <ExportForm contactId={contact.id} list={list} runningRef={runningRef} />
     </FormSheet>
   );
 }
 
 function ExportForm({
   contactId,
+  list,
   runningRef,
 }: {
   contactId: string;
+  list: CustomerList;
   runningRef: React.RefObject<AbortController | undefined>;
 }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const { query, reload } = useFiles({ contact_id: contactId });
   const inAgency = useIsInAgency();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -96,7 +105,7 @@ function ExportForm({
         toast.success("Arquivo baixado.");
       }
     } catch (error) {
-      if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency));
+      if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
     }
     if (runningRef.current !== attempt) return;
     runningRef.current = undefined;
@@ -123,18 +132,27 @@ function ExportForm({
         </p>
         <p>A exportação fica registrada na auditoria.</p>
       </div>
-      <section aria-labelledby="arquivos-da-pessoa" className="space-y-3">
-        <h3 id="arquivos-da-pessoa" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-          Arquivos desta pessoa
-        </h3>
-        <p className="text-sm">O arquivo baixado lista estes arquivos, mas não os contém. Abra cada um para entregar.</p>
-        <RecordBlock query={query} headingRef={headingRef}>
-          {(files) => <FileList files={files} headingRef={headingRef} onGone={reload} />}
-        </RecordBlock>
-      </section>
+      {/* The files of a removed customer cannot be listed. */}
+      {list === customers && <Files contactId={contactId} />}
       <FormSheetFooter dirty={false} pending={pending} pendingLabel="Preparando…">
         Baixar arquivo
       </FormSheetFooter>
     </form>
+  );
+}
+
+function Files({ contactId }: { contactId: string }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { query, reload } = useFiles({ contact_id: contactId });
+  return (
+    <section aria-labelledby="arquivos-da-pessoa" className="space-y-3">
+      <h3 id="arquivos-da-pessoa" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+        Arquivos desta pessoa
+      </h3>
+      <p className="text-sm">O arquivo baixado lista estes arquivos, mas não os contém. Abra cada um para entregar.</p>
+      <RecordBlock query={query} headingRef={headingRef}>
+        {(files) => <FileList files={files} headingRef={headingRef} onGone={reload} />}
+      </RecordBlock>
+    </section>
   );
 }

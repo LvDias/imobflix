@@ -10,14 +10,25 @@ import { announceErasure, forgetHere, type Erasure } from "../api/erasure";
 type Refusal = { text: string; show: () => void };
 type Written = { path: string; notice: string };
 
-const goneText = "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.";
+export type CustomerList = { path: string; name: string; gone: string };
+export const customers: CustomerList = {
+  path: "/clientes",
+  name: "Clientes",
+  gone: "Ele pode ter sido removido ou unido a outro cadastro.",
+};
+export const removedCustomers: CustomerList = {
+  path: "/clientes/removidos",
+  name: "Clientes removidos",
+  gone: "Os dados dele podem já ter sido apagados.",
+};
+export const goneText = ({ gone }: CustomerList) => `Não encontramos este cliente. ${gone}`;
 
 const isUnconfirmed = (failure: string | Error) =>
   failure instanceof Error && !(failure instanceof ApiError && failure.status < 500);
 
-function sayLate(action: string, failure: string | Error) {
+function sayLate(action: string, failure: string | Error, list: CustomerList) {
   if (isUnconfirmed(failure)) {
-    toast.error("Não deu para confirmar se foi feito. Confira em Clientes.", {
+    toast.error(`Não deu para confirmar se foi feito. Confira em ${list.name}.`, {
       ...lastingNotice,
       description: `“${action}” ficou sem resposta depois que você saiu da página.`,
     });
@@ -32,7 +43,7 @@ function sayLate(action: string, failure: string | Error) {
   });
 }
 
-export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>) {
+export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>, list = customers) {
   const queryClient = useQueryClient();
   const here = useRef(false);
   const [pending, setPending] = useState(false);
@@ -62,20 +73,20 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>)
         }
         forgetHere(erasure, result.notice);
       } else if (here.current) result.show();
-      else sayLate(action, result.text);
+      else sayLate(action, result.text, list);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         announceErasure(erasure);
         if (here.current) {
-          replaceDocument("/clientes", { warning: goneText });
+          replaceDocument(list.path, { warning: goneText(list) });
           return;
         }
-        forgetHere(erasure, { warning: `${action}: ${goneText}` });
+        forgetHere(erasure, { warning: `${action}: ${goneText(list)}` });
       } else if (error instanceof Error) {
         if (here.current) await onFailure(error);
         else {
           if (isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: ["customers"] });
-          sayLate(action, error);
+          sayLate(action, error, list);
         }
       }
     }

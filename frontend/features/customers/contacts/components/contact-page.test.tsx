@@ -478,6 +478,17 @@ describe("deals, timeline and removal", () => {
     expect(await within(await section("Arquivos")).findByText("Nenhum arquivo.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["owner and admin", [...broker, "customer:manage"], /Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos\.$/],
+    ["the others", broker, /Só o titular e os administradores podem apagar de vez\.$/],
+  ])("tells %s that a removed customer is still kept", async (_, permissions, how) => {
+    open(permissions);
+    await press("Remover cliente");
+    const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
+    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, mas os dados continuam guardados\. /);
+    expect(question).toHaveAccessibleDescription(how);
+  });
+
   it("explains a refused removal, and leaves after one that worked", async () => {
     server.use(http.delete("*/api/contacts/:id", () => refuse(409, "Recusado", null, "refused"), { once: true }));
     open();
