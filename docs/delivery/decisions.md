@@ -249,6 +249,9 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - When a transfer with an entry of a card becomes Efetivado, that entry stays Aguardando: only its invoice settles it.
   - A withdrawal paired with any other book counts as paired, not only with the one chosen on the screen. If the person cannot open that book, nothing of it appears.
   - Up to 20 suggestions per entry, nearest date first.
+  - Known limit: no test creates more than 20 candidates to check that cut.
+  - Known limit: a double tap on "Criar o lado que falta" may answer the second request with 409 "Este lançamento já tem par." instead of the transfer just created; nothing is duplicated.
+  - Known limit: an error in `description` or `note` of `PUT /finance/transfers/{id}` does not say which side it belongs to; 3W2 takes it into account.
 
 ### Finance base (3B), all reversible. backend-dev.
 

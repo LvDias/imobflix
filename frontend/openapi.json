@@ -9224,6 +9224,365 @@
         }
       }
     },
+    "/api/finance/missing-sides": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "registerMissingSide",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterMissingSideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The entry created and linked. The client makes action_id; repeating it creates nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an entry or a book this person can open, or what this action_id created was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the entry already has a pair or is cancelled. conflict: someone else changed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or a category of a group its side does not take",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/pairs": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "pairEntries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairEntriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The two entries are one transfer now. No total changes, and each keeps its date and status until someone edits the transfer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an entry of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: one of them already has a pair or is cancelled. conflict: someone else changed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Different amounts (field amount), the same book (field book), or groups that do not go together (field category)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/personal-money-expenses": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "registerPersonalMoneyExpense",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPersonalMoneyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "An expense and a contribution in the book of the company and, with sender, the expense in the personal book. The client makes action_id; repeating it creates nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open, or what this action_id created was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Something chosen was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, a book of the wrong kind, or a category of a group its side does not take",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/reconciliation": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "getReconciliation",
+        "parameters": [
+          {
+            "name": "company_book",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "personal_book",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 2199,
+              "minimum": 1900
+            }
+          },
+          {
+            "name": "paired",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The withdrawals and contributions of the company in the year, oldest first: those without a pair, or with paired=true those that have one. A pair in any other book counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "One of the books is not one this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query, or a book of the wrong kind (field company_book or personal_book)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/starting-categories": {
       "get": {
         "tags": [
@@ -9277,6 +9636,412 @@
           },
           "422": {
             "description": "Invalid kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/transfers": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "registerTransfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterTransferBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "One entry in each book. The client makes action_id; repeating it gives the same transfer and creates nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open, or the transfer of this action_id was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Something chosen was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, the same book twice (field book), or a category of a group its side does not take",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/transfers/{id}": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "getTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or one of its books is closed to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such transfer in a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "updateTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransferBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every entry saved together",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or one of its books is closed to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such transfer in a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed it first. refused: a charge, a loan or a paid invoice controls one of the sides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "removeTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every entry removed; what was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or one of its books is closed to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such transfer in a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed it first. refused: a charge, a loan or a paid invoice controls one of the sides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/transfers/{id}/pair": {
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "unpairTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries stay, each in its book, without a link between the books; the transfer as it was. An expense paid with personal money stays linked to its contribution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or one of its books is closed to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such transfer in a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed it first. refused: it has no pair in another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
             "content": {
               "application/json": {
                 "schema": {
@@ -14864,6 +15629,47 @@
           }
         }
       },
+      "ChangedTransferSideBody": {
+        "type": "object",
+        "required": [
+          "description",
+          "category",
+          "subcategory",
+          "account",
+          "note"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -15452,6 +16258,25 @@
           },
           "missing": {
             "$ref": "#/components/schemas/MissingToCloseDto"
+          }
+        }
+      },
+      "CompanyCategoryBody": {
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -17111,6 +17936,29 @@
           "cancelled"
         ]
       },
+      "EntryToPairBody": {
+        "type": "object",
+        "description": "version is the one of the entry the person was looking at",
+        "required": [
+          "book",
+          "id",
+          "version"
+        ],
+        "properties": {
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "EntryTotalsDto": {
         "type": "object",
         "description": "In cents, for the whole filter and not for the page. Cancelled entries are not in it",
@@ -18599,6 +19447,37 @@
           }
         }
       },
+      "NewTransferSideBody": {
+        "type": "object",
+        "required": [
+          "book",
+          "category"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "NextActionDto": {
         "type": "object",
         "required": [
@@ -18747,6 +19626,21 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "PairEntriesBody": {
+        "type": "object",
+        "required": [
+          "entry",
+          "counterpart"
+        ],
+        "properties": {
+          "counterpart": {
+            "$ref": "#/components/schemas/EntryToPairBody"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryToPairBody"
           }
         }
       },
@@ -19418,6 +20312,132 @@
         "properties": {
           "received": {
             "type": "boolean"
+          }
+        }
+      },
+      "ReconciledEntryDto": {
+        "type": "object",
+        "description": "entry is of the company. counterpart is null without a pair, and also when the pair is in a book this person cannot open: then entry.has_hidden_side is true. suggestions are of the personal book, nearest date first, and only for what has no pair",
+        "required": [
+          "entry",
+          "suggestions"
+        ],
+        "properties": {
+          "counterpart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReconciliationCounterpartDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryDto"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryDto"
+            }
+          }
+        }
+      },
+      "ReconciliationCounterpartDto": {
+        "type": "object",
+        "description": "The entry in the other book. transfer_id and transfer_version undo the pair or open the transfer",
+        "required": [
+          "transfer_id",
+          "transfer_version",
+          "book",
+          "entry"
+        ],
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryDto"
+          },
+          "transfer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transfer_version": {
+            "type": "string"
+          }
+        }
+      },
+      "ReconciliationResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "totals"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciledEntryDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ReconciliationTotalsDto"
+          }
+        }
+      },
+      "ReconciliationTotalDto": {
+        "type": "object",
+        "required": [
+          "total",
+          "paired",
+          "unpaired"
+        ],
+        "properties": {
+          "paired": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unpaired": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReconciliationTotalsDto": {
+        "type": "object",
+        "description": "Of the whole year, in cents and always positive; the two counts are of entries. What is cancelled is not in it",
+        "required": [
+          "withdrawal",
+          "contribution",
+          "paired_count",
+          "unpaired_count"
+        ],
+        "properties": {
+          "contribution": {
+            "$ref": "#/components/schemas/ReconciliationTotalDto"
+          },
+          "paired_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unpaired_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "withdrawal": {
+            "$ref": "#/components/schemas/ReconciliationTotalDto"
           }
         }
       },
@@ -20125,6 +21145,96 @@
           }
         ]
       },
+      "RegisterMissingSideBody": {
+        "type": "object",
+        "description": "entry is the one without a pair. The new one, in the book of side, takes its date, amount and status",
+        "required": [
+          "action_id",
+          "entry",
+          "side",
+          "description"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryToPairBody"
+          },
+          "side": {
+            "$ref": "#/components/schemas/NewTransferSideBody"
+          }
+        }
+      },
+      "RegisterPersonalMoneyBody": {
+        "type": "object",
+        "description": "book is of the company. expense has a category of expense and receiver one of contribution, both in it. sender is the personal book the money left, with a category of expense or withdrawal, or null. The note goes to the expense of the company",
+        "required": [
+          "action_id",
+          "book",
+          "date",
+          "amount",
+          "status",
+          "description",
+          "expense",
+          "receiver"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "expense": {
+            "$ref": "#/components/schemas/CompanyCategoryBody"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/CompanyCategoryBody"
+          },
+          "sender": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewTransferSideBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
+          }
+        }
+      },
       "RegisterSubcategoryBody": {
         "type": "object",
         "required": [
@@ -20140,6 +21250,48 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RegisterTransferBody": {
+        "type": "object",
+        "description": "amount is in cents. The category of sender is of expense or withdrawal; the one of receiver, of income or contribution. An error in a side comes in the field sender.category, receiver.account and so on",
+        "required": [
+          "action_id",
+          "date",
+          "amount",
+          "status",
+          "description",
+          "sender",
+          "receiver"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/NewTransferSideBody"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/NewTransferSideBody"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
           }
         }
       },
@@ -21589,6 +22741,73 @@
           }
         }
       },
+      "TransferDto": {
+        "type": "object",
+        "description": "sender is the book the money left, receiver the one it entered. expense is only in what was paid with personal money: the expense of the company, in the book of receiver; there sender is null while nobody said which personal book paid. Date and status are the same in every entry, except after pairing two that already existed, and an entry of a card stays pending until its invoice is paid: a form shows the date and status of receiver. version is a text of the whole transfer, to be sent back as it came",
+        "required": [
+          "id",
+          "version",
+          "receiver"
+        ],
+        "properties": {
+          "expense": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferSideDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/TransferSideDto"
+          },
+          "sender": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferSideDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TransferResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TransferDto"
+          }
+        }
+      },
+      "TransferSideDto": {
+        "type": "object",
+        "required": [
+          "book",
+          "entry"
+        ],
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/EntryDto"
+          }
+        }
+      },
       "TwoFactorCodeBody": {
         "type": "object",
         "properties": {
@@ -22594,6 +23813,60 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UpdateTransferBody": {
+        "type": "object",
+        "description": "The whole form: a field that is empty goes as null, and leaving it out is refused. date, amount and status go to every entry, but one of a card stays pending until its invoice is paid; sender and expense are null exactly when they are null in the transfer. The books never change",
+        "required": [
+          "version",
+          "date",
+          "amount",
+          "status",
+          "sender",
+          "receiver",
+          "expense"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "expense": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedTransferSideBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/ChangedTransferSideBody"
+          },
+          "sender": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedTransferSideBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
