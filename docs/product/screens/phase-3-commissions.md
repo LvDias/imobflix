@@ -57,7 +57,7 @@ Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its ent
 
 ## Layout
 
-360 px: cards, buttons full width. ≥ md: table. Installments in the sheet: date and amount on one line at both sizes, the amount a little wider.
+360 px: cards, buttons full width. ≥ md: table. Installments in the sheet: date and amount on one line at both sizes, the amount a little wider. Below 360 px, one above the other, as "Receber em" and its date.
 
 ## States
 

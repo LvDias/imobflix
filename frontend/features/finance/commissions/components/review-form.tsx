@@ -164,7 +164,7 @@ export function ReviewForm({
           )}
         </FormField>
         <CategoryOfBook key={book.id} bookId={book.id} form={form} />
-        <div className="grid grid-cols-2 items-start gap-2">
+        <div className="grid items-start gap-x-2 gap-y-6 min-[360px]:grid-cols-2">
           <FormField label="Receber em" error={form.formState.errors.installments?.message}>
             {(field) => (
               <div className="relative">

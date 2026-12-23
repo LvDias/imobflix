@@ -125,7 +125,7 @@ for (const width of [360, 1280]) {
   }
 }
 
-for (const width of [360, 768, 1024, 1280]) {
+for (const width of [320, 360, 768, 1024, 1280]) {
   test(`the largest amounts fit with room at ${width}px`, async ({ page }) => {
     for (const slug of ["a-revisar", "pendencias", "confirmadas", "encerradas"]) {
       await visit(page, { search: `?ver=${slug}`, width });
@@ -150,6 +150,12 @@ for (const width of [360, 768, 1024, 1280]) {
       return inside / context.measureText(input.value).width;
     });
     expect(room).toBeGreaterThan(1.1);
+    const sideways = await sheetOf(page).evaluate((sheet) =>
+      [sheet, ...sheet.querySelectorAll("*")]
+        .filter((box) => ["auto", "scroll"].includes(getComputedStyle(box).overflowX))
+        .map((box) => box.scrollWidth - box.clientWidth),
+    );
+    expect(Math.max(...sideways)).toBeLessThanOrEqual(0);
   });
 }
 
