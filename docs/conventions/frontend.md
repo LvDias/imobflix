@@ -34,6 +34,6 @@ Everything shared is in `features/finance/shared`; an area imports from there an
 - **Counts:** `useChargeNotices` is one request for the menu numbers and the block of Início.
 - **States:** `StatusBadge` with the maps in `statuses.ts`.
 - **Chart:** `MonthlyChart`, with `fact` as the sentence screen readers hear. `accumulated` with an opening balance is never all zeros: a page whose year has no entries shows its own text.
-- **Address of Lançamentos:** `ano`, `mes` (`todos` for the year), `busca`, `grupo` (`slug` of `entryGroups`, or `receita,gasto`), `categoria`, `subcategoria`, `forma`, `situacao` (`efetivado`, `aguardando`, `cancelado` or `contados`), `origem` (`conta-{id}` or `cartao-{id}`), `pagina` and `novo=1`. Resumo and Avisos link to them. A value it does not know is ignored.
+- **Address of Lançamentos:** `ano`, `mes` (`todos` for the year), `busca`, `grupo` (`slug` of `entryGroups`, or `receita,gasto` or `investimento,resgate`), `categoria`, `subcategoria`, `forma`, `situacao` (`efetivado`, `aguardando`, `cancelado` or `contados`), `origem` (`conta-{id}` or `cartao-{id}`), `pagina` and `novo=1`. Resumo and Avisos link to them. A value it does not know is ignored.
 - **Invoice of an entry:** `InvoiceOfEntry` shows it and moves the entry; Cartões and Lançamentos use the same.
 - **Page title:** children of `/financeiro` get "· Financeiro" from the layout; `/financeiro` itself must write it.

@@ -25,7 +25,7 @@ export function installmentsText(total: number, count: number, first: string) {
   const others = count === 2 ? "a outra de" : "as outras de";
   const amounts =
     firstPart === part
-      ? `${count} parcelas de R$ ${formatMoney(part)}.`
-      : `${count} parcelas: a 1ª de R$ ${formatMoney(firstPart)} e ${others} R$ ${formatMoney(part)}.`;
+      ? `${count} parcelas de R$\u00a0${formatMoney(part)}.`
+      : `${count} parcelas: a 1ª de R$\u00a0${formatMoney(firstPart)} e ${others} R$\u00a0${formatMoney(part)}.`;
   return `${amounts} De ${shortDate(first)} a ${shortDate(dateOfInstallment(first, count - 1))}.`;
 }

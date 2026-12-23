@@ -31,9 +31,9 @@ const problemsOf = (more: Partial<EntryInput>) =>
 describe("installments", () => {
   it("puts the leftover cents in the first part and keeps the original day", () => {
     expect(installmentsText(10_000, 3, "2026-12-22")).toBe(
-      "3 parcelas: a 1ª de R$ 33,34 e as outras de R$ 33,33. De 22/12/2026 a 22/02/2027.",
+      "3 parcelas: a 1ª de R$\u00a033,34 e as outras de R$\u00a033,33. De 22/12/2026 a 22/02/2027.",
     );
-    expect(installmentsText(10_000, 4, "2026-12-22")).toBe("4 parcelas de R$ 25,00. De 22/12/2026 a 22/03/2027.");
+    expect(installmentsText(10_000, 4, "2026-12-22")).toBe("4 parcelas de R$\u00a025,00. De 22/12/2026 a 22/03/2027.");
     expect(installmentsText(2, 3, "2026-12-22")).toBe("O valor é baixo demais para 3 parcelas.");
     expect([1, 2, 4].map((index) => dateOfInstallment("2026-10-31", index))).toEqual([
       "2026-11-30",
@@ -55,6 +55,7 @@ describe("installments", () => {
       ["installments", "O valor é baixo demais para 3 parcelas."],
     ]);
     expect(problemsOf({ description: "a".repeat(195), split: true, installments: "12" })?.[0][0]).toBe("description");
+    expect(problemsOf({ amount: "", description: "a".repeat(195), split: true, installments: "12" })).toHaveLength(2);
     expect(problemsOf({ description: "a".repeat(200) })).toBeUndefined();
   });
 });

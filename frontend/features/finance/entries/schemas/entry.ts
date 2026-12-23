@@ -52,7 +52,11 @@ export const entrySchema = z
       const count = readInstallments(installments);
       return !split || !count || [...description].length + suffixLength(count) <= descriptionMax;
     },
-    { path: ["description"], message: "Encurte a descrição: o número da parcela entra no fim dela." },
+    {
+      path: ["description"],
+      message: "Encurte a descrição: o número da parcela entra no fim dela.",
+      when: always,
+    },
   )
   .transform(({ type, source, split, installments, status, ...fields }) => {
     const card = cardIn(source);

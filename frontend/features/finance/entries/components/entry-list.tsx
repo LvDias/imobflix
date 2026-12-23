@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn } from "cn";
 import { Money } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -138,6 +138,9 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
         <div className="flex flex-wrap items-center gap-x-2">
           <EntryButton entry={entry} showFrom={showFrom} />
           <Marks entry={entry} />
+          {sourceName(entry) && (
+            <span className="basis-full text-xs wrap-anywhere text-muted-foreground xl:hidden">{sourceName(entry)}</span>
+          )}
         </div>
       </TableCell>
       <TableCell className="min-w-28 whitespace-normal">
@@ -147,7 +150,6 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
             <span className="sr-only">{label}: </span>
             {entry.category.name}
             {entry.subcategory && <span className="block text-muted-foreground">{entry.subcategory.name}</span>}
-            {sourceName(entry) && <span className="block text-muted-foreground xl:hidden">{sourceName(entry)}</span>}
           </span>
         </div>
       </TableCell>
@@ -167,7 +169,7 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
             aria-label={`Marcar como efetivado: ${entry.description}`}
             onClick={(event) => showFrom(event.currentTarget, { kind: "settle", entry })}
           >
-            <CircleCheck aria-hidden />
+            <Check aria-hidden />
           </Button>
         )}
       </TableCell>

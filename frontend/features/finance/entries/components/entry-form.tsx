@@ -120,6 +120,7 @@ export function EntryForm({
   const { href } = useFinanceAddress();
   const { data: books = [] } = useBooks();
   const actionId = useActionId();
+  const submittedByAnother = useRef(false);
   const another = useRef(false);
   const [notice, setNotice] = useState("");
   const form: Form = useForm<EntryInput, unknown, EntryOutput>({
@@ -139,6 +140,7 @@ export function EntryForm({
   const seesAnotherBook = books.length > 1;
 
   const save = async ({ fields, installments }: EntryOutput) => {
+    another.current = submittedByAnother.current;
     const saved = entry
       ? [await updateEntry(book.id, entry, fields)]
       : await registerEntry(book.id, { ...fields, installments, action_id: actionId({ fields, installments }) });
@@ -170,7 +172,7 @@ export function EntryForm({
   return (
     <div
       onSubmitCapture={({ nativeEvent }) => {
-        another.current = nativeEvent instanceof SubmitEvent && nativeEvent.submitter === null;
+        submittedByAnother.current = nativeEvent instanceof SubmitEvent && nativeEvent.submitter === null;
       }}
     >
       <RecordForm

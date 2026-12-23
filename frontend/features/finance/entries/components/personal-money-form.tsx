@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { useBooks, type Book } from "../../shared/api/use-books";
+import { useCatalog } from "../../shared/api/use-catalog";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { TextField } from "../../shared/components/text-field";
@@ -44,7 +45,10 @@ export function PersonalMoneyForm({
       { receiver: { book: book.id }, expense: { book: book.id } },
     ),
   });
-  const [senderId, date, status] = useWatch({ control: form.control, name: ["sender_book", "date", "status"] });
+  const [senderId, senderCategory, date, status] = useWatch({
+    control: form.control,
+    name: ["sender_book", "sender_category", "date", "status"],
+  });
   const sender = personalBooks.find(({ id }) => id === senderId);
   const focusAmount = useEffectEvent(() => form.setFocus("amount"));
   useEffect(() => focusAmount(), []);
@@ -110,7 +114,7 @@ export function PersonalMoneyForm({
           form={form}
           name="sender_book"
           label="Livro pessoal de onde saiu (opcional)"
-          help={sender && `O gasto também aparece em ${sender.name}, na categoria Empresa.`}
+          help={sender && <SenderHelp sender={sender} categoryId={senderCategory} />}
           onChange={() => form.setValue("sender_category", "")}
         >
           <NativeSelectOption value="">Não informar</NativeSelectOption>
@@ -133,4 +137,10 @@ export function PersonalMoneyForm({
       )}
     </RecordForm>
   );
+}
+
+function SenderHelp({ sender, categoryId }: { sender: Book; categoryId: string }) {
+  const { data } = useCatalog(sender.id);
+  const category = data?.categories.find(({ id }) => id === categoryId);
+  return `O gasto também aparece em ${sender.name}${category ? `, na categoria ${category.name}` : ""}.`;
 }

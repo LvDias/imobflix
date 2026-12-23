@@ -85,6 +85,7 @@ export const scene = {
   removed: 1,
   sent: [] as Sent[],
   searches: [] as URLSearchParams[],
+  transferReads: 0,
 };
 
 export function resetScene() {
@@ -99,6 +100,7 @@ export function resetScene() {
     removed: 1,
     sent: [],
     searches: [],
+    transferReads: 0,
   });
 }
 
@@ -154,11 +156,12 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
         },
       }),
     ),
-    http.get(`${base}/transfers/:id`, () =>
-      scene.transfer
+    http.get(`${base}/transfers/:id`, () => {
+      scene.transferReads += 1;
+      return scene.transfer
         ? HttpResponse.json({ data: scene.transfer })
-        : HttpResponse.json({ error: { code: "forbidden", message: "Recusado" } }, { status: 403 }),
-    ),
+        : HttpResponse.json({ error: { code: "forbidden", message: "Recusado" } }, { status: 403 });
+    }),
     http.post(`${base}/*`, write),
     http.put(`${base}/*`, write),
     http.delete(`${base}/*`, write),

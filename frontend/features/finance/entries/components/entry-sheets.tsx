@@ -107,7 +107,7 @@ export function EntrySheets({
       description={descriptionOf(shown, book)}
       open={open}
       onOpenChange={(next) => !next && close()}
-      startOnTitle={shown.kind !== "new" && shown.kind !== "more"}
+      startsAtTitle={shown.kind !== "new" && shown.kind !== "more"}
       onCloseAutoFocus={() => {
         if (triggerRef.current?.isConnected) triggerRef.current.focus();
         focusHeadingIfLost(headingRef);

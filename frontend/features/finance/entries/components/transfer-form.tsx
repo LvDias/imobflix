@@ -51,10 +51,10 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
     resolver: zodResolver(transferSchema),
     defaultValues: transferInput(
       {
-        amount: draft?.amount ?? "",
-        date: draft?.date ?? businessDate(),
+        amount: "",
+        date: businessDate(),
         status: "",
-        description: draft?.description || suggestedDescription(from, to),
+        description: suggestedDescription(from, to),
       },
       { sender: { book: from.id }, receiver: { book: to.id } },
     ),
@@ -67,10 +67,14 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
   const [sender, receiver] = [bookOf(senderId), bookOf(receiverId)];
   const suggested = suggestedCategories(sender, receiver);
 
-  const focusAmount = useEffectEvent(() => {
-    if (draft) form.setFocus("amount");
+  const fillDraft = useEffectEvent(() => {
+    if (!draft) return;
+    form.setValue("amount", draft.amount, { shouldDirty: true });
+    form.setValue("date", draft.date, { shouldDirty: true });
+    if (draft.description) form.setValue("description", draft.description, { shouldDirty: true });
+    form.setFocus("amount");
   });
-  useEffect(() => focusAmount(), []);
+  useEffect(() => fillDraft(), []);
 
   const changeBooks = (nextSender: string, nextReceiver: string) => {
     if (form.getValues("description") === suggestedDescription(sender, receiver)) {
@@ -171,7 +175,7 @@ function Summary({ form, sender, receiver }: { form: TransferFormReturn; sender:
   return (
     <p role="status" className="text-sm empty:sr-only">
       {total && from && to && sender.id !== receiver.id
-        ? `Sai R$ ${formatMoney(total)} de ${sender.name} (${from}) e entra em ${receiver.name} (${to}).`
+        ? `Sai R$\u00a0${formatMoney(total)} de ${sender.name} (${from}) e entra em ${receiver.name} (${to}).`
         : null}
     </p>
   );

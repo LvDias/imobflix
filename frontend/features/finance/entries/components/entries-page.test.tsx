@@ -32,6 +32,18 @@ describe("filters in the address", () => {
     expect(lastSearch()).toEqual({ year: "2026", page: "1", per_page: "20", group: "income,expense", status: "counted" });
   });
 
+  it("reads the group that the net worth links to", async () => {
+    openEntries("?livro=empresa&ano=2026&mes=todos&grupo=investimento,resgate&situacao=efetivado");
+    await screen.findByRole("button", { name: "Lançamento a" });
+    expect(lastSearch()).toEqual({
+      year: "2026",
+      page: "1",
+      per_page: "20",
+      group: "investment,redemption",
+      status: "settled",
+    });
+  });
+
   it("reads category, subcategory, method and card, and ignores what it does not know", async () => {
     openEntries(
       `?livro=empresa&ano=2026&mes=12&categoria=${people}&subcategoria=${proLabore}&forma=cartao-de-credito&origem=cartao-${card}&grupo=nada&situacao=x&pagina=-3`,

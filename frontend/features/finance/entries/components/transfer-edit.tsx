@@ -101,12 +101,12 @@ function groupsOf(part: Part, isPersonalMoney: boolean): EntryGroup[] {
 function withSides(failure: unknown, names: string[], isSeparate: boolean, hasNote: boolean) {
   if (!(failure instanceof ApiError) || failure.status !== 422 || !failure.detail) return failure;
   const { code, field, message } = failure.detail;
-  const places = names.join(" ou em ");
+  const places = new Intl.ListFormat("pt-BR").format(names.map((name) => `em ${name}`));
   const text =
     field === "description" && isSeparate
-      ? `A descrição foi recusada em ${places}: ${message} Confira cada uma.`
+      ? `Confira a descrição ${places}: ${message}`
       : field === "note" && !hasNote
-        ? `A observação foi recusada em ${places}: ${message} Para corrigir, abra cada lançamento na lista e mude a observação.`
+        ? `Confira a observação ${places}: ${message} Para corrigir, abra cada lançamento na lista.`
         : undefined;
   return text ? new ApiError(new Response(null, { status: 422 }), { error: { code, message: text } }) : failure;
 }

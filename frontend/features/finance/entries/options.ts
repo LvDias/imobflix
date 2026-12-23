@@ -34,6 +34,11 @@ export const frequencies: { value: Frequency; label: string }[] = [
 export const groupFilters = [
   ...groupNames.map((group) => ({ value: entryGroups[group].slug, label: entryGroups[group].label, groups: [group] })),
   { value: "receita,gasto", label: "Receitas e gastos", groups: ["income", "expense"] as EntryGroup[] },
+  {
+    value: "investimento,resgate",
+    label: "Investimentos e resgates",
+    groups: ["investment", "redemption"] as EntryGroup[],
+  },
 ];
 
 export const statusFilters: { value: string; label: string; status: EntryQuery["status"] }[] = [

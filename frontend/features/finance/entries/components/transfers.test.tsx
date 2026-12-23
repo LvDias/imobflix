@@ -44,6 +44,21 @@ const openAction = async (name: string) => {
 const openTransfer = () => openAction("Transferência entre livros");
 const openPersonal = () => openAction("Gasto pago com dinheiro pessoal");
 
+const sheetCloses = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+const failure = { status: 500, code: "internal", message: "x" };
+const expectSameActionId = async () => {
+  scene.refusal = failure;
+  await press("Salvar");
+  await screen.findByText(/Não foi possível concluir/);
+  scene.refusal = undefined;
+  await press("Salvar");
+  await waitFor(() => expect(scene.sent).toHaveLength(2));
+  const [first, second] = scene.sent.map(({ body }) => body?.action_id);
+  expect(first).toEqual(expect.any(String));
+  expect(second).toBe(first);
+  await sheetCloses();
+};
+
 const side = (id: string, name: string, more: Partial<components["schemas"]["EntryDto"]>) => ({
   book: { id, name },
   entry: entryOf(`lado-${id}`, { description: "Retirada", origin: "transfer", transfer_id: "t", is_linked: true, payment_method: "transfer", ...more }),
@@ -108,6 +123,13 @@ describe("new transfer", () => {
     expect(screen.getByLabelText("Descrição")).toHaveValue("Reforço");
   });
 
+  it("repeats the action id when the person tries again", async () => {
+    await openTransfer();
+    await screen.findByLabelText("Categoria em Pessoal Exemplo");
+    await type("Valor em reais", "1");
+    await expectSameActionId();
+  });
+
   it("refuses the same book twice, saying why", async () => {
     await openTransfer();
     await choose("Para", "Imobiliária Exemplo · Empresa (PJ)");
@@ -152,10 +174,39 @@ describe("new transfer", () => {
     expect(within(sheet).getByLabelText("Para")).toHaveValue("empresa");
     expect(within(sheet).getByLabelText("Valor em reais")).toHaveValue("300,00");
     expect(within(sheet).getByLabelText("Descrição")).toHaveValue("Reforço");
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
   });
 });
 
 describe("saved transfer", () => {
+  it("sends the version that is on the screen, even after a reload with the sheet open", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await type("Valor em reais", "700");
+    scene.transfer = { id: "t", version: "v2", sender: sender(), receiver: receiver() };
+    scene.refusal = failure;
+    await press("Salvar");
+    await waitFor(() => expect(scene.transferReads).toBe(2));
+    scene.refusal = undefined;
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent.map(({ body }) => body?.version)).toEqual(["v1", "v1"]));
+    await sheetCloses();
+  });
+
+  it("opens again with the version of now", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await screen.findByLabelText("Valor em reais");
+    await press("Cancelar");
+    await sheetCloses();
+    scene.transfer = { id: "t", version: "v2", sender: sender({ amount: 90_000 }), receiver: receiver({ amount: 90_000 }) };
+    await press(scene.entries[0].description);
+    await press("abra a transferência");
+    expect(await screen.findByLabelText("Valor em reais")).toHaveValue("900,00");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent[0]?.body).toMatchObject({ version: "v2", amount: 90_000 }));
+    await sheetCloses();
+  });
+
   it("changes both sides, keeping the note of each one", async () => {
     await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
     await type("Valor em reais", "700");
@@ -197,7 +248,7 @@ describe("saved transfer", () => {
     await press("Salvar");
     expect(
       await screen.findByText(
-        "A descrição foi recusada em Imobiliária Exemplo ou em Pessoal Exemplo: Este texto tem caracteres que não são aceitos. Confira cada uma.",
+        "Confira a descrição em Imobiliária Exemplo e em Pessoal Exemplo: Este texto tem caracteres que não são aceitos.",
       ),
     ).toBeInTheDocument();
   });
@@ -206,7 +257,7 @@ describe("saved transfer", () => {
     await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
     scene.refusal = { status: 422, code: "validation", message: "Use até 2000 caracteres.", field: "note" };
     await press("Salvar");
-    expect(await screen.findByText(/^A observação foi recusada em Imobiliária Exemplo ou em Pessoal Exemplo/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Confira a observação em Imobiliária Exemplo e em Pessoal Exemplo/)).toBeInTheDocument();
   });
 
   it("does not offer an account to a side paid with a card", async () => {
@@ -225,7 +276,7 @@ describe("saved transfer", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Excluir transferência" }));
     expect(await screen.findByText("Transferência excluída.")).toBeInTheDocument();
     expect(scene.sent[0]).toMatchObject({ method: "DELETE", path: "transfers/t", query: "?version=v1" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await sheetCloses();
   });
 });
 
@@ -258,6 +309,12 @@ describe("expense paid with personal money", () => {
         sender: null,
       },
     });
+  });
+
+  it("repeats the action id when the person tries again", async () => {
+    await openPersonal();
+    await fill();
+    await expectSameActionId();
   });
 
   it("says where it also appears when the personal book is chosen", async () => {
