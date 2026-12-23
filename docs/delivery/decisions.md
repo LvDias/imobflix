@@ -12,6 +12,10 @@ No code yet. **Assumed by the Maestro; Luan may revisit:**
 - **The other deals of a held customer** leave the agency at the departure and arrive together with the customer. The preview tells the broker.
 - **A customer the broker had already removed from the list stays** among the removed. The preview and the departure page say how many they are and that they stay. The broker cannot bring them back, but can record a request of the person concerned (criterion 73).
 - **A name, WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data. The three get a data fact and a kept value, as in criterion 76, because a notice does not say who wrote the previous value.
+  - These three always go. The fact only decides which value goes; without a fact, the current one goes.
+  - Emptying the e-mail stays allowed, and keeps the value of the broker.
+  - The three do not become an item of an erasure request.
+  - The kept value is in the export for the person concerned, and goes with the anonymization, like the others.
 - **The terms are in one place each,** easy to change: the waiting time without an account and the 30 days of the original are not decided for good.
 
 From the security review:
