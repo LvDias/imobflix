@@ -42,7 +42,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.
 - The other recommendations (3 to 7) and the order of the tasks.
 - **Segurança opens without an active account,** with everything below it and nothing else: who sees a sign-in they do not recognise must be able to change the password. Profile and the rest stay closed.
-- **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side.
+- **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side. The same happens when either was announced less than one second before the page stopped, because the screen may not have forgotten the customer yet.
 
 **Criteria that change,** corrected in the phase files:
 
