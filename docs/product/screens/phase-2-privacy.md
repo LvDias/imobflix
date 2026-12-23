@@ -38,7 +38,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 ## Anonimizar
 
-`FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed.
+`FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed. In an agency, for a customer that somebody else brought, "Pedir para apagar" takes its place: `phase-4-erasure-requests.md`.
 
 - "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."

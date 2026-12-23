@@ -5,10 +5,23 @@ import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-f
 import { toast } from "sonner";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import type { DataBlock } from "@/features/customers/shared/api/use-ownership";
+import { AskErasureButton, useAskErasure } from "@/features/customers/shared/components/ask-erasure";
 import { ApiError } from "@/lib/api/client";
 import { useContactWrites, type Contact, type ContactChange } from "../api/use-contacts";
 
 export type SectionFormProps = { contact: Contact; onSaved: () => void; onReload: () => Promise<unknown> };
+
+const addressParts = ["zip_code", "street", "number", "complement", "district", "city", "state"] as const;
+
+// The refusal does not say which one it is about.
+function emptiedBlocks(contact: Contact, change: ContactChange) {
+  const single = (["document", "rg", "birth_date", "marital_status", "profession"] as const).filter(
+    (name) => contact[name] && change[name] === null,
+  );
+  const noAddress = addressParts.some((name) => contact[name]) && addressParts.every((name) => change[name] === null);
+  return noAddress ? [...single, "address" as const] : single;
+}
 
 export function SectionForm<Input extends FieldValues, Output>({
   form,
@@ -27,7 +40,9 @@ export function SectionForm<Input extends FieldValues, Output>({
   children: React.ReactNode;
 }) {
   const { update, reload } = useContactWrites();
+  const askErasure = useAskErasure();
   const [failure, setFailure] = useState<Error>();
+  const [emptied, setEmptied] = useState<DataBlock[]>([]);
   const saidLate = useLateFailure();
   const { isDirty, isSubmitting } = form.formState;
 
@@ -35,7 +50,9 @@ export function SectionForm<Input extends FieldValues, Output>({
     setFailure(undefined);
     try {
       await saveFirst?.(values);
-      await update(contact.id, contact.version, toChange(values));
+      const change = toChange(values);
+      setEmptied(emptiedBlocks(contact, change));
+      await update(contact.id, contact.version, change);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void reload(contact.id).catch(() => {});
       await onRefused?.(error);
@@ -49,7 +66,27 @@ export function SectionForm<Input extends FieldValues, Output>({
   return (
     <FormProvider {...form}>
       <form noValidate className="space-y-6" onSubmit={submit}>
-        {failure && <SaveFailure error={failure} onReload={onReload} />}
+        {failure && (
+          <SaveFailure error={failure} onReload={onReload}>
+            {askErasure && failure instanceof ApiError && failure.detail?.code === "refused" && (
+              <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+                {emptied.map((block) => {
+                  const item = { contact, target: { block } };
+                  return (
+                    <AskErasureButton
+                      key={block}
+                      item={item}
+                      onClick={() => {
+                        onSaved();
+                        askErasure(item, null);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </SaveFailure>
+        )}
         {children}
         <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
       </form>

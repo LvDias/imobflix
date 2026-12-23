@@ -61,6 +61,7 @@ The same names of fields and, where the kind exists there, the same sentences of
 | `request_cancelled` | "Pedido para mudar quem trouxe o cliente: cancelado" |
 
 - {campos}: names separated by commas, in the order of the API. An unknown name is left out; with none left, the sentence ends before the colon. With `about: null` there are no fields, so the same short form.
+- The seven kinds of the requests to erase are in `phase-4-erasure-requests.md`, section 8.
 - An unknown `kind`: "Mudança em um cliente seu". The page does not break when the backend is newer.
 
 **Names of the fields**
@@ -124,7 +125,7 @@ Previous values are personal data: the query lives under the `customers` key, so
 
 ## 7. E-mail
 
-One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number.
+One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number.
 
 ## Keyboard and screen readers
 

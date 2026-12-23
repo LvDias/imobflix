@@ -31,6 +31,11 @@ export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/w
 const kindOptions = Object.entries(documentKindLabels).map(([value, label]) => ({ value, label }));
 const isKind = (value: string): value is DocumentKind => value in documentKindLabels;
 
+export function sizeText(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
 export function fileProblem(file: File) {
   if (file.type && !fileTypes.includes(file.type)) return "Este arquivo não é PDF, JPG, PNG ou WebP.";
   if (file.size > maxBytes) return "O arquivo passa de 20 MB.";

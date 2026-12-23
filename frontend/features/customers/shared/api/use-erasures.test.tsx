@@ -72,7 +72,7 @@ describe("requests to erase", () => {
     open();
     await screen.findByText("2 pedidos");
     const values = { reason: "Pediu por e-mail", password: "senha inventada", target, file: attached };
-    expect(await writes.ask(contact, values, sending)).toEqual({});
+    expect(await writes.ask(contact, values, sending)).toEqual({ id: "pedido" });
     expect(type).toMatch(/^multipart\/form-data; boundary=/);
     expect(sent).toEqual({ reason: "Pediu por e-mail", current_password: "senha inventada", ...extra });
     await waitFor(() => expect(asked).toHaveLength(2));

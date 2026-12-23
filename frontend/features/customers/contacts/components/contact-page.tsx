@@ -16,6 +16,7 @@ import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up
 import { useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
@@ -113,6 +114,12 @@ function Actions({ contact }: { contact: Contact }) {
   );
 }
 
+const titleRef = {
+  get current() {
+    return document.querySelector("h1");
+  },
+};
+
 function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?: PrivacyActionsType }) {
   const [mergeWith, setMergeWith] = useState<React.ComponentProps<PrivacyActionsType>["mergeWith"]>();
   const canMerge = useCanMerge(contact.origin);
@@ -142,41 +149,43 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
 
   return (
-    <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
-      <ErasureNotices contactId={contactId} />
-      <RepeatedNotice
-        contact={contact}
-        onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
-      />
-      <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
-        <div className="min-w-0 space-y-6">
-          {data.map(({ Section, ...section }) => (
-            <Section
-              key={section.id}
-              {...section}
-              contact={contact}
-              onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
-            />
-          ))}
+    <AskErasureProvider brokerId={contact.origin?.owner_id ?? undefined} headingRef={titleRef}>
+      <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+        <ErasureNotices contactId={contactId} />
+        <RepeatedNotice
+          contact={contact}
+          onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
+        />
+        <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
+          <div className="min-w-0 space-y-6">
+            {data.map(({ Section, ...section }) => (
+              <Section
+                key={section.id}
+                {...section}
+                contact={contact}
+                onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
+              />
+            ))}
+          </div>
+          <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+            <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
+            <DealsBlock {...deals} contactId={contactId} />
+            {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
+          </div>
+          <div className="min-w-0 lg:col-start-1">
+            <TimelineBlock {...history} timeline={timeline} />
+          </div>
+          <div className="min-w-0 lg:col-start-1">
+            <Privacy {...privacy} contact={contact}>
+              {PrivacyActions && canMerge && (
+                <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
+              )}
+            </Privacy>
+          </div>
         </div>
-        <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
-          <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
-          <DealsBlock {...deals} contactId={contactId} />
-          {canSeeDocuments && <FilesBlock {...files} contactId={contactId} />}
-        </div>
-        <div className="min-w-0 lg:col-start-1">
-          <TimelineBlock {...history} timeline={timeline} />
-        </div>
-        <div className="min-w-0 lg:col-start-1">
-          <Privacy {...privacy} contact={contact}>
-            {PrivacyActions && canMerge && (
-              <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
-            )}
-          </Privacy>
-        </div>
-      </div>
-    </FollowUpProvider>
+      </FollowUpProvider>
+    </AskErasureProvider>
   );
 }
 

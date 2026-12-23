@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
-import { fileProblem, fileTypes } from "./document-upload";
-import { sizeText } from "./file-list";
+import { fileProblem, fileTypes, sizeText } from "./document-upload";
 
 // One file that goes with the form, instead of being sent when it is chosen.
 export function FileField({
