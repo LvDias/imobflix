@@ -14,13 +14,19 @@ import { ana, birthday, caio, followUp, pageOf, serveFollowUps } from "./test-su
 const manager = ["customer:read", "customer:write", "customer:manage"];
 let rows: components["schemas"]["FollowUpDto"][];
 
-function open(searchParams = "", permissions = manager, onUrlUpdate?: OnUrlUpdateFunction) {
+function open(
+  searchParams = "",
+  permissions = manager,
+  onUrlUpdate?: OnUrlUpdateFunction,
+  kind?: "individual" | "agency",
+) {
   return renderSignedIn(
     <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
       <AgendaPage />
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
+    kind,
   );
 }
 
@@ -128,6 +134,19 @@ describe("AgendaPage", () => {
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
   });
 
+  it("in an agency, says that who stopped seeing the customer also leaves follow-ups", async () => {
+    rows = [followUp("sobrou", 0, { assignee: null })];
+    serveFollowUps(() => rows);
+    open("?responsavel=sem-responsavel", manager, undefined, "agency");
+    expect(
+      await screen.findByText("Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio."),
+    ).toBeInTheDocument();
+    await press("Passar para…: Ação sobrou");
+    expect(await screen.findByRole("radiogroup", { name: "Passar para" })).toHaveAccessibleDescription(
+      "Só quem já vê este cliente.",
+    );
+  });
+
   it("offers what has no one in charge only to who manages", async () => {
     rows = [followUp("sobrou", 0, { assignee: null })];
     const asked = serveFollowUps(() => rows);
@@ -201,7 +220,7 @@ describe("AgendaPage", () => {
     await press("Concluir: Ação ontem");
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect(await screen.findByText("Este follow-up já foi concluído ou removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
   });
 

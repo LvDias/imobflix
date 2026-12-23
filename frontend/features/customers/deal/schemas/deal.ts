@@ -5,6 +5,7 @@ import { invalidMoney, parseMoney } from "@/components/shared/money";
 import type { PartyRole } from "@/features/customers/shared/components/history-text";
 import type { LeadSource } from "@/features/customers/shared/components/lead-sources";
 import { checkFee, feeShape } from "@/features/customers/shared/schemas/fee";
+import { missingOwnership, ownership } from "@/features/customers/shared/schemas/ownership";
 import { text } from "@/features/customers/shared/schemas/text";
 import type { DealParty, Lead } from "../api/use-deal";
 
@@ -52,9 +53,10 @@ export const newPartySchema = (parties: DealParty[]) =>
       registering: z.boolean(),
       name: text(120),
       whatsapp: z.string(),
+      ownership,
       role: roleSchema(parties),
     })
-    .superRefine(({ contact, registering, name, whatsapp }, context) => {
+    .superRefine(({ contact, registering, name, whatsapp, ownership }, context) => {
       const refuse = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
       if (contact) {
         if (parties.some(({ contact_id }) => contact_id === contact.id)) refuse("contact", alreadyInDeal);
@@ -66,6 +68,7 @@ export const newPartySchema = (parties: DealParty[]) =>
       }
       if (!name) refuse("name", "Informe o nome.");
       if (!isValidInternationalPhone(whatsapp)) refuse("whatsapp", invalidWhatsapp);
+      if (ownership === "") refuse("ownership", missingOwnership);
     });
 
 export const leadSchema = z.object({

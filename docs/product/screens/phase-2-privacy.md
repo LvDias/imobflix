@@ -1,6 +1,6 @@
 # Privacy: merge, export, anonymize
 
-Uses `phase-2-shared.md`. Criteria 11, 69 to 72. Owner and admin only (`customer:manage`); for the others the buttons are not rendered. They start at "Dados e privacidade", the last section of the customer's record.
+Uses `phase-2-shared.md`. Criteria 11, 69 to 72. Owner and admin only (`customer:manage`); for the others the buttons are not rendered. In an agency, a broker also merges two customers they brought, and there are refusals and an export limit of its own: `phase-4-customer-ownership.md`. They start at "Dados e privacidade", the last section of the customer's record.
 
 ## Unir cadastros
 
@@ -16,7 +16,7 @@ Also reached from "Pode ser repetido" and from "documento já cadastrado", with 
 | Only the other has it | the value, "Vem do outro cadastro" |
 | Different values | the value that stays, and "Será descartado: {valor}" |
 
-Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 360 px: a list with the same three parts. Then: "Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.". Changing the radio redoes the list and says "Resultado atualizado.".
+Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 360 px: a list with the same three parts. Then: "Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.". In an agency, when the two have different people in charge: "**{nome}, responsável pelo cadastro descartado, deixa de ver este cliente.** Continua vendo os negócios de que cuida, mas perde os follow-ups sem negócio, que ficam sem responsável.". It does not appear when nobody loses access: the record that stays has nobody in charge and inherits, or that person brought the customer, or is owner or admin. The skeleton stays until the members answer. If they fail: "**A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.** Nesse caso, continua vendo…". The confirmation repeats only the first sentence, before "Não dá para desfazer.". Changing the radio redoes the list and says "Resultado atualizado.".
 
 **3. Confirm.** Dialog "Unir {nome A} e {nome B}?", or "Unir os dois cadastros?" when the names are the same. The same sentence, with e-mail and number of deals after each WhatsApp, ending in "deixa de existir como cadastro separado. Não dá para desfazer.", "Unir cadastros". Success: the record that stayed, toast "Cadastros unidos.".
 

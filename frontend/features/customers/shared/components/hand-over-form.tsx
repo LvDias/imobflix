@@ -6,6 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useAllMembers } from "../api/use-members";
+import { useIsInAgency } from "../api/use-ownership";
 import { followUpSchema } from "../schemas/follow-up";
 import type { FollowUpValues } from "./follow-up-form";
 import type { FollowUp } from "./follow-ups";
@@ -21,9 +22,13 @@ export function HandOverForm({
   followUp: FollowUp;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: (name: string) => void;
-  onGone: () => Promise<void>;
+  onGone: (error: unknown) => Promise<void>;
 }) {
   const { data: members = [] } = useAllMembers();
+  const inAgency = useIsInAgency();
+  const whoCan = deal
+    ? "Só quem já é responsável por este negócio, ou administra a conta."
+    : "Só quem já vê este cliente.";
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
   const form = useForm({
@@ -44,7 +49,7 @@ export function HandOverForm({
         deal_id: deal?.id ?? null,
       });
     } catch (error) {
-      if (isGone(error)) await onGone();
+      if (isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -61,6 +66,7 @@ export function HandOverForm({
           <MemberPicker
             ref={field.ref}
             legend="Passar para"
+            help={inAgency ? whoCan : undefined}
             value={field.value}
             onChange={field.onChange}
             error={formState.errors.assignee_id?.message}

@@ -19,13 +19,19 @@ const broker = [...assistant, "customer:document"];
 let asked: URLSearchParams[];
 let searches: unknown[];
 
-function open(searchParams = "", permissions = broker, onUrlUpdate?: OnUrlUpdateFunction) {
+function open(
+  searchParams = "",
+  permissions = broker,
+  onUrlUpdate?: OnUrlUpdateFunction,
+  kind?: "individual" | "agency",
+) {
   return renderSignedIn(
     <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
       <ContactsPage />
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
+    kind,
   );
 }
 
@@ -201,6 +207,34 @@ describe("new customer", () => {
     ]);
     expect(await screen.findByText("Cliente cadastrado.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a broker", broker, "A imobiliária entregou"],
+    ["who manages", [...broker, "customer:manage"], "A imobiliária"],
+  ])("in an agency, asks %s who brought the customer", async (_, permissions, delivered) => {
+    open("?novo=1", permissions, undefined, "agency");
+    await fill();
+    const choices = within(screen.getByRole("radiogroup", { name: "Quem trouxe este cliente?" }));
+    expect(choices.getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    await save();
+    expect(await screen.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+    expect(choices.getByRole("radio", { name: "Eu trouxe" })).toHaveFocus();
+    expect(created).toEqual([]);
+    await userEvent.click(choices.getByRole("radio", { name: delivered }));
+    await save();
+    await waitFor(() => expect(created).toEqual([expect.objectContaining({ ownership: "agency" })]));
+  });
+
+  it("asks nothing about who brought the customer in an individual account", async () => {
+    open("?novo=1");
+    await sheet();
+    expect(screen.queryByRole("radiogroup", { name: "Quem trouxe este cliente?" })).not.toBeInTheDocument();
+    const message = "Esta conta não separa quem trouxe o cliente.";
+    server.use(http.post("*/api/contacts", () => refuse(422, message, "ownership")));
+    await fill();
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("opens the closed fields when the problem is in one of them", async () => {

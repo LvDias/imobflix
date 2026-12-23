@@ -13,13 +13,14 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useCanMerge } from "@/features/customers/shared/api/use-ownership";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
-import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
-import type { Person, PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
@@ -27,7 +28,9 @@ import { useContactTimeline } from "../api/use-record";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { FilesBlock } from "./files-block";
+import { OwnershipSection } from "./ownership-section";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
+import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
   const queryClient = useQueryClient();
@@ -107,8 +110,8 @@ function Actions({ contact }: { contact: Contact }) {
 }
 
 function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?: PrivacyActionsType }) {
-  const [mergeWith, setMergeWith] = useState<Person>();
-  const canManagePrivacy = useCanManagePrivacy();
+  const [mergeWith, setMergeWith] = useState<React.ComponentProps<PrivacyActionsType>["mergeWith"]>();
+  const canMerge = useCanMerge(contact.origin);
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
@@ -120,6 +123,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
 
   const data = [
     { id: "contato", title: "Contato", Section: ContactSection },
+    ...(contact.origin ? [{ id: "atendimento", title: "Atendimento", Section: OwnershipSection }] : []),
     { id: "documentos", title: "Documentos pessoais", Section: DocumentsSection },
     ...(contact.contact_type === "company"
       ? []
@@ -135,6 +139,10 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
 
   return (
     <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+      <RepeatedNotice
+        contact={contact}
+        onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
+      />
       <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
         <div className="min-w-0 space-y-6">
@@ -143,7 +151,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
               key={section.id}
               {...section}
               contact={contact}
-              onMerge={PrivacyActions && canManagePrivacy ? setMergeWith : undefined}
+              onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
             />
           ))}
         </div>
@@ -157,7 +165,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
         </div>
         <div className="min-w-0 lg:col-start-1">
           <Privacy {...privacy} contact={contact}>
-            {PrivacyActions && canManagePrivacy && (
+            {PrivacyActions && canMerge && (
               <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
             )}
           </Privacy>

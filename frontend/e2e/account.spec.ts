@@ -73,6 +73,7 @@ async function typeCustomer(page: Page) {
   const sheet = page.getByRole("dialog", { name: "Novo cliente" });
   await sheet.getByLabel("Nome").fill("Texto da conta 1");
   await sheet.getByLabel("WhatsApp").fill("62999990000");
+  await sheet.getByRole("radio", { name: "Eu trouxe" }).click();
 }
 
 for (const width of [360, 1024, 1280]) {

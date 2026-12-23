@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentMember } from "../api/use-members";
-import { followUpSchema } from "../schemas/follow-up";
+import { followUpSchema, unassignedSchema } from "../schemas/follow-up";
 import { isValidTime } from "../schemas/text";
 import { ContactSearch } from "./contact-search";
 import { isLate, type DueDate } from "./dates";
@@ -27,7 +27,7 @@ import { timeInput } from "./time-value";
 
 export type FollowUpValues = Required<DueDate> & {
   action: string;
-  assignee_id: string;
+  assignee_id: string | null;
   contact_id: string;
   deal_id: string | null;
 };
@@ -42,6 +42,7 @@ export function FollowUpForm({
   source,
   fixed,
   start,
+  keepsNobody = false,
   onSave,
   onSaved,
   onGone,
@@ -49,16 +50,17 @@ export function FollowUpForm({
   source: Pick<FollowUpSource, "searchContacts" | "openDeals">;
   fixed?: Pick<FollowUpStart, "contact" | "deal">;
   start: FollowUpStart;
+  keepsNobody?: boolean;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: () => void;
-  onGone?: () => Promise<void>;
+  onGone?: (error: unknown) => Promise<void>;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
   const form = useForm({
-    resolver: zodResolver(followUpSchema),
+    resolver: zodResolver(keepsNobody ? unassignedSchema : followUpSchema),
     defaultValues: {
       action: start.action ?? "",
       due_on: start.due_on ?? "",
@@ -90,12 +92,12 @@ export function FollowUpForm({
     setValue("deal_id", next && next.id === start.contact?.id ? (start.deal?.id ?? "") : "", { shouldDirty: true });
   }
 
-  const submit = form.handleSubmit(async ({ due_time, deal_id, ...values }) => {
+  const submit = form.handleSubmit(async ({ assignee_id, due_time, deal_id, ...values }) => {
     setFailure(undefined);
     try {
-      await onSave({ ...values, due_time: due_time || null, deal_id: deal_id || null });
+      await onSave({ ...values, assignee_id: assignee_id || null, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
-      if (onGone && isGone(error)) await onGone();
+      if (onGone && isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -143,6 +145,7 @@ export function FollowUpForm({
           <MemberPicker
             ref={field.ref}
             legend="Responsável"
+            nobody={keepsNobody ? "Sem responsável" : undefined}
             value={field.value}
             onChange={field.onChange}
             error={membersArriving ? undefined : errors.assignee_id?.message}

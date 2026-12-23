@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import { confirmPerson, leavePage } from "@/lib/api/send";
+import type { components } from "@/lib/api/schema";
 
 export const currentUserKey = ["current-user"];
 
@@ -102,3 +103,7 @@ export function returnPath(search: string) {
   const path = new URLSearchParams(search).get("voltar") ?? "";
   return /^\/(?![/\\])[^\t\n\r]*$/.test(path) ? path : "/";
 }
+
+// The kind comes only in the list of accounts.
+export const isInAgency = ({ workspace, workspaces = [] }: components["schemas"]["CurrentUserDto"]) =>
+  workspaces.some(({ id, kind }) => id === workspace?.id && kind === "agency");

@@ -4,6 +4,7 @@ import { invalidWhatsapp, isValidInternationalPhone } from "@/components/shared/
 import type { ContactProfile } from "@/features/customers/shared/components/contact-profiles";
 import type { LeadSource } from "@/features/customers/shared/components/lead-sources";
 import { documentSchema, rgIssuerSchema, rgSchema } from "@/features/customers/shared/schemas/identity";
+import { requiredOwnership } from "@/features/customers/shared/schemas/ownership";
 import { text } from "@/features/customers/shared/schemas/text";
 import type { DocumentType } from "@/components/shared/document-number";
 import type { Contact } from "../api/use-contacts";
@@ -27,6 +28,7 @@ const notes = text(2000);
 export const newContactSchema = z.object({
   contact_type: z.enum(["person", "company"]),
   ...person,
+  ownership: requiredOwnership,
   profiles,
   labels,
   source,

@@ -4,13 +4,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { createDeal } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
@@ -73,7 +76,10 @@ function QuickForm({
   const [round, setRound] = useState(0);
   const [failure, setFailure] = useState<Error>();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
-  const form = useForm({ resolver: zodResolver(personSchema), defaultValues: { name: "", whatsapp: "" } });
+  const form = useForm<z.input<typeof personSchema>>({
+    resolver: zodResolver(personSchema),
+    defaultValues: { name: "", whatsapp: "", ownership: useOwnershipStart() },
+  });
   const { control, formState, register, reset, setFocus } = form;
   const { errors, isSubmitting } = formState;
 
@@ -87,7 +93,7 @@ function QuickForm({
       try {
         if (!choice && !(await isNew(person))) return;
         const chosen = typeof choice === "object" ? choice : undefined;
-        const customer = chosen ? { contact_id: chosen.id } : person;
+        const customer = chosen ? { contact_id: chosen.id } : { ...person, ownership: toOwnership(person.ownership) };
         const deal = await createDeal({ ...customer, stage_id: stage.id, intent: "buy" });
         clear();
         reset();
@@ -139,6 +145,7 @@ function QuickForm({
           />
         )}
       />
+      <OwnershipField control={control} />
       <PossibleMatches
         matches={matches}
         pending={isSubmitting}

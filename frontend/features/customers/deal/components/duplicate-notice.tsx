@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
@@ -30,6 +31,7 @@ export function DuplicateNotice({
   const dismiss = useDismissDuplicate(dealId);
   const report = useFailureReport(dealId);
   const canManagePrivacy = useCanManagePrivacy();
+  const inAgency = useIsInAgency();
   const merging = useSheet(textRef);
   const [other, setOther] = useState<Person>();
   const [dismissing, setDismissing] = useState(false);
@@ -80,7 +82,13 @@ export function DuplicateNotice({
             )
           }
         </RecordBlock>
-        {!canManagePrivacy && <p>Se for a mesma pessoa, peça ao titular da conta para unir os cadastros.</p>}
+        {!canManagePrivacy && (
+          <p>
+            {inAgency
+              ? "Se for a mesma pessoa e você trouxe os dois, abra um dos cadastros e use “Unir com outro cadastro”. Se não, fale com quem administra a conta."
+              : "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros."}
+          </p>
+        )}
         <Button
           variant="outline"
           className="h-11 w-fit aria-disabled:opacity-50 md:h-9"

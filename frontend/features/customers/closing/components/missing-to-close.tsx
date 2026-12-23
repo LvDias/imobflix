@@ -8,6 +8,7 @@ import { ContactSearch } from "@/features/customers/shared/components/contact-se
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal, Missing, Parties } from "../api/use-closing";
 import { BuyerBlock, type BuyerHandle } from "./buyer-block";
 
@@ -29,7 +30,7 @@ export function MissingToClose({
   deal: Deal | undefined;
   failed: boolean;
   retrying: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   readMissing: () => Missing | null | undefined;
   onParties: (parties: Parties) => Promise<boolean>;
   onSaved: () => void;
@@ -108,6 +109,12 @@ export function MissingToClose({
     goOn(contactId);
   }
 
+  // Someone else fills in the data, so only a new read tells that it is there.
+  async function checkAgain(contactId: string) {
+    await onRetry();
+    if (!readMissing()?.contacts.some(({ contact_id }) => contact_id === contactId)) goOn(contactId);
+  }
+
   async function changeParties(next: Parties, { id: contactId, name }: Person) {
     if (changing.current) return;
     changing.current = true;
@@ -124,7 +131,10 @@ export function MissingToClose({
   }
 
   const currentParties = () => parties.map(({ contact_id, role }) => ({ contact_id, role }));
-  const pending = people.some(({ contact_id }) => fieldsOf(contact_id).length > 0);
+  const pending = people.some(({ contact_id }) => {
+    const fields = fieldsOf(contact_id);
+    return fields.length > 0 && !isRestricted(fields);
+  });
 
   return (
     <>
@@ -141,7 +151,7 @@ export function MissingToClose({
               retrying={retrying}
               onRetry={() => {
                 headingRef.current?.focus();
-                onRetry();
+                void onRetry();
               }}
             >
               Não foi possível verificar o que falta.
@@ -192,13 +202,19 @@ export function MissingToClose({
                 </p>
               );
             }
+            const ref = (handle: BuyerHandle | null) => {
+              if (handle) blocks.current.set(contact_id, handle);
+              else blocks.current.delete(contact_id);
+            };
+            if (isRestricted(fields)) {
+              return (
+                <RestrictedBuyer key={contact_id} ref={ref} name={name} onCheck={() => checkAgain(contact_id)} />
+              );
+            }
             return (
               <BuyerBlock
                 key={contact_id}
-                ref={(handle: BuyerHandle | null) => {
-                  if (handle) blocks.current.set(contact_id, handle);
-                  else blocks.current.delete(contact_id);
-                }}
+                ref={ref}
                 dealId={deal?.id ?? ""}
                 contactId={contact_id}
                 name={name}
@@ -220,5 +236,33 @@ export function MissingToClose({
         </section>
       )}
     </>
+  );
+}
+
+function RestrictedBuyer({
+  name,
+  onCheck,
+  ref,
+}: {
+  name: string;
+  onCheck: () => Promise<void>;
+  ref: React.Ref<BuyerHandle>;
+}) {
+  const id = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => headingRef.current?.focus(),
+    async check() {
+      headingRef.current?.focus();
+      await onCheck();
+    },
+  }));
+  return (
+    <section aria-labelledby={id} className="space-y-1 rounded-lg border p-4">
+      <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
+        {name}
+      </h4>
+      <RestrictedData />
+    </section>
   );
 }

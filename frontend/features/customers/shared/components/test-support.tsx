@@ -39,7 +39,11 @@ export function serveMembers(members = [member("membro-caio", "Caio Teste"), mem
   );
 }
 
-export function renderSignedIn(ui: React.ReactNode, permissions = ["customer:read", "customer:document"]) {
+export function renderSignedIn(
+  ui: React.ReactNode,
+  permissions = ["customer:read", "customer:document"],
+  kind: "individual" | "agency" = "individual",
+) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   client.setQueryData(currentUserKey, {
@@ -48,6 +52,7 @@ export function renderSignedIn(ui: React.ReactNode, permissions = ["customer:rea
     email: "ana@exemplo.com",
     phone: "+5511912345678",
     workspace: { id: "conta", role: "broker", permissions },
+    workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });
   client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
   const wrapper = ({ children }: { children: React.ReactNode }) => (

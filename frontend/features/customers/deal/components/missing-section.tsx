@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal } from "../api/use-deal";
 import { countMissing, dealFieldLabels, personFieldLabel } from "./missing";
 
@@ -78,36 +79,42 @@ function MissingList({
   const canSeeDocuments = useCanSeeDocuments();
   return (
     <ul className="space-y-3 text-sm">
-      {contacts.map(({ contact_id, name, fields }) => (
-        <li key={contact_id} className="space-y-1">
-          <p className="font-semibold wrap-anywhere">{name}</p>
-          <ul className="flex flex-wrap gap-x-4">
-            {fields.map((field) => {
-              const label = capitalize(personFieldLabel(field, fields));
-              if (field !== "address" && !canSeeDocuments) {
+      {contacts.map(({ contact_id, name, fields: missing }) => {
+        const fields = missing.filter((field) => field !== "restricted");
+        return (
+          <li key={contact_id} className="space-y-1">
+            <p className="font-semibold wrap-anywhere">{name}</p>
+            {isRestricted(missing) && <RestrictedData />}
+            {fields.length > 0 && (
+            <ul className="flex flex-wrap gap-x-4">
+              {fields.map((field) => {
+                const label = capitalize(personFieldLabel(field, fields));
+                if (field !== "address" && !canSeeDocuments) {
+                  return (
+                    <li key={field} className="flex min-h-11 items-center md:min-h-6">
+                      {label}
+                    </li>
+                  );
+                }
                 return (
-                  <li key={field} className="flex min-h-11 items-center md:min-h-6">
-                    {label}
+                  <li key={field}>
+                    <Link
+                      href={`/clientes/${contact_id}#${field === "address" ? "endereco" : "documentos"}`}
+                      className={itemClass}
+                    >
+                      {label} <span className="sr-only">de {name}</span>
+                    </Link>
                   </li>
                 );
-              }
-              return (
-                <li key={field}>
-                  <Link
-                    href={`/clientes/${contact_id}#${field === "address" ? "endereco" : "documentos"}`}
-                    className={itemClass}
-                  >
-                    {label} <span className="sr-only">de {name}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          {!canSeeDocuments && fields.some((field) => field !== "address") && (
-            <p className="text-muted-foreground">Peça a quem tem acesso aos documentos.</p>
-          )}
-        </li>
-      ))}
+              })}
+            </ul>
+            )}
+            {!canSeeDocuments && fields.some((field) => field !== "address") && (
+              <p className="text-muted-foreground">Peça a quem tem acesso aos documentos.</p>
+            )}
+          </li>
+        );
+      })}
       {deal.length > 0 && (
         <li className="space-y-1">
           <p className="font-semibold">Negócio</p>

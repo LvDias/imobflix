@@ -279,13 +279,42 @@ describe("follow-ups", () => {
     );
   });
 
-  it("takes the focus to the person in charge when that is what is missing", async () => {
-    renderSignedIn(<Example items={[{ ...next, assignee: null }]} />);
+  it.each([
+    ["deal", 0],
+    ["full", 1],
+    [undefined, 1],
+  ] as const)("links to the record only for who can open it (%s)", async (access, links) => {
+    renderSignedIn(<Example items={[{ ...next, contact: { ...next.contact, access } }]} />);
+    expect(await screen.findByText(next.contact.name)).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: next.contact.name })).toHaveLength(links);
+  });
+
+  it("edits the text of one without anyone in charge and keeps it so", async () => {
+    const update = vi.fn(async () => {});
+    renderSignedIn(<Example items={[{ ...next, assignee: null }]} change={{ update }} />);
     await press(`Editar: ${next.action}`);
+    expect(await screen.findByRole("radio", { name: "Sem responsável" })).toBeChecked();
+    await userEvent.type(screen.getByLabelText("O que fazer?"), " baixa");
+    await press("Salvar");
+    await closed();
+    expect(update).toHaveBeenCalledWith("enviar", expect.objectContaining({ action: "Enviar a planta baixa", assignee_id: null }));
+  });
+
+  it("asks for the person in charge in the next one, and takes the focus there", async () => {
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example items={[{ ...next, assignee: null }]} change={{ create }} />);
+    await press(`Concluir: ${next.action}`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
+    await press("Concluir");
+    await screen.findByRole("dialog", { name: "Novo follow-up" });
+    await userEvent.type(screen.getByLabelText("O que fazer?"), "Ligar");
+    await press("Hoje");
     await screen.findByRole("radio", { name: "Caio Teste" });
+    expect(screen.queryByRole("radio", { name: "Sem responsável" })).not.toBeInTheDocument();
     await press("Salvar");
     expect(await screen.findByText("Escolha o responsável.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("radiogroup", { name: "Responsável" })).toContainElement(document.activeElement as HTMLElement));
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("warns that a time that already passed today is late", async () => {
@@ -323,14 +352,17 @@ describe("follow-ups", () => {
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
   });
 
-  it.each([404, 409])("reloads the list when someone was faster (%s)", async (status) => {
+  it.each([
+    [404, "Este follow-up já foi concluído ou removido."],
+    [409, "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."],
+  ])("reloads the list when someone was faster (%s)", async (status, message) => {
     let listUpdated = () => {};
     const reload = vi.fn(() => new Promise<void>((resolve) => (listUpdated = resolve)));
     renderSignedIn(<Example change={{ reload, complete: () => Promise.reject(refusal(status)) }} />);
     await press(`Concluir: ${late.action}`);
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect((await screen.findAllByText("Este follow-up já foi concluído ou removido."))[0]).toBeInTheDocument();
+    expect((await screen.findAllByText(message))[0]).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     listUpdated();
     await closed();

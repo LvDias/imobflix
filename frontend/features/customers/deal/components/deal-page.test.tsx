@@ -25,13 +25,19 @@ const owner = [...assistant, "customer:document", "customer:manage", "deal:close
 let deal: Schemas["DealDto"];
 let changes: unknown[];
 
-const open = (permissions = owner, EndingSheet?: React.ComponentType<EndingRequest>, search = "") =>
+const open = (
+  permissions = owner,
+  EndingSheet?: React.ComponentType<EndingRequest>,
+  search = "",
+  kind?: "individual" | "agency",
+) =>
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
+    kind,
   );
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
@@ -66,13 +72,14 @@ describe("a possible duplicate", () => {
         Unir {contact.name} com {other?.name}
       </p>
     );
-  const show = (permissions = owner) =>
+  const show = (permissions = owner, kind?: "individual" | "agency") =>
     renderSignedIn(
       <NuqsTestingAdapter>
         <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
         <Toaster />
       </NuqsTestingAdapter>,
       permissions,
+      kind,
     );
   const match = (id: string, name: string, reasons: string[]) => ({ id, name, whatsapp: "+5562999990000", reasons });
 
@@ -112,6 +119,46 @@ describe("a possible duplicate", () => {
     await press("Não é repetido");
     await waitFor(() => expect(screen.queryByText(/Há outros clientes/)).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});
+
+it("in an agency, tells a broker that they merge only what they brought", async () => {
+  deal = { ...openDeal, possible_duplicate: true };
+  server.use(http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })));
+  open(assistant, undefined, "", "agency");
+  expect(await screen.findByText(/você trouxe os dois/)).toBeInTheDocument();
+});
+
+describe("the people of a deal", () => {
+  const editPeople = async (kind: "individual" | "agency") => {
+    serveMembers([
+      ...openDeal.assignees.map(({ id, name }) => member(id, name)),
+      member("davi", "Davi Teste"),
+      member("eva", "Eva Teste"),
+      { ...member("gil", "Gil Teste"), role: "admin" },
+    ]);
+    open(owner, undefined, "", kind);
+    await press("Editar Responsáveis e data");
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(await sheet.findByRole("checkbox", { name: "Davi Teste" }));
+    return sheet;
+  };
+
+  it("in an agency, says that a broker added does not get the record", async () => {
+    const sheet = await editPeople("agency");
+    expect(sheet.getByText(/^Davi Teste vai ver este negócio.* a menos que Davi Teste já tenha acesso/)).toBeInTheDocument();
+    expect(sheet.getByText("Para dar acesso, troque o responsável na ficha do cliente.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Eva Teste" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Gil Teste" }));
+    expect(sheet.getByText(/^Davi Teste e Eva Teste vão ver este negócio.* a menos que já tenham acesso/)).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Davi Teste" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Eva Teste" }));
+    expect(sheet.queryByText(/ver este negócio/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing in an individual account", async () => {
+    const sheet = await editPeople("individual");
+    expect(sheet.queryByText(/ver este negócio/)).not.toBeInTheDocument();
   });
 });
 
@@ -170,6 +217,23 @@ describe("the open card", () => {
 });
 
 describe("what is missing", () => {
+  it("names no data and opens no record for who came in only through the deal", async () => {
+    deal = {
+      ...openDeal,
+      parties: openDeal.parties.map((party) => ({ ...party, access: party.is_main ? "deal" : "full" })),
+      missing: { deal: [], contacts: [{ ...bia, fields: ["restricted"] }] },
+    };
+    open();
+    const text = "Falta dado do cliente. Fale com quem o atende.";
+    const missing = await section("Falta para fechar");
+    expect(missing).toHaveTextContent(text);
+    const parties = await section("Participantes");
+    expect(parties).toHaveTextContent(text);
+    expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: new RegExp(bia.name) })).not.toBeInTheDocument();
+    for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
+  });
+
   it("is collapsed before Documentação and leads to each field", async () => {
     open();
     const block = within(await section("Falta para fechar"));
@@ -418,6 +482,41 @@ describe("parties", () => {
       ],
     });
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
+  });
+
+  it("in an agency, asks who brought the new customer", async () => {
+    const registered: unknown[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", async ({ request }) => {
+        registered.push(await request.json());
+        return HttpResponse.json({ data: { id: dora.contact_id, name: dora.name } }, { status: 201 });
+      }),
+      http.get("*/api/contacts", () => list([])),
+      http.patch("*/api/deals/:id", () => answerDeal()),
+    );
+    open(owner, undefined, "", "agency");
+    const dialog = await add();
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    expect(await within(dialog).findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Eu trouxe" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    expect(within(dialog).getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
+    for (const [label, value] of [["Nome", dora.name], ["WhatsApp", "62999990001"]] as const) {
+      await userEvent.clear(within(dialog).getByLabelText(label));
+      await userEvent.type(within(dialog).getByLabelText(label), value);
+    }
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Eu trouxe" }));
+    await save(dialog);
+    await waitFor(() =>
+      expect(registered).toEqual([{ name: dora.name, whatsapp: "+5562999990001", ownership: "me" }]),
+    );
   });
 
   it("uses the record that already exists instead of registering again", async () => {

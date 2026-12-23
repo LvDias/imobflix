@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { useComparison, type Contact } from "../api/use-privacy";
@@ -60,7 +60,7 @@ function Actions({ start }: { start?: Person }) {
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person) =>
+const open = (start?: Person, kind?: "individual" | "agency") =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -69,6 +69,7 @@ const open = (start?: Person) =>
       <Toaster />
     </>,
     owner,
+    kind,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -174,6 +175,8 @@ describe("merging", () => {
   };
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
+    const members = vi.fn();
+    server.use(http.get("*/api/members", () => void members()));
     open();
     await toResult();
     expect(screen.getByRole("heading", { name: "Qual cadastro fica?" })).toHaveFocus();
@@ -189,6 +192,101 @@ describe("merging", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, "Cadastros unidos."));
     expect(sent).toEqual([[beatriz.id, { version: 7, other_id: bia.id, other_version: 3 }]]);
+    expect(members).not.toHaveBeenCalled();
+  });
+
+  describe("when the person in charge of the discarded one changes", () => {
+    const inCharge = (assignee_id: string | null, owner_id: string | null = null) => ({
+      origin: { ownership: owner_id ? ("broker" as const) : ("agency" as const), owner_id, assignee_id, changed_by_others: [] },
+    });
+    const caio = member("caio", "Caio Teste");
+    const notice = /deixa(r)? de ver este cliente/;
+    const compare = async (kept: Partial<Contact>, discarded: Partial<Contact>) => {
+      people = { [bia.id]: { ...bia, ...kept }, [beatriz.id]: { ...beatriz, ...discarded } };
+      open();
+      await toResult();
+    };
+
+    it("says who stops seeing the customer, before and in the confirmation", async () => {
+      serveMembers([caio, member("davi", "Davi Teste")]);
+      await compare(inCharge("davi"), inCharge("caio"));
+      const text = "Caio Teste, responsável pelo cadastro descartado, deixa de ver este cliente.";
+      const result = screen.getByRole("region", { name: "Resultado" });
+      await waitFor(() => expect(result).toHaveTextContent(text));
+      await userEvent.click(screen.getByRole("radio", { name: /Beatriz/ }));
+      expect(result).toHaveTextContent("Davi Teste, responsável pelo cadastro descartado");
+      await userEvent.click(screen.getByRole("radio", { name: /Bia/ }));
+      await press("Unir cadastros");
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveAccessibleDescription(new RegExp(`${text} Não dá para desfazer`));
+    });
+
+    it("warns without the name when the members cannot be read", async () => {
+      server.use(http.get("*/api/members", () => refuse(500)));
+      await compare(inCharge("davi"), inCharge("caio"));
+      expect(screen.getByRole("region", { name: "Resultado" })).toHaveTextContent(
+        "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente. Nesse caso, continua vendo",
+      );
+    });
+
+    it("shows the result only when it knows who loses access", async () => {
+      const { held, release } = hold();
+      server.use(
+        http.get("*/api/members", async () => {
+          await held;
+          return page([caio]);
+        }),
+      );
+      people = { [bia.id]: { ...bia, ...inCharge("davi") }, [beatriz.id]: { ...beatriz, ...inCharge("caio") } };
+      const { client } = open(beatriz);
+      const compared = ["customers", "merge-comparison", bia.id, beatriz.id];
+      await waitFor(() => expect(client.getQueryData(compared)).toBeDefined());
+      expect(screen.queryByRole("region", { name: "Resultado" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
+      release();
+      expect(await screen.findByRole("region", { name: "Resultado" })).toHaveTextContent("Caio Teste, responsável");
+    });
+
+    it.each([
+      ["an individual account", {}, {}, caio],
+      ["the one that stays has nobody and inherits", inCharge(null), inCharge("caio"), caio],
+      ["it is the same person", inCharge("caio"), inCharge("caio"), caio],
+      ["they brought the customer", inCharge("davi", "caio"), inCharge("caio", "caio"), caio],
+      ["they see everything as admin", inCharge("davi"), inCharge("caio"), { ...caio, role: "admin" as const }],
+      ["they see everything as owner", inCharge("davi"), inCharge("caio"), { ...caio, role: "owner" as const }],
+    ])("says nothing when nobody loses access: %s", async (_, kept, discarded, person) => {
+      serveMembers([person, member("davi", "Davi Teste")]);
+      await compare(kept, discarded);
+      await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
+    });
+  });
+
+  it("refuses two origins before asking", async () => {
+    serveMembers([member("caio", "Caio Teste")]);
+    const from = (owner_id: string | null) => ({
+      origin: { ownership: owner_id ? ("broker" as const) : ("agency" as const), owner_id, changed_by_others: [] },
+    });
+    people = { [bia.id]: { ...bia, ...from("caio") }, [beatriz.id]: { ...beatriz, ...from(null) } };
+    open(beatriz, "agency");
+    const title = "Estes cadastros têm origens diferentes e não podem ser unidos.";
+    expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
+    expect(await screen.findByText("Bia Inventada: trazido por Caio Teste.")).toBeInTheDocument();
+    expect(screen.getByText("Beatriz Inventada: da imobiliária.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
+    await press("Voltar");
+    expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
+  });
+
+  it("says why the API refused, and keeps the choice", async () => {
+    const message = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
+    server.use(http.post("*/api/contacts/:id/merge", () => refuse(409, { code: "refused", message })));
+    open(beatriz);
+    await userEvent.click(await screen.findByRole("radio", { name: /Beatriz/ }));
+    await press("Unir cadastros");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/Um dos cadastros mudou/)).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Beatriz/ })).toBeChecked();
   });
 
   it("tells the two apart when the name and the WhatsApp are the same", async () => {
@@ -353,6 +451,25 @@ describe("exporting", () => {
       await screen.findByText("Você chegou ao limite de 10 exportações por hora. Tente de novo em 10 minutos."),
     ).toBeInTheDocument();
     expect(click).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["600", "Tente de novo em 10 minutos."],
+    ["3600", "Tente de novo em 1 hora."],
+    ["14500", "Tente de novo em 5 horas."],
+    [undefined, "Tente de novo mais tarde."],
+  ])("in an agency, has one text for the two limits (%s s)", async (seconds, wait) => {
+    server.use(
+      http.post("*/api/contacts/:id/exports", () =>
+        refuse(429, { code: "rate_limited" }, seconds ? { "Retry-After": seconds } : {}),
+      ),
+    );
+    open(undefined, "agency");
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    expect(
+      await screen.findByText(`Você chegou ao limite de exportações, de 10 por hora e 50 por dia. ${wait}`),
+    ).toBeInTheDocument();
   });
 
   it("downloads nothing after the sheet is closed", async () => {

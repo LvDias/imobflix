@@ -19,12 +19,14 @@ export function FollowUpsView({
   next,
   filtered,
   unassigned,
+  inAgency,
   onShowMine,
 }: {
   untilToday: ReturnType<typeof useFollowUpsUntilToday>;
   next: ReturnType<typeof useNextFollowUps>;
   filtered: boolean;
   unassigned: boolean;
+  inAgency: boolean;
   onShowMine: () => void;
 }) {
   const viewRef = useRef<HTMLElement>(null);
@@ -53,7 +55,9 @@ export function FollowUpsView({
       {loaded && loaded.due.length + loaded.next.total > 0 && (
         <>
           {unassigned && (
-            <p className="text-sm text-muted-foreground">Estes follow-ups eram de quem saiu da conta.</p>
+            <p className="text-sm text-muted-foreground">
+              Estes follow-ups eram de quem saiu da conta{inAgency && " ou deixou de ver o cliente ou o negócio"}.
+            </p>
           )}
           <Group title="Atrasados" items={loaded.due.filter(isLate)} viewRef={viewRef} handOver={unassigned} />
           <Group
