@@ -1648,7 +1648,11 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
     assert_eq!(refused.1["error"]["message"], message);
     edit["assignee_id"] = Value::Null;
     edit["due_on"] = json!("2027-01-11");
-    let edited = api(&of_ana, "PUT", &of_deal, edit, 200).await;
+    let mut moved = edit.clone();
+    moved["deal_id"] = Value::Null;
+    let refused = call(&router, &of_ana, "PUT", &of_deal, moved).await;
+    assert_eq!(field_of(&refused), (422, Some("assignee_id")));
+    let edited = api(&of_ana, "PUT", &of_deal, edit.clone(), 200).await;
     assert_eq!(edited["data"]["due_on"], "2027-01-11");
     let listed = api(&of_ana, "GET", nobody, Value::Null, 200).await;
     let names: Vec<_> = listed["data"]
@@ -1658,4 +1662,39 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
         .map(|task| &task["assignee"])
         .collect();
     assert_eq!(names, [&Value::Null, &Value::Null]);
+
+    let mut hand_over = pool.begin().await.unwrap();
+    sqlx::query("UPDATE customers.follow_ups SET assignee_id = $1 WHERE id = $2")
+        .bind(bia.user_id)
+        .bind(tasks[1])
+        .execute(&mut *hand_over)
+        .await
+        .unwrap();
+    edit["action"] = json!("Ligar tarde");
+    let commit = async {
+        for _ in 0..1_000 {
+            let is_blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                 WHERE datname = current_database() AND wait_event_type = 'Lock')",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if is_blocked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        hand_over.commit().await.unwrap();
+    };
+    let ((status, answer), ()) =
+        tokio::join!(call(&router, &of_ana, "PUT", &of_deal, edit), commit);
+    assert_eq!(status, 409, "{answer}");
+    let shown = api(&of_bia, "GET", &of_bias, Value::Null, 200).await;
+    let mut shown = shown["data"].as_array().unwrap().iter();
+    let kept = shown.find(|task| task["id"] == json!(tasks[1])).unwrap();
+    assert_eq!(
+        (&kept["assignee"]["id"], &kept["action"]),
+        (&json!(bia_id), &json!("Ligar"))
+    );
 }

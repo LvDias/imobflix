@@ -68,7 +68,7 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it. And the contact takes part in the deal"
+    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
 )]
 pub struct FollowUpBody {
     #[schema(max_length = 200)]

@@ -299,7 +299,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
              action = $6, due_on = $7, due_time = $8, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
-             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10",
+             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id = $11",
         )
         .bind(workspace_id)
         .bind(after.id())
@@ -311,6 +311,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(new.due_time)
         .bind(old.contact_id)
         .bind(old.deal_id)
+        .bind(old.assignee_id)
         .execute(&mut *tx)
         .await?;
         require_one(updated)?;
