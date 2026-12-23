@@ -585,3 +585,39 @@ for (const width of [360, 1280]) {
     expect(await page.content()).not.toContain(longName);
   });
 }
+
+for (const [what, channel, message] of [
+  ["an erasure", "customer-erasure", { id: bia.id, reason: "anonymized" }],
+  ["another person", "session", "person"],
+] as const) {
+  test(`${what} announced in the instant the page stops drops its copy`, async ({ page, context }) => {
+    await serve(context);
+    const workspaces = [
+      { id: owner.workspace!.id, name: "Conta Exemplo A", kind: "individual", role: "owner" },
+      { id: "0193e0a0-0000-7000-8000-0000000000f2", name: "Conta Exemplo B", kind: "agency", role: "broker" },
+    ];
+    let active = workspaces[0].id;
+    await context.route("**/api/me", (route) =>
+      route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace!, id: active }, workspaces } } }),
+    );
+    await page.addInitScript(
+      ([name, data]) => {
+        const other = new BroadcastChannel(name);
+        new MutationObserver((_, observer) => {
+          if (!document.querySelector("[data-account-changed]")) return;
+          observer.disconnect();
+          sessionStorage.setItem("posted", "yes");
+          other.postMessage(data);
+        }).observe(document, { childList: true, subtree: true });
+      },
+      [channel, message] as const,
+    );
+    await open(page, record, 1280);
+    await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+    active = workspaces[1].id;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page).toHaveURL("/");
+    expect(await page.evaluate(() => sessionStorage.getItem("posted"))).toBe("yes");
+    expect(await page.content()).not.toContain(longName);
+  });
+}

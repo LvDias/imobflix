@@ -28,6 +28,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   const [leaving, setLeaving] = useState<Leaving>();
   const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
   const stopped = useRef(false);
+  const erasedAt = useRef(-Infinity);
 
   useEffect(
     () =>
@@ -35,11 +36,23 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
         leave: (next) => setLeaving((current) => current ?? next),
         stop: (accountName) => {
           stopped.current = true;
+          // The screen may still show the customer: the live page takes a moment to forget one.
+          if (performance.now() - erasedAt.current < 1_000) return leavePage();
           setFrozen({ ...freezePage(), accountName });
         },
       }),
     [],
   );
+
+  // From the start: ErasureWatch goes away with the live page, and the copy may show the customer that was just erased.
+  useEffect(() => {
+    const erasures = new BroadcastChannel("customer-erasure");
+    erasures.onmessage = () => {
+      erasedAt.current = performance.now();
+      if (stopped.current) leavePage();
+    };
+    return () => erasures.close();
+  }, []);
 
   useEffect(() => {
     let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -82,12 +95,6 @@ function FrozenPage({ frozen }: { frozen: Frozen & { accountName?: string } }) {
     void queryClient.cancelQueries();
     queryClient.clear();
   }, [frozen, queryClient]);
-  // ErasureWatch is gone with the live page, and the copy may show the customer that was just erased.
-  useEffect(() => {
-    const erasures = new BroadcastChannel("customer-erasure");
-    erasures.onmessage = () => leavePage();
-    return () => erasures.close();
-  }, []);
   return (
     <>
       <div ref={ref} data-account-changed className="**:animate-none!" onSubmit={(event) => event.preventDefault()} />

@@ -8,6 +8,11 @@ import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
 import { useLateSubmit } from "./late-submit";
 
+vi.mock("./freeze-page", async (original) => {
+  const real = await original<typeof import("./freeze-page")>();
+  return { freezePage: vi.fn(real.freezePage) };
+});
+
 const accounts = [
   { id: "conta-a", name: "Conta A" },
   { id: "conta-b", name: "Conta B" },
@@ -239,6 +244,57 @@ it("drops a stopped page when a customer is erased in another tab", async () => 
   tab.postMessage({ id: "cliente", reason: "anonymized" });
   await expectDropped();
   tab.close();
+});
+
+// Runs in the same task that puts the still copy on the screen, before any effect of it.
+function whenFrozen(act: () => void) {
+  const observer = new MutationObserver(() => {
+    if (!document.querySelector("[data-account-changed]")) return;
+    observer.disconnect();
+    act();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+it.each([
+  ["a customer is erased", "customer-erasure", { id: "cliente", reason: "anonymized" }],
+  ["another person signs in", "session", "person"],
+])("drops the page when %s in the instant its copy appears", async (_, name, message) => {
+  await openPage();
+  const tab = new BroadcastChannel(name);
+  whenFrozen(() => tab.postMessage(message));
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await expectDropped();
+  tab.close();
+});
+
+it.each(["after", "before"])("drops the page when a customer is erased right %s it is told to stop", async (when) => {
+  await openPage();
+  const { checkPage } = await import("@/lib/api/send");
+  const { freezePage } = await import("./freeze-page");
+  const tab = new BroadcastChannel("customer-erasure");
+  const heard = new BroadcastChannel("customer-erasure");
+  const erase = () =>
+    new Promise((resolve) => {
+      heard.onmessage = resolve;
+      tab.postMessage({ id: "cliente", reason: "anonymized" });
+    });
+  current = at("conta-b");
+  if (when === "before") {
+    await erase();
+    await checkPage();
+  } else {
+    // Told to stop, with the copy taken but not on the screen yet.
+    vi.mocked(freezePage).mockImplementationOnce(() => {
+      tab.postMessage({ id: "cliente", reason: "anonymized" });
+      return { copies: [document.createElement("p")], restore: () => {} };
+    });
+    await checkPage();
+  }
+  await expectDropped();
+  tab.close();
+  heard.close();
 });
 
 it("drops the page when another tab switches to an account of who left this one", async () => {
