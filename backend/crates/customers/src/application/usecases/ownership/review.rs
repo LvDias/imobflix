@@ -29,6 +29,7 @@ impl ReviewOwnershipUseCase {
         request: ReviewOwnershipRequest,
     ) -> Result<(), UseCaseError> {
         authorize_agency_manager(actor)?;
+        actor.require("customer:write")?;
         let audit = ownership_reviewed(actor, request.id, request.as_repeated)?;
         self.ownership_repository
             .review(actor.into(), request.id, request.as_repeated, audit)
@@ -60,8 +61,9 @@ mod tests {
             },
         ));
         let use_case = ReviewOwnershipUseCase::new(repository.clone());
-        let individual = actor(workspace_id, &[]);
+        let individual = actor(workspace_id, &["customer:write"]);
         let manager = individual.clone().in_agency(Uuid::now_v7());
+        let reader = actor(workspace_id, &[]).in_agency(Uuid::now_v7());
         let request = |id| ReviewOwnershipRequest {
             id,
             as_repeated: true,
@@ -69,6 +71,7 @@ mod tests {
         for (who, id, status) in [
             (&broker(workspace_id), id, 403),
             (&individual, id, 403),
+            (&reader, id, 403),
             (&manager, Uuid::now_v7(), 404),
         ] {
             let refused = use_case.handle(who, request(id)).await.unwrap_err();

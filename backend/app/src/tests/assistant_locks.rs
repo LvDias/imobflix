@@ -9,6 +9,22 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
+const ONLY_THE_ROUTE_LOCK: [&str; 14] = [
+    "PUT /api/active-workspace",
+    "PUT /api/contact-changes/email",
+    "PUT /api/contact-changes/phone",
+    "POST /api/contact-changes/{channel}/codes",
+    "POST /api/contact-changes/{channel}/confirm",
+    "PUT /api/marketing-consent",
+    "POST /api/opened-invitation/accept",
+    "PUT /api/password",
+    "DELETE /api/sessions",
+    "DELETE /api/sessions/{id}",
+    "POST /api/two-factor",
+    "POST /api/two-factor/confirm",
+    "POST /api/two-factor/disable",
+    "POST /api/workspaces",
+];
 const WITHOUT_ANY_PERSON: [&str; 11] = [
     "POST /api/opened-invitation",
     "DELETE /api/opened-invitation",
@@ -73,6 +89,13 @@ fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
+async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {
+    let (auth, _) = contexts(pool);
+    let user = session_of(pool, person.user_id).await;
+    let actor = auth.assistant_actor(&user, person.workspace_id).await;
+    without_the_route_lock(pool, actor.unwrap()).layer(Extension(user))
+}
+
 async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     let session_id = sqlx::query_scalar(
         "SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
@@ -105,6 +128,7 @@ struct Scene {
     web: Router,
     session: String,
     chat: Router,
+    ana: Person,
     tried: BTreeSet<String>,
 }
 
@@ -114,12 +138,10 @@ impl Scene {
         let web = router(pool.clone());
         let ana = Person::ana(pool).await;
         let session = ana.sign_in(&web).await;
-        let (auth, _) = contexts(pool);
-        let signed_in = session_of(pool, ana.user_id).await;
-        let actor = auth.assistant_actor(&signed_in, ana.workspace_id).await;
         Self {
             pool: pool.clone(),
-            chat: without_the_route_lock(pool, actor.unwrap()),
+            chat: without_the_route_lock_as(pool, &ana).await,
+            ana,
             web,
             session,
             tried: BTreeSet::new(),
@@ -249,7 +271,7 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
         ),
         ("ownership-review", json!({ "is_repeated": false })),
         ("restore-data", json!({ "block": "rg", "version": 1 })),
-        ("reveals", json!({ "field": "rg" })),
+        ("reveals", json!({ "field": "document" })),
         ("checklist", json!({ "text": "Item", "version": 1 })),
         ("lose", json!({ "reason": "gave_up", "version": 1 })),
         (
@@ -271,7 +293,12 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),
         ),
     ];
+    let (auth, _) = contexts(&pool);
+    let user = session_of(&pool, scene.ana.user_id).await;
+    let actor = auth.assistant_actor(&user, scene.ana.workspace_id).await;
+    let without_a_session = without_the_route_lock(&pool, actor.unwrap());
     let mut refused = 0;
+    let mut wrong = Vec::new();
     for (method, path) in operations() {
         let route = format!("{method} {path}");
         if method == "GET"
@@ -286,12 +313,112 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
         let body = bodies.iter().find(of_path);
         let body = body.map_or(json!({ "version": 1 }), |(_, body)| body.clone());
         let before = stored(&pool).await;
-        let (status, answer) = call(&scene.chat, "", &method, &with_ids(&path), body).await;
-        assert!([401, 403].contains(&status), "{route} {status} {answer}");
-        assert_eq!(before, stored(&pool).await, "{route}");
+        let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
+            true => (&without_a_session, 401),
+            false => (&scene.chat, 403),
+        };
+        let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;
+        if status != expected || before != stored(&pool).await {
+            wrong.push(format!("{route} {status} {answer}"));
+        }
         refused += 1;
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(refused >= 75, "{refused}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_the_chat_does_not_change_the_profile(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for (step, body) in [
+        (
+            "identification",
+            json!({ "version": 0, "full_name": "Pessoa Inventada" }),
+        ),
+        (
+            "creci",
+            json!({ "version": 0, "number": "12345", "state": "GO" }),
+        ),
+        ("contact", json!({ "version": 0, "city": "Goiânia" })),
+        (
+            "service-area",
+            json!({ "version": 0, "cities": ["Goiânia"] }),
+        ),
+        (
+            "presentation",
+            json!({ "version": 0, "presentation": "Texto" }),
+        ),
+        (
+            "bank-details",
+            json!({ "version": 0, "bank_name": "Banco Inventado",
+                "pix_key": { "type": "email", "value": "ana@example.com" } }),
+        ),
+    ] {
+        let uri = format!("/api/profile/{step}");
+        scene.refused("PUT", &uri, &body).await;
+        let (status, answer) = call(&scene.web, &scene.session, "PUT", &uri, body).await;
+        assert_eq!(status, 200, "the owner: {uri} {answer}");
+    }
+    for file in ["photo", "creci-card"] {
+        for (method, bytes) in [("PUT", &[0xFF, 0xD8, 0xFF, 0xE0][..]), ("DELETE", &[])] {
+            let send = async |router: &Router| {
+                let request = Request::builder()
+                    .method(method)
+                    .uri(format!("/api/profile/{file}"))
+                    .header("sec-fetch-site", "same-origin")
+                    .header("cookie", &scene.session)
+                    .body(Body::from(bytes.to_vec()))
+                    .unwrap();
+                router.clone().oneshot(request).await.unwrap().status()
+            };
+            let before = stored(&pool).await;
+            assert_eq!(send(&scene.chat).await, 403, "the chat: {method} {file}");
+            assert_eq!(before, stored(&pool).await, "{method} {file}");
+            assert_eq!(send(&scene.web).await, 200, "the owner: {method} {file}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_the_chat_does_not_run_an_agency(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (_, [ana, bia, _]) = customer_ownership::agency(&pool).await;
+    let (owner, broker) = (ana.sign_in(&web).await, bia.sign_in(&web).await);
+    let name = "Cliente Inventado";
+    let contact = customer_ownership::register(&web, &broker, name, Some("me")).await;
+    let review = format!("/api/contacts/{contact}/ownership-review");
+    for (person, session, method, uri, body) in [
+        (
+            &ana,
+            &owner,
+            "PUT",
+            "/api/agency-rule",
+            json!({ "hold_days": 90 }),
+        ),
+        (
+            &bia,
+            &broker,
+            "POST",
+            "/api/agency-rule/acceptances",
+            json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
+        ),
+        (
+            &ana,
+            &owner,
+            "POST",
+            &review,
+            json!({ "is_repeated": false }),
+        ),
+    ] {
+        let chat = without_the_route_lock_as(&pool, person).await;
+        let before = stored(&pool).await;
+        let (status, answer) = call(&chat, "", method, uri, body.clone()).await;
+        assert_eq!(status, 403, "the chat: {method} {uri} {answer}");
+        assert_eq!(before, stored(&pool).await, "{method} {uri}");
+        let (status, answer) = call(&web, session, method, uri, body).await;
+        assert!((200..300).contains(&status), "the person: {uri} {answer}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -789,6 +916,19 @@ async fn the_chat_follows_the_session_the_account_and_the_role(pool: PgPool) {
     assert!((200..300).contains(&ended.0), "{ended:?}");
     let refused = actor(bia.workspace_id).await.unwrap_err();
     assert!(matches!(refused, UseCaseError::Unauthorized));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cookie_never_turns_the_chat_into_the_web(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (auth, _) = contexts(&pool);
+    let user = session_of(&pool, scene.ana.user_id).await;
+    let actor = auth.assistant_actor(&user, scene.ana.workspace_id).await;
+    let chat = scene.web.clone().layer(Extension(actor.unwrap()));
+    for (router, expected) in [(&scene.web, 200), (&chat, 403)] {
+        let (status, _) = get_as(router, &scene.session, "/api/contacts").await;
+        assert_eq!(status, expected);
+    }
 }
 
 #[sqlx::test(migrations = false)]

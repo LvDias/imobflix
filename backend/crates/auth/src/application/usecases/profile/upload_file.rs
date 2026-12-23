@@ -36,6 +36,7 @@ impl UploadProfileFileUseCase {
         signed_in: &SignedInUser,
         request: UploadProfileFileRequest,
     ) -> Result<UploadProfileFileResponse, UseCaseError> {
+        actor.require_change()?;
         let image = ImageFile::parse(request.file, request.bytes)?;
         let event = PersonEvent::by(signed_in, PersonEventKind::ProfileChanged, clock::now());
         let stored = StoredFile {
