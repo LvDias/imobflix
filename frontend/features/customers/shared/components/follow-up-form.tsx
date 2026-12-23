@@ -8,6 +8,7 @@ import { isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { useLateSubmit } from "@/components/shared/late-submit";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ export function FollowUpForm({
   onSaved: () => void;
   onGone?: () => Promise<void>;
 }) {
-  const { id: currentMemberId } = useCurrentMember();
+  const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
@@ -79,6 +80,9 @@ export function FollowUpForm({
       resetField("assignee_id", { defaultValue: currentMemberId });
     }
   }, [chooseSelf, currentMemberId, getValues, resetField]);
+  const formRef = useRef<HTMLFormElement>(null);
+  // After the effect above: the click that waited must find the person already chosen.
+  const { waiting, wait, giveUpProps } = useLateSubmit(formRef, membersArriving);
 
   function chooseContact(next: { id: string; name: string } | undefined) {
     setContact(next);
@@ -96,10 +100,12 @@ export function FollowUpForm({
       return;
     }
     onSaved();
+  }, (missing) => {
+    if (membersArriving && Object.keys(missing).join() === "assignee_id") wait();
   });
 
   return (
-    <form noValidate className="space-y-6" onSubmit={submit}>
+    <form ref={formRef} noValidate className="space-y-6" onSubmit={submit} {...giveUpProps}>
       {failure && <SaveFailure error={failure} />}
       <FormField label="O que fazer?" error={errors.action?.message}>
         {(field) => <Input {...field} {...register("action")} autoComplete="off" autoFocus />}
@@ -139,7 +145,7 @@ export function FollowUpForm({
             legend="Responsável"
             value={field.value}
             onChange={field.onChange}
-            error={errors.assignee_id?.message}
+            error={membersArriving ? undefined : errors.assignee_id?.message}
           />
         )}
       />
@@ -168,7 +174,7 @@ export function FollowUpForm({
           error={errors.deal_id?.message}
         />
       )}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting || waiting} />
     </form>
   );
 }

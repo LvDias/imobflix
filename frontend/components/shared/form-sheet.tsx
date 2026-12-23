@@ -20,7 +20,13 @@ import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
-const SheetState = createContext({ open: true, title: "" });
+const SheetState = createContext({ open: true, asking: false, title: "" });
+
+// Closed, or asking whether to discard.
+export function useLeavingSheet() {
+  const { open, asking } = useContext(SheetState);
+  return asking || !open;
+}
 
 function lateText(error: Error) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
@@ -100,7 +106,7 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
-          <SheetState value={{ open, title }}>
+          <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
           </SheetState>
         </div>
