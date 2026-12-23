@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, financeBooks, test } from "./test";
+import { expect, financeBooks, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 type Charge = Schemas["ChargeDto"];
@@ -164,6 +164,32 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const width of [768, 1024, 1280]) {
+  test(`every charge fits and can be paid without scrolling sideways at ${width}px`, async ({ page }) => {
+    await open(page, path, width);
+    const pay = button(page, `Registrar pagamento de ${longName}`);
+    await pay.scrollIntoViewIfNeeded();
+    await expect(pay).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("table")).toHaveCount(width === 1280 ? 4 : 0);
+    const cut = await page.locator("main :is(td, th, li, [data-slot=table-container])").evaluateAll((elements) =>
+      elements.filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.textContent),
+    );
+    expect(cut).toEqual([]);
+  });
+}
+
+test("Início is not left with only its title for who has no book", async ({ page }) => {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { data: { ...owner, workspace: { ...owner.workspace, permissions: ["finance:access"] } } },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await expect(page.getByText("Nada para mostrar no Início ainda.")).toBeVisible();
+  await expectAccessible(page, 360);
+});
 
 test("a payment by keyboard keeps the focus in the page", async ({ page }) => {
   await open(page, path, 360);

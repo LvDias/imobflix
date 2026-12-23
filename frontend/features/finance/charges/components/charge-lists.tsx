@@ -24,7 +24,7 @@ const groups = [
 ];
 
 export function ChargeLists({ charges, show }: { charges: Charge[]; show: Show }) {
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMediaQuery("(min-width: 1280px)");
   const ended = charges.filter(({ status }) => status === "ended");
   return (
     <>
@@ -89,16 +89,16 @@ function ChargeRows({ charges, show, payable }: RowsProps & { payable?: boolean 
 function ChargeTable({ title, charges, show }: RowsProps) {
   return (
     <div className="rounded-xl border bg-card">
-      <Table className="xl:table-fixed">
+      <Table className="table-fixed">
         <TableCaption className="sr-only">Cobranças: {title}</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-4 xl:w-[22%]">Cobrança</TableHead>
+            <TableHead className="w-[19%] pl-4">Cobrança</TableHead>
             <TableHead>Situação</TableHead>
-            <TableHead className="xl:w-[16%]">Próximo vencimento</TableHead>
-            <TableHead className="text-right xl:w-[14%]">Em atraso</TableHead>
-            <TableHead className="text-right xl:w-[14%]">Valor</TableHead>
-            <TableHead className="xl:w-[13rem]">
+            <TableHead className="w-[16%]">Próximo vencimento</TableHead>
+            <TableHead className="w-[14%] text-right">Em atraso</TableHead>
+            <TableHead className="w-[14%] text-right">Valor</TableHead>
+            <TableHead className="w-[12.5rem]">
               <span className="sr-only">Ações</span>
             </TableHead>
           </TableRow>
@@ -106,7 +106,7 @@ function ChargeTable({ title, charges, show }: RowsProps) {
         <TableBody>
           {charges.map((charge) => (
             <TableRow key={charge.id}>
-              <TableCell className="min-w-40 pl-4 whitespace-normal">
+              <TableCell className="pl-4 whitespace-normal">
                 <NameButton charge={charge} show={show} />
               </TableCell>
               <TableCell className="whitespace-normal">

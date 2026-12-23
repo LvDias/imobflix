@@ -207,6 +207,14 @@ describe("Avisos", () => {
     expect(screen.getAllByRole("button", { name: "Nova cobrança" })).toHaveLength(2);
   });
 
+  it("says that nothing is late", async () => {
+    charges = [charge("Aluguel")];
+    openPage();
+    const summary = await region("Resumo");
+    expect(summary).toHaveTextContent("Em atrasoR$ 0,00Nada em atraso.");
+    expect(summary).not.toHaveTextContent("desativadas");
+  });
+
   it("says when the charges cannot be loaded", async () => {
     openPage();
     server.use(http.get(`${inBook}/charges`, () => refuse(403, "forbidden")));
@@ -474,6 +482,18 @@ describe("a saved charge", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("ends for good, without a late amount in the confirmation", async () => {
+    charges = [charge("Aluguel")];
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, accept({ status: "ended" })));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent("em atraso");
+    await confirm("Encerrar cobrança");
+    await screen.findByText("Cobrança encerrada.");
+    expect(sent).toEqual([{ method: "POST", path: "/Aluguel/end", body: { version: 3 } }]);
+  });
+
   it("only shows an ended charge, whose last payment can still be undone", async () => {
     charges = [charge("Aluguel", { status: "ended", ended_on: "2026-12-20", next_due_date: null })];
     openPage();
@@ -510,6 +530,19 @@ describe("Cobranças a vencer", () => {
     await press("Registrar pagamento");
     expect(await screen.findByText("Nenhuma cobrança para ver agora.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Cobranças a vencer (0)" })).toHaveFocus());
+  });
+
+  it("fails on its own and loads again", async () => {
+    let fails = true;
+    openHome();
+    server.use(
+      http.get("*/api/finance/charge-notices", () => (fails ? refuse(403, "forbidden") : HttpResponse.json(notices))),
+    );
+    const block = await region("Cobranças a vencer");
+    expect(await within(block).findByRole("alert")).toHaveTextContent("Não foi possível carregar.");
+    fails = false;
+    await press("Tentar de novo");
+    expect(await region("Cobranças a vencer (1)")).toHaveTextContent("Aluguel");
   });
 
   it("is not there for who has no book", async () => {
