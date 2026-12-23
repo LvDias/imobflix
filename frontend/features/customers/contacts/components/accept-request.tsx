@@ -28,7 +28,7 @@ export function AcceptRequest({
   pending,
   accepting,
   readAgain,
-  onOpen,
+  onQuestion,
   onAccept,
   onChanged,
   headingRef,
@@ -39,7 +39,7 @@ export function AcceptRequest({
   pending: boolean;
   accepting: boolean;
   readAgain: () => Promise<number | undefined>;
-  onOpen: () => void;
+  onQuestion: (open: boolean) => void;
   onAccept: (version: number, losesRecord: boolean) => void;
   onChanged: () => void;
   headingRef: React.RefObject<HTMLElement | null>;
@@ -55,14 +55,17 @@ export function AcceptRequest({
 
   async function show() {
     if (pending) return;
-    onOpen();
+    onQuestion(true);
     setRead(undefined);
     setOpen(true);
     setRead(await readAgain());
   }
 
   const changed = open && read !== undefined && contact.version > read;
-  const sayChanged = useEffectEvent(onChanged);
+  const sayChanged = useEffectEvent(() => {
+    onQuestion(false);
+    onChanged();
+  });
   useEffect(() => {
     if (changed) sayChanged();
   }, [changed]);
@@ -77,7 +80,13 @@ export function AcceptRequest({
       >
         {accepting ? "Aceitando…" : "Aceitar"}
       </Button>
-      <AlertDialog open={open && !changed} onOpenChange={setOpen}>
+      <AlertDialog
+        open={open && !changed}
+        onOpenChange={(next) => {
+          setOpen(next);
+          onQuestion(next);
+        }}
+      >
         <AlertDialogContent
           className="max-h-[calc(100dvh-1rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
@@ -90,7 +99,7 @@ export function AcceptRequest({
               Passar o cliente para {origin.ownership === "broker" ? "a imobiliária" : (broker?.name ?? "o responsável")}?
             </AlertDialogTitle>
             <AlertDialogDescription asChild className="text-foreground">
-              <div className="w-full space-y-3 text-left">
+              <div aria-live="polite" className="w-full space-y-3 text-left">
                 {ready ? (
                   <>
                     <RequestConsequences origin={origin} broker={broker} />

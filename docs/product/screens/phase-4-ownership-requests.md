@@ -104,6 +104,8 @@ One shared function writes these for the asking sheet and for the accept dialog.
 None uses the destructive color: no customer is erased. Losing access is said in words.
 
 - Accepting sends the `version` of the customer the dialog was about, never one read on the click. Opening the accept dialog reads the record again. If who is in charge changed, the text changes before the button is available; if it changes with the dialog open, it closes and the section says "O cliente mudou. Leia de novo antes de aceitar.", with focus.
+- If the request goes away with a question open, the question closes and the section says "Este pedido não vale mais.", with focus and no cause.
+- An answer that arrives after the person left the page is said in a notice that stays until closed; a failure adds "A resposta de “{ação}” chegou depois que você saiu da página."
 - During the request: the buttons of the notice are `aria-disabled` and the one pressed says "Aceitando…", "Recusando…" or "Cancelando…".
 
 **Success, and the person still sees the record:** it is read again, the notice leaves, focus on the heading "Atendimento". Toasts: "Pedido aceito.", "Pedido recusado.", "Pedido cancelado."
@@ -198,7 +200,7 @@ Nothing is rendered for it now. What this design leaves ready:
 ## Keyboard and screen readers
 
 - Order in the section: "Trocar responsável", values, notice, its buttons.
-- The accept dialog opens with the focus on "Cancelar", and its description includes the first consequence, so that losing access is spoken on opening.
+- The accept dialog opens with the focus on "Cancelar", and its description includes the first consequence, so that losing access is spoken as soon as it arrives: the record is read again on opening, and the text is in a polite live region that is there before it.
 - Esc closes dialogs without answering. Enter never accepts from outside the button.
 - After an action removes its button, focus goes to the place named above, never to the page body.
 - Changing "Situação" keeps the focus on the select; the total is spoken by a status region: "3 pedidos".

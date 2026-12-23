@@ -37,6 +37,7 @@ import { SectionSheet } from "./section-form";
 const noticeId = "pedido-aberto";
 const changedText = "O cliente mudou. Confira e tente de novo.";
 const changedWhileReading = "O cliente mudou. Leia de novo antes de aceitar.";
+const requestOver = "Este pedido não vale mais.";
 const recordLost = "Pedido aceito. O cliente agora é da imobiliária, e você não vê mais o cadastro.";
 const isConflict = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
@@ -57,8 +58,21 @@ export function OwnershipRequestPart({
   const canManage = useCanManagePrivacy();
   const reader = useCurrentMember();
   const [failure, setFailure] = useState<Error | string>();
+  // The request whose question is open: when it goes away underneath, the person is told.
+  const [asked, setAsked] = useState<string>();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const broker = brokerOf(origin);
   const request = origin.open_request;
+  if (asked && request?.id !== asked) {
+    setAsked(undefined);
+    setFailure(requestOver);
+  }
   const canAsk = canManage || (broker !== undefined && broker === reader.id);
   return (
     <>
@@ -86,7 +100,12 @@ export function OwnershipRequestPart({
           request={request}
           broker={broker}
           headingRef={headingRef}
+          here={here}
           onFailure={setFailure}
+          onQuestion={(open) => {
+            setAsked(open ? request.id : undefined);
+            if (open) setFailure(undefined);
+          }}
         />
       )}
       {!request && canManage && !broker && (
@@ -125,33 +144,42 @@ const done: Record<RequestAction, string> = {
   refuse: "Pedido recusado.", cancel: "Pedido cancelado.",
 };
 
+const asks: Record<RequestAction, string> = {
+  accept: "Aceitar pedido",
+  refuse: "Recusar pedido",
+  cancel: "Cancelar pedido",
+};
+
 function RequestNotice({
   contact,
   origin,
   request,
   broker,
   headingRef,
+  here,
   onFailure,
+  onQuestion,
 }: {
   contact: Contact;
   origin: Origin;
   request: NonNullable<Origin["open_request"]>;
   broker: string | undefined;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  here: React.RefObject<boolean>;
   onFailure: (failure: Error | string | undefined) => void;
+  onQuestion: (open: boolean) => void;
 }) {
   const writes = useRequestWrites(contact.id);
   const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
   const name = broker && <MemberName id={broker} />;
 
-  const here = useRef(false);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
+  // A question closed by itself leaves the focus on the alert that says why.
+  const returnRef = {
+    get current() {
+      return document.getElementById(requestAlertId) ?? headingRef.current;
+    },
+  };
 
   async function end(action: RequestAction, write: () => Promise<unknown>, losesRecord = false) {
     landingRef.current = headingRef.current;
@@ -168,11 +196,18 @@ function RequestNotice({
         return;
       } else {
         toast.warning(recordLost, lastingNotice);
-        void writes.readAgain();
+        writes.forget();
       }
     } catch (error) {
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
-      if (error instanceof Error) onFailure(error);
+      if (!(error instanceof Error)) return;
+      if (here.current) onFailure(error);
+      else {
+        toast.error(isConflict(error) ? changedText : failureText(error), {
+          ...lastingNotice,
+          description: `A resposta de “${asks[action]}” chegou depois que você saiu da página.`,
+        });
+      }
     }
     setPending(undefined);
   }
@@ -218,7 +253,7 @@ function RequestNotice({
               pending={Boolean(pending)}
               accepting={pending === "accept"}
               readAgain={writes.readAgain}
-              onOpen={() => onFailure(undefined)}
+              onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
                 void end("accept", () => writes.accept(request.id, version), losesRecord)
               }
@@ -231,10 +266,11 @@ function RequestNotice({
               trigger={trigger("refuse", "Recusar", "Recusando…")}
               title="Recusar o pedido?"
               description="Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois."
-              confirmLabel="Recusar pedido"
+              confirmLabel={asks.refuse}
               destructive={false}
               onConfirm={() => void end("refuse", () => writes.refuse(request.id))}
-              headingRef={headingRef}
+              onOpenChange={onQuestion}
+              headingRef={returnRef}
             />
           )}
           {request.can_cancel && (
@@ -242,11 +278,12 @@ function RequestNotice({
               trigger={trigger("cancel", "Cancelar pedido", "Cancelando…")}
               title="Cancelar o pedido?"
               description="Quem trouxe o cliente continua como está."
-              confirmLabel="Cancelar pedido"
+              confirmLabel={asks.cancel}
               cancelLabel="Voltar"
               destructive={false}
               onConfirm={() => void end("cancel", () => writes.cancel(request.id))}
-              headingRef={headingRef}
+              onOpenChange={onQuestion}
+              headingRef={returnRef}
             />
           )}
         </div>

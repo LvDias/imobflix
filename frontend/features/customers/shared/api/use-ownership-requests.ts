@@ -66,6 +66,10 @@ export function useRequestWrites(contactId: string) {
       await readAgain(contactId);
       return queryClient.getQueryData<Contact>(queryKey)?.version;
     },
+    forget() {
+      queryClient.removeQueries({ queryKey });
+      void readAgain(contactId);
+    },
     async ask(reason: string) {
       await answer(
         api.POST("/api/contacts/{id}/ownership-requests", {

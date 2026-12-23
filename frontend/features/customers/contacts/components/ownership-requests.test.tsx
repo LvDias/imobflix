@@ -1,7 +1,9 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -335,8 +337,11 @@ describe("accepting", () => {
     await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
     expect(sent).toEqual([]);
     expect(box.queryByRole("listitem")).not.toBeInTheDocument();
+    const live = document.querySelector("[aria-live=polite].space-y-3");
+    expect(live).toBeInTheDocument();
     held.release();
     expect((await box.findAllByRole("listitem")).length).toBeGreaterThan(1);
+    expect(live).toContainElement(box.getAllByRole("listitem")[0]);
   });
 
   it("closes and says so when the customer changes with the question open", async () => {
@@ -376,6 +381,65 @@ describe("accepting", () => {
     expect(screen.getByRole("button", { name: "Aceitar" })).toBeInTheDocument();
     await press("Ver cadastro repetido");
     expect(screen.getByRole("heading", { name: "Cadastro repetido" })).toHaveFocus();
+  });
+
+  it.each([
+    ["Aceitar", "on opening", true],
+    ["Aceitar", "while open", false],
+    ["Recusar", "while open", false],
+  ])("%s says that the request is over when it goes away %s", async (button, _, before) => {
+    team("caio");
+    origin = { ...ofCaio, open_request: toAnswer };
+    openRecord(broker);
+    await screen.findByRole("button", { name: button });
+    const end = () => void (origin = { ...origin, open_request: null });
+    if (before) end();
+    await press(button);
+    if (!before) {
+      await screen.findByRole("alertdialog");
+      end();
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/^Este pedido não vale mais\.$/);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["accepted", () => new HttpResponse(null, { status: 204 }), /você não vê mais o cadastro\.$/],
+    ["failed", () => refuse(500), /chegou depois que você saiu da página\.$/],
+  ])("only says that it was %s to who already left the page, and keeps nothing of the customer", async (how, reply, said) => {
+    team("caio");
+    origin = { ...ofCaio, assignee_id: "davi", open_request: toAnswer };
+    const held = heldRequest();
+    server.use(
+      http.post("*/api/ownership-requests/:id/accept", async () => {
+        await held.held;
+        return reply();
+      }),
+    );
+    let client: QueryClient | undefined;
+    function Page() {
+      client = useQueryClient();
+      const [left, setLeft] = useState(false);
+      return (
+        <>
+          <button onClick={() => setLeft(true)}>Sair</button>
+          {!left && <ContactPage id={bia.id} />}
+          <Toaster />
+        </>
+      );
+    }
+    renderSignedIn(<Page />, broker, "agency");
+    await userEvent.click((await dialog()).getByRole("button", { name: "Aceitar pedido" }));
+    await screen.findByRole("button", { name: "Aceitando…" });
+    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    held.release();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    if (how === "accepted") expect(client?.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
   });
 
   it("cannot accept without knowing who loses access", async () => {

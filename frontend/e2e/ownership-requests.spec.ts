@@ -56,6 +56,7 @@ const rows = [
 async function serve(page: Page, { reader = caio, origin = ofCaio } = {}) {
   const sent: unknown[] = [];
   let contact = { ...bia, origin };
+  let lost = false;
   const current = owner.workspace;
   if (!current) throw new Error("the account of the tests is missing");
   const role = reader.role as Schemas["RoleDto"];
@@ -75,7 +76,10 @@ async function serve(page: Page, { reader = caio, origin = ofCaio } = {}) {
       return list([ana, caio, davi].map((person) => ({ ...person, is_current_user: person === reader })));
     }
     if (path === "ownership-requests") return list(url.searchParams.has("answerable") ? rows.slice(0, 1) : rows);
-    if (path === `contacts/${bia.id}`) return reply(contact);
+    if (path === `contacts/${bia.id}`) {
+      if (!lost) return reply(contact);
+      return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não existe" } } });
+    }
     if (path === "contacts") return list([bia]);
     if (["contact-documents", "stages", "labels"].includes(path)) return reply([]);
     if (asked.method() === "GET") return list([]);
@@ -84,6 +88,7 @@ async function serve(page: Page, { reader = caio, origin = ofCaio } = {}) {
       contact = { ...contact, origin: { ...origin, open_request: { ...request, can_answer: false, can_cancel: true } } };
       return route.fulfill({ status: 201, json: { data: { id: request.id } } });
     }
+    lost = path.endsWith("/accept");
     return route.fulfill({ status: 204 });
   });
   return { sent };
@@ -106,7 +111,8 @@ for (const width of [360, 1280]) {
 
       test("the broker accepts, loses the customer and is told so in the list", async ({ page }) => {
         const { sent } = await serve(page, { origin: { ...ofCaio, open_request: request } });
-        await open(page, record);
+        await open(page, "/agenda");
+        await page.goto(record);
         await expect(page.getByRole("heading", { name: "Atendimento" })).toBeFocused();
         await expect(attendance(page).getByText("Ana Exemplo pediu em 23/12/2026.")).toBeVisible();
         await expectAccessible(page, width);
@@ -123,6 +129,9 @@ for (const width of [360, 1280]) {
         await expect(page.getByText("Não encontramos este cliente")).toHaveCount(0);
         expect(sent).toEqual([["accept", { version: 3 }]]);
         await shot(page, `perdeu-${at}`);
+        await page.goBack();
+        await expect(page).toHaveURL(/\/agenda$/);
+        await expect(page.getByText(/^Bia /)).toHaveCount(0);
       });
 
       test("the owner asks with a reason and then waits", async ({ page }) => {
