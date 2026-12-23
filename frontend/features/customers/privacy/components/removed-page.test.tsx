@@ -83,6 +83,8 @@ it("does not send a CPF, and searches the whole WhatsApp", async () => {
   await screen.findByRole("table");
   await userEvent.type(screen.getByRole("searchbox"), "529.982.247-25");
   expect(await screen.findByText(/não dá para buscar por CPF, CNPJ ou só uma parte do telefone/)).toBeInTheDocument();
+  // Longer than the wait of the field and the way to the API.
+  await new Promise((resolve) => setTimeout(resolve, 300));
   expect(asked).toHaveLength(1);
   await userEvent.clear(screen.getByRole("searchbox"));
   await userEvent.type(screen.getByRole("searchbox"), "(62) 99999-1234");
@@ -105,6 +107,39 @@ it("reads the list again after finding out that the person was already erased", 
   people = [caio];
   await press("Entendi");
   await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+});
+
+it("reads the list again also when the export finds nobody", async () => {
+  server.use(http.post("*/api/contacts/:id/exports", () => refuse(404)));
+  open();
+  await press("Exportar dados de Bia Inventada, WhatsApp final 1234");
+  await press("Baixar arquivo");
+  expect(await screen.findByText(/^Não encontramos este cliente/)).toBeInTheDocument();
+  people = [caio];
+  await press("Cancelar");
+  await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+});
+
+it("does not say that nobody was removed before the answer comes", async () => {
+  open("?pagina=2");
+  await screen.findByRole("table");
+  people = [];
+  await userEvent.type(screen.getByRole("searchbox"), "ninguém");
+  await screen.findByText("Nenhum cliente removido com esta busca");
+  people = [bia];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.get("*/api/contacts/removed", async () => {
+      await held;
+      return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: 1 } });
+    }),
+  );
+  await press("Limpar busca");
+  await waitFor(() => expect(screen.queryByText("Nenhum cliente removido com esta busca")).not.toBeInTheDocument());
+  expect(screen.queryByText("Nenhum cliente removido")).not.toBeInTheDocument();
+  release();
+  expect(await screen.findByText("Bia Inventada")).toBeInTheDocument();
 });
 
 it("exports from inside the other sheet, without the files, and returns to the row", async () => {

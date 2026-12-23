@@ -22,7 +22,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { staysOutOfAddress } from "@/features/customers/shared/components/private-search";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { SearchField } from "@/features/customers/shared/components/search-field";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { removedKey, removedPerPage, useRemovedContacts, type RemovedContact } from "../api/use-privacy";
@@ -55,9 +55,20 @@ export function RemovedPage() {
   const page = Math.max(1, pagina);
   const query = useRemovedContacts(search, page, canManage && !refused);
   const forbidden = !canManage || (query.error instanceof ApiError && query.error.status === 403);
-  const total = query.data?.meta.total;
+  // The empty answer of an earlier search says nothing about this one.
+  const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
+  const total = awaited ? undefined : query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / removedPerPage));
   const people = query.data?.data ?? [];
+
+  // Someone else may have erased the person meanwhile.
+  const readingAgain = ({ sheet }: SheetControl): SheetControl["sheet"] => ({
+    ...sheet,
+    onOpenChange(open) {
+      sheet.onOpenChange(open);
+      if (!open) void queryClient.invalidateQueries({ queryKey: removedKey });
+    },
+  });
 
   function goTo(next: number) {
     void setPagina(next === 1 ? null : next, { history: "push" });
@@ -133,7 +144,7 @@ export function RemovedPage() {
           />
           {!refused && (
             <>
-              {query.isPending && <LoadingRows rows={6} />}
+              {(query.isPending || awaited) && <LoadingRows rows={6} />}
               {query.isLoadingError && (
                 <ErrorState
                   description="Não foi possível carregar os clientes removidos."
@@ -199,19 +210,12 @@ export function RemovedPage() {
           )}
         </>
       )}
-      {person && canExport && <ExportSheet contact={person} list={removedCustomers} sheet={exporting.sheet} />}
+      {person && canExport && <ExportSheet contact={person} list={removedCustomers} sheet={readingAgain(exporting)} />}
       {person && (
         <AnonymizeSheet
           contact={person}
           list={removedCustomers}
-          sheet={{
-            ...anonymizing.sheet,
-            onOpenChange(open) {
-              anonymizing.sheet.onOpenChange(open);
-              // Someone else may have erased the person meanwhile.
-              if (!open) void queryClient.invalidateQueries({ queryKey: removedKey });
-            },
-          }}
+          sheet={readingAgain(anonymizing)}
           onExport={
             canExport
               ? () => {
