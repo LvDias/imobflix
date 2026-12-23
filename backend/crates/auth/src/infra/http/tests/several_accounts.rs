@@ -132,6 +132,11 @@ async fn a_new_account_leaves_the_current_one_active_and_untold(pool: PgPool) {
     let (token, _) = api.open_last_invitation(None).await;
     let cookie = format!("__Host-invitation={token}");
     let path = "/opened-invitation/accept";
+    let another = json!({ "invitation_id": Uuid::now_v7() });
+    let refused = api
+        .call(Method::POST, path, Some(caio), Some(&cookie), another)
+        .await;
+    assert_eq!(refused.error(), (409, "invitation_changed", None));
     let joined = api
         .call(Method::POST, path, Some(caio), Some(&cookie), Value::Null)
         .await;
