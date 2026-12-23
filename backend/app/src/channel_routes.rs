@@ -14,6 +14,12 @@ pub const OPEN: OpenRoutes = &[
     ("GET", "/api/deals/{id}"),
     ("GET", "/api/follow-ups"),
     ("GET", "/api/stages"),
+    ("GET", "/api/finance/books"),
+    ("GET", "/api/finance/books/{book_id}/budgets"),
+    ("GET", "/api/finance/books/{book_id}/cash-flow"),
+    ("GET", "/api/finance/books/{book_id}/entries"),
+    ("GET", "/api/finance/books/{book_id}/summary"),
+    ("GET", "/api/finance/charge-notices"),
 ];
 
 pub fn close(api: Router, open: OpenRoutes) -> Router {

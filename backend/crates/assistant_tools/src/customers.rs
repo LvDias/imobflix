@@ -59,7 +59,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "read_contact_timeline",
-            "Linha do tempo de um cliente: conversas, visitas, propostas, anotações e mudanças, da mais recente para a mais antiga.",
+            "Linha do tempo de um cliente: conversas, visitas, propostas, anotações e mudanças, da mais recente para a mais antiga. Algumas mudanças não aparecem no chat, então o total pode ser maior que o mostrado.",
             "/api/contacts/{id}/timeline",
             LIST,
             &[Field::RequiredId("id", CONTACT), Field::Page],
