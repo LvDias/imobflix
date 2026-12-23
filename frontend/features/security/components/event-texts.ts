@@ -1,6 +1,7 @@
 import {
   Eye,
   KeyRound,
+  Landmark,
   LogIn,
   LogOut,
   Mail,
@@ -44,6 +45,7 @@ export const eventTexts: Record<SecurityEvent["event"], EventText> = {
   email_changed: { icon: Mail, title: "E-mail alterado" },
   phone_changed: { icon: Smartphone, title: "Celular alterado" },
   profile_changed: { icon: UserRound, title: "Perfil alterado" },
+  bank_details_changed: { icon: Landmark, title: "Dados bancários ou Pix alterados" },
   profile_revealed: {
     icon: Eye,
     title: "Dado protegido do perfil exibido",

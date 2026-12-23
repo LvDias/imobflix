@@ -52,6 +52,10 @@ describe("AuditPage", () => {
     server.use(http.get(url, () => list([])));
     renderPage();
     expect(await screen.findByText("Nenhum registro ainda")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver a sua atividade" })).toHaveAttribute(
+      "href",
+      "/configuracoes/seguranca/atividade",
+    );
   });
 
   it("shows the out-of-range state and goes back to page 1", async () => {
@@ -83,6 +87,7 @@ describe("AuditPage", () => {
     renderPage();
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Acesso não permitido")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver a sua atividade" })).not.toBeInTheDocument();
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
   });
 

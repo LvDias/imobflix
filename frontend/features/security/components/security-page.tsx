@@ -48,7 +48,7 @@ function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: st
         </p>
         <Link
           href="/configuracoes/seguranca/atividade"
-          className="inline-flex min-h-11 items-center self-start text-sm underline md:min-h-0"
+          className="inline-flex min-h-11 items-center self-start text-sm text-primary underline md:min-h-0"
         >
           Ver atividade
         </Link>

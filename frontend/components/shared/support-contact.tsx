@@ -4,7 +4,7 @@ export function SupportContact() {
     <>
       Fale com o{" "}
       {email ? (
-        <a href={`mailto:${email}`} className="underline">
+        <a href={`mailto:${email}`} className="text-primary underline">
           suporte
         </a>
       ) : (

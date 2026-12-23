@@ -35,7 +35,7 @@ export function ActivityPage() {
   );
 }
 
-const actionClass = "inline-flex min-h-11 items-center underline md:min-h-0";
+const actionClass = "inline-flex min-h-11 items-center text-primary underline md:min-h-0";
 
 function WhatToDo() {
   return (

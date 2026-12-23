@@ -62,8 +62,8 @@ No action inside a row: the API gives no session id, on purpose, and ending one 
 | `recovery_code_used` | `KeyRound` | Código de recuperação usado | Ele não funciona de novo. |
 | `email_changed` | `Mail` | E-mail alterado | |
 | `phone_changed` | `Smartphone` | Celular alterado | |
-| `bank_details_changed` | `Landmark` | Dados bancários ou Pix alterados | |
 | `profile_changed` | `UserRound` | Perfil alterado | |
+| `bank_details_changed` | `Landmark` | Dados bancários ou Pix alterados | |
 | `profile_revealed` | `Eye` | Dado protegido do perfil exibido | Um dado que fica oculto no perfil foi aberto. |
 | `marketing_consent_granted` | `Megaphone` | Novidades e ofertas autorizadas | |
 | `marketing_consent_withdrawn` | `Megaphone` | Autorização de novidades e ofertas retirada | |

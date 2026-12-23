@@ -57,7 +57,7 @@ export function AuditPage() {
         <p className="text-sm">
           Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros
           antigos desse tipo continuam aqui.{" "}
-          <Link href="/configuracoes/seguranca/atividade" className="underline">
+          <Link href="/configuracoes/seguranca/atividade" className="text-primary underline">
             Ver a sua atividade
           </Link>
         </p>
