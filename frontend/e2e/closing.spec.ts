@@ -1,0 +1,244 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const uuid = (end: string) => `0193e0a0-0000-7000-8000-${end.padStart(12, "0")}`;
+const id = uuid("d1");
+const bia = { contact_id: uuid("b1"), name: "Bia Inventada de Sobrenome Bastante Comprido Para Caber" };
+const caio = { contact_id: uuid("b2"), name: "Caio Teste" };
+const stages: Schemas["StageDto"][] = [
+  { id: uuid("f1"), kind: "new", name: "Novo" },
+  { id: uuid("f2"), kind: "documentation", name: "Documentação" },
+  { id: uuid("f3"), kind: "closed", name: "Fechado" },
+  { id: uuid("f4"), kind: "lost", name: "Perdido" },
+];
+const [novo, documentation, closed, lost] = stages.map((stage) => stage.id) as [string, string, string, string];
+const openDeal: Schemas["DealDto"] = {
+  id,
+  version: 1,
+  stage_id: documentation,
+  property_title: "Apartamento Exemplo no Residencial Inventado",
+  value_cents: 35_000_000,
+  fee: null,
+  assignees: [],
+  labels: [],
+  leads: [],
+  missing: {
+    deal: ["fee"],
+    contacts: [
+      { ...bia, fields: ["document", "rg", "address"] },
+      { ...caio, fields: ["rg"] },
+    ],
+  },
+  parties: [
+    { ...bia, role: "buyer", whatsapp: "+5562999990000", is_main: true },
+    { ...caio, role: "co_buyer", whatsapp: "+5562999990001", is_main: false },
+  ],
+  is_late: false,
+  possible_duplicate: false,
+  created_at: "2026-12-01T15:00:00Z",
+  updated_at: "2026-12-01T15:00:00Z",
+};
+
+async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
+  let deal: Schemas["DealDto"] = { ...openDeal, ...start };
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  const card = (): Schemas["DealCardDto"] => ({
+    ...deal,
+    customer: bia,
+    checklist: { done: 0, total: 0 },
+  });
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/", "");
+    const method = request.method();
+    const answer = (data: unknown) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: 1 } } });
+    if (path === "me") return route.fallback();
+    if (path === "stages") return answer(stages);
+    if (path === "deals/board") {
+      const columns = stages.map((stage) => ({ stage, deals: stage.id === deal.stage_id ? [card()] : [] }));
+      return answer(columns.map((column) => ({ ...column, total: column.deals.length })));
+    }
+    if (path === "deals") return answer([card()]);
+    if (path === `deals/${id}` && method === "GET") return answer(deal);
+    const contact = /^contacts\/([\w-]+)$/.exec(path)?.[1];
+    if (contact && contact !== "searches") {
+      if (method === "PATCH") {
+        sent.push({ path: "contact", body: request.postDataJSON() });
+        const contacts = deal.missing?.contacts.filter(({ contact_id }) => contact_id !== contact) ?? [];
+        deal = { ...deal, missing: { deal: deal.missing?.deal ?? [], contacts } };
+      }
+      return answer({
+        id: contact,
+        version: 1,
+        contact_type: "person",
+        name: contact === bia.contact_id ? bia.name : caio.name,
+        whatsapp: "+5562999990000",
+        profiles: [],
+        labels: [],
+        first_contact_on: "2026-12-01",
+        legal_basis: "pre_contract",
+      });
+    }
+    const ending = /^deals\/[\w-]+\/(close|lose|reopen)$/.exec(path)?.[1];
+    if (ending) {
+      const body = request.postDataJSON();
+      sent.push({ path: ending, body });
+      const change = {
+        close: { stage_id: closed, closed_on: body.closed_on, missing: null },
+        lose: { stage_id: lost, loss_reason: body.reason, missing: null },
+        reopen: { stage_id: body.stage_id, closed_on: null, missing: { deal: [], contacts: [] } },
+      }[ending as "close" | "lose" | "reopen"];
+      deal = { ...deal, ...change, version: deal.version + 1 };
+      return answer({ id, version: deal.version, stage_id: deal.stage_id });
+    }
+    return answer([]);
+  });
+  return { sent };
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const mover = (page: Page) => button(page, `Mover negócio de ${bia.name}`);
+
+async function sendTo(page: Page, stage: string) {
+  await mover(page).click();
+  await page.getByRole("dialog").getByRole("radio", { name: stage, exact: true }).click();
+  await button(page, "Mover").click();
+}
+
+async function expectNothingCut(page: Page) {
+  const dialog = page.getByRole("dialog");
+  const cut = await dialog.evaluate((sheet) =>
+    [sheet, ...sheet.querySelectorAll<HTMLElement>(":scope > div, section, button")]
+      .filter((element) => !element.closest(".sr-only") && element.scrollWidth > element.clientWidth + 1)
+      .map((element) => element.textContent),
+  );
+  expect(cut).toEqual([]);
+}
+
+for (const width of [360, 768, 1024, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the three sheets have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, `/negocios/${id}`, width, colorScheme);
+      await button(page, "Fechar negócio").click();
+      await expect(page.getByLabel("CPF", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+      await expectNothingCut(page);
+      await page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" }).click();
+      await expect(page.getByText("Faltam 5 itens para fechar.")).toBeAttached();
+      await button(page, `Salvar dados de ${bia.name}`).click();
+      await expect(page.getByLabel("CPF", { exact: true })).toBeFocused();
+      await expectAccessible(page, width);
+      await expectNothingCut(page);
+      await button(page, "Cancelar").click();
+      await expect(button(page, "Fechar negócio")).toBeFocused();
+
+      await button(page, "Mover para").click();
+      await page.getByRole("radio", { name: "Perdido" }).click();
+      await button(page, "Mover").click();
+      await page.getByRole("radio", { name: "Outro" }).click();
+      await button(page, "Marcar como perdido").click();
+      await expect(page.getByLabel("Conte o que aconteceu")).toBeFocused();
+      await expectAccessible(page, width);
+      await expectNothingCut(page);
+    });
+
+    test(`reopening and the ended cards have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { stage_id: closed, closed_on: "2026-12-20", missing: null });
+      await open(page, "/negocios", width, colorScheme);
+      await expect(page.getByText("Fechado em 20/12/2026")).toBeVisible();
+      await expectAccessible(page, width);
+      await sendTo(page, "Novo");
+      await expect(page.getByLabel("Voltar para a etapa")).toHaveValue(novo);
+      await button(page, "Reabrir negócio").click();
+      await expect(page.getByLabel("Motivo")).toBeFocused();
+      await expectAccessible(page, width);
+      await expectNothingCut(page);
+    });
+  }
+}
+
+test("a deal is closed by keyboard from the board, filling in who buys", async ({ page }) => {
+  const { sent } = await serve(page);
+  await open(page, "/negocios", 1280);
+  await button(page, `Arrastar negócio de ${bia.name}`).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("heading", { name: `Fechar negócio de ${bia.name}` })).toBeFocused();
+  await page.getByLabel("Honorários em %").fill("2,6");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+
+  const first = page.getByRole("form", { name: `Dados de ${bia.name}` });
+  await first.getByLabel("CPF").fill("529.982.247-25");
+  await first.getByLabel("RG", { exact: true }).fill("1234567");
+  await first.getByLabel("CEP").fill("74000000");
+  await first.getByLabel("Rua").fill("Rua Inventada");
+  await first.getByLabel("Número").fill("10");
+  await first.getByLabel("Bairro").fill("Centro");
+  await first.getByLabel("Cidade").fill("Goiânia");
+  await first.getByLabel("Estado (UF)").selectOption("GO");
+  await first.getByLabel("Cidade").press("Enter");
+  await expect(page.getByText(`${bia.name}: dados completos`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: caio.name })).toBeFocused();
+  await page.getByLabel("RG", { exact: true }).fill("7654321");
+  await page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" }).click();
+  await expect(page.getByText(`Salve os dados de ${caio.name} para fechar o negócio.`)).toBeInViewport({ ratio: 1 });
+  await expect(button(page, `Salvar dados de ${caio.name}`)).toBeFocused();
+  await expectAccessible(page, 1280);
+  await page.getByLabel("RG", { exact: true }).press("Enter");
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
+  await expect(confirm).toBeFocused();
+  await confirm.press("Enter");
+  await expect(page.getByText("Negócio fechado.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fechado" }).getByText(/^Fechado em/)).toBeVisible();
+  await expect(mover(page)).toBeFocused();
+  expect(sent.map(({ path }) => path)).toEqual(["contact", "contact", "close"]);
+  expect(sent.at(-1)?.body).toMatchObject({ version: 1, sale_value_cents: 35_000_000, fee: { percentage: "2.6" } });
+});
+
+test("cancelling leaves the card where it was, and Esc asks before discarding", async ({ page }) => {
+  const { sent } = await serve(page);
+  await open(page, "/negocios", 360);
+  await sendTo(page, "Fechado");
+  await expect(page.getByRole("heading", { name: `Fechar negócio de ${bia.name}` })).toBeFocused();
+  await page.getByLabel("Honorários em reais").fill("9.100");
+  await page.keyboard.press("Escape");
+  await button(page, "Descartar").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(mover(page)).toBeFocused();
+  await expect(page.getByRole("region", { name: "Documentação" }).getByRole("link", { name: bia.name })).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test("a deal is lost and another reopened from the open card", async ({ page }) => {
+  const { sent } = await serve(page, { stage_id: closed, closed_on: "2026-12-20", missing: null });
+  await open(page, `/negocios/${id}`, 1280);
+  await button(page, "Reabrir").click();
+  await expect(page.getByLabel("Voltar para a etapa")).toHaveValue(documentation);
+  await page.getByLabel("Motivo").fill("Banco pediu outro contrato");
+  await button(page, "Reabrir negócio").click();
+  await expect(page.getByText("Negócio reaberto.")).toBeVisible();
+  await button(page, "Mover para").click();
+  await page.getByRole("radio", { name: "Perdido" }).click();
+  await button(page, "Mover").click();
+  await page.getByRole("radio", { name: "Sem resposta" }).click();
+  await button(page, "Marcar como perdido").click();
+  await expect(page.getByText("Negócio marcado como perdido.")).toBeVisible();
+  await expect(button(page, "Mover para")).toBeFocused();
+  expect(sent).toEqual([
+    { path: "reopen", body: { version: 1, stage_id: documentation, reason: "Banco pediu outro contrato" } },
+    { path: "lose", body: { version: 2, reason: "no_answer" } },
+  ]);
+});

@@ -1,7 +1,8 @@
 import { cn } from "cn";
 import { CalendarClock, CircleAlert, Hourglass, ListChecks } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
-import { dueText } from "@/features/customers/shared/components/dates";
+import { dueText, formatDay } from "@/features/customers/shared/components/dates";
+import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
 import { LabelBadges } from "@/features/customers/shared/components/label-badge";
 import type { DealCard } from "../api/use-deals";
 
@@ -49,6 +50,20 @@ export function NextAction({ action }: { action: DealCard["next_action"] }) {
       </span>
     </span>
   );
+}
+
+export function Outcome({ deal: { closed_on, loss_reason } }: { deal: DealCard }) {
+  if (closed_on) {
+    return (
+      <span>
+        Fechado em{" "}
+        <time dateTime={closed_on} className="tabular-nums">
+          {formatDay(closed_on)}
+        </time>
+      </span>
+    );
+  }
+  return loss_reason && <span>Motivo: {lossReasonLabels[loss_reason]}</span>;
 }
 
 function initials(name: string) {
@@ -105,11 +120,9 @@ export function DealDetails({ deal, ended, actions }: { deal: DealCard; ended: b
           )}
         </div>
       )}
-      {!ended && (
-        <div className="text-sm">
-          <NextAction action={deal.next_action} />
-        </div>
-      )}
+      <div className="text-sm empty:hidden">
+        {ended ? <Outcome deal={deal} /> : <NextAction action={deal.next_action} />}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {checklist.total > 0 && (
           <span className="inline-flex items-center gap-1 tabular-nums">

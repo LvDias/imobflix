@@ -52,8 +52,8 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 `features/customers/board`: `/negocios`, board and list.
 
 - **Moving a card:** `shared/api/place-deal.ts` sends it, `passage(from, to, canClose)` in `shared/components/stage-rules.ts` says what each stage accepts, and `MoveSheet` is "Mover para". The open card (W3) uses the same three. After any change to a deal, refresh with `useRefreshDeals` or invalidate `["customers", "board"]` and `["customers", "deals"]`.
-- **Closing, losing, reopening (W4):** pass `EndingSheet` to `DealsPage`. It gets `{ ending, deal, stage, onClose }`, where `ending` is `close`, `lose` or `reopen` and `stage` is where the card was dropped or sent. The card has not moved; `onClose` returns the focus; refresh the deals before calling it. While there is no `EndingSheet`, those stages refuse the card and are absent from "Mover para".
-- **Close date and loss reason (W4):** `closed_on` and `loss_reason` already come in the card and are not shown yet. They go in `DealDetails`, where a card of an ended stage shows no next action.
+- **Closing, losing, reopening:** `app/` passes `EndingSheet` (see "Closing (W4)") to `DealsPage`. The card has not moved when it opens; `onClose` returns the focus.
+- **Close date and loss reason:** `Outcome`, in `deal-details.tsx`, takes the place of the next action in a card or row of an ended stage.
 - **"Pode ser repetido" (C7)** goes in `Highlights`, neutral and without the border of `highlightBorder`. Text of a visitor is never a link.
 - **New deal from another page:** `/negocios?novo=1&cliente={contact id}`.
 - **A page at full width** puts `data-full-width` on its root element.
@@ -66,9 +66,18 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
 - **Focus:** `useSheet(headingRef)` returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
-- **Closing, losing, reopening (W4):** pass `EndingSheet` to `DealPage`. It gets `{ ending, deal, stage, onClose }`, as on the board, but `deal` is the whole `DealDto`. Await the invalidation of `["customers", "deal"]` before `onClose`, so that focus finds the new buttons. While there is no `EndingSheet`, "Fechar negócio" and "Reabrir" are not rendered and those stages are absent from "Mover para".
+- **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.
 - **"Pode ser repetido" (C7)** goes above `SectionJump`, in `OpenDeal`. Text of a visitor is never a link.
 - **Links to a field of a customer:** `/clientes/{id}#documentos` and `#endereco`; the record focuses the section of the address.
+
+## Closing (W4)
+
+`features/customers/closing`: one `EndingSheet` for the board, the list and the open card.
+
+- **Version:** the sheet reads the deal again when it opens and closes with the version of that reading. Only its own change of participants moves it on, so a change by someone else always ends in 409 and "Recarregar".
+- **What is missing** is the `missing` of the deal in the cache. A save of a person reads the deal again; a 422 `closing_incomplete` writes its list there.
+- **Forms side by side:** each buyer has a `<form>` beside the main one, and `FormSheetFooter` takes `form` (the id of the main one) because it stands outside it. `onTyping` tells the footer that a buyer has something typed.
+- **Refusals:** `useEnding` closes the sheet on 403, 404 and 409 `refused`, with the reason in a toast; anything else stays in the sheet.
 
 ## To confirm when the routes exist
 

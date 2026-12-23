@@ -22,6 +22,7 @@ export function FormSheet({
   title,
   description,
   open,
+  startsAtTitle = false,
   onOpenChange,
   onCloseAutoFocus,
   children,
@@ -30,6 +31,7 @@ export function FormSheet({
   title: string;
   description?: string;
   open: boolean;
+  startsAtTitle?: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
@@ -50,6 +52,11 @@ export function FormSheet({
       <SheetContent
         side={wide ? "right" : "bottom"}
         className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
+        onOpenAutoFocus={(event) => {
+          if (!startsAtTitle) return;
+          event.preventDefault();
+          titleRef.current?.focus();
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
         {...(!description && { "aria-describedby": undefined })}
       >
@@ -80,11 +87,13 @@ export function FormSheet({
 }
 
 export function FormSheetFooter({
+  form,
   dirty,
   pending,
   pendingLabel = "Salvando…",
   children = "Salvar",
 }: {
+  form?: string;
   dirty: boolean;
   pending: boolean;
   pendingLabel?: string;
@@ -99,7 +108,7 @@ export function FormSheetFooter({
   }, [dirty, dirtyRef]);
   return (
     <div className="sticky -bottom-6 -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4">
-      <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+      <SubmitButton form={form} pending={pending} pendingLabel={pendingLabel}>
         {children}
       </SubmitButton>
       <SheetClose asChild>

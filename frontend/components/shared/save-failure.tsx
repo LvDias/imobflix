@@ -20,21 +20,29 @@ export function showFieldFailure<Values extends FieldValues>(
   return true;
 }
 
-export function SaveFailure({ error, onReload }: { error: Error; onReload?: () => Promise<unknown> }) {
+export function SaveFailure({
+  error,
+  staleText = staleVersion,
+  onReload,
+}: {
+  error: Error;
+  staleText?: string;
+  onReload?: () => Promise<unknown>;
+}) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
     <div ref={focusOnMount} tabIndex={-1}>
-      <FormAlert>{stale && onReload ? <StaleVersion onReload={onReload} /> : failureText(error)}</FormAlert>
+      <FormAlert>{stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}</FormAlert>
     </div>
   );
 }
 
-function StaleVersion({ onReload }: { onReload: () => Promise<unknown> }) {
+function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<unknown> }) {
   const id = useId();
   const { isError, isPending, mutate } = useMutation({ networkMode: "always", mutationFn: onReload });
   return (
     <>
-      <p>{staleVersion}</p>
+      <p>{text}</p>
       <p id={id}>O que você digitou será perdido.</p>
       <Button
         variant="outline"

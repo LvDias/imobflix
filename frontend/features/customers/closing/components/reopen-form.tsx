@@ -1,0 +1,67 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef } from "react";
+import { useForm } from "react-hook-form";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { useStages } from "@/features/customers/shared/api/use-stages";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { isOpenStage, reopeningForbidden } from "@/features/customers/shared/components/stage-rules";
+import { useClosingWrites } from "../api/use-closing";
+import { reopeningSchema } from "../schemas/closing";
+import type { EndingFormProps } from "./ending-sheet";
+import { changedByOthers, useEnding } from "./use-ending";
+
+export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
+  const { data: stages = [stage] } = useStages();
+  const { reopen } = useClosingWrites(deal.id);
+  const rootRef = useRef<HTMLFormElement>(null);
+  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: reopeningForbidden, rootRef, onFinished });
+  const form = useForm({
+    resolver: zodResolver(reopeningSchema),
+    defaultValues: { reason: "", stage_id: stage.id },
+  });
+  const { formState, register } = form;
+  const { errors, isDirty, isSubmitting } = formState;
+
+  const submit = form.handleSubmit(async (values) => {
+    const saved = await attempt(
+      () => reopen({ ...values, version: deal.version }),
+      (error) => showFieldFailure(form, error),
+    );
+    if (saved) await finish("Negócio reaberto.");
+  });
+
+  return (
+    <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
+      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      <FormField label="Motivo" error={errors.reason?.message}>
+        {(field) => <Textarea {...field} {...register("reason")} />}
+      </FormField>
+      <FormField label="Voltar para a etapa" error={errors.stage_id?.message}>
+        {(field) => (
+          <NativeSelect {...field} {...register("stage_id")}>
+            {stages.filter(isOpenStage).map(({ id, name }) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      {deal.closed_on && (
+        <p className="text-sm text-muted-foreground">
+          O fechamento de <time dateTime={deal.closed_on}>{formatDay(deal.closed_on)}</time> deixa de valer. Para
+          concluir, será preciso fechar de novo.
+        </p>
+      )}
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel="Reabrindo…">
+        Reabrir negócio
+      </FormSheetFooter>
+    </form>
+  );
+}

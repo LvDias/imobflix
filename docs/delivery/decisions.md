@@ -2,6 +2,19 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Phase 2, closing screens (W4)
+
+All reversible. frontend-dev.
+
+- **Fechado and Perdido now take cards,** and "Fechar negócio" and "Reabrir" appear in the open card. This replaces what W2 and W3 decided while the sheets did not exist.
+- **"Faltam N itens para fechar" counts each empty or invalid field of the closing and each item of a person** (CPF or CNPJ, RG, address), as in the open card. The address is one item, whatever is missing in it.
+- **Only the empty parts of an address are asked for.** The complement, optional, comes along when the number is missing.
+- **The issuer of the RG is asked for but not required,** because the API does not require it.
+- **The field is called "Valor de venda em reais",** as the shared rule for money fields asks, since the "R$" is hidden from screen readers.
+- **The note about what gets locked is above the buttons,** not under them: the buttons stay fixed at the bottom of the sheet.
+- **When "Recarregar" shows a deal that was already closed or lost, the sheet closes** and says that someone else changed it.
+- **"Adicionar comprador" only finds registered customers.** A new one is registered in the open card, in "Adicionar participante".
+
 ## 2026-12-22 — Luan's answers to the Maestro's questions
 
 - **Redemption of an investment:** a sixth group, Resgate, in this phase. It adds to the balance, stays outside Resultado and lowers the accumulated investments of its risk (Phase 3, criterion 95). Replaces F26. Decided by Luan.

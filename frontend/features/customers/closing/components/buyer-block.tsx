@@ -1,0 +1,281 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { documentLabels, type DocumentType } from "@/components/shared/document-number";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { staleVersion } from "@/components/shared/messages";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { AddressFields } from "@/features/customers/shared/components/address-fields";
+import {
+  RgField,
+  RgIssuerField,
+  TaxDocumentField,
+  useCanSeeDocuments,
+} from "@/features/customers/shared/components/identity-fields";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { ApiError } from "@/lib/api/client";
+import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
+import { buyerSchema, type BuyerValues } from "../schemas/closing";
+import { inClosedSheet, lateFailureText } from "./use-ending";
+
+export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
+type Field = Missing["contacts"][number]["fields"][number];
+type Person = { id: string; name: string };
+type BuyerProps = {
+  dealId: string;
+  name: string;
+  fields: Field[];
+  participantIds: string[];
+  onSaved: () => void;
+  onTyping: (contactId: string, dirty: boolean) => void;
+  onReplace: (other: Person) => Promise<void>;
+};
+
+const addressParts = ["zip_code", "street", "number", "district", "city", "state"] as const;
+const actionClass = "h-auto min-h-11 w-full whitespace-normal wrap-anywhere aria-disabled:opacity-50";
+const nothingSaved = { saved: null, reveal: () => Promise.resolve("") };
+
+export function BuyerBlock({
+  contactId,
+  ref,
+  ...props
+}: BuyerProps & { contactId: string; ref: React.Ref<BuyerHandle> }) {
+  const id = useId();
+  const { name, fields } = props;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<Pick<BuyerHandle, "check">>(null);
+  const canSeeDocuments = useCanSeeDocuments();
+  const query = useBuyer(contactId);
+  const [reloads, setReloads] = useState(0);
+  const fillable = fields.filter((field) => field === "address" || canSeeDocuments);
+  const locked = fields.length > fillable.length;
+
+  useImperativeHandle(ref, () => ({
+    focus: () => headingRef.current?.focus(),
+    async check() {
+      if (formRef.current) await formRef.current.check();
+      else headingRef.current?.focus();
+    },
+  }));
+
+  return (
+    <section aria-labelledby={id} className="space-y-4 rounded-lg border p-4">
+      <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
+        {name}
+      </h4>
+      {!query.data && !query.isError && <LoadingRows />}
+      {!query.data && query.isError && (
+        <LoadFailure
+          retrying={query.isFetching}
+          onRetry={() => {
+            headingRef.current?.focus();
+            void query.refetch();
+          }}
+        >
+          Não foi possível carregar os dados.
+        </LoadFailure>
+      )}
+      {query.data && locked && (
+        <p className="text-sm">
+          Falta:{" "}
+          {fields
+            .filter((field) => !fillable.includes(field))
+            .map((field) => (field === "rg" ? "RG" : documentLabels[documentTypeOf(query.data)]))
+            .join(", ")}
+          . <span className="text-muted-foreground">Peça a quem tem acesso aos documentos.</span>
+        </p>
+      )}
+      {query.data && fillable.length > 0 && (
+        <BuyerForm
+          {...props}
+          key={reloads}
+          ref={formRef}
+          contact={query.data}
+          fields={fillable}
+          onSaved={() => {
+            setReloads((count) => count + 1);
+            props.onSaved();
+          }}
+          onReload={async () => {
+            await query.refetch({ throwOnError: true });
+            setReloads((count) => count + 1);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function documentTypeOf(contact: Contact | undefined): DocumentType {
+  return contact?.contact_type === "company" ? "cnpj" : "cpf";
+}
+
+function BuyerForm({
+  dealId,
+  name,
+  fields,
+  participantIds,
+  contact,
+  onSaved,
+  onTyping,
+  onReplace,
+  onReload,
+  ref,
+}: BuyerProps & { contact: Contact; onReload: () => Promise<unknown>; ref: React.Ref<Pick<BuyerHandle, "check">> }) {
+  const [start] = useState(contact);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { refresh, updateContact } = useClosingWrites(dealId);
+  const unsavedId = useId();
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const [failure, setFailure] = useState<Error>();
+  const [owner, setOwner] = useState<Person & { document: string }>();
+  const [replacing, setReplacing] = useState(false);
+  const type = documentTypeOf(start);
+  const asks = (field: Field) => fields.includes(field);
+  const parts = asks("address") ? addressParts.filter((part) => !start[part]) : [];
+  const shownParts = parts.includes("number") && !start.complement ? [...parts, "complement" as const] : parts;
+  const shown: string[] = [...shownParts, ...fields, ...(asks("rg") ? ["rg_issuer"] : [])];
+  const validate = zodResolver(buyerSchema(type, [...parts, ...fields]));
+  const form = useForm<BuyerValues>({
+    resolver: (values, ...rest) => {
+      const visible = { ...values };
+      for (const name of Object.keys(visible) as (keyof typeof visible)[]) {
+        if (!shown.includes(name)) visible[name] = "";
+      }
+      return validate(visible, ...rest);
+    },
+    defaultValues: {
+      document: "",
+      rg: "",
+      rg_issuer: start.rg_issuer ?? "",
+      zip_code: "",
+      street: "",
+      number: "",
+      complement: "",
+      district: "",
+      city: "",
+      state: "",
+    },
+  });
+  const { isDirty, isSubmitting } = form.formState;
+  const document = useWatch({ control: form.control, name: "document" });
+  const taken = owner && owner.document === document ? owner : undefined;
+  const busy = isSubmitting || replacing;
+
+  useLayoutEffect(() => {
+    onTyping(start.id, isDirty);
+    return () => onTyping(start.id, false);
+  }, [isDirty, onTyping, start.id]);
+
+  useImperativeHandle(ref, () => ({
+    check: () =>
+      form.handleSubmit(() => {
+        setUnsaved(true);
+        requestAnimationFrame(() => saveRef.current?.focus());
+      })(),
+  }));
+
+  async function findOwner(error: unknown) {
+    if (!(error instanceof ApiError) || error.status !== 422 || error.detail?.field !== "document") return;
+    const typed = form.getValues("document");
+    const found = typed ? await findByDocument(typed).catch(() => undefined) : undefined;
+    if (typed && found && found.id !== start.id) setOwner({ id: found.id, name: found.name, document: typed });
+  }
+
+  const submit = () => form.handleSubmit(async (values) => {
+    setFailure(undefined);
+    setUnsaved(false);
+    try {
+      await updateContact(start, {
+        ...(asks("document") && { document: { type, value: values.document ?? "" } }),
+        ...(asks("rg") && { rg: values.rg, rg_issuer: values.rg_issuer || null }),
+        ...Object.fromEntries(shownParts.map((part) => [part, values[part] || null])),
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        await refresh();
+        toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
+        return;
+      }
+      if (inClosedSheet(formRef.current)) {
+        if (error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+        return;
+      }
+      await findOwner(error);
+      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      return;
+    }
+    onSaved();
+  })();
+
+  async function replace(other: Person) {
+    if (busy) return;
+    setReplacing(true);
+    await onReplace(other);
+    setReplacing(false);
+  }
+
+  const participates = taken && participantIds.includes(taken.id);
+  return (
+    <FormProvider {...form}>
+      <form
+        ref={formRef}
+        noValidate
+        aria-label={`Dados de ${name}`}
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) void submit();
+        }}
+      >
+        {failure && <SaveFailure error={failure} onReload={onReload} />}
+        {asks("document") && (
+          <TaxDocumentField
+            {...nothingSaved}
+            documentType={type}
+            recordId={start.id}
+            error={
+              taken &&
+              `Este ${documentLabels[type]} já está em outro cadastro: ${taken.name}.${participates ? " Esta pessoa já participa do negócio." : ""}`
+            }
+          />
+        )}
+        {taken && !participates && (
+          <Button
+            variant="outline"
+            type="button"
+            className={actionClass}
+            aria-disabled={busy}
+            onClick={() => void replace(taken)}
+          >
+            Usar {taken.name} neste negócio
+          </Button>
+        )}
+        {asks("rg") && (
+          <>
+            <RgField {...nothingSaved} recordId={start.id} />
+            <RgIssuerField />
+          </>
+        )}
+        <AddressFields fields={shownParts} />
+        {unsaved && <FieldProblem id={unsavedId}>Salve os dados de {name} para fechar o negócio.</FieldProblem>}
+        <Button
+          ref={saveRef}
+          variant="outline"
+          type="submit"
+          className={actionClass}
+          aria-disabled={busy}
+          aria-describedby={unsaved ? unsavedId : undefined}
+        >
+          {isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
+        </Button>
+      </form>
+    </FormProvider>
+  );
+}
