@@ -46,6 +46,8 @@ use crate::infra::database::{
 };
 
 const COOKIE: &str = "invitation";
+// Long enough for a second tab, or a retry after a lost answer, to be told that the person is in.
+const KEPT_AFTER_ACCEPTING: Duration = Duration::minutes(10);
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -81,6 +83,7 @@ pub fn router(context: &AuthContext) -> Router {
         invitation_repository: invitations.clone(),
         workspace_repository: workspaces.clone(),
         user_repository: Arc::new(PostgresUserRepository::new(pool.clone())),
+        membership_repository: memberships.clone(),
         secrets: context.secrets.clone(),
     });
     let state = InvitationState {
@@ -421,6 +424,7 @@ async fn cancel_invitation(
     responses(
         (status = 200, description = "Remembers the invitation in a cookie, so it survives sign-up and sign-in; accepts nothing", body = OpenedInvitationResponse),
         (status = 404, description = "Expired, used, cancelled or invalid link", body = ErrorBody),
+        (status = 409, description = "conflict: the caller already joined this account with this link; anyone else gets the 404", body = ErrorBody),
     )
 )]
 async fn open_invitation(
@@ -458,6 +462,7 @@ async fn open_invitation(
     responses(
         (status = 200, description = "The invitation opened in this browser", body = OpenedInvitationResponse),
         (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
+        (status = 409, description = "conflict: the caller joined this account with it in the last minutes", body = ErrorBody),
     )
 )]
 async fn get_opened_invitation(
@@ -515,12 +520,14 @@ async fn accept_opened_invitation(
             .0
             .and_then(|body| body.rule),
     };
+    let token = token_from(&headers)?;
+    let cookie = set_cookie(COOKIE, token.as_str(), KEPT_AFTER_ACCEPTING)?;
     let joined = state
         .accept
         .handle(
             user,
             AcceptInvitationRequest {
-                token: token_from(&headers)?,
+                token,
                 rule: rule.map(Into::into),
                 channel: Channel::Web,
             },
@@ -528,7 +535,7 @@ async fn accept_opened_invitation(
         .await?
         .data;
     Ok((
-        forget_invitation()?,
+        [(header::SET_COOKIE, cookie)],
         Json(JoinedWorkspaceResponse {
             data: JoinedWorkspaceDto {
                 id: joined.workspace.id(),

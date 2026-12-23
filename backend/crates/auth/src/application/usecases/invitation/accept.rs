@@ -6,7 +6,7 @@ use shared_kernel::{
 use uuid::Uuid;
 
 use super::InvitationToken;
-use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase};
+use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase, already_member};
 use crate::application::repositories::traits::{
     Acceptance, InvitationRepository, MembershipRepository,
 };
@@ -48,7 +48,7 @@ impl AcceptInvitationUseCase {
         let opened = self
             .open
             .handle(OpenInvitationRequest {
-                token: request.token,
+                token: request.token.clone(),
                 user_id: Some(user.user_id),
             })
             .await?
@@ -56,8 +56,6 @@ impl AcceptInvitationUseCase {
         if opened.viewer != InvitationViewer::Recipient {
             return Err(UseCaseError::Forbidden);
         }
-        let already_member =
-            || UseCaseError::Conflict("user already belongs to this account".into());
         if self
             .membership_repository
             .find(opened.invitation.workspace_id(), user.user_id)
@@ -125,7 +123,10 @@ impl AcceptInvitationUseCase {
                     role: member.role(),
                 },
             }),
-            Acceptance::NoLongerValid => Err(UseCaseError::NotFound("invitation")),
+            Acceptance::NoLongerValid => Err(self
+                .open
+                .why_unusable(&request.token, Some(user.user_id))
+                .await?),
             Acceptance::AlreadyMember => Err(already_member()),
             Acceptance::RuleChanged => Err(rule_changed("hold_days")),
         }
@@ -171,7 +172,7 @@ mod tests {
         assert_eq!(joined.role, Role::Finance);
         assert_eq!(joined.workspace.id(), fixture.members[0].workspace_id());
         let again = accept(&fixture, recipient).await.unwrap_err();
-        assert_eq!(again.status().as_u16(), 404);
+        assert_eq!(again.status().as_u16(), 409);
         let state = fixture.store.state();
         let member = state.members.last().unwrap();
         assert_eq!(member.user_id(), recipient);

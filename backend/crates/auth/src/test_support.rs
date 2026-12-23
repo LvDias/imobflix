@@ -351,6 +351,7 @@ impl InvitationFixture {
             invitation_repository: self.store.clone(),
             workspace_repository: self.store.clone(),
             user_repository: self.store.clone(),
+            membership_repository: self.store.clone(),
             secrets: self.secrets.clone(),
         }
     }

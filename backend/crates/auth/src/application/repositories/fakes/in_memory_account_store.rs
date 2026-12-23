@@ -21,6 +21,7 @@ pub struct AccountState {
     pub workspaces: Vec<Workspace>,
     pub members: Vec<Member>,
     pub invitations: Vec<Invitation>,
+    pub accepted: Vec<Invitation>,
     pub acceptances: Vec<RuleAcceptance>,
     pub events: Vec<OutboxEvent>,
 }
@@ -303,6 +304,15 @@ impl InvitationRepository for InMemoryAccountStore {
             .cloned())
     }
 
+    async fn find_accepted(&self, id: Uuid) -> Result<Option<Invitation>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .accepted
+            .iter()
+            .find(|invitation| invitation.id() == id)
+            .cloned())
+    }
+
     async fn list_pending(
         &self,
         workspace_id: Uuid,
@@ -368,6 +378,7 @@ impl InvitationRepository for InMemoryAccountStore {
         if invitation.is_expired(now) || !state.take_invitation(invitation) {
             return Ok(Acceptance::NoLongerValid);
         }
+        state.accepted.push(invitation.clone());
         state.acceptances.extend(rule.cloned());
         state.members.push(member.clone());
         state.events.push(event.clone());

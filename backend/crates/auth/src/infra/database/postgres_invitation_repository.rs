@@ -116,6 +116,18 @@ impl InvitationRepository for PostgresInvitationRepository {
         .transpose()
     }
 
+    async fn find_accepted(&self, id: Uuid) -> Result<Option<Invitation>, UseCaseError> {
+        sqlx::query_as::<_, InvitationRow>(
+            "SELECT id, workspace_id, email, email_normalized, role, token_hash, invited_by, created_at, expires_at \
+             FROM auth.invitations WHERE id = $1 AND accepted_at IS NOT NULL AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
+    }
+
     async fn list_pending(
         &self,
         workspace_id: Uuid,

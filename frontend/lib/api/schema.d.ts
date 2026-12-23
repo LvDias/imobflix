@@ -15817,6 +15817,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description conflict: the caller joined this account with it in the last minutes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     openInvitation: {
@@ -15843,6 +15852,15 @@ export interface operations {
             };
             /** @description Expired, used, cancelled or invalid link */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the caller already joined this account with this link; anyone else gets the 404 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
