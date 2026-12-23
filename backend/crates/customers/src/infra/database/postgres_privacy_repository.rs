@@ -479,13 +479,21 @@ impl PrivacyRepository for PostgresPrivacyRepository {
 
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
         let closed_on: Option<Date> = sqlx::query_scalar(
-            "SELECT max(coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+            "SELECT max(day) FROM ( \
+             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed'))) \
-             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2)",
+             AND a.kind = 'deal_closed')) AS day \
+             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
+             UNION ALL \
+             SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
+             JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
+             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
+             AND closed.occurred_at <= gone.occurred_at \
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
         )
         .bind(workspace_id)
         .bind(&deal_ids)
+        .bind(id)
         .fetch_one(&mut *tx)
         .await?;
         if let Some(closed_on) = closed_on

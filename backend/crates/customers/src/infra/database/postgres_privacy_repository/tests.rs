@@ -1117,3 +1117,38 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
     change_deal(&pool, &current, data).await.unwrap();
     activities.insert(&comment, &audit).await.unwrap();
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn leaving_a_reopened_deal_does_not_free_the_data_but_leaving_before_the_closing_does(
+    pool: PgPool,
+) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert(&pool, workspace_id, secret_data("Ana Inventada")).await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let caio = insert_contact(&pool, workspace_id, "Caio Inventado").await;
+    let shared = insert_deal(&pool, &[&ana, &bia, &caio]).await;
+    let leave = async |person: &Contact| {
+        let current = deal(&pool, &shared).await;
+        let mut data = current.data().clone();
+        data.parties.retain(|party| party.contact_id != person.id());
+        change_deal(&pool, &current, data).await.unwrap();
+    };
+    leave(&caio).await;
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, amount_cents, occurred_at, \
+         created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'deal_closed', 100, $3, now(), now())",
+    )
+    .bind(workspace_id)
+    .bind(shared.id())
+    .bind(clock::now())
+    .execute(&pool)
+    .await
+    .unwrap();
+    leave(&ana).await;
+
+    let refused = anonymize(&repository, &ana, clock::now()).await.unwrap();
+    assert!(matches!(refused, AnonymizeResult::Retained { .. }));
+    let done = anonymize(&repository, &caio, clock::now()).await.unwrap();
+    assert!(matches!(done, AnonymizeResult::Anonymized(_)));
+}

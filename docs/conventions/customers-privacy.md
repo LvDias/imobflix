@@ -14,7 +14,7 @@ All need `customer:manage` (owner and admin) and the web channel.
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
-- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one.
+- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
 
 ## Every table of `customers` with data of the person
@@ -54,6 +54,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 ## Known limits
 
 - With another person in a live deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who was anonymized. If that other person leaves the deal later, they stay too. **For W7:** before confirming, show the deals of `GET /contacts/{id}/anonymize`, so they are reviewed by hand; for the removed ones, say that they will be erased.
+- Whoever opens again a deal already erased can still type a new description or edit its fields; an old form gets 409, but a new text is not refused.
 - In a removed deal, the erasure may delete text that speaks of the other person.
 - A contact removed with "Remover" cannot be anonymized through the screen (pending, `delivery/decisions.md`).
 - Backups keep the data until they expire.
