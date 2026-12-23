@@ -181,7 +181,7 @@ test("the lists and the years keep both books in the address", async ({ page }) 
   expect(Object.fromEntries(searchParams)).toMatchObject({ livro: "empresa", pessoal: "pessoal", ver: "pareados" });
 });
 
-test("the link of the import opens the pairs of the same company book and year", async ({ page }) => {
+test("the link of the import opens the pairs of the same company book and the year imported", async ({ page }) => {
   const [importId, withdrawals] = ["0193e0a0-0000-7000-8000-000000000090", "0193e0a0-0000-7000-8000-000000000002"];
   const bank = { id: "0193e0a0-0000-7000-8000-000000000003", name: "Banco Exemplo" };
   const reads: Record<string, string>[] = [];
@@ -220,7 +220,7 @@ test("the link of the import opens the pairs of the same company book and year",
       },
     }),
   );
-  await page.goto(`/financeiro/importar?livro=empresa&ano=2025&mes=12&importacao=${importId}`);
+  await page.goto(`/financeiro/importar?livro=empresa&ano=2026&mes=12&importacao=${importId}`);
   await page.getByLabel(/^Categoria de Saque/).selectOption(withdrawals);
   await button(page, "Importar 1 lançamento").click();
   await page.getByRole("link", { name: "Conciliar com o livro pessoal" }).click();
