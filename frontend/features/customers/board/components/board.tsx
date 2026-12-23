@@ -192,10 +192,7 @@ export function Board({
     event.preventDefault();
     if (key === "Escape") cancel();
     if (key.startsWith("Arrow")) step(drag, key);
-    if (!drops || event.repeat) return;
-    const { stageId } = drag.target;
-    if (passageTo(stageId, drag.from).kind === "refused") announce(`${nameOf(stageId)} não aceita este cartão.`);
-    else release();
+    if (drops && !event.repeat) release();
   }
 
   useEffect(() => {

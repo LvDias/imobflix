@@ -174,7 +174,19 @@ describe("DealsPage", () => {
     button("Arrastar negócio de Cliente d").focus();
     await userEvent.keyboard(" {ArrowRight}");
     expect(screen.getByText("Fechado não aceita este cartão.")).toBeInTheDocument();
-    await userEvent.keyboard(" {Escape}");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByText("Movimento cancelado. O cartão voltou para Visita, posição 1.")).toBeInTheDocument();
+    expect(placed).toEqual([]);
+    expect(button("Arrastar negócio de Cliente d")).toHaveFocus();
+  });
+
+  it("says why Fechado takes no card dropped by keyboard without deal:close", async () => {
+    open("", { permissions: ["customer:read", "customer:write"], EndingSheet: () => null });
+    await stageRegion("Visita");
+    button("Arrastar negócio de Cliente d").focus();
+    await userEvent.keyboard(" {ArrowRight} ");
+    const reason = await screen.findByText("Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.");
+    expect(reason.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByText("Movimento cancelado. O cartão voltou para Visita, posição 1.")).toBeInTheDocument();
     expect(placed).toEqual([]);
     expect(button("Arrastar negócio de Cliente d")).toHaveFocus();

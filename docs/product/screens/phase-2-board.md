@@ -97,6 +97,7 @@ Announcements, in an assertive region:
 | Drop | "Negócio de {cliente} movido para {etapa}, posição 1 de 5." |
 | Cancel | "Movimento cancelado. O cartão voltou para {etapa}, posição 2." |
 | Column that does not accept | "{etapa} não aceita este cartão." |
+| Drop on it | the text of Cancel, and the reason in the same toast as with the mouse |
 
 After a drop, focus stays on the handle of the same card in its new place; after "Mover para", on its "Mover" button.
 
