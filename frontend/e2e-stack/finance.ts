@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { newCpf, webUrl } from "./stack";
-import { address, expect, get, newPhone, region, send, type Schemas } from "./test";
+import { address, call, expect, get, newPhone, region, send, shownAccount, type Schemas } from "./test";
 
 export type Book = { id: string; name: string; category: (name: string) => string };
 type Entry = Schemas["EntryDto"];
@@ -96,9 +96,9 @@ export async function closedDeal(context: BrowserContext, fee: number) {
   return id;
 }
 
-export const upload = (context: BrowserContext, book: string, account: string, content: string) =>
+export const upload = async (context: BrowserContext, book: string, account: string, content: string) =>
   context.request.post(`${webUrl}/api/finance/books/${book}/statement-imports?account=${account}`, {
-    headers: { Origin: webUrl, "Content-Type": "application/octet-stream" },
+    headers: { Origin: webUrl, "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
     data: Buffer.from(content),
   });
 
@@ -136,7 +136,14 @@ export async function fill(context: BrowserContext) {
     status: "pending",
     card: ids.cards,
   });
+  await send(context, "POST", `/finance/books/${personal.id}/charges`, {
+    action_id: randomUUID(), name: "Cobrança secreta da Ana", payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10,
+    notice_day: 5, category: personal.category("Essencial"), responsible: me.id, notify: true, paid_until: "2026-09-10",
+  });
+  await send(context, "POST", `${at}/charges/${ids.charges}/payments`, { due_date: "2026-10-10", date: "2026-10-10", amount: 100 });
+  const { body: paid } = await call<Schemas["ChargeWithPaymentsResponse"]>(context, "GET", `${at}/charges/${ids.charges}`);
   const payments = {
+    charges: paid.payments[0].id,
     cards: await create(`cards/${ids.cards}/invoices/2026-10-05/payments`, { total: 100, account, date: "2026-10-12" }),
     loans: await send(context, "POST", `${at}/loans/${ids.loans}/payments`, {
       number: 1,

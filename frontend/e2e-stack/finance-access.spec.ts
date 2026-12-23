@@ -207,7 +207,7 @@ test("a member sees only the books that the owner opened, and nothing of the oth
     await theirs.goto(place("", personal, october));
     await expect(theirs.getByText("Livro não encontrado")).toBeVisible();
 
-    const seen = JSON.stringify(await snapshot(broker, [company], ["/finance/books"]));
+    const seen = JSON.stringify(await snapshot(broker, [company], ["/finance/books", "/finance/charge-notices"]));
     for (const secret of [personal.id, "Pessoal da Ana", "secreta"]) expect(seen).not.toContain(secret);
     const inBook = { book_id: personal.id, company_book: company.id, personal_book: personal.id, book: personal.id };
     const hidden = { entries: received.id, categories: received.category.id };
