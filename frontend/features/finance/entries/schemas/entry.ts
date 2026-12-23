@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requiredField } from "@/components/shared/messages";
 import type { EntryGroup } from "../../shared/amounts";
-import { amountSchema, dateSchema, textSchema } from "../../shared/schemas/fields";
+import { amountSchema, dateSchema, noteSchema, textSchema } from "../../shared/schemas/fields";
 import type { EntryStatus, Frequency, PaymentMethod } from "../api/entries";
 import { isTooLow, maxInstallments, minInstallments, readInstallments, tooLowText } from "../installments";
 import { accountIn, cardIn, statusFor } from "../options";
@@ -9,7 +9,6 @@ import { accountIn, cardIn, statusFor } from "../options";
 const descriptionMax = 200;
 
 export const descriptionSchema = textSchema(descriptionMax).min(1, requiredField);
-export const noteSchema = textSchema(2000);
 export const categorySchema = z.string().min(1, "Escolha uma categoria.");
 
 const always = () => true;

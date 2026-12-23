@@ -1,9 +1,10 @@
-import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { entryGroups, type EntryGroup } from "../shared/amounts";
 import type { Entry } from "../shared/api/entry-invoice";
-import type { Catalog } from "../shared/api/use-catalog";
+import { statusOn } from "../shared/options";
 import { entryStatuses } from "../shared/statuses";
 import type { EntryQuery, EntryStatus, Frequency, PaymentMethod } from "./api/entries";
+
+export { subcategoriesOf, withCurrent } from "../shared/options";
 
 export const groupNames = Object.keys(entryGroups) as EntryGroup[];
 
@@ -64,17 +65,7 @@ export function sourceOf({ account, card }: Pick<Entry, "account" | "card">) {
 
 export function statusFor({ status, date, source }: { status: EntryStatus | ""; date: string; source: string }): EntryStatus {
   if (cardIn(source)) return status === "cancelled" ? "cancelled" : "pending";
-  return status || (isValidDate(date) && date > businessDate() ? "pending" : "settled");
-}
-
-export const subcategoriesOf = (catalog: Catalog, category: string) =>
-  catalog.subcategories.filter((subcategory) => !subcategory.category || subcategory.category === category);
-
-export function withCurrent<Record extends { id: string; name: string }>(
-  records: Record[],
-  current: { id: string; name: string } | null | undefined,
-) {
-  return !current || records.some(({ id }) => id === current.id) ? records : [...records, current];
+  return statusOn(date, status);
 }
 
 export const isPersonalMoney = ({ origin, payment_method }: Entry) => origin === "transfer" && payment_method === "other";

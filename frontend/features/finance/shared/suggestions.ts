@@ -1,4 +1,4 @@
-import type { Book } from "../shared/api/use-books";
+import type { Book } from "./api/use-books";
 
 export const companyContribution = "Aportes dos sócios";
 export const personalExpense = "Empresa";

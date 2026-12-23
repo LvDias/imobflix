@@ -25,10 +25,10 @@ import {
   transferSchema,
   type TransferInput,
   type TransferOutput,
-} from "../schemas/transfer";
-import { suggestedCategories, suggestedDescription } from "../suggestions";
+} from "../../shared/schemas/transfer";
+import { suggestedCategories, suggestedDescription } from "../../shared/suggestions";
 import { AmountField, EntryDateField, StatusField } from "./common-fields";
-import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
+import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "../../shared/components/side-fields";
 import { Choices } from "../../shared/components/choices";
 
 export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description"> & {

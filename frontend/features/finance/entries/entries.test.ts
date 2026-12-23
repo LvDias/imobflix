@@ -3,7 +3,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { dateOfInstallment, installmentsText, readInstallments } from "./installments";
 import { marksOf, statusFor } from "./options";
 import { entrySchema, type EntryInput } from "./schemas/entry";
-import { suggestedCategories, suggestedDescription } from "./suggestions";
+import { suggestedCategories, suggestedDescription } from "../shared/suggestions";
 import { allBooks, card, entryOf, marketing } from "./test-scene";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "", useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
