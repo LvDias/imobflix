@@ -179,6 +179,9 @@ function AnonymizeForm({
           </div>
         )}
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
+        <p id={`${id}-again`}>
+          Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.
+        </p>
         <p>
           <strong className="font-semibold">Não dá para desfazer.</strong> Se a pessoa pediu uma cópia, exporte antes.
         </p>
@@ -202,7 +205,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

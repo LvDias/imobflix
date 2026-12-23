@@ -1,10 +1,12 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useFiles } from "@/features/customers/shared/api/use-files";
 import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { FileList } from "@/features/customers/shared/components/file-list";
@@ -82,6 +84,7 @@ function ExportForm({
   const inAgency = useIsInAgency();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const [unopenable, setUnopenable] = useState(0);
 
   useEffect(
     () => () => {
@@ -98,11 +101,13 @@ function ExportForm({
     runningRef.current = attempt;
     setPending(true);
     setFailure(undefined);
+    setUnopenable(0);
     try {
       const content = await exportContact(contactId, attempt.signal);
       if (!attempt.signal.aborted) {
         download(content);
         toast.success("Arquivo baixado.");
+        setUnopenable(content.files_of_removed_deals);
       }
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
@@ -124,6 +129,19 @@ function ExportForm({
       {failure && (
         <div ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{failure}</FormAlert>
+        </div>
+      )}
+      {unopenable > 0 && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <Alert role="note">
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertDescription className="text-foreground">
+              {unopenable === 1
+                ? "1 arquivo de negócio removido não pode ser aberto aqui."
+                : `${unopenable} arquivos de negócios removidos não podem ser abertos aqui.`}{" "}
+              Fale com o suporte.
+            </AlertDescription>
+          </Alert>
         </div>
       )}
       <div className="space-y-2 text-sm">

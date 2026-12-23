@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -41,6 +41,28 @@ export async function mergeContacts(kept: Contact, discarded: Contact): Promise<
 
 export const exportContact = (id: string, signal: AbortSignal) =>
   answer(api.POST("/api/contacts/{id}/exports", { params: { path: { id } }, signal }));
+
+export type RemovedContact = Schemas["RemovedContactDto"];
+export const removedPerPage = 20;
+export const removedKey = ["customers", "removed"];
+
+export function useRemovedContacts(text: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...removedKey, text, page],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/contacts/removed", {
+        params: { query: { text: text || undefined, page, per_page: removedPerPage } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    placeholderData: keepPreviousData,
+    // A search names somebody who may ask to be forgotten.
+    gcTime: text ? 0 : undefined,
+  });
+}
 
 export function useAnonymizationPreview(id: string) {
   return useQuery({

@@ -60,6 +60,17 @@ beforeEach(() => {
 });
 
 describe("list", () => {
+  it("leads to the removed ones, also when the list is empty, only who can erase them", async () => {
+    server.use(http.get("*/api/contacts", () => list([])));
+    const { unmount } = open("", broker);
+    await screen.findByRole("heading", { level: 2 });
+    expect(screen.queryByRole("link", { name: "Clientes removidos" })).not.toBeInTheDocument();
+    unmount();
+    open("", [...broker, "customer:manage"]);
+    await screen.findByRole("heading", { level: 2 });
+    expect(screen.getByRole("link", { name: "Clientes removidos" })).toHaveAttribute("href", "/clientes/removidos");
+  });
+
   it("shows each customer with one link and reads the filters of the address", async () => {
     open("?busca=bia&perfil=comprador&origem=lista-da-imobiliaria&pagina=2");
     const table = await screen.findByRole("table");

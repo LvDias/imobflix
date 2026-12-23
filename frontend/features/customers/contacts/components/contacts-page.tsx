@@ -5,7 +5,7 @@ import { SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,7 +15,6 @@ import { FormSheet } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { useIsInAgency, useOwnershipReviews } from "@/features/customers/shared/api/use-ownership";
@@ -27,6 +26,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { searchRefusal, staysOutOfAddress, toContactQuery } from "@/features/customers/shared/components/private-search";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
+import { SearchField } from "@/features/customers/shared/components/search-field";
 import { contactsPerPage, useContacts, type IdentityQuery } from "../api/use-contacts";
 import { ContactList } from "./contact-list";
 import { NewContactForm } from "./new-contact-form";
@@ -303,6 +303,14 @@ export function ContactsPage() {
           )}
         </section>
       )}
+      {canManage && (
+        <Link
+          href="/clientes/removidos"
+          className="inline-flex min-h-11 items-center text-sm text-primary underline"
+        >
+          Clientes removidos
+        </Link>
+      )}
       <FormSheet
         title="Novo cliente"
         open={novo !== null}
@@ -364,55 +372,4 @@ function Options<Option extends string>({
       {labels[option]}
     </NativeSelectOption>
   ));
-}
-
-function SearchField({
-  label,
-  search,
-  onSearch,
-  ref,
-  children,
-}: {
-  label: string;
-  search: string;
-  onSearch: (text: string) => void;
-  ref: React.Ref<HTMLInputElement>;
-  children: React.ReactNode;
-}) {
-  const [typed, setTyped] = useState(search);
-  const [applied, setApplied] = useState(search);
-  if (search !== applied) {
-    setApplied(search);
-    setTyped(search);
-  }
-  const wanted = typed.trim();
-  const apply = useEffectEvent((text: string) => {
-    setApplied(text);
-    onSearch(text);
-  });
-
-  useEffect(() => {
-    if (wanted === applied) return;
-    const timer = setTimeout(() => apply(wanted), 300);
-    return () => clearTimeout(timer);
-  }, [applied, wanted]);
-
-  return (
-    <FormField label={label}>
-      {(control) => (
-        <div className="flex gap-3">
-          <Input
-            {...control}
-            ref={ref}
-            type="search"
-            autoComplete="off"
-            maxLength={200}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          {children}
-        </div>
-      )}
-    </FormField>
-  );
 }
