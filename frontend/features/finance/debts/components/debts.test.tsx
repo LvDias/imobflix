@@ -469,6 +469,17 @@ describe("loans", () => {
     expect(sent.map(({ path }) => path)).toEqual(["/loans/Carro/payments/p12"]);
   });
 
+  it("shows why an installment cannot be undone", async () => {
+    const reason = "O número de parcelas pagas foi alterado depois deste registro.";
+    server.use(http.delete(`${inBook}/loans/:id/payments/:payment`, () => refuse(409, "refused", reason)));
+    openDebts();
+    await press("Carro");
+    await press("Desfazer última parcela");
+    await confirm("Desfazer parcela");
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Carro" })).toBeInTheDocument();
+  });
+
   it("hides the undoing while there are changes to save", async () => {
     openDebts();
     await press("Carro");
@@ -580,5 +591,89 @@ describe("net worth", () => {
     server.use(http.get(`${inBook}/net-worth`, () => refuse(403, "forbidden")));
     expect(await screen.findByText("Não foi possível carregar o patrimônio.")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Sala" })).toBeInTheDocument();
+  });
+});
+
+describe("what every form keeps", () => {
+  const forms = [
+    {
+      path: "card-debts",
+      page: <DebtsPage />,
+      record: "Cartão Azul",
+      version: 3,
+      create: "Nova dívida",
+      name: "Nome da dívida",
+      fill: async () => {
+        await type("Saldo devedor em reais", "100");
+        await type("Taxa de juros ao mês (%)", "1");
+        await type("Pagamento por mês em reais", "10");
+      },
+    },
+    {
+      path: "loans",
+      page: <DebtsPage />,
+      record: "Carro",
+      version: 2,
+      create: "Novo empréstimo",
+      name: "Nome",
+      fill: async () => {
+        await type("Valor da parcela em reais", "100");
+        await type("Total de parcelas", "10");
+        await userEvent.type(screen.getByLabelText("Vencimento da próxima parcela"), "2027-01-31");
+      },
+    },
+    {
+      path: "assets",
+      page: <NetWorthPage />,
+      record: "Carro",
+      version: 4,
+      create: "Novo bem",
+      name: "Nome do bem",
+      fill: async () => {
+        await userEvent.selectOptions(screen.getByLabelText("Tipo"), "Outro");
+        await type("Valor estimado em reais", "100");
+      },
+    },
+  ];
+  const failOnce = (path: string, whenFailing: () => void = () => {}) => {
+    const bodies: Record<string, unknown>[] = [];
+    const answer = async ({ request }: { request: Request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>);
+      if (bodies.length > 1) return HttpResponse.json({ data: loan("Salvo") });
+      whenFailing();
+      return refuse(429, "rate_limited");
+    };
+    server.use(http.post(`${inBook}/${path}`, answer), http.put(`${inBook}/${path}/:id`, answer));
+    return bodies;
+  };
+
+  it.each(forms)("sends the version that was opened, after a reload behind the sheet: $path", async (form) => {
+    const bodies = failOnce(form.path, () => {
+      debts = debts.map((one) => ({ ...one, version: 99, name: `${one.name} mudou` }));
+      loans = loans.map((one) => ({ ...one, version: 99, name: `${one.name} mudou` }));
+      assets = assets.map((one) => ({ ...one, version: 99, name: `${one.name} mudou` }));
+    });
+    open(form.page);
+    await press(form.record);
+    await type(form.name, "Outro nome");
+    await press("Salvar");
+    expect(await screen.findByRole("dialog", { name: `${form.record} mudou` })).toBeInTheDocument();
+    await press("Salvar");
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies.map(({ version }) => version)).toEqual([form.version, form.version]);
+  });
+
+  it.each(forms)("repeats the action_id when the same record is sent again: $path", async (form) => {
+    const bodies = failOnce(form.path);
+    open(form.page);
+    await userEvent.click((await screen.findAllByRole("button", { name: form.create }))[0]);
+    await type(form.name, "Novo registro");
+    await form.fill();
+    await press("Salvar");
+    expect(await screen.findByText(/^Muitas tentativas/)).toBeInTheDocument();
+    await press("Salvar");
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0].action_id).toEqual(expect.any(String));
+    expect(bodies[1]).toEqual(bodies[0]);
   });
 });
