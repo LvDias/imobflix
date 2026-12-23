@@ -21,6 +21,9 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `DocumentUpload` | `upload({ file, kind }, { onProgress, signal })`: use `sendWithProgress(onProgress)` and pass `signal`. Reload the list when it settles, also after a cancel: the file may have arrived. "De quem é?" goes in `children` |
 | `TaxDocumentField`, `RgField`, `RgIssuerField`, `AddressFields` | a `FormProvider` with the names of `schemas/identity.ts` |
 | `LoadMore`, `ResultMessage`, `listClass` | moved here from the agenda. The infinite query; the text that a screen reader hears after a search |
+| `NewItemForm`, `EditItemForm` | a list edited in place, one text per row: `schema` with the field `text`, `onFailure` for what does not belong to the field |
+| `ItemOptions`, `ItemAction` | the buttons of a row: icons from `md` on, behind "Opções de …" on the phone. The row keeps `open`, so that the focus finds the button again |
+| `useSheet` | opens a sheet and returns the focus to the button, or to the heading when the button is gone |
 | `RecordSection`, `SectionJump` | a card of a record with its `h2`, and "Ir para" below `lg` |
 | `SaveFailure` | `error`, and `onReload` to offer "Recarregar" when someone else saved first (409) |
 | `LabelBadges`, `parseAsOption`, `sourceLabels` | labels of a record; a filter kept in the address in pt-BR; names of the sources |
@@ -64,7 +67,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 `features/customers/deal`: `/negocios/{id}`.
 
 - **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
-- **Focus:** `useSheet(headingRef)` returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
+- **Focus:** `useSheet(headingRef)`, of `shared`, returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
 - **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.
 - **"Pode ser repetido" (C7)** goes above `SectionJump`, in `OpenDeal`. Text of a visitor is never a link.
@@ -78,6 +81,14 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **What is missing** is the `missing` of the deal in the cache. A save of a person reads the deal again; a 422 `closing_incomplete` writes its list there.
 - **Forms side by side:** each buyer has a `<form>` beside the main one, and `FormSheetFooter` takes `form` (the id of the main one) because it stands outside it. `onTyping` tells the footer that a buyer has something typed.
 - **Refusals:** `useEnding` closes the sheet on 403, 404 and 409 `refused`, with the reason in a toast; anything else stays in the sheet.
+
+## Settings (W6)
+
+`features/customers/settings`: `/configuracoes/funil` and `/configuracoes/formularios`.
+
+- **Moving a stage** changes the list at once and sends the whole order. Quick clicks go one after the other, and a refusal puts the list back.
+- **Ready HTML:** `leadFormHtml(form, origin)` in `components/lead-form-html.ts`. No blank lines and no `&&`, or some WordPress editors break it. Every value that comes from a person is escaped there.
+- **Consents (C7):** the code carries the version of the text, so a changed text only counts once the new code is pasted.
 
 ## To confirm when the routes exist
 

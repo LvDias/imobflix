@@ -16,7 +16,7 @@ import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { personFieldLabel } from "./missing";
 import { NewPartyForm, PartyRoleForm, toPartyBody, type Customer } from "./party-forms";
-import { useSheet, type SheetControl } from "./use-sheet";
+import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 const rowId = (contactId: string) => `participante-${contactId}`;
 

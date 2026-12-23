@@ -34,7 +34,7 @@ import { PartiesSection } from "./parties-section";
 import { PeopleSection } from "./people-section";
 import { PropertySection, type PropertyField } from "./property-section";
 import { TimelineSection } from "./timeline-section";
-import { useSheet } from "./use-sheet";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 const mainPartyOf = ({ parties }: Deal) => parties.find(({ is_main }) => is_main) ?? parties[0];
 const focusTitle = () => document.querySelector("h1")?.focus();

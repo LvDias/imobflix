@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { buttonClass } from "./inline-form";
 
 export function CopyButton({ text, children }: { text: string; children: string }) {
   const [result, setResult] = useState<"copied" | "failed">();
@@ -19,7 +18,7 @@ export function CopyButton({ text, children }: { text: string; children: string 
 
   return (
     <>
-      <Button type="button" variant="outline" className={buttonClass} onClick={copy}>
+      <Button type="button" variant="outline" className="h-11 w-full md:h-9 md:w-auto" onClick={copy}>
         <Copy aria-hidden />
         {result === "copied" ? "Copiado" : children}
       </Button>

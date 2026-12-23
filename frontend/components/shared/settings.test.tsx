@@ -26,14 +26,17 @@ const managers = [
   "/configuracoes/seguranca",
   "/configuracoes/plano",
   "/configuracoes/membros",
+  "/configuracoes/funil",
+  "/configuracoes/formularios",
   "/configuracoes/auditoria",
 ];
 
 describe("SettingsList", () => {
   it.each([
-    [["billing:read", "audit:read"], managers],
-    [["billing:read"], managers.filter((href) => !href.endsWith("auditoria"))],
-    [["audit:read"], managers.filter((href) => !href.endsWith("plano"))],
+    [["billing:read", "audit:read", "customer:read", "workspace:write"], managers],
+    [["billing:read"], managers.filter((href) => !/auditoria|funil|formularios/.test(href))],
+    [["audit:read"], managers.filter((href) => !/plano|funil|formularios/.test(href))],
+    [["customer:read"], managers.filter((href) => !/plano|formularios|auditoria/.test(href))],
     [["member:read"], everyone],
   ])("shows the rows that %o can open", (permissions, hrefs) => {
     render(<SettingsList permissions={permissions} />);

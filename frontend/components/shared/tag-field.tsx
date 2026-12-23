@@ -12,6 +12,8 @@ export function TagField({
   label,
   help,
   error,
+  format = (text) => text,
+  problemOf = tagProblem,
   name,
   value,
   onChange,
@@ -21,6 +23,8 @@ export function TagField({
   label: string;
   help?: string;
   error?: string;
+  format?: (text: string) => string;
+  problemOf?: (tags: Tags) => string | undefined;
   name: string;
   value: Tags;
   onChange: (tags: Tags) => void;
@@ -31,12 +35,13 @@ export function TagField({
   const [news, setNews] = useState("");
 
   function add() {
-    const tag = value.draft.trim();
+    const tag = format(value.draft.trim());
     if (!tag) return;
-    const problem = isListed(value) ? `${tag} já está na lista.` : tagProblem(value);
+    const tags = { ...value, draft: tag };
+    const problem = isListed(tags) ? `${tag} já está na lista.` : problemOf(tags);
     setRefused(problem);
     if (problem) return;
-    onChange(toTags(allTags(value)));
+    onChange(toTags(allTags(tags)));
     setNews(`${tag}: item adicionado.`);
   }
 

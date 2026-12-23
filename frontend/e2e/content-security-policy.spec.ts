@@ -44,7 +44,7 @@ for (const path of ["/", "/termos", "/componentes", "/nao-existe"]) {
   });
 }
 
-for (const path of ["/entrar", "/recuperar-senha", "/redefinir-senha", "/cadastro", "/cadastro/verificacao", "/criar-conta", "/configuracoes/perfil", "/configuracoes/seguranca", "/configuracoes/membros", "/agenda", "/clientes", "/clientes/0193e0a0-0000-7000-8000-0000000000b1", "/negocios", "/negocios/0193e0a0-0000-7000-8000-0000000000d1", "/financeiro", "/financeiro/fluxo-de-caixa", "/financeiro/cartoes", "/financeiro/metas", "/financeiro/componentes", "/financeiro/ajustes?secao=categorias"]) {
+for (const path of ["/entrar", "/recuperar-senha", "/redefinir-senha", "/cadastro", "/cadastro/verificacao", "/criar-conta", "/configuracoes/perfil", "/configuracoes/seguranca", "/configuracoes/membros", "/configuracoes/funil", "/configuracoes/formularios", "/agenda", "/clientes", "/clientes/0193e0a0-0000-7000-8000-0000000000b1", "/negocios", "/negocios/0193e0a0-0000-7000-8000-0000000000d1", "/financeiro", "/financeiro/fluxo-de-caixa", "/financeiro/cartoes", "/financeiro/metas", "/financeiro/componentes", "/financeiro/ajustes?secao=categorias"]) {
   test(`${path} loads without a refused script`, async ({ page }) => {
     const refused = await watchRefused(page);
     if (path === "/entrar") await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));

@@ -1,5 +1,15 @@
 import Link from "next/link";
-import { ChevronRight, Gauge, ScrollText, ShieldCheck, UserRound, Users, type LucideIcon } from "lucide-react";
+import {
+  ChevronRight,
+  Gauge,
+  Globe,
+  KanbanSquare,
+  ScrollText,
+  ShieldCheck,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 type SettingsItem = { label: string; href: string; icon: LucideIcon; description: string; permission?: string };
@@ -42,6 +52,20 @@ export function SettingsList({
       href: "/configuracoes/membros",
       icon: Users,
       description: "Quem ajuda você e o que cada pessoa pode fazer.",
+    },
+    {
+      label: "Funil e etiquetas",
+      href: "/configuracoes/funil",
+      icon: KanbanSquare,
+      description: "As etapas do quadro e as etiquetas.",
+      permission: "customer:read",
+    },
+    {
+      label: "Formulários do site",
+      href: "/configuracoes/formularios",
+      icon: Globe,
+      description: "Receba no quadro quem preenche o formulário do seu site.",
+      permission: "workspace:write",
     },
     {
       label: "Auditoria",

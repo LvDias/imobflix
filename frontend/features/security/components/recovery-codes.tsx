@@ -6,7 +6,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { brandName } from "@/lib/brand";
-import { CopyButton } from "./copy-button";
+import { CopyButton } from "@/components/shared/copy-button";
 import { buttonClass } from "./inline-form";
 
 function useUnloadWarning() {

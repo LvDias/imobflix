@@ -1,0 +1,103 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import type { z } from "zod";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { RadioField } from "@/components/shared/radio-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { TagField } from "@/components/shared/tag-field";
+import { toTags } from "@/components/shared/tags";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
+import { intentLabels, leadFormSchema, siteProblem, suggestedConsent, toSite } from "../schemas/lead-form";
+
+const intentOptions = Object.entries(intentLabels).map(([value, label]) => ({ value, label }));
+
+export function LeadFormEditor({
+  leadForm,
+  onSaved,
+  onReload,
+}: {
+  leadForm: LeadForm | undefined;
+  onSaved: (saved: LeadForm) => void;
+  onReload: () => Promise<unknown>;
+}) {
+  const { create, update } = useLeadFormWrites();
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm<z.input<typeof leadFormSchema>, unknown, z.output<typeof leadFormSchema>>({
+    resolver: zodResolver(leadFormSchema),
+    defaultValues: {
+      name: leadForm?.name ?? "",
+      intent: leadForm?.intent ?? "buy",
+      sites: toTags(leadForm?.sites ?? []),
+      consent_text: leadForm?.consent_text ?? suggestedConsent,
+    },
+  });
+  const { control, register } = form;
+  const { errors, isDirty, isSubmitting } = form.formState;
+
+  const submit = form.handleSubmit(async (values) => {
+    setFailure(undefined);
+    try {
+      onSaved(await (leadForm ? update(leadForm, values) : create(values)));
+    } catch (error) {
+      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+    }
+  });
+
+  return (
+    <form
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void submit();
+      }}
+    >
+      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      <FormField label="Nome" help="Quem visita o site não vê este nome." error={errors.name?.message}>
+        {(field) => <Input {...field} {...register("name")} autoComplete="off" />}
+      </FormField>
+      <Controller
+        control={control}
+        name="intent"
+        render={({ field: { onChange, ...field }, fieldState }) => (
+          <RadioField
+            {...field}
+            legend="O que a pessoa quer?"
+            options={intentOptions}
+            error={fieldState.error?.message}
+            onValueChange={onChange}
+            className="gap-0"
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="sites"
+        render={({ field, fieldState }) => (
+          <TagField
+            {...field}
+            label="Endereços do site"
+            help="Exemplo: https://www.seusite.com.br. Inclua com e sem www, se os dois funcionarem."
+            format={toSite}
+            problemOf={siteProblem}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      <FormField
+        label="Texto de autorização"
+        help="Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica."
+        error={errors.consent_text?.message}
+      >
+        {(field) => <Textarea {...field} {...register("consent_text")} />}
+      </FormField>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+    </form>
+  );
+}

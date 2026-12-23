@@ -20,6 +20,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Cancelar",
   onConfirm,
+  onClosed,
   headingRef,
 }: {
   trigger: React.ReactElement;
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel?: string;
   onConfirm: () => void;
+  onClosed?: () => void;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -38,6 +40,7 @@ export function ConfirmDialog({
       </AlertDialogTrigger>
       <AlertDialogContent
         onCloseAutoFocus={(event) => {
+          onClosed?.();
           if (triggerRef.current?.isConnected) return;
           event.preventDefault();
           headingRef.current?.focus();

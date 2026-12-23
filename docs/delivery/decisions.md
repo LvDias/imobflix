@@ -22,6 +22,19 @@ All reversible. frontend-dev.
 - **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
 - External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
 
+## 2026-12-23 — Phase 2, settings screens (W6)
+
+Taken by the developer of the task; all reversible.
+
+- **After a conflict the message is "Estes dados foram alterados em outro lugar. A lista já mostra a versão atual.",** because the lists reload by themselves and there is nothing left for the person to reload.
+- **The confirmation to remove a label also says how many customers and deals use it** (criterion 81).
+- **The ready HTML sends `consent_version` as a number,** as the published contract asks. The spec sent text, which the API refuses.
+- **Line breaks of the consent text become `<br>` in the ready HTML,** without blank lines, which some WordPress editors change.
+- **After creating, changing the key, or changing the text or the intent, the same sheet shows the code,** with a notice that takes the focus.
+- **The ready HTML only sends through its script:** the button starts disabled, or a site without the script would put personal data in the address. Raised by security-qa.
+- **The suggested consent asks for who uses the data and a contact,** and does not save with the words in brackets. The text still depends on whoever writes the legal texts.
+- **Site forms are cards at every width,** because four buttons and up to 10 addresses do not fit a table row.
+
 ## 2026-12-22 — Phase 2, closing (C6)
 
 Taken by the developer of the task; all reversible.

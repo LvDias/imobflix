@@ -18,7 +18,7 @@ import { useDealWrites, type Deal } from "../api/use-deal";
 import { propertySchema, propertyUseLabels } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
-import type { SheetControl } from "./use-sheet";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 export type PropertyField = "property_title" | "value" | "fee";
 
