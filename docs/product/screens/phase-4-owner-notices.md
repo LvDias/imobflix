@@ -93,7 +93,7 @@ Only who brought the customer receives them: the API never sends them in the not
 
 Plain, selectable text; the WhatsApp in the usual format. No link to call or write: it may no longer be the customer's.
 
-Once, above the list, when any item of the page has one: "Os valores anteriores somem se o cliente passar para a imobiliária ou tiver os dados apagados. Se precisar deles, copie."
+Once, above the list, when any item of the page has one: "Os valores anteriores somem se o cliente passar para a imobiliária ou tiver os dados apagados."
 
 Never in Início, in a toast, in an accessible name of a link or in the title of the page.
 
@@ -102,7 +102,7 @@ Never in Início, in a toast, in an accessible name of a link or in the title of
 **When it was shown on the page of notices.** After the list renders with the tab visible, the screen sends the ids of the unseen ones on that page of 20. Opening Início or Clientes marks nothing, and neither does the e-mail.
 
 - "Novo" stays until the person leaves or changes page, so that marking does not erase what they are reading. The numbers of the tab, Clientes and Início go down at once.
-- Tab in the background: waits until it is visible. Stopped page (account changed in another tab): sends nothing.
+- Tab in the background: waits until it is visible. Stopped page (account changed in another tab): sends nothing. While the link of the e-mail asks which account to open, the list behind the question sends nothing either; it does after "Ficar na conta atual".
 - If it fails: silent. They stay new and are sent on the next visit.
 - No "Marcar como visto": it would be one more task, and nothing is lost, since seen notices stay in the list.
 - Seeing the notice of a request does not answer it: it stays in "Pedidos para responder".

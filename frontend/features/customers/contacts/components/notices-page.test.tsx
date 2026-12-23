@@ -184,6 +184,24 @@ describe("seen", () => {
     await waitFor(() => expect(marked).toEqual([["1"]]));
   });
 
+  it("sends nothing while the link of the e-mail asks for the account, and once after it", async () => {
+    notices = [notice("1", { is_seen: false })];
+    const page = (search: string) => (
+      <NuqsTestingAdapter searchParams={search} hasMemory>
+        <NoticesPage />
+      </NuqsTestingAdapter>
+    );
+    const { rerender } = renderSignedIn(page("?conta=outra"), read, "agency");
+    await screen.findByText("Novo");
+    await tab("Avisos (1)");
+    act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    expect(marked).toEqual([]);
+    rerender(page(""));
+    await waitFor(() => expect(marked).toEqual([["1"]]));
+    await tab("Avisos");
+    expect(marked).toHaveLength(1);
+  });
+
   it("says nothing when it fails, and tries on the next visit", async () => {
     answerMark = () => refuse(500);
     notices = [notice("1", { is_seen: false })];

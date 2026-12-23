@@ -2,7 +2,7 @@
 
 import { Bell } from "lucide-react";
 import Link from "next/link";
-import { parseAsInteger, useQueryState } from "nuqs";
+import { parseAsInteger, parseAsString, useQueryState } from "nuqs";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -113,6 +113,9 @@ export function NoticesPage() {
 
 function Notices({ notices }: { notices: OwnerNotice[] }) {
   const { mutate: markSeen } = useMarkSeen();
+  // While the link of the e-mail asks which account to open, this list is behind the question.
+  const [linkedAccount] = useQueryState("conta", parseAsString);
+  const isBehindQuestion = linkedAccount !== null;
   // "Novo" stays while the person reads, also after the notice is marked.
   const [shownAsNew, setShownAsNew] = useState<string[]>([]);
   const sent = useRef(new Set<string>());
@@ -122,7 +125,7 @@ function Notices({ notices }: { notices: OwnerNotice[] }) {
 
   const send = useEffectEvent(() => {
     const ids = unseen.filter((id) => !sent.current.has(id));
-    if (document.visibilityState !== "visible" || ids.length === 0) return;
+    if (isBehindQuestion || document.visibilityState !== "visible" || ids.length === 0) return;
     // A failure is not told: they stay new and go again on the next visit.
     for (const id of ids) sent.current.add(id);
     markSeen(ids);
@@ -136,7 +139,7 @@ function Notices({ notices }: { notices: OwnerNotice[] }) {
     };
   }, []);
   const unseenIds = unseen.join();
-  useEffect(() => send(), [unseenIds]);
+  useEffect(() => send(), [unseenIds, isBehindQuestion]);
   useEffect(() => {
     const onVisible = () => send();
     document.addEventListener("visibilitychange", onVisible);
@@ -147,8 +150,7 @@ function Notices({ notices }: { notices: OwnerNotice[] }) {
     <>
       {notices.some(({ about }) => previousValues(about?.previous).length > 0) && (
         <p className="text-sm text-muted-foreground">
-          Os valores anteriores somem se o cliente passar para a imobiliária ou tiver os dados apagados. Se precisar
-          deles, copie.
+          Os valores anteriores somem se o cliente passar para a imobiliária ou tiver os dados apagados.
         </p>
       )}
       <Card className="py-0">

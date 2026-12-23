@@ -92,7 +92,7 @@ const allNotices = [
   notice("request_refused", 13),
 ];
 
-async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] as Notice[] } = {}) {
+async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] as Notice[], others = [] as unknown[] } = {}) {
   const sent: unknown[] = [];
   let seen: string[] = [];
   let contact = { ...bia, origin };
@@ -109,7 +109,7 @@ async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] 
     const list = (data: unknown[]) =>
       route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     if (path === "me") {
-      const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role }];
+      const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role }, ...others];
       return reply({ ...owner, workspaces, workspace: { ...current, role, permissions } });
     }
     if (path === "members") {
@@ -268,6 +268,21 @@ for (const width of [360, 1280]) {
     await shot(page, `avisos-vazia-${width}`);
   });
 }
+
+test("the link of the e-mail marks nothing until the person stays in the open account", async ({ page }) => {
+  const other = { id: "0193e0a0-0000-7000-8000-0000000000b2", name: "Outra Imobiliária", kind: "agency", role: "broker" };
+  const { sent } = await serve(page, { notices: allNotices, others: [other] });
+  await page.goto(`/clientes/avisos?conta=${other.id}`);
+  const question = page.getByRole("alertdialog", { name: "Abrir a conta Outra Imobiliária?" });
+  await expect(question).toBeVisible();
+  await expect(page.getByText("Outro cadastro unido a este")).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await page.waitForTimeout(500);
+  expect(sent).toEqual([]);
+  await question.getByRole("button", { name: "Ficar na conta atual" }).click();
+  await expect(page).toHaveURL(/\/clientes\/avisos$/);
+  await expect.poll(() => sent).toEqual([["seen", { ids: allNotices.slice(0, 2).map(({ id }) => id) }]]);
+});
 
 test("the notices and the header of Clientes fit in 320 px", async ({ page }) => {
   await serve(page, { notices: allNotices });
