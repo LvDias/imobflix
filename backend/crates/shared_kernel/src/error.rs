@@ -31,6 +31,8 @@ pub enum UseCaseError {
     WorkspaceChoiceRequired,
     #[error("workspace changed")]
     WorkspaceChanged,
+    #[error("agency unavailable")]
+    AgencyUnavailable,
     #[error("page outdated")]
     PageOutdated,
     #[error("{0} not found")]
@@ -83,6 +85,7 @@ impl UseCaseError {
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
+            | UseCaseError::AgencyUnavailable
             | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -150,6 +153,11 @@ impl UseCaseError {
             UseCaseError::WorkspaceChanged => (
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
+                None,
+            ),
+            UseCaseError::AgencyUnavailable => (
+                "agency_unavailable",
+                "A conta de imobiliária ainda não está disponível.".into(),
                 None,
             ),
             UseCaseError::PageOutdated => (
@@ -290,6 +298,12 @@ mod tests {
                 409,
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::AgencyUnavailable,
+                403,
+                "agency_unavailable",
+                "A conta de imobiliária ainda não está disponível.",
             ),
             (
                 UseCaseError::PageOutdated,

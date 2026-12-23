@@ -19,6 +19,7 @@ async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | 
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
     workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
+    workspace_kind: "individual",
     role: "assistant",
     viewer: !api.user ? "signed_out" : api.user.email === owner.email ? "recipient" : "other_email",
   });

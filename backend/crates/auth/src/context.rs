@@ -35,6 +35,7 @@ pub struct AuthConfig {
     pub phone_code_budget: PhoneCodeBudget,
     pub web_url: String,
     pub support_email: Option<Email>,
+    pub agency_creation_enabled: bool,
 }
 
 pub struct MemberSummary {

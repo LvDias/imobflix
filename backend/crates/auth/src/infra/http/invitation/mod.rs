@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::cookies::{read_cookie, set_cookie};
 use super::member::RoleDto;
+use super::workspace::WorkspaceKindDto;
 use crate::application::usecases::invitation::InvitationToken;
 use crate::application::usecases::invitation::accept::{
     AcceptInvitationRequest, AcceptInvitationUseCase,
@@ -170,6 +171,7 @@ enum InvitationViewerDto {
 #[derive(Serialize, ToSchema)]
 struct OpenedInvitationDto {
     workspace_name: String,
+    workspace_kind: WorkspaceKindDto,
     role: RoleDto,
     viewer: InvitationViewerDto,
 }
@@ -178,6 +180,7 @@ impl From<OpenedInvitation> for OpenedInvitationDto {
     fn from(opened: OpenedInvitation) -> Self {
         Self {
             workspace_name: opened.workspace.name().to_string(),
+            workspace_kind: opened.workspace.kind().into(),
             role: opened.invitation.role().into(),
             viewer: match opened.viewer {
                 InvitationViewer::SignedOut => InvitationViewerDto::SignedOut,

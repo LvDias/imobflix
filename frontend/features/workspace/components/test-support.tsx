@@ -17,7 +17,14 @@ export const fail = (status: number, field: string | null = null, message = "Err
 export const signedIn = (workspace: User["workspace"] = null) =>
   http.get("*/api/me", () =>
     HttpResponse.json({
-      data: { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", workspace },
+      data: {
+        id: "ana",
+        name: "Ana Exemplo",
+        email: "ana@exemplo.com",
+        phone: "+5511912345678",
+        agency_creation_enabled: false,
+        workspace,
+      },
     }),
   );
 
