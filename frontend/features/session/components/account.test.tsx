@@ -1,0 +1,341 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountSwitcher } from "@/components/shared/account-switcher";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import { leavePage } from "@/lib/api/send";
+import { keepLostAccount, signOut, useCurrentUser } from "@/lib/session";
+import { server } from "@/test/server";
+import { SessionGuard } from "./session-guard";
+
+vi.mock("@/lib/api/send", async (original) => ({
+  ...(await original<typeof import("@/lib/api/send")>()),
+  confirmPerson: vi.fn(),
+  leavePage: vi.fn(),
+}));
+
+const a = { id: "conta-a", name: "Conta A" };
+const b = { id: "conta-b", name: "Conta B" };
+let switched: unknown[];
+let status: number;
+
+beforeEach(() => {
+  vi.mocked(leavePage).mockReset();
+  sessionStorage.clear();
+  switched = [];
+  status = 200;
+  window.history.replaceState(null, "", "/");
+  server.use(
+    http.put("*/api/active-workspace", async ({ request }) => {
+      switched.push(await request.json());
+      return status === 200
+        ? HttpResponse.json({ data: { id: "conta-b", role: "owner", permissions: [] } })
+        : HttpResponse.json({ error: { code: "error", message: "Erro", field: null } }, { status });
+    }),
+  );
+});
+
+const wrap = (ui: React.ReactNode) =>
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      {ui}
+      <Toaster />
+    </QueryClientProvider>,
+  );
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+
+describe("switcher", () => {
+  it("only names the account of who has one", () => {
+    wrap(<AccountSwitcher accounts={[a]} activeId={a.id} side="left" />);
+    expect(screen.getByText("Conta A")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("switches to the chosen account, and closes on the current one", async () => {
+    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press(/^Conta A/);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(switched).toEqual([]);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
+    expect(switched).toEqual([{ workspace_id: "conta-b" }]);
+  });
+
+  it.each([
+    [500, "Não foi possível trocar de conta. Tente de novo."],
+    [404, "Não foi possível abrir esta conta."],
+  ])("says why it did not switch after %i, and can try again", async (refusal, text) => {
+    status = refusal;
+    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect((await screen.findByText(text)).closest("[tabindex]")).toHaveFocus();
+    expect(leavePage).not.toHaveBeenCalled();
+    status = 200;
+    await press("Conta B");
+    await waitFor(() => expect(leavePage).toHaveBeenCalled());
+  });
+
+  it("asks before discarding what was typed in the page", async () => {
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <main>
+          <form>
+            <textarea aria-label="Descrição" />
+          </form>
+        </main>
+      </>,
+    );
+    await userEvent.type(screen.getByLabelText("Descrição"), "Texto");
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    const question = await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    expect(question).toHaveTextContent("Ao trocar para Conta B, o que não foi salvo se perde.");
+    await userEvent.click(within(question).getByRole("button", { name: "Continuar editando" }));
+    expect(switched).toEqual([]);
+    await press("Conta B");
+    await press("Descartar e trocar");
+    await waitFor(() => expect(switched).toHaveLength(1));
+  });
+
+  it("knows the saved text of a field filled by the form after its focus", async () => {
+    function Page() {
+      const { register } = useForm({ defaultValues: { note: "Salva" } });
+      return (
+        <main>
+          <form>
+            <textarea aria-label="Descrição" autoFocus {...register("note")} />
+          </form>
+        </main>
+      );
+    }
+    function Opening() {
+      const [open, setOpen] = useState(false);
+      return open ? <Page /> : <button onClick={() => setOpen(true)}>Editar</button>;
+    }
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <Opening />
+      </>,
+    );
+    await press("Editar");
+    expect(screen.getByLabelText("Descrição")).toHaveFocus();
+    await userEvent.clear(screen.getByLabelText("Descrição"));
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(switched).toEqual([]);
+  });
+
+  it("asks when saved text was erased, and not when the typing was undone", async () => {
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <main>
+          <form>
+            <input aria-label="Descrição" defaultValue="Salva" />
+            <input aria-label="Buscar" type="search" />
+          </form>
+        </main>
+      </>,
+    );
+    const field = screen.getByLabelText("Descrição");
+    await userEvent.clear(field);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    await press("Continuar editando");
+    await press("Fechar");
+    await userEvent.type(field, "Salva");
+    await userEvent.type(screen.getByLabelText("Buscar"), "Bia");
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    await waitFor(() => expect(switched).toHaveLength(1));
+  });
+
+  it("says so when the only other account was lost, and keeps the focus on the page", async () => {
+    let own = [a, b];
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({
+          data: { id: "ana", name: "Ana", workspace: { id: a.id, role: "owner", permissions: [] }, workspaces: own },
+        }),
+      ),
+      http.put("*/api/active-workspace", () => {
+        own = [a];
+        return HttpResponse.json({ error: { code: "not_found", message: "Não encontrado.", field: null } }, { status: 404 });
+      }),
+    );
+    function Page() {
+      const { data } = useCurrentUser();
+      return (
+        <>
+          {data && <AccountSwitcher accounts={data.workspaces!} activeId={a.id} side="left" />}
+          <main id="conteudo" tabIndex={-1} />
+        </>
+      );
+    }
+    wrap(<Page />);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect(await screen.findByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Conta B" })).not.toBeInTheDocument());
+    expect(screen.getByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
+    await press("Fechar");
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+    expect(screen.getByText("Conta ativa:")).toBeInTheDocument();
+  });
+
+  it("asks when the page holds the browser from closing", async () => {
+    const hold = (event: Event) => event.preventDefault();
+    window.addEventListener("beforeunload", hold);
+    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    window.removeEventListener("beforeunload", hold);
+    expect(switched).toEqual([]);
+  });
+});
+
+function openGuard(active: string | null, workspaces = [a, b]) {
+  server.use(
+    http.get("*/api/me", () =>
+      HttpResponse.json({
+        data: { id: "ana", name: "Ana", workspace: active && { id: active, role: "owner", permissions: [] }, workspaces },
+      }),
+    ),
+  );
+  wrap(
+    <SessionGuard>
+      <p>Página da conta</p>
+    </SessionGuard>,
+  );
+}
+
+describe("choosing an account", () => {
+  it.each([[[a, b]], [[b]]])("asks and never chooses, with %o", async (workspaces) => {
+    openGuard(null, workspaces);
+    expect(await screen.findByRole("heading", { name: "Escolha uma conta" })).toBeInTheDocument();
+    expect(screen.queryByText("Página da conta")).not.toBeInTheDocument();
+    expect(switched).toEqual([]);
+    await press("Conta B");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
+  });
+
+  it("names the account that was lost", async () => {
+    keepLostAccount("ana", "Conta C");
+    openGuard(null);
+    expect(await screen.findByRole("heading", { name: "Escolha outra conta" })).toBeInTheDocument();
+    expect(screen.getByText("Você não tem mais acesso à conta Conta C.")).toBeInTheDocument();
+  });
+});
+
+it("forgets the lost account when signing out", async () => {
+  server.use(http.post("*/api/sign-out", () => new HttpResponse(null, { status: 204 })));
+  keepLostAccount("ana", "Conta C");
+  await signOut();
+  expect(sessionStorage).toHaveLength(0);
+});
+
+describe("the link of the daily e-mail", () => {
+  const visit = (conta: string) =>
+    window.history.replaceState(null, "", `/financeiro/avisos?conta=${encodeURIComponent(conta)}&livro=x`);
+  const address = () => window.location.pathname + window.location.search;
+
+  it("opens the page of the active account and cleans the address", async () => {
+    visit(a.id);
+    openGuard(a.id);
+    expect(await screen.findByText("Página da conta")).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the question with the reason when that account was lost, and then cleans the address", async () => {
+    visit(b.id);
+    openGuard(a.id);
+    await screen.findByRole("alertdialog");
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        return HttpResponse.json({
+          data: { id: "ana", name: "Ana", workspace: { id: a.id, role: "owner", permissions: [] }, workspaces: [a] },
+        });
+      }),
+      http.put("*/api/active-workspace", () =>
+        HttpResponse.json({ error: { code: "not_found", message: "Não encontrado.", field: null } }, { status: 404 }),
+      ),
+    );
+    await press("Abrir a conta");
+    await screen.findByText("Não foi possível abrir esta conta.");
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await press("Ficar na conta atual");
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+  });
+
+  it("asks before opening another account, and stays when refused", async () => {
+    visit(b.id);
+    openGuard(a.id);
+    const question = await screen.findByRole("alertdialog", { name: "Abrir a conta Conta B?" });
+    expect(question).toHaveTextContent("Este link é dessa conta. Você está em Conta A.");
+    expect(switched).toEqual([]);
+    await press("Ficar na conta atual");
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+    expect(switched).toEqual([]);
+  });
+
+  it("switches only after the click", async () => {
+    visit(b.id);
+    openGuard(a.id);
+    await press("Abrir a conta");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?livro=x"));
+    expect(switched).toEqual([{ workspace_id: "conta-b" }]);
+  });
+
+  it.each(["0193e0a0-0000-7000-8000-0000000000ff", "", "<b>x</b>"])("says the same for any unknown id: %s", async (id) => {
+    visit(id);
+    openGuard(a.id);
+    expect(await screen.findByText("Não foi possível abrir este link.")).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+    expect(switched).toEqual([]);
+  });
+
+  it("asks for the account first, and keeps the link", async () => {
+    visit(b.id);
+    openGuard(null);
+    await press("Conta A");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?conta=conta-b&livro=x"));
+  });
+
+  it("is settled by choosing its own account", async () => {
+    visit(b.id);
+    openGuard(null);
+    await press("Conta B");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?livro=x"));
+  });
+
+  it("is malformed when repeated", async () => {
+    window.history.replaceState(null, "", `/financeiro/avisos?conta=${b.id}&conta=${b.id}`);
+    openGuard(a.id);
+    expect(await screen.findByText("Não foi possível abrir este link.")).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe("/financeiro/avisos"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("is ignored on other pages", async () => {
+    window.history.replaceState(null, "", "/clientes?conta=conta-b");
+    openGuard(a.id);
+    expect(await screen.findByText("Página da conta")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});

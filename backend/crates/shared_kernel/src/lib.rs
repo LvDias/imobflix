@@ -11,7 +11,7 @@ pub mod outbox;
 pub mod pagination;
 pub mod storage;
 
-pub use actor::{Actor, SignedInUser};
+pub use actor::{Actor, ActorRefusal, SignedInUser};
 pub use audit_changes::AuditChanges;
 pub use audit_entry::{AuditAction, AuditEntry, FINANCE_ENTITY_PREFIX};
 pub use channel::Channel;

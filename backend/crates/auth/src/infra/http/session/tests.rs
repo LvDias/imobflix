@@ -15,7 +15,10 @@ use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{
     context, insert_member, insert_unverified_user, insert_user, insert_workspace, secrets,
+    showing_the_active_account,
 };
+
+mod active_account;
 
 const PASSWORD: &str = "senhalonga1!";
 const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
@@ -42,7 +45,10 @@ impl Browser {
             get(async |actor: Actor| actor.require("audit:read").map(|()| "ok")),
         );
         Self {
-            router: protect(auth_router(context.clone()).merge(business), &context),
+            router: showing_the_active_account(protect(
+                auth_router(context.clone()).merge(business),
+                &context,
+            )),
             cookies: Vec::new(),
             ip: [192, 0, 2, 1],
         }

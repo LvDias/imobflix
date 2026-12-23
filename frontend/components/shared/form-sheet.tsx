@@ -105,7 +105,7 @@ export function FormSheet({
           </SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
+        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]">
           <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
           </SheetState>
@@ -150,7 +150,10 @@ export function FormSheetFooter({
     };
   }, [dirty, dirtyRef]);
   return (
-    <div className="sticky -bottom-6 -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4">
+    <div
+      data-dirty={dirty || undefined}
+      className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
+    >
       <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel}>
         {children}
       </SubmitButton>

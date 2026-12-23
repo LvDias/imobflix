@@ -27,6 +27,12 @@ pub enum UseCaseError {
     Forbidden,
     #[error("workspace required")]
     WorkspaceRequired,
+    #[error("workspace choice required")]
+    WorkspaceChoiceRequired,
+    #[error("workspace changed")]
+    WorkspaceChanged,
+    #[error("page outdated")]
+    PageOutdated,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("method not allowed")]
@@ -70,14 +76,19 @@ impl UseCaseError {
     pub fn status(&self) -> StatusCode {
         match self {
             UseCaseError::Validation { .. }
+            | UseCaseError::PageOutdated
             | UseCaseError::CodeInvalid
             | UseCaseError::CodeExpired
             | UseCaseError::CodeBlocked => StatusCode::UNPROCESSABLE_ENTITY,
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
-            UseCaseError::Forbidden | UseCaseError::WorkspaceRequired => StatusCode::FORBIDDEN,
+            UseCaseError::Forbidden
+            | UseCaseError::WorkspaceRequired
+            | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
-            UseCaseError::Conflict(_) | UseCaseError::Refused(_) => StatusCode::CONFLICT,
+            UseCaseError::Conflict(_)
+            | UseCaseError::Refused(_)
+            | UseCaseError::WorkspaceChanged => StatusCode::CONFLICT,
             UseCaseError::RateLimited { .. }
             | UseCaseError::DailyLimitReached { .. }
             | UseCaseError::SendingUnavailable { .. } => StatusCode::TOO_MANY_REQUESTS,
@@ -129,6 +140,21 @@ impl UseCaseError {
             UseCaseError::WorkspaceRequired => (
                 "workspace_required",
                 "Crie sua conta para continuar.".into(),
+                None,
+            ),
+            UseCaseError::WorkspaceChoiceRequired => (
+                "workspace_choice_required",
+                "Escolha a conta para continuar.".into(),
+                None,
+            ),
+            UseCaseError::WorkspaceChanged => (
+                "workspace_changed",
+                "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
+                None,
+            ),
+            UseCaseError::PageOutdated => (
+                "page_outdated",
+                "Atualize a página para continuar.".into(),
                 None,
             ),
             UseCaseError::NotFound(_) => ("not_found", "Registro não encontrado.".into(), None),
@@ -252,6 +278,24 @@ mod tests {
                 403,
                 "workspace_required",
                 "Crie sua conta para continuar.",
+            ),
+            (
+                UseCaseError::WorkspaceChoiceRequired,
+                403,
+                "workspace_choice_required",
+                "Escolha a conta para continuar.",
+            ),
+            (
+                UseCaseError::WorkspaceChanged,
+                409,
+                "workspace_changed",
+                "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::PageOutdated,
+                422,
+                "page_outdated",
+                "Atualize a página para continuar.",
             ),
             (
                 UseCaseError::NotFound("audit_record"),

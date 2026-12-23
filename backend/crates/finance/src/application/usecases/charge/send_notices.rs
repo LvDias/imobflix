@@ -55,6 +55,7 @@ impl SendChargeNoticesUseCase {
             };
             let email = ChargeNoticeEmail {
                 id,
+                workspace_id,
                 user_id,
                 charges: charges
                     .iter()

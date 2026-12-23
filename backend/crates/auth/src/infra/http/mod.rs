@@ -13,10 +13,12 @@ mod sign_up;
 mod two_factor;
 pub mod workspace;
 
-use axum::{Router, middleware};
-use shared_kernel::UseCaseError;
+use axum::{Extension, Router, middleware};
+use shared_kernel::{Actor, Channel, UseCaseError};
 use utoipa::OpenApi;
+use uuid::Uuid;
 
+use crate::application::repositories::traits::MembershipRepository;
 use crate::context::AuthContext;
 
 pub use protection::protect;
@@ -27,6 +29,18 @@ async fn finish_even_if_disconnected<T: Send + 'static>(
     tokio::spawn(work)
         .await
         .map_err(|_| UseCaseError::Internal("request task stopped".into()))?
+}
+
+async fn audited_actor(
+    memberships: &dyn MembershipRepository,
+    actor: Option<Extension<Actor>>,
+    user_id: Uuid,
+) -> Result<Option<Actor>, UseCaseError> {
+    if let Some(Extension(actor)) = actor {
+        return Ok(Some(actor));
+    }
+    let member = memberships.find_only(user_id).await?;
+    Ok(member.map(|member| member.actor(Channel::Web)))
 }
 
 pub struct ApiDoc;

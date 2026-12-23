@@ -30,7 +30,7 @@ async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | 
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
   await page.route("**/api/sign-in", (route) => {
-    api.user = { ...owner, workspace: null };
+    api.user = { ...owner, workspace: null, workspaces: [] };
     return route.fulfill({ json: { data: { status: "signed_in" } } });
   });
   await page.route("**/api/opened-invitation", (route) => {
@@ -105,7 +105,7 @@ const visibleButton = (page: Page, name: string) => page.getByRole("button", { n
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`workspace creation has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
-      await mockEntry(page, { user: { ...owner, workspace: null } });
+      await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
       await view(page, width, colorScheme);
       await page.goto("/criar-conta");
       await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
@@ -126,11 +126,11 @@ for (const width of [360, 1280]) {
       await page.goto("/convite");
       await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
       await expectAccessible(page, width);
-      api.user = { ...owner, workspace: null };
+      api.user = { ...owner, workspace: null, workspaces: [] };
       await page.reload();
       await expect(page.getByRole("button", { name: "Aceitar convite" })).toBeVisible();
       await expectAccessible(page, width);
-      api.user = { ...owner, email: "bia@exemplo.com", workspace: null };
+      api.user = { ...owner, email: "bia@exemplo.com", workspace: null, workspaces: [] };
       await page.reload();
       await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
       await expectAccessible(page, width);
@@ -190,7 +190,7 @@ for (const width of [360, 1280]) {
 }
 
 test("creating the workspace leads to the profile with one notice, by keyboard alone", async ({ page }) => {
-  await mockEntry(page, { user: { ...owner, workspace: null } });
+  await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await view(page, 360);
   await page.goto("/criar-conta");
   await expect(page.getByLabel("Nome da conta")).toBeEnabled();
@@ -215,7 +215,7 @@ test("creating the workspace leads to the profile with one notice, by keyboard a
 });
 
 test("trying again after a lost answer leads into the workspace created", async ({ page }) => {
-  const api = await mockEntry(page, { user: { ...owner, workspace: null } });
+  const api = await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await page.route("**/api/workspaces", (route) => {
     api.user = owner;
     return route.abort();
@@ -270,7 +270,7 @@ test("the token leaves the address even while the session check hangs, and is st
 });
 
 test("joining works when the browser refuses session storage", async ({ page }) => {
-  await mockEntry(page, { user: { ...owner, workspace: null }, invitation: true });
+  await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] }, invitation: true });
   await page.addInitScript(() => {
     Object.defineProperty(window, "sessionStorage", {
       get: () => {
@@ -287,7 +287,7 @@ test("joining works when the browser refuses session storage", async ({ page }) 
 test("a second link pasted in the same tab replaces the first, and Agora não goes to the workspace creation", async ({
   page,
 }) => {
-  const api = await mockEntry(page, { user: { ...owner, workspace: null } });
+  const api = await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await page.goto("/convite#token=vencido");
   await expect(heading(page, "Este convite não vale mais")).toBeVisible();
   await page.evaluate(() => (window.location.hash = "token=valido"));

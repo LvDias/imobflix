@@ -12,8 +12,8 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, `HomeBlock`, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
 | `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit. On a 401 it refreshes the session once across tabs and repeats the request. `ApiError(response, error)` has `status`, `retryAfter` (seconds) and `detail` (`code`, `field`, `message`) |
-| `lib/api/send.ts` | how requests go out: refresh, session lock, and the check that a write still belongs to the person who opened the page. `sendWithProgress` is the same path for an upload that shows progress |
-| `lib/session.ts` | `useCurrentUser`, `useAccountEntry` (where someone without a workspace goes), `signOut`, `signInPath` (notice and return page), `replaceDocument` (its second argument is a notice the next page shows as a toast) |
+| `lib/api/send.ts` | how requests go out: refresh, session lock, the account of the page in `X-Workspace-Id` (set once, never read again), and the check that a write still belongs to the person who opened the page. Another person, a lost account or a session that ended drops the page; another active account stops it (`components/shared/person-watch.tsx`), so no screen handles `workspace_changed`. `sendWithProgress` is the same path for an upload that shows progress |
+| `lib/session.ts` | `useCurrentUser`, `useAccountEntry` (where someone without a workspace goes), `switchAccount`, `signOut`, `signInPath` (notice and return page), `replaceDocument` (its second argument is a notice the next page shows as a toast) |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |
 | `e2e-stack/` | Playwright against the real Compose stack (`make e2e-stack`), no mocks |

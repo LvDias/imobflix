@@ -1,0 +1,353 @@
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { useEffect, useRef, useState } from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { server } from "@/test/server";
+import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { useLateSubmit } from "./late-submit";
+
+const accounts = [
+  { id: "conta-a", name: "Conta A" },
+  { id: "conta-b", name: "Conta B" },
+];
+const at = (id: string | null, workspaces = accounts, person = "ana") => ({
+  id: person,
+  name: "Ana Exemplo",
+  workspace: id && { id, role: "owner", permissions: [] },
+  workspaces,
+});
+const replaceDocument = vi.fn();
+const refuse = (status: number, code: string) =>
+  HttpResponse.json({ error: { code, message: "Erro", field: null } }, { status });
+
+let current: ReturnType<typeof at> | null;
+let asked: { method: string; path: string; shown: string | null }[];
+
+beforeEach(() => {
+  vi.resetModules();
+  sessionStorage.clear();
+  replaceDocument.mockReset();
+  current = at("conta-a");
+  asked = [];
+  const business = ({ request }: { request: Request }) => {
+    const shown = request.headers.get("X-Workspace-Id");
+    asked.push({ method: request.method, path: new URL(request.url).pathname, shown });
+    if (!current?.workspace) return refuse(403, "workspace_choice_required");
+    if (shown !== current.workspace.id) return refuse(409, "workspace_changed");
+    return HttpResponse.json({ data: { name: `Dado de ${shown}` } });
+  };
+  server.use(
+    http.get("*/api/me", () => (current ? HttpResponse.json({ data: current }) : new HttpResponse(null, { status: 401 }))),
+    http.post("*/api/sessions/refresh", () => new HttpResponse(null, { status: 401 })),
+    http.get("*/api/subscription", business),
+    http.patch("*/api/contacts/:id", business),
+  );
+});
+
+async function openPage(sheet?: React.ReactNode) {
+  vi.doMock("@/lib/session", async (original) => ({
+    ...(await original<typeof import("@/lib/session")>()),
+    replaceDocument,
+  }));
+  const { useCurrentUser, takeLostAccount } = await import("@/lib/session");
+  const { PersonWatch } = await import("./person-watch");
+  const { api } = await import("@/lib/api/client");
+  const read = () => api.GET("/api/subscription");
+  const write = () =>
+    api.PATCH("/api/contacts/{id}", { params: { path: { id: "x" } }, body: { version: 1 } as never });
+  function Data() {
+    const { data } = useQuery({ queryKey: ["dado"], queryFn: async () => (await read()).data ?? null });
+    return <p>{JSON.stringify(data)}</p>;
+  }
+  function Page() {
+    const { data } = useCurrentUser();
+    if (!data) return null;
+    return (
+      <form>
+        <label>
+          Anotação <textarea defaultValue="" />
+        </label>
+        <label>
+          Nome <input defaultValue="Antes" />
+        </label>
+        <a href="https://exemplo.com">Clientes</a>
+        <p data-revealed>529.982.247-25</p>
+        <button type="submit">Salvar</button>
+        <Data />
+      </form>
+    );
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <PersonWatch>
+        <Page />
+        {sheet}
+      </PersonWatch>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/Dado de conta-a/);
+  await userEvent.type(screen.getByLabelText("Anotação"), "Ligar amanhã");
+  return { read, write, client, takeLostAccount };
+}
+
+const notice = () => screen.findByRole("alert");
+async function expectDropped() {
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+  expect(screen.queryByLabelText("Anotação")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+}
+
+it.each([true, false])("keeps an open sheet only when something was changed in it: %s", async (dirty) => {
+  function EditDeal() {
+    const [open, setOpen] = useState(false);
+    return (
+      <FormSheet trigger={<button>Editar</button>} title="Editar negócio" open={open} onOpenChange={setOpen}>
+        <input aria-label="Valor" defaultValue="350.000" />
+        <FormSheetFooter dirty={dirty} pending={false} />
+      </FormSheet>
+    );
+  }
+  await openPage(<EditDeal />);
+  await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+  await screen.findByRole("dialog");
+  current = at("conta-b");
+  announce("account");
+  await notice();
+  const copy = document.querySelector("[data-account-changed]")!;
+  expect(copy.querySelectorAll("[role=dialog]")).toHaveLength(dirty ? 1 : 0);
+  expect(copy.querySelectorAll("[data-slot=sheet-overlay]")).toHaveLength(dirty ? 1 : 0);
+  expect(screen.getByLabelText("Anotação").closest("[inert]") !== null).toBe(dirty);
+});
+
+it("sends the account of the page in reads and writes", async () => {
+  const { write } = await openPage();
+  await write();
+  expect(asked).toEqual([
+    { method: "GET", path: "/api/subscription", shown: "conta-a" },
+    { method: "PATCH", path: "/api/contacts/x", shown: "conta-a" },
+  ]);
+});
+
+it("stops the page when the account changed, and keeps the typed text to be copied", async () => {
+  const { read, write, client } = await openPage();
+  current = at("conta-b");
+  await expect(read()).rejects.toThrow();
+  expect(await notice()).toHaveTextContent("Esta página é da conta Conta A e não salva mais nada.");
+
+  const note = screen.getByLabelText<HTMLTextAreaElement>("Anotação");
+  expect(note).toHaveValue("Ligar amanhã");
+  expect(note).toHaveFocus();
+  expect(note.readOnly).toBe(true);
+  expect(note).toBeEnabled();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Antes");
+  expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(client.getQueryCache().getAll()).toEqual([]);
+
+  const before = asked.length;
+  await expect(read()).rejects.toThrow();
+  await expect(write()).rejects.toThrow();
+  expect(asked).toHaveLength(before);
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("Ligar");
+  expect(replaceDocument).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole("button", { name: "Recarregar" }));
+  await expectDropped();
+  expect(replaceDocument).toHaveBeenCalledWith("/");
+});
+
+it("never writes in the account that became active", async () => {
+  const { write } = await openPage();
+  current = at("conta-b");
+  await expect(write()).rejects.toThrow();
+  await notice();
+  expect(asked.filter(({ method }) => method === "PATCH")).toEqual([]);
+});
+
+it("stops a page that finds the change when the person comes back to it", async () => {
+  await openPage();
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+});
+
+const announce = (message: string) => {
+  const otherTab = new BroadcastChannel("session");
+  otherTab.postMessage(message);
+  setTimeout(() => otherTab.close(), 100);
+};
+
+it("stops at once when another tab switches", async () => {
+  await openPage();
+  const before = asked.length;
+  current = at("conta-b");
+  announce("account");
+  await notice();
+  expect(screen.getByLabelText("Anotação")).toHaveValue("Ligar amanhã");
+  expect(asked).toHaveLength(before);
+});
+
+it("does not send, after the page stopped, a save that was waiting for a list", async () => {
+  const send = vi.fn();
+  let arrive = () => {};
+  const list = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  function Waiting() {
+    const ref = useRef<HTMLFormElement>(null);
+    const [arriving, setArriving] = useState(true);
+    const { waiting, wait, giveUpProps } = useLateSubmit(ref, arriving);
+    useEffect(() => void list.then(() => setArriving(false)), []);
+    return (
+      <form
+        ref={ref}
+        {...giveUpProps}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (arriving) wait();
+          else send();
+        }}
+      >
+        <input aria-label="O que fazer?" defaultValue="Marcar visita" />
+        <button type="submit">{waiting ? "Salvando…" : "Criar"}</button>
+      </form>
+    );
+  }
+  await openPage(<Waiting />);
+  await userEvent.click(screen.getByRole("button", { name: "Criar" }));
+  expect(await screen.findByRole("button", { name: "Salvando…" })).toBeEnabled();
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+  arrive();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("O que fazer?")).toHaveValue("Marcar visita");
+  expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+});
+
+it("drops a stopped page when a customer is erased in another tab", async () => {
+  await openPage();
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+  const tab = new BroadcastChannel("customer-erasure");
+  tab.postMessage({ id: "cliente", reason: "anonymized" });
+  await expectDropped();
+  tab.close();
+});
+
+it("drops the page when another tab switches to an account of who left this one", async () => {
+  await openPage();
+  current = at("conta-b", [accounts[1]]);
+  announce("account");
+  await expectDropped();
+});
+
+it.each(["read", "write"] as const)("a %s repeated after a 401 keeps the account it was created with", async (kind) => {
+  const page = await openPage();
+  asked = [];
+  let expired = true;
+  server.use(
+    http.get("*/api/me", () => (expired ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ data: current }))),
+    http.get("*/api/subscription", ({ request }) => {
+      asked.push({ method: "GET", path: "", shown: request.headers.get("X-Workspace-Id") });
+      return expired ? new HttpResponse(null, { status: 401 }) : refuse(409, "workspace_changed");
+    }),
+    http.post("*/api/sessions/refresh", () => {
+      expired = false;
+      current = at("conta-b");
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  await expect(page[kind]()).rejects.toThrow();
+  await notice();
+  expect(asked.map(({ shown }) => shown)).toEqual(kind === "read" ? ["conta-a", "conta-a"] : []);
+});
+
+it("drops the page when the session cannot be renewed", async () => {
+  const { read } = await openPage();
+  current = null;
+  server.use(http.get("*/api/subscription", () => new HttpResponse(null, { status: 401 })));
+  await read();
+  await expectDropped();
+  expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada");
+});
+
+it("drops the page when the person also left the old account", async () => {
+  const { read } = await openPage();
+  current = at("conta-b", [accounts[1]]);
+  await expect(read()).rejects.toThrow();
+  await expectDropped();
+  expect(replaceDocument).toHaveBeenCalledWith("/", { warning: "Você não tem mais acesso à conta Conta A." });
+});
+
+it("drops the page when it cannot know whether the person still belongs to the account", async () => {
+  const { read } = await openPage();
+  current = at("conta-b");
+  server.use(http.get("*/api/me", () => new HttpResponse(null, { status: 500 })));
+  await expect(read()).rejects.toThrow();
+  await expectDropped();
+});
+
+it("drops the page and remembers the name when no account is active any more", async () => {
+  const { read, takeLostAccount } = await openPage();
+  current = at(null, [accounts[1]]);
+  await expect(read()).rejects.toThrow();
+  await expectDropped();
+  expect(replaceDocument).toHaveBeenCalledWith("/");
+  expect(takeLostAccount("ana")).toBe("Conta A");
+  expect(takeLostAccount("ana")).toBeNull();
+});
+
+it.each([
+  ["the person left the old account", () => at("conta-b", [accounts[1]])],
+  ["another person signed in", () => at("conta-b", accounts, "bia")],
+  ["the session ended", () => null],
+])("drops a stopped page on focus when %s", async (_, next) => {
+  const { read } = await openPage();
+  current = at("conta-b");
+  await expect(read()).rejects.toThrow();
+  await notice();
+  current = next();
+  fireEvent.focus(window);
+  await expectDropped();
+});
+
+it("does not tell another person which account was lost", async () => {
+  const { read, takeLostAccount } = await openPage();
+  current = at(null, [accounts[1]]);
+  await expect(read()).rejects.toThrow();
+  await expectDropped();
+  expect(takeLostAccount("bia")).toBeNull();
+  expect(sessionStorage).toHaveLength(0);
+});
+
+it("switches after renewing an expired session, warns the other tabs and drops the page", async () => {
+  await openPage();
+  const heard = vi.fn();
+  const otherTab = new BroadcastChannel("session");
+  otherTab.onmessage = heard;
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/sessions/refresh", () => new HttpResponse(null, { status: 204 })),
+    http.put("*/api/active-workspace", async ({ request }) => {
+      bodies.push(await request.json());
+      return bodies.length === 1
+        ? new HttpResponse(null, { status: 401 })
+        : HttpResponse.json({ data: { id: "conta-b", role: "owner", permissions: [] } });
+    }),
+  );
+  const { switchAccount } = await import("@/lib/session");
+  await switchAccount("conta-b", "/financeiro/avisos");
+  await expectDropped();
+  expect(replaceDocument).toHaveBeenCalledWith("/financeiro/avisos");
+  expect(bodies).toEqual([{ workspace_id: "conta-b" }, { workspace_id: "conta-b" }]);
+  await waitFor(() => expect(heard).toHaveBeenCalledOnce());
+  expect(heard.mock.calls[0][0].data).toBe("account");
+  otherTab.close();
+});

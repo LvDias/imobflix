@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { brandName } from "@/lib/brand";
 import { useCurrentUser } from "@/lib/session";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AccountSwitcher } from "./account-switcher";
 import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
 
 const primaryMobile = navItems.slice(0, 4);
@@ -21,6 +22,20 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
   const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
   const hasPlace = (item: NavItem) => isPending || allowed(item);
 
+  const accounts = user?.workspaces ?? [];
+  const switcher = (side: "left" | "bottom") =>
+    user?.workspace && <AccountSwitcher accounts={accounts} activeId={user.workspace.id} side={side} />;
+
+  if (user && !user.workspace) {
+    return (
+      <>
+        <header className="flex h-14 items-center border-b bg-background px-4 text-base font-semibold">{brandName}</header>
+        <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6">
+          {children}
+        </main>
+      </>
+    );
+  }
   return (
     <div className="min-h-dvh lg:pl-60">
       <a
@@ -29,13 +44,16 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
       >
         Pular para o conteúdo
       </a>
-      <Sidebar pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} />
-      <header className="sticky top-0 z-40 flex h-14 items-center border-b bg-background px-4 lg:hidden">
-        <Link href="/" className="text-base font-semibold">
+      <Sidebar
+        account={switcher("left")}
+        pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} />
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-background px-4 lg:hidden">
+        <Link href="/" className="shrink-0 text-base font-semibold">
           {brandName}
         </Link>
+        {switcher("bottom")}
       </header>
-      <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
+      <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
       <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} counters={counters} />
@@ -45,7 +63,7 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
 
 type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean; counters: Counters };
 
-function Sidebar({ pathname, items, allowed, counters }: NavProps) {
+function Sidebar({ account, pathname, items, allowed, counters }: NavProps & { account: React.ReactNode }) {
   const main = items.slice(0, -1);
   const settings = items[items.length - 1];
   return (
@@ -53,6 +71,7 @@ function Sidebar({ pathname, items, allowed, counters }: NavProps) {
       <Link href="/" className="m-3 flex h-9 items-center rounded-md px-3 text-base font-semibold">
         {brandName}
       </Link>
+      {account && <div className="px-3 pb-3 [&>p]:px-3">{account}</div>}
       <nav aria-label="Principal" className="flex flex-1 flex-col px-3 pb-3">
         <ul className="flex flex-1 flex-col gap-1">
           {main.map((item) => (

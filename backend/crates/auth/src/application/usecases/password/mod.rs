@@ -17,7 +17,7 @@ async fn password_event(
     reason: &str,
 ) -> Result<Option<OutboxEvent>, UseCaseError> {
     memberships
-        .find_by_user_id(user_id)
+        .find_only(user_id)
         .await?
         .map(|member| {
             AuditEntry::new(

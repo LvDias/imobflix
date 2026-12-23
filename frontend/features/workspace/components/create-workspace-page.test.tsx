@@ -120,7 +120,9 @@ describe("CreateWorkspacePage", () => {
     server.use(create(() => fail(409)));
     await openForm();
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith("/", { warning: "Você já participa de uma conta." }),
+    );
   });
 
   it("leaves right away with a workspace, or without a session", async () => {

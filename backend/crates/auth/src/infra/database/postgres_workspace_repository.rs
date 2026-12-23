@@ -4,8 +4,8 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{insert_member, unless_duplicate};
-use crate::application::repositories::traits::WorkspaceRepository;
+use super::{insert_member, lock_person, unless_duplicate};
+use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, Workspace};
 use crate::enterprise::value_objects::{Document, DocumentType};
 
@@ -49,9 +49,20 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         &self,
         workspace: &Workspace,
         owner: &Member,
+        session_id: Uuid,
         events: &[OutboxEvent],
-    ) -> Result<bool, UseCaseError> {
+    ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        lock_person(&mut tx, owner.user_id()).await?;
+        let is_member: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM auth.members WHERE user_id = $1 AND deleted_at IS NULL)",
+        )
+        .bind(owner.user_id())
+        .fetch_one(&mut *tx)
+        .await?;
+        if is_member {
+            return Ok(WorkspaceInsertion::AlreadyMember);
+        }
         let document = workspace.holder_document();
         let inserted = sqlx::query(
             "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
@@ -64,14 +75,17 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         .bind(workspace.created_at())
         .execute(&mut *tx)
         .await;
-        if !unless_duplicate(inserted)? || !insert_member(&mut tx, owner).await? {
-            return Ok(false);
+        if !unless_duplicate(inserted)? {
+            return Ok(WorkspaceInsertion::DocumentTaken);
+        }
+        if !insert_member(&mut tx, owner, session_id).await? {
+            return Ok(WorkspaceInsertion::AlreadyMember);
         }
         for event in events {
             outbox::publish(&mut tx, event).await?;
         }
         tx.commit().await?;
-        Ok(true)
+        Ok(WorkspaceInsertion::Inserted)
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
@@ -80,6 +94,20 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
              FROM auth.workspaces WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(TryInto::try_into)
+        .transpose()
+    }
+
+    async fn find_owned(&self, user_id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
+        sqlx::query_as::<_, WorkspaceRow>(
+            "SELECT w.id, w.name, w.holder_document_type, w.holder_document, w.created_at \
+             FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+             WHERE m.user_id = $1 AND m.role = 'owner' AND m.deleted_at IS NULL \
+             AND w.deleted_at IS NULL ORDER BY w.created_at, w.id LIMIT 1",
+        )
+        .bind(user_id)
         .fetch_optional(&self.pool)
         .await?
         .map(TryInto::try_into)

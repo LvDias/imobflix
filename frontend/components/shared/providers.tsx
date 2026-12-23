@@ -37,12 +37,13 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
       <QueryClientProvider client={queryClient}>
         <PersonWatch>
           <NuqsAdapter>{children}</NuqsAdapter>
+          {/* Inside, so that a page that stopped shows no notice of the request it cancelled. */}
+          <Toaster
+            position={desktop ? "bottom-right" : "bottom-center"}
+            offset={desktop ? undefined : { bottom: 88 }}
+            mobileOffset={{ bottom: 88 }}
+          />
         </PersonWatch>
-        <Toaster
-          position={desktop ? "bottom-right" : "bottom-center"}
-          offset={desktop ? undefined : { bottom: 88 }}
-          mobileOffset={{ bottom: 88 }}
-        />
         <ArrivalNotice />
       </QueryClientProvider>
     </ThemeProvider>

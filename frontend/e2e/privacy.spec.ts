@@ -537,3 +537,50 @@ test("without the permission there is no way to these actions", async ({ page, c
   await expect(page.getByText(/peça ao titular da conta para unir/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Unir cadastros/ })).toHaveCount(0);
 });
+
+for (const width of [360, 1280]) {
+  test(`on a page stopped by a switch, only what was typed stays, and an erasure drops it at ${width}px`, async ({ page, context }) => {
+    await serve(context);
+    const workspaces = [
+      { id: owner.workspace!.id, name: "Conta Exemplo A" },
+      { id: "0193e0a0-0000-7000-8000-0000000000f2", name: "Conta Exemplo B" },
+    ];
+    let active = workspaces[0].id;
+    await context.route("**/api/me", (route) =>
+      route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace!, id: active }, workspaces } } }),
+    );
+    const stop = async () => {
+      active = workspaces[1].id;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(page.getByRole("alert").filter({ hasText: "Esta página é da conta Conta Exemplo A" })).toBeVisible();
+    };
+    const dialog = page.getByRole("dialog");
+
+    for (const action of ["Unir com outro cadastro", "Exportar dados"]) {
+      active = workspaces[0].id;
+      await open(page, record, width);
+      await start(page, action);
+      await expect(dialog).toBeVisible();
+      await stop();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+    }
+
+    active = workspaces[0].id;
+    await open(page, record, width);
+    await start(page, "Anonimizar");
+    await dialog.getByRole("textbox").fill("Bia Inv");
+    await stop();
+    await expect(dialog.getByRole("textbox")).toHaveValue("Bia Inv");
+    await expect(dialog.getByRole("textbox")).not.toBeEditable();
+    await expect(dialog.getByRole("button", { name: "Anonimizar" })).toBeDisabled();
+    await expectAccessible(page, width);
+
+    const tab = await context.newPage();
+    await tab.goto("/entrar");
+    await tab.evaluate((id) => new BroadcastChannel("customer-erasure").postMessage({ id, reason: "anonymized" }), bia.id);
+    await expect(page.getByRole("alert").filter({ hasText: "Esta página é da conta" })).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+    expect(await page.content()).not.toContain(longName);
+  });
+}

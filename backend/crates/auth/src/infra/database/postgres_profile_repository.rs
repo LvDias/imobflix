@@ -215,7 +215,7 @@ impl ProfileRepository for PostgresProfileRepository {
             "SELECT u.name, w.holder_document_type, w.holder_document FROM auth.users u \
              LEFT JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' AND m.deleted_at IS NULL \
              LEFT JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL \
-             WHERE u.id = $1 AND u.deleted_at IS NULL",
+             WHERE u.id = $1 AND u.deleted_at IS NULL ORDER BY w.created_at, w.id LIMIT 1",
         )
         .bind(user_id)
         .fetch_optional(&self.pool)

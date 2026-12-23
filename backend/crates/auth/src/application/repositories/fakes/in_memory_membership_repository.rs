@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::MembershipRepository;
+use crate::application::repositories::traits::{Membership, MembershipRepository};
 use crate::enterprise::entities::Member;
 
 pub struct InMemoryMembershipRepository {
@@ -11,11 +11,15 @@ pub struct InMemoryMembershipRepository {
 
 #[async_trait]
 impl MembershipRepository for InMemoryMembershipRepository {
-    async fn find_by_user_id(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {
+    async fn list(&self, user_id: Uuid) -> Result<Vec<Membership>, UseCaseError> {
         Ok(self
             .members
             .iter()
-            .find(|member| member.user_id() == user_id)
-            .cloned())
+            .filter(|member| member.user_id() == user_id)
+            .map(|member| Membership {
+                member: member.clone(),
+                workspace_name: "Conta Inventada".into(),
+            })
+            .collect())
     }
 }

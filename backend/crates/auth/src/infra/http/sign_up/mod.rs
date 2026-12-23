@@ -12,11 +12,13 @@ use time::{Duration, OffsetDateTime};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
+use super::audited_actor;
 use super::client_ip::ClientIp;
 use super::cookies::{read_cookie, set_cookie};
 use super::session_cookies::session_cookies;
 use crate::application::pending_flow::SIGN_UP;
 use crate::application::ports::Secrets;
+use crate::application::repositories::traits::MembershipRepository;
 use crate::application::usecases::marketing_consent::get::GetMarketingConsentUseCase;
 use crate::application::usecases::marketing_consent::update::{
     UpdateMarketingConsentRequest, UpdateMarketingConsentUseCase,
@@ -38,7 +40,7 @@ use crate::context::AuthContext;
 use crate::enterprise::entities::{MarketingConsent, ResendBlock};
 use crate::enterprise::value_objects::ContactChannel;
 use crate::infra::crypto::AccessTokenKeys;
-use crate::infra::database::PostgresSignUpRepository;
+use crate::infra::database::{PostgresMembershipRepository, PostgresSignUpRepository};
 
 #[cfg(test)]
 mod tests;
@@ -56,6 +58,7 @@ mod tests;
 pub struct ApiDoc;
 
 struct UseCases {
+    membership_repository: Arc<dyn MembershipRepository>,
     secrets: Arc<dyn Secrets>,
     access_token_keys: AccessTokenKeys,
     register: RegisterSignUpUseCase,
@@ -71,6 +74,7 @@ pub fn router(context: &AuthContext) -> Router {
     let sign_up_repository = Arc::new(PostgresSignUpRepository::new(context.pool.clone()));
     let delivery = Arc::new(context.code_delivery(CodeFlow::SignUp));
     let use_cases = Arc::new(UseCases {
+        membership_repository: Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
         secrets: context.secrets.clone(),
         access_token_keys: context.config.access_token_keys.clone(),
         register: RegisterSignUpUseCase::new(delivery.clone(), context.password_hasher.clone()),
@@ -468,11 +472,13 @@ async fn update_marketing_consent(
     body: Result<Json<MarketingConsentBody>, JsonRejection>,
 ) -> Result<Json<MarketingConsentResponse>, UseCaseError> {
     let Json(body) = body?;
+    let memberships = use_cases.membership_repository.as_ref();
+    let actor = audited_actor(memberships, actor, user.user_id).await?;
     let response = use_cases
         .update_consent
         .handle(
             &user,
-            actor.as_deref(),
+            actor.as_ref(),
             UpdateMarketingConsentRequest {
                 granted: body.granted,
                 version: body.version,

@@ -1,14 +1,98 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { onPersonChange } from "@/lib/api/send";
-import { replaceDocument } from "@/lib/session";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { checkPage, leavePage, watchPage } from "@/lib/api/send";
+import { currentUserKey, keepLostAccount, replaceDocument, signInPath } from "@/lib/session";
+import { freezePage } from "./freeze-page";
+
+type Leaving = Parameters<Parameters<typeof watchPage>[0]["leave"]>[0];
+type Frozen = ReturnType<typeof freezePage>;
+
+function openDocument({ path = "/", signedOut, lostAccount }: Leaving) {
+  if (signedOut) {
+    const returnTo = window.location.pathname + window.location.search;
+    return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo }));
+  }
+  if (!lostAccount?.name) return replaceDocument(path);
+  if (!lostAccount.choosing) {
+    return replaceDocument(path, { warning: `Você não tem mais acesso à conta ${lostAccount.name}.` });
+  }
+  keepLostAccount(lostAccount.personId, lostAccount.name);
+  replaceDocument(path);
+}
 
 export function PersonWatch({ children }: { children: React.ReactNode }) {
-  const [changed, setChanged] = useState(false);
-  useEffect(() => onPersonChange(() => setChanged(true)), []);
+  const queryClient = useQueryClient();
+  const [leaving, setLeaving] = useState<Leaving>();
+  const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
+
+  useEffect(
+    () =>
+      watchPage({
+        leave: (next) => setLeaving((current) => current ?? next),
+        stop: (accountName) => setFrozen({ ...freezePage(), accountName }),
+      }),
+    [],
+  );
+
   useEffect(() => {
-    if (changed) replaceDocument("/");
-  }, [changed]);
-  return changed ? null : children;
+    const comeBack = () => {
+      if (document.visibilityState === "hidden") return;
+      if (frozen) void checkPage();
+      else void queryClient.refetchQueries({ queryKey: currentUserKey, type: "active" }, { cancelRefetch: false });
+    };
+    window.addEventListener("focus", comeBack);
+    window.addEventListener("pageshow", comeBack);
+    document.addEventListener("visibilitychange", comeBack);
+    return () => {
+      window.removeEventListener("focus", comeBack);
+      window.removeEventListener("pageshow", comeBack);
+      document.removeEventListener("visibilitychange", comeBack);
+    };
+  }, [frozen, queryClient]);
+
+  useEffect(() => {
+    if (leaving) openDocument(leaving);
+  }, [leaving]);
+
+  if (leaving) return null;
+  return frozen ? <FrozenPage frozen={frozen} /> : children;
+}
+
+function FrozenPage({ frozen }: { frozen: Frozen & { accountName?: string } }) {
+  const queryClient = useQueryClient();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.replaceChildren(...frozen.copies);
+    frozen.restore();
+    void queryClient.cancelQueries();
+    queryClient.clear();
+  }, [frozen, queryClient]);
+  // ErasureWatch is gone with the live page, and the copy may show the customer that was just erased.
+  useEffect(() => {
+    const erasures = new BroadcastChannel("customer-erasure");
+    erasures.onmessage = () => leavePage();
+    return () => erasures.close();
+  }, []);
+  return (
+    <>
+      <div ref={ref} data-account-changed className="**:animate-none!" onSubmit={(event) => event.preventDefault()} />
+      <div
+        role="alert"
+        className="fixed inset-x-0 bottom-0 z-[60] max-h-[50dvh] overflow-y-auto border-t bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-foreground shadow-lg"
+      >
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <p className="text-sm wrap-anywhere">
+            A conta ativa mudou em outra aba. Esta página é da conta {frozen.accountName ?? "anterior"} e não salva
+            mais nada. Se você acabou de salvar, confira nessa conta antes de digitar de novo. Copie o que precisar e recarregue.
+          </p>
+          <Button className="h-11 md:h-9" onClick={() => leavePage()}>
+            Recarregar
+          </Button>
+        </div>
+      </div>
+    </>
+  );
 }

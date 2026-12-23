@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/active-workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["switchWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activities": {
         parameters: {
             query?: never;
@@ -2360,6 +2376,9 @@ export interface components {
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
+        ActiveWorkspaceResponseBody: {
+            data: components["schemas"]["CurrentUserWorkspaceDto"];
+        };
         ActivityDto: {
             /** Format: int64 */
             amount_cents?: number | null;
@@ -3232,6 +3251,7 @@ export interface components {
             name: string;
             phone: string;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
+            workspaces?: components["schemas"]["OwnWorkspaceDto"][];
         };
         CurrentUserResponseBody: {
             data: components["schemas"]["CurrentUserDto"];
@@ -4092,6 +4112,11 @@ export interface components {
         };
         /** @enum {string} */
         OpeningSourceDto: "typed" | "carried" | "zero";
+        OwnWorkspaceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         PageMeta: {
             /** Format: int32 */
             page: number;
@@ -4867,6 +4892,10 @@ export interface components {
         SummaryResponse: {
             data: components["schemas"]["SummaryDto"];
         };
+        SwitchWorkspaceBody: {
+            /** Format: uuid */
+            workspace_id: string;
+        };
         TimelineChangeDto: {
             /** @enum {string} */
             kind: "deal_created";
@@ -5253,6 +5282,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    switchWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchWorkspaceBody"];
+            };
+        };
+        responses: {
+            /** @description The account is now the active one in every tab of this session; other sessions keep theirs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkspaceResponseBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an account of the caller, or it does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid workspace_id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     registerActivity: {
         parameters: {
             query?: never;
@@ -14628,7 +14717,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user; workspace is null until one exists */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none */
             200: {
                 headers: {
                     [name: string]: unknown;

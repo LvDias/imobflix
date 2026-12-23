@@ -1,13 +1,19 @@
 use std::sync::Arc;
 
 use shared_kernel::{SignedInUser, UseCaseError};
+use uuid::Uuid;
 
-use crate::application::repositories::traits::{MembershipRepository, UserRepository};
+use crate::application::repositories::traits::{Membership, MembershipRepository, UserRepository};
 use crate::enterprise::entities::{Member, User};
+
+pub struct GetCurrentUserRequest {
+    pub active_workspace_id: Option<Uuid>,
+}
 
 pub struct GetCurrentUserResponse {
     pub data: User,
-    pub member: Option<Member>,
+    pub active: Option<Member>,
+    pub memberships: Vec<Membership>,
 }
 
 pub struct GetCurrentUserUseCase {
@@ -29,24 +35,29 @@ impl GetCurrentUserUseCase {
     pub async fn handle(
         &self,
         user: &SignedInUser,
+        request: GetCurrentUserRequest,
     ) -> Result<GetCurrentUserResponse, UseCaseError> {
         let data = self
             .user_repository
             .find_by_id(user.user_id)
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
-        let member = self
-            .membership_repository
-            .find_by_user_id(user.user_id)
-            .await?;
-        Ok(GetCurrentUserResponse { data, member })
+        let memberships = self.membership_repository.list(user.user_id).await?;
+        let active = memberships
+            .iter()
+            .map(|membership| &membership.member)
+            .find(|member| Some(member.workspace_id()) == request.active_workspace_id)
+            .cloned();
+        Ok(GetCurrentUserResponse {
+            data,
+            active,
+            memberships,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
-
     use super::*;
     use crate::application::repositories::fakes::{
         InMemoryMembershipRepository, InMemoryUserRepository,
@@ -65,7 +76,10 @@ mod tests {
             session_id: Uuid::now_v7(),
         };
 
-        let refused = use_case.handle(&user).await;
+        let request = GetCurrentUserRequest {
+            active_workspace_id: None,
+        };
+        let refused = use_case.handle(&user, request).await;
 
         assert!(matches!(refused.err(), Some(UseCaseError::Unauthorized)));
     }

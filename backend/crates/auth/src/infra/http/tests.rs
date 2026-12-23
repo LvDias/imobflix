@@ -20,7 +20,8 @@ use crate::enterprise::entities::Session;
 use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::{PostgresSessionRepository, PostgresUserRepository};
 use crate::test_support::{
-    code_in, context, insert_member, insert_user, insert_workspace, token_in,
+    code_in, context, insert_member, insert_user, insert_workspace, showing_the_active_account,
+    token_in, wait_for_a_blocked_query,
 };
 
 const CPF_A: &str = "52998224725";
@@ -65,7 +66,7 @@ impl Api {
         };
         Self {
             pool,
-            router: protect(router(context.clone()), &context),
+            router: showing_the_active_account(protect(router(context.clone()), &context)),
             context,
             email_gateway,
             whatsapp_gateway,
@@ -947,4 +948,148 @@ async fn writes_from_another_site_are_refused_and_change_nothing(pool: PgPool) {
     }
     assert_eq!(api.outbox().await, events);
     assert_eq!(api.email_gateway.sent().len(), 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn joining_or_creating_an_account_becomes_active_alone_only_for_who_had_none(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_a,
+        owner_b,
+        ..
+    } = two_workspaces(pool.clone()).await;
+    sqlx::query("DROP INDEX auth.members_user_key")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let session = api.session_cookie(nova).await;
+    let send = |method, path: &'static str, cookies: String, body| {
+        let api = api.clone();
+        async move { api.send(method, path, &cookies, "same-origin", body).await }
+    };
+    let active = || async {
+        let me = send(Method::GET, "/me", session.clone(), Value::Null).await;
+        me.body["data"]["workspace"]["role"].clone()
+    };
+    let join = |owner, role: &'static str| {
+        let (api, session) = (api.clone(), session.clone());
+        async move {
+            api.invite(owner, "nova@example.com", role).await;
+            let (token, _) = api.open_last_invitation(None).await;
+            let cookies = format!("{session}; __Host-invitation={token}");
+            let accept = "/opened-invitation/accept";
+            api.send(Method::POST, accept, &cookies, "same-origin", Value::Null)
+                .await
+                .status
+        }
+    };
+
+    assert_eq!(join(owner_a, "assistant").await, StatusCode::OK);
+    assert_eq!(active().await, "assistant");
+    sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
+        .bind(nova)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let body = json!({ "name": "Conta Nova", "document_type": "cpf", "document": "39053344705" });
+    let create = || send(Method::POST, "/workspaces", session.clone(), body.clone());
+    let created = create().await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(active().await, "owner");
+    for (owner, role) in [(owner_b, "broker"), (owner_a, "admin")] {
+        assert_eq!(join(owner, role).await, StatusCode::OK);
+        assert_eq!(active().await, "owner");
+    }
+    assert_eq!(create().await.body, created.body);
+    let me = send(Method::GET, "/me", session.clone(), Value::Null).await;
+    assert_eq!(me.body["data"]["workspaces"].as_array().unwrap().len(), 3);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_member_of_another_account_cannot_create_one(pool: PgPool) {
+    let TwoWorkspaces { api, broker_b, .. } = two_workspaces(pool).await;
+
+    let refused = api.create_workspace(broker_b, "39053344705").await;
+
+    assert_eq!(refused.error(), (409, "conflict", None));
+    assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_member_never_joins_the_same_account_twice(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_a,
+        owner_b,
+        ..
+    } = two_workspaces(pool.clone()).await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    api.invite(owner_b, "nova@example.com", "broker").await;
+    let (token, _) = api.open_last_invitation(None).await;
+    let cookie = format!("__Host-invitation={token}");
+    sqlx::query("DROP INDEX auth.members_user_key")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let workspace_of = async |owner: Uuid| -> Uuid {
+        sqlx::query_scalar("SELECT workspace_id FROM auth.members WHERE user_id = $1")
+            .bind(owner)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    for owner in [owner_a, owner_b] {
+        insert_member(&pool, workspace_of(owner).await, nova, Role::Broker).await;
+    }
+
+    let path = "/opened-invitation/accept";
+    let again = api
+        .call(Method::POST, path, Some(nova), Some(&cookie), Value::Null)
+        .await;
+
+    assert_eq!(again.error(), (409, "conflict", None));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_member_never_learns_whether_a_document_has_an_account(pool: PgPool) {
+    let TwoWorkspaces { api, broker_b, .. } = two_workspaces(pool).await;
+
+    let free = api.create_workspace(broker_b, "39053344705").await;
+    let taken = api.create_workspace(broker_b, CPF_A).await;
+
+    assert_eq!(free.error(), (409, "conflict", None));
+    assert_eq!(taken.error(), free.error());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn who_joins_an_account_while_creating_one_never_learns_about_the_document(pool: PgPool) {
+    let TwoWorkspaces { api, .. } = two_workspaces(pool.clone()).await;
+    let joined = insert_workspace(&pool, "12345678909").await;
+
+    for (email, phone, document) in [
+        ("nova@example.com", "62900000009", "39053344705"),
+        ("novo@example.com", "62900000010", CPF_A),
+    ] {
+        let person = insert_user(&pool, email, phone).await;
+        let mut joining = pool.begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'broker', now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(joined)
+        .bind(person)
+        .execute(&mut *joining)
+        .await
+        .unwrap();
+        let creator = api.clone();
+        let creating =
+            tokio::spawn(async move { creator.create_workspace(person, document).await });
+        wait_for_a_blocked_query(&pool).await;
+        joining.commit().await.unwrap();
+
+        let refused = creating.await.unwrap();
+        assert_eq!(refused.error(), (409, "conflict", None), "{document}");
+    }
 }
