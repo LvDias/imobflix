@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use serde_json::{Map, Value, json};
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
@@ -7,7 +9,6 @@ use crate::hide_numbers;
 
 pub const PER_PAGE: &str = "20";
 const TEXT_LIMIT: usize = 200;
-const LAST_PAGE: u64 = 1_000;
 
 #[derive(Clone, Copy)]
 pub enum Field {
@@ -16,6 +17,10 @@ pub enum Field {
     Text(&'static str, &'static str),
     Choice(&'static str, &'static [&'static str], &'static str),
     Flag(&'static str, &'static str),
+    Year,
+    RequiredYear,
+    Month,
+    RequiredMonth,
     Page,
 }
 
@@ -27,7 +32,24 @@ impl Field {
             | Field::Text(name, _)
             | Field::Choice(name, _, _)
             | Field::Flag(name, _) => name,
+            Field::Year | Field::RequiredYear => "year",
+            Field::Month | Field::RequiredMonth => "month",
             Field::Page => "page",
+        }
+    }
+
+    fn is_required(self) -> bool {
+        matches!(
+            self,
+            Field::RequiredId(..) | Field::RequiredYear | Field::RequiredMonth
+        )
+    }
+
+    fn range(self) -> RangeInclusive<u64> {
+        match self {
+            Field::Year | Field::RequiredYear => 1900..=2199,
+            Field::Month | Field::RequiredMonth => 1..=12,
+            _ => 1..=1_000,
         }
     }
 
@@ -45,9 +67,15 @@ impl Field {
             Field::Flag(_, description) => {
                 json!({ "type": "boolean", "description": description })
             }
-            Field::Page => json!({
-                "type": "integer", "minimum": 1, "maximum": LAST_PAGE,
-                "description": "Página da lista, com 20 itens cada. Começa em 1.",
+            number => json!({
+                "type": "integer",
+                "minimum": number.range().start(),
+                "maximum": number.range().end(),
+                "description": match number {
+                    Field::Page => "Página da lista, com 20 itens cada. Começa em 1.",
+                    Field::Month | Field::RequiredMonth => "Mês, de 1 a 12.",
+                    _ => "Ano, com quatro dígitos.",
+                },
             }),
         }
     }
@@ -75,15 +103,16 @@ impl Field {
                 .filter(|option| options.contains(option))
                 .map(str::to_string),
             Field::Flag(..) => value.as_bool().map(|flag| flag.to_string()),
-            Field::Page => value
+            number => value
                 .as_u64()
-                .filter(|page| (1..=LAST_PAGE).contains(page))
-                .map(|page| page.to_string()),
+                .filter(|value| number.range().contains(value))
+                .map(|value| value.to_string()),
         };
         read.ok_or_else(|| UseCaseError::validation(self.name(), "Valor inválido."))
     }
 }
 
+#[derive(Clone)]
 pub struct Tool {
     pub name: &'static str,
     pub description: &'static str,
@@ -112,7 +141,7 @@ impl Tool {
         let required: Vec<&str> = self
             .fields
             .iter()
-            .filter(|field| matches!(field, Field::RequiredId(..)))
+            .filter(|field| field.is_required())
             .map(|field| field.name())
             .collect();
         json!({
@@ -148,7 +177,7 @@ impl Tool {
                     path = path.replace(&place, &field.read(value)?);
                 }
                 Some(value) => query.push((name, field.read(value)?)),
-                None if matches!(field, Field::RequiredId(..)) => {
+                None if field.is_required() => {
                     return Err(UseCaseError::validation(name, "Informe este campo."));
                 }
                 None => {}

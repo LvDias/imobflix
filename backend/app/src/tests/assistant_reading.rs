@@ -52,7 +52,9 @@ fn full(doc: &Value, schema: &Value) -> Value {
             .map(|part| full(doc, part))
             .reduce(|mut all, part| match (all.as_object_mut(), part) {
                 (Some(fields), Value::Object(part)) => {
-                    fields.extend(part);
+                    for (name, value) in part {
+                        fields.entry(name).or_insert(value);
+                    }
                     all
                 }
                 _ => all,
@@ -166,7 +168,12 @@ async fn each_tool_reads_what_the_person_sees_and_writes_nothing(pool: PgPool) {
         asked.insert(tool);
         answers.push(answer);
     }
-    assert_eq!(asked, catalog().iter().map(|tool| tool.name).collect());
+    let of_finance = finance_inputs("").map(|(tool, _)| tool);
+    let every_tool = catalog().iter().map(|tool| tool.name).collect();
+    assert_eq!(
+        asked.into_iter().chain(of_finance).collect::<BTreeSet<_>>(),
+        every_tool
+    );
 
     let [found, record, timeline, follow_ups, stages, deals, opened] =
         <[Value; 7]>::try_from(answers).unwrap();
@@ -313,4 +320,121 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
             }
         }
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let post = async |uri: &str, body: Value| {
+        let uri = format!("/api/finance{uri}");
+        let (status, answer) = call(&web, &session, "POST", &uri, body).await;
+        assert_eq!(status, 201, "{uri} {answer}");
+        answer["data"].clone()
+    };
+    let today = clock::business_date(clock::now());
+    let member: Uuid = sqlx::query_scalar("SELECT id FROM auth.members")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut books = Vec::new();
+    for (name, kind) in [("Empresa", "business"), ("Particular", "personal")] {
+        let book = json!({ "action_id": Uuid::now_v7(), "name": name, "kind": kind });
+        let book = post("/books", book).await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let uri = format!("/api/finance/books/{book}/catalog");
+        let (_, catalog) = get_as(&web, &session, &uri).await;
+        let category = |group: &str| {
+            let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
+            let found = categories.find(|category| category["group"] == group);
+            found.map_or(Value::Null, |category| category["id"].clone())
+        };
+        let categories = ["expense", "withdrawal", "income"].map(category);
+        let entry = json!({
+            "action_id": Uuid::now_v7(), "date": "2026-01-10", "description": format!("Compra {name} {CPF}"),
+            "category": categories[0], "payment_method": "pix", "amount": 10_000,
+            "status": "settled", "frequency": "once",
+        });
+        post(&format!("/books/{book}/entries"), entry).await;
+        let charge = json!({
+            "action_id": Uuid::now_v7(), "name": format!("Conta {name}"), "payment_method": "boleto",
+            "card": null, "amount": 15_000, "frequency": "monthly", "month": null, "due_day": today.day().min(28),
+            "notice_day": 1, "category": categories[0], "subcategory": null, "responsible": member,
+            "notify": true, "paid_until": (today - time::Duration::days(60)).to_string(),
+        });
+        post(&format!("/books/{book}/charges"), charge).await;
+        books.push((book, categories));
+    }
+    let (company, of_company) = &books[0];
+    let (personal, of_personal) = &books[1];
+    let transfer = json!({
+        "action_id": Uuid::now_v7(), "date": "2026-01-12", "amount": 5_000, "status": "settled",
+        "description": "Retirada Particular", "sender": { "book": company, "category": of_company[1] },
+        "receiver": { "book": personal, "category": of_personal[2] },
+    });
+    post("/transfers", transfer).await;
+
+    let api = api(&pool);
+    let chat = chat_of(&pool, &ana).await;
+    for (tool, input) in finance_inputs(company) {
+        let before = stored(&pool).await;
+        let answer = ask(&api, &chat, tool, input).await.unwrap();
+        assert_eq!(before, stored(&pool).await, "{tool}");
+        let text = answer.to_string();
+        for hidden in ["Particular", personal, CPF] {
+            assert!(!text.contains(hidden), "{tool} {text}");
+        }
+        match tool {
+            "list_books" => assert_eq!(
+                answer["books"],
+                json!([{ "id": company, "name": "Empresa" }])
+            ),
+            "list_entries" => {
+                assert_eq!(answer["total"], json!(2));
+                assert_eq!(answer["totals"]["withdrawal"], json!(5_000));
+                assert!(text.contains("Transferência com outro livro"));
+                assert!(text.contains("Compra Empresa [CPF oculto]"));
+            }
+            "list_charge_notices" => {
+                assert_eq!(answer["total"], json!(1));
+                assert_eq!(answer["notices"][0]["name"], "Conta Empresa");
+            }
+            "read_budgets" => assert_eq!(answer["without_budget"][0]["counted"], json!(10_000)),
+            "read_period_summary" => {
+                assert_eq!(
+                    answer["month"]["statement"]["expense"]["settled"],
+                    json!(10_000)
+                );
+            }
+            _ => assert_eq!(answer["months"].as_array().unwrap().len(), 12),
+        }
+    }
+    for (tool, input) in finance_inputs(personal) {
+        if input.get("book_id").is_some() {
+            let answer = ask(&api, &chat, tool, input).await;
+            assert!(matches!(answer, Err(UseCaseError::NotFound(_))), "{tool}");
+        }
+    }
+    let searched = json!({ "book_id": company, "text": "Particular" });
+    let searched = ask(&api, &chat, "list_entries", searched).await.unwrap();
+    assert_eq!(searched["total"], json!(0));
+}
+
+fn finance_inputs(book: &str) -> [(&'static str, Value); 6] {
+    let month = json!({ "book_id": book, "year": 2026, "month": 1 });
+    [
+        ("list_books", json!({})),
+        ("read_period_summary", month.clone()),
+        ("list_entries", month.clone()),
+        ("list_charge_notices", json!({})),
+        ("read_budgets", month),
+        (
+            "read_monthly_totals",
+            json!({ "book_id": book, "year": 2026 }),
+        ),
+    ]
 }

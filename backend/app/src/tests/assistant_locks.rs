@@ -129,6 +129,7 @@ struct Scene {
     session: String,
     chat: Router,
     ana: Person,
+    personal_book: Option<String>,
     tried: BTreeSet<String>,
 }
 
@@ -144,6 +145,7 @@ impl Scene {
             ana,
             web,
             session,
+            personal_book: None,
             tried: BTreeSet::new(),
         }
     }
@@ -151,7 +153,13 @@ impl Scene {
     async fn refused(&self, method: &str, uri: &str, body: &Value) {
         let before = stored(&self.pool).await;
         let (status, answer) = call(&self.chat, "", method, uri, body.clone()).await;
-        assert_eq!(status, 403, "the chat: {method} {uri} {answer}");
+        let request = format!("{uri} {body}");
+        let names_the_personal_book = self
+            .personal_book
+            .as_ref()
+            .is_some_and(|book| request.contains(book));
+        let expected = if names_the_personal_book { 404 } else { 403 };
+        assert_eq!(status, expected, "the chat: {method} {uri} {answer}");
         assert_eq!(before, stored(&self.pool).await, "{method} {uri}");
     }
 
@@ -460,6 +468,7 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
         .await;
 
     let (company, personal) = (id(&company).to_string(), id(&personal).to_string());
+    scene.personal_book = Some(personal.clone());
     let of_company = format!("/books/{company}");
     let of_personal = format!("/books/{personal}");
     let catalogs = [
