@@ -662,3 +662,27 @@ Toda tarefa entregue a um agente diz: objetivo, módulo (`Owns`), spec e critér
 4. Avisos por e-mail e na tela. O WhatsApp só envia o código de verificação; avisos por ele ficam para depois.
 5. Sem emissão de nota fiscal e sem conexão bancária direta; a entrada é por OFX e CSV.
 6. Artigos do blog e posts de redes sociais ficam fora do CRM por enquanto.
+
+---
+
+## 16. Pedido de 22/12/2026: imobiliárias e visual novo
+
+Autorizado pelo Luan em 23/12/2026. Os detalhes e o que ainda é suposição estão em `docs/delivery/decisions.md`.
+
+- A conta pode ser de **corretor individual** ou de **imobiliária**, com os mesmos recursos. A imobiliária tem uma equipe, por enquanto só de corretores, que entram por convite.
+- **O cliente segue a origem:** quem o corretor trouxe sai com ele; quem a imobiliária entregou fica com ela.
+- **Visual novo:** preto, branco e dourado, o mais parecido possível com um aplicativo.
+
+**Ordem**
+
+1. **Contas e equipe**, em `docs/product/accounts-and-team.md`:
+   - **T1** conta ativa e troca de conta;
+   - **T2** tipo da conta;
+   - **T3** quem trouxe o cliente e o que cada um vê;
+   - **T3.1** registro de segurança da pessoa;
+   - **T4** convite com a regra;
+   - **T5** pedidos de mudança de origem;
+   - **T6** saída do corretor.
+2. **Depois, ainda sem spec:** imóveis de venda e locação, captador, indicação e avaliações.
+
+As imobiliárias só são ligadas (`AGENCY_CREATION_ENABLED`) depois da T6, da leitura jurídica e do GO do Luan. O deploy é dele.
