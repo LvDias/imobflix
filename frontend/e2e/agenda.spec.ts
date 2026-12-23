@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -186,3 +187,17 @@ test("the agenda is closed to who cannot read customers", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Disponível em breve")).toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+  test(`leaving a half-typed time for Salvar moves nothing at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/agenda", width);
+    await page.getByRole("button", { name: "Novo follow-up" }).click();
+    const save = page.getByRole("dialog").getByRole("button", { name: "Salvar" });
+    await save.click();
+    await page.getByLabel("O que fazer?").fill("Ligar para confirmar");
+    await page.getByLabel("Horário (opcional)").focus();
+    await page.keyboard.type("09");
+    await clickLeavingTheField(page, save);
+  });
+}

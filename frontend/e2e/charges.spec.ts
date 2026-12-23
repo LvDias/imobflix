@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, financeBooks, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -217,3 +218,25 @@ test("the sheet of a charge leads to its payment and gives the focus back", asyn
   await page.keyboard.press("Escape");
   await expect(name).toBeFocused();
 });
+
+for (const { width, height } of [
+  { width: 360, height: 800 },
+  { width: 1280, height: 1200 },
+]) {
+  test(`one click on Salvar answers a half-typed date at ${width}x${height}`, async ({ page }) => {
+    await open(page, path, width);
+    await page.setViewportSize({ width, height });
+    await button(page, "Nova cobrança").click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Cobrança", { exact: true }).fill("Aluguel");
+    await sheet.getByLabel("Valor de referência em reais").fill("100,00");
+    await sheet.getByLabel("Dia do vencimento").fill("10");
+    await sheet.getByLabel("Dia do aviso").fill("5");
+    await sheet.getByLabel("Categoria").selectOption("Escritório");
+    await expect(sheet.getByText(/^Próximo vencimento/)).toBeVisible();
+    await sheet.getByLabel("Pago até (opcional)").focus();
+    await page.keyboard.type("10");
+    await clickLeavingTheField(page, sheet.getByRole("button", { name: "Salvar" }));
+    await expect(sheet.getByLabel("Pago até (opcional)")).toHaveAttribute("aria-invalid", "true");
+  });
+}

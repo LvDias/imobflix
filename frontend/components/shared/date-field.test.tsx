@@ -70,11 +70,13 @@ describe("DateField", () => {
     expect(time).toHaveAccessibleDescription("Sem horário, só fica atrasado no dia seguinte.");
   });
 
-  it("reports a half-typed date instead of an empty one", () => {
+  it("reports a half-typed date while it is typed, and not again when leaving", () => {
     const onChange = vi.fn();
     render(<Dated onChange={onChange} />);
     const input = screen.getByLabelText<HTMLInputElement>("Data");
     Object.defineProperty(input, "validity", { value: { badInput: true } });
+    fireEvent.keyUp(input, { key: "1" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("incomplete");
     fireEvent.blur(input);
     expect(onChange).toHaveBeenCalledExactlyOnceWith("incomplete");
     expect(isValidDate("incomplete")).toBe(false);
