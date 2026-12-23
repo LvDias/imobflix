@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { legalVersion } from "../lib/legal";
-import { emailCode, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
+import { emailCode, emailLink, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
 
 export type Schemas = components["schemas"];
 export type Person = { name: string; email: string; phone: string; password: string; cpf: string; account: string };
@@ -123,4 +123,59 @@ export async function signIn(page: Page, { email, password }: Pick<Person, "emai
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await button(page, "Entrar").click();
+}
+
+/** Signs someone up on this context and puts them in the account of the owner, by the real invitation. */
+export async function joinAccount(
+  owner: BrowserContext,
+  context: BrowserContext,
+  name: string,
+  role: Schemas["CreateInvitationBody"]["role"],
+) {
+  const person = newPerson(name);
+  await signUp(context, person);
+  await ok(owner, "POST", "/invitations", { email: person.email, role });
+  const link = await emailLink(person.email, "Você recebeu um convite no Imobflix");
+  await ok(context, "POST", "/opened-invitation", { token: new URL(link).hash.replace("#token=", "") });
+  await ok(context, "POST", "/opened-invitation/accept");
+  return person;
+}
+
+export const newPhone = () => `119${randomInt(10_000_000, 100_000_000)}`;
+
+export const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+export const address = {
+  zip_code: "74000000",
+  street: "Rua Inventada",
+  number: "10",
+  district: "Centro",
+  city: "Goiânia",
+  state: "GO",
+};
+
+/** Holds the card of a customer with the mouse over a stage; Fechado is past the edge at 1280px. */
+export async function holdOver(page: Page, name: string, stage: string) {
+  const handle = button(page, `Arrastar negócio de ${name}`);
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  if (!from) throw new Error("no card");
+  const y = from.y + from.height / 2;
+  await page.mouse.move(from.x + from.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, y, { steps: 4 });
+  if (stage === "Fechado") {
+    await page.mouse.move(1270, y, { steps: 5 });
+    await expect(heading(page, "Perdido", 2)).toBeInViewport({ ratio: 1 });
+  }
+  const column = await region(page, stage).boundingBox();
+  if (!column) throw new Error("no column");
+  await page.mouse.move(column.x + column.width / 2, column.y + 80, { steps: 8 });
+}
+
+/** Opens the board with the stages loaded: before them, a click on Mover is ignored. */
+export async function openBoard(page: Page) {
+  const stages = page.waitForResponse("**/api/stages");
+  await page.goto("/negocios");
+  await stages;
 }
