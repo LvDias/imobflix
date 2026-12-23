@@ -12,7 +12,7 @@ import { documentKindLabels } from "./document-upload";
 import { useFileTab } from "./use-file-tab";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 
-function sizeText(bytes: number) {
+export function sizeText(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }

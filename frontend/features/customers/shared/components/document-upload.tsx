@@ -27,11 +27,11 @@ export type UploadDocument = (
 
 const maxDocuments = 50;
 const maxBytes = 20 * 1024 * 1024;
-const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const kindOptions = Object.entries(documentKindLabels).map(([value, label]) => ({ value, label }));
 const isKind = (value: string): value is DocumentKind => value in documentKindLabels;
 
-function fileProblem(file: File) {
+export function fileProblem(file: File) {
   if (file.type && !fileTypes.includes(file.type)) return "Este arquivo não é PDF, JPG, PNG ou WebP.";
   if (file.size > maxBytes) return "O arquivo passa de 20 MB.";
 }

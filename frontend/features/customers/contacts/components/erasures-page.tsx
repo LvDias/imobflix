@@ -21,7 +21,8 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { ApiError } from "@/lib/api/client";
-import { ErasureActions, ErasureDetails, erasureIcons } from "./erasure-request";
+import { ErasureActions, ErasureDetails, erasureHeadingId, erasureIcons, type ActOnErasure } from "./erasure-request";
+import { ErasureSheet, useErasureSheet } from "./erasure-sheets";
 import { BackToCustomers, RequestsAndNotices } from "./requests-and-notices";
 
 const situations = {
@@ -46,6 +47,7 @@ export function ErasuresPage() {
   const total = query.data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / erasuresPerPage));
   const rows = query.data?.data ?? [];
+  const sheet = useErasureSheet();
   const isPastTheEnd = query.isSuccess && !query.isFetching && page > totalPages;
 
   useEffect(() => {
@@ -117,13 +119,14 @@ export function ErasuresPage() {
               }}
             />
           )}
+          <ErasureSheet {...sheet} rows={rows} />
           {rows.length > 0 && (
             <div className="space-y-4">
               <MemberNamesFailure focusTitle={focusTitle} />
               <Card className="py-0">
                 <ul className="divide-y">
                   {rows.map((request) => (
-                    <Item key={request.id} request={request} />
+                    <Item key={request.id} request={request} onAct={sheet.show} />
                   ))}
                 </ul>
               </Card>
@@ -178,12 +181,12 @@ function NoRequests({ situation, onShowAll }: { situation: keyof typeof situatio
   );
 }
 
-function Item({ request }: { request: ErasureRequest }) {
+function Item({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure }) {
   const Icon = erasureIcons[request.status];
   return (
     <li className="flex flex-col gap-4 p-4 text-sm lg:flex-row lg:justify-between">
       <div className="min-w-0 space-y-2">
-        <h2 className="flex items-start gap-2 text-base font-semibold wrap-anywhere">
+        <h2 id={erasureHeadingId(request.id)} tabIndex={-1} className="flex items-start gap-2 text-base font-semibold wrap-anywhere">
           <Icon className="mt-1 size-4 shrink-0" aria-hidden />
           Apagar {erasedItem(request)}
         </h2>
@@ -191,7 +194,7 @@ function Item({ request }: { request: ErasureRequest }) {
         <ErasureDetails request={request} />
       </div>
       <div className="flex shrink-0 flex-col gap-2 empty:hidden md:flex-row md:items-start">
-        <ErasureActions request={request} />
+        <ErasureActions request={request} onAct={onAct} />
       </div>
     </li>
   );

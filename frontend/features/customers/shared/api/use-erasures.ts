@@ -12,7 +12,7 @@ export type ErasureStatus = Schemas["ErasureStatusDto"];
 // Without a target, the whole customer.
 export type ErasureTarget = { block: DataBlock } | { document_id: string };
 type Refusal = ConstructorParameters<typeof ApiError>[1];
-type Sending = { onProgress: Parameters<typeof sendWithProgress>[0]; signal: AbortSignal };
+type OnProgress = Parameters<typeof sendWithProgress>[0];
 
 export const erasuresPerPage = 20;
 const erasuresKey = ["customers", "erasure-requests"];
@@ -74,7 +74,7 @@ export function useErasureWrites() {
     async ask(
       contactId: string,
       { reason, password, target, file }: { reason: string; password: string; target?: ErasureTarget; file?: File },
-      { onProgress, signal }: Sending,
+      onProgress: OnProgress,
     ) {
       try {
         const { closed_on, allowed_on } = await answer(
@@ -83,7 +83,6 @@ export function useErasureWrites() {
             body: { reason, current_password: password },
             bodySerializer: () => toForm({ reason, current_password: password, ...target, file }),
             fetch: sendWithProgress(onProgress),
-            signal,
           }),
         );
         return closed_on && allowed_on ? { retained: { closed_on, allowed_on } } : {};
@@ -94,14 +93,13 @@ export function useErasureWrites() {
     // `is_attached`: whether the page that was read already showed the document.
     contest: (id: string, body: { reason: string; is_attached: boolean }) =>
       done(api.POST("/api/erasure-requests/{id}/contest", { params: { path: { id } }, body })),
-    attach: (id: string, { file, password }: { file: File; password?: string }, { onProgress, signal }: Sending) =>
+    attach: (id: string, { file, password }: { file: File; password?: string }, onProgress: OnProgress) =>
       done(
         api.POST("/api/erasure-requests/{id}/attachment", {
           params: { path: { id } },
           body: { file: "" },
           bodySerializer: () => toForm({ file, current_password: password }),
           fetch: sendWithProgress(onProgress),
-          signal,
         }),
       ),
     cancel: (id: string) => done(api.POST("/api/erasure-requests/{id}/cancel", { params: { path: { id } } })),

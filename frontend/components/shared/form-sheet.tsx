@@ -134,6 +134,7 @@ export function FormSheetFooter({
   pending,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
+  describedBy,
   children = "Salvar",
 }: {
   form?: string;
@@ -142,6 +143,7 @@ export function FormSheetFooter({
   pending: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
+  describedBy?: string;
   children?: React.ReactNode;
 }) {
   const dirtyRef = useContext(DirtyRef);
@@ -156,7 +158,7 @@ export function FormSheetFooter({
       data-dirty={dirty || undefined}
       className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
     >
-      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel}>
+      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
         {children}
       </SubmitButton>
       <SheetClose asChild>

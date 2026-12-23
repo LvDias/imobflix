@@ -8,7 +8,7 @@ import { renderSignedIn } from "../components/test-support";
 import { erasureDocumentAddress, useErasures, useErasureWrites } from "./use-erasures";
 
 const contact = "0193e0a0-0000-7000-8000-0000000000b1";
-const sending = { onProgress: () => {}, signal: new AbortController().signal };
+const sending = () => {};
 // Vitest cannot send the bytes of a file of jsdom.
 const file = new NodeFile(["%PDF-1.7 pedido"], "pedido.pdf", { type: "application/pdf" }) as unknown as File;
 

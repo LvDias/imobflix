@@ -21,6 +21,8 @@ const day = (instant: string) => formatDay(localDateTime(instant).date);
 const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
 
 type Props = { request: ErasureRequest };
+export type ErasureAction = "contest" | "attach";
+export type ActOnErasure = (action: ErasureAction, request: ErasureRequest, opener: HTMLElement) => void;
 
 export const erasureIcons = { open: CalendarClock, applied: CircleCheck, cancelled: CircleX, fallen: FileX };
 
@@ -59,9 +61,23 @@ export function ErasureDetails({ request }: Props) {
   );
 }
 
-export function ErasureActions({ request }: Props) {
+export const erasureHeadingId = (id: string) => `pedido-${id}`;
+
+export function ErasureActions({ request, onAct }: Props & { onAct: ActOnErasure }) {
+  const act = (action: ErasureAction) => (event: React.MouseEvent<HTMLButtonElement>) =>
+    onAct(action, request, event.currentTarget);
   return (
     <>
+      {request.can_contest && (
+        <Button className={buttonClass} onClick={act("contest")}>
+          Contestar
+        </Button>
+      )}
+      {request.can_attach && (
+        <Button variant={request.contested_at ? "default" : "outline"} className={buttonClass} onClick={act("attach")}>
+          Anexar pedido escrito
+        </Button>
+      )}
       {request.can_open_document && <OpenDocument request={request} />}
       {request.can_cancel && <CancelRequest request={request} />}
     </>

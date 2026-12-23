@@ -1,3 +1,4 @@
+import { File as NodeFile } from "node:buffer";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -169,5 +170,162 @@ describe("requests to erase", () => {
       await waitFor(() => expect(asked.at(-1)).toBe(status));
       unmount();
     }
+  });
+});
+
+describe("contesting", () => {
+  const sheet = async () => within(await screen.findByRole("dialog", { name: "Contestar o pedido" }));
+  const reason = () => screen.getByRole("textbox", { name: "Motivo da contestação" });
+  const attached = { attached_at: "2027-01-01T15:00:00Z", attached_by_id: "ana" };
+  let sent: unknown[];
+  let answer: () => Response;
+
+  beforeEach(() => {
+    sent = [];
+    answer = () => new HttpResponse(null, { status: 204 });
+    serveMembers([member("ana", "Ana Exemplo"), member("caio", "Caio Teste", true)]);
+    rows = [row("1", { can_contest: true })];
+    server.use(
+      http.post("*/api/erasure-requests/1/contest", async ({ request }) => {
+        sent.push(await request.json());
+        return answer();
+      }),
+    );
+  });
+
+  it("reads the request again before it can be sent, and lands on the request", async () => {
+    open();
+    await press("Contestar");
+    await userEvent.click(await (await sheet()).findByRole("button", { name: "Enviar contestação" }));
+    expect(asked).toHaveLength(2);
+    expect(await screen.findByText("Diga por que você contesta.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.type(reason(), "Ainda atendo");
+    await press("Enviar contestação");
+    expect(await screen.findByText("Contestação enviada.")).toBeInTheDocument();
+    expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: false }]);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
+  });
+
+  it("says that a contest changes nothing when the document came after the page was read", async () => {
+    open();
+    const contest = await screen.findByRole("button", { name: "Contestar" });
+    rows = [row("1", { can_contest: true, ...attached })];
+    await userEvent.click(contest);
+    const send = await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    expect(send).toHaveAccessibleDescription(/não impede que os dados sejam apagados depois de 03\/01\/2027/);
+    await userEvent.type(reason(), "Ainda atendo");
+    await userEvent.click(send);
+    await waitFor(() => expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: true }]));
+  });
+
+  it("keeps what was typed and asks again when the document comes at that very moment", async () => {
+    answer = () => refuse(409, "O documento foi anexado.", null, "conflict");
+    open();
+    await press("Contestar");
+    await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    await userEvent.type(reason(), "Ainda atendo");
+    await press("Enviar contestação");
+    const warning = await screen.findByText(/A sua contestação fica registrada/);
+    await waitFor(() => expect(warning.closest("[role=status]")).toHaveFocus());
+    expect(reason()).toHaveValue("Ainda atendo");
+    expect(sent).toHaveLength(1);
+    answer = () => new HttpResponse(null, { status: 204 });
+    await press("Enviar contestação");
+    await waitFor(() => expect(sent.at(-1)).toEqual({ reason: "Ainda atendo", is_attached: true }));
+  });
+
+  it("keeps the sheet and what was typed when the request ends underneath", async () => {
+    answer = () => {
+      rows = [];
+      return refuse(409, "O prazo para contestar terminou.", null, "refused");
+    };
+    open();
+    await press("Contestar");
+    await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    await userEvent.type(reason(), "Ainda atendo");
+    await press("Enviar contestação");
+    expect(await screen.findByText("O prazo para contestar terminou.")).toBeInTheDocument();
+    expect(await screen.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
+    expect(reason()).toHaveValue("Ainda atendo");
+  });
+});
+
+describe("attaching", () => {
+  const pdf = new File(["%PDF"], "pedido.pdf", { type: "application/pdf" });
+  const late = { can_attach: true, contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" };
+  const choose = (file = pdf) => userEvent.upload(screen.getByLabelText("Arquivo"), file, { applyAccept: false });
+  let sent: string[];
+  let answer: () => Response;
+
+  beforeEach(async () => {
+    // Vitest cannot send the bytes of a file of jsdom.
+    const Native = (await new Response(new URLSearchParams("a=b")).formData()).constructor as typeof FormData;
+    vi.stubGlobal(
+      "FormData",
+      class extends Native {
+        set(name: string, value: string | Blob) {
+          super.set(name, typeof value === "string" ? value : (new NodeFile(["%PDF"], "pedido.pdf") as unknown as File));
+        }
+      },
+    );
+    sent = [];
+    answer = () => new HttpResponse(null, { status: 204 });
+    server.use(
+      http.post("*/api/erasure-requests/1/attachment", async ({ request }) => {
+        sent.push(await request.text());
+        return answer();
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for the file, and not for the password while the term to contest runs", async () => {
+    rows = [row("1", { can_attach: true })];
+    open();
+    await press("Anexar pedido escrito");
+    await press("Anexar");
+    expect(await screen.findByText("Escolha o arquivo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /escolher arquivo/ })).toHaveFocus();
+    await choose(new File(["GIF"], "foto.gif", { type: "image/gif" }));
+    expect(screen.getByText("Este arquivo não é PDF, JPG, PNG ou WebP.")).toBeInTheDocument();
+    await choose();
+    expect(screen.getByText(/^pedido\.pdf/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anexar" })).toHaveAccessibleDescription(/Nada é apagado antes de 03\/01\/2027/);
+    await press("Anexar");
+    expect(await screen.findByText("Pedido escrito anexado.")).toBeInTheDocument();
+    expect(sent[0]).not.toContain("current_password");
+  });
+
+  it("warns and asks for the password when attaching erases soon after", async () => {
+    rows = [row("1", { ...late, attach_needs_password: true })];
+    open();
+    await press("Anexar pedido escrito");
+    await choose();
+    expect(screen.getByRole("button", { name: "Anexar" })).toHaveAccessibleDescription(
+      "Ao anexar, os dados são apagados em seguida. Não dá para desfazer.",
+    );
+    await press("Anexar");
+    expect(screen.getByLabelText("Senha atual")).toHaveFocus();
+    expect(sent).toEqual([]);
+    await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+    await press("Anexar");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toContain("senha inventada");
+  });
+
+  it("asks for the password when the term ends with the sheet open, and keeps the file", async () => {
+    rows = [row("1", late)];
+    answer = () => refuse(422, "Digite a sua senha atual.", "current_password");
+    open();
+    await press("Anexar pedido escrito");
+    await choose();
+    await press("Anexar");
+    expect(await screen.findByText("Digite a sua senha atual.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Senha atual")).toHaveFocus());
+    expect(screen.getByText(/^pedido\.pdf/)).toBeInTheDocument();
+    expect(screen.getByText(/os dados são apagados em seguida/)).toBeInTheDocument();
   });
 });
