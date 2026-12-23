@@ -30,7 +30,10 @@ export function ConfirmBar({
   const selected = counted(length, "selecionada", "selecionadas");
   const problem = failure ?? (asked && length === 0 ? "Selecione ao menos uma linha." : undefined);
   return (
-    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6 lg:bottom-0 lg:-mx-8 lg:px-8">
+    <section
+      aria-label="Resumo da importação"
+      className="bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 [@media(min-height:600px)]:sticky -mx-4 space-y-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6 lg:bottom-0 lg:-mx-8 lg:px-8"
+    >
       <div role="alert" className="text-sm empty:hidden">
         {problem && <Problem>{problem}</Problem>}
         {asked && missing.length > 0 && (
@@ -72,7 +75,7 @@ export function ConfirmBar({
         </Button>
       </div>
       <Announced text={`${selected}, entradas R$ ${formatMoney(incoming)}, saídas R$ ${formatMoney(outgoing)}`} />
-    </div>
+    </section>
   );
 }
 

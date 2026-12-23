@@ -50,7 +50,7 @@ describe("lines", () => {
     const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 1_000 };
     expect(nameOf(line(1, { direction: "out" }))).toBe("Linha 1, 10/12/2026, menos R$ 10,00, Nova");
     expect(nameOf(line(1, { date: null, amount: null, situation: "error" }))).toBe("Linha 1, Data não lida, Valor não lido, Com erro");
-    expect(detailOf(line(1, { situation: "similar", similar }))).toBe("Parecida com Aluguel, 09/12/2026, R$ 10,00.");
+    expect(detailOf(line(1, { situation: "similar", similar }))).toBe("Parecida com Aluguel, 09/12/2026, R$\u00a010,00.");
     expect(changedNumbers([line(1), line(2)], [line(1), line(2, { situation: "similar" })])).toEqual([2]);
   });
 });

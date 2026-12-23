@@ -38,14 +38,14 @@ type State = {
   preview?: { id: string; columns?: string };
   choices: Choices & { id?: string };
   picked?: Picked;
-  confirming?: string;
+  confirming: string[];
   failure?: string;
   changed?: string;
   notice?: string;
   result?: ImportResult;
 };
 
-const start: State = { inColumns: false, choices: noChoices };
+const start: State = { inColumns: false, confirming: [], choices: noChoices };
 const expired = "Esta prévia não está mais disponível. Envie o arquivo de novo.";
 const accountGone =
   "A conta bancária desta prévia foi excluída, e nada foi importado. Escolha outra conta e envie o arquivo de novo.";
@@ -66,7 +66,7 @@ export function useImportFlow(book: Book) {
   const [address, setAddress] = useQueryStates({ importacao: parseAsString, situacao: parseAsString, pagina: parseAsString });
   const [state, setState] = useState(start);
   const shown = useRef<string>(null);
-  const sending = useRef(false);
+  const sending = useRef(new Set<string>());
 
   const id = z.guid().safeParse(address.importacao).success ? address.importacao : null;
   const { sent, result } = state;
@@ -155,9 +155,14 @@ export function useImportFlow(book: Book) {
   };
 
   const confirm = async (preview: StatementImport, rows: ImportRow[], categories: Category[]) => {
-    if (sending.current) return;
-    sending.current = true;
-    change({ confirming: preview.id, failure: undefined, changed: undefined });
+    if (sending.current.has(preview.id)) return;
+    sending.current.add(preview.id);
+    setState((last) => ({
+      ...last,
+      confirming: [...last.confirming, preview.id],
+      failure: undefined,
+      changed: undefined,
+    }));
     try {
       const { entries, newest_on } = await confirmStatement(
         book.id,
@@ -197,8 +202,8 @@ export function useImportFlow(book: Book) {
     } catch (failure) {
       await settle(preview, rows, failure);
     } finally {
-      sending.current = false;
-      change({ confirming: undefined });
+      sending.current.delete(preview.id);
+      setState((last) => ({ ...last, confirming: last.confirming.filter((other) => other !== preview.id) }));
     }
   };
 
@@ -207,7 +212,7 @@ export function useImportFlow(book: Book) {
     id,
     step,
     choices,
-    dirty: !result && !state.confirming && state.choices.ticks.size + state.choices.categories.size > 0,
+    dirty: !result && !state.confirming.includes(id ?? "") && state.choices.ticks.size + state.choices.categories.size > 0,
     filter: address.situacao,
     page: /^[1-9]\d{0,3}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1,
     catalog,
@@ -240,7 +245,7 @@ export function useImportFlow(book: Book) {
     },
     expire: () => drop(expired),
     confirm,
-    restart: () => setState(start),
+    restart: () => setState(({ confirming }) => ({ ...start, confirming })),
   };
 }
 

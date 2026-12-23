@@ -122,8 +122,8 @@ function open(search = "?livro=empresa") {
       scene.uploads.push(searchParams);
       return scene.upload?.() ?? uploaded();
     }),
-    http.get(`${base}/books/:book/statement-imports/:id`, () =>
-      scene.gone ? problem(404, "not_found") : HttpResponse.json({ data: preview() }),
+    http.get(`${base}/books/:book/statement-imports/:id`, ({ params }) =>
+      scene.gone ? problem(404, "not_found") : HttpResponse.json({ data: { ...preview(), id: String(params.id) } }),
     ),
     http.post(`${base}/books/:book/statement-imports/:id/confirmation`, async ({ request }) => {
       const body = (await request.json()) as Schemas["ConfirmStatementImportBody"];
@@ -327,6 +327,41 @@ test("trying again after a lost answer shows the first one", async () => {
   scene.confirm = () => HttpResponse.json({ data: { entries: 2, newest_on: "2026-12-10" } });
   await press("Importar 1 lançamento");
   expect(await screen.findByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
+});
+
+test("a confirmation that ends late becomes a notice and does not hold the next file", async () => {
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await categorize();
+  let answer = () => {};
+  scene.confirm = () =>
+    new Promise((resolve) => (answer = () => resolve(HttpResponse.json({ data: { entries: 2, newest_on: "2026-12-10" } }))));
+  const back = screen.getByRole("button", { name: "Voltar" });
+  await press("Importar 2 lançamentos");
+  await waitFor(() => expect(scene.confirmations).toHaveLength(1));
+  back.closest("fieldset")?.removeAttribute("disabled");
+  await userEvent.click(back);
+  await heading("Escolha o extrato");
+
+  const other = idOf(91);
+  scene.upload = () => HttpResponse.json({ data: { import: { ...preview(), id: other } } }, { status: 201 });
+  await attach(container, "outro.ofx");
+  await press("Continuar");
+  await categorize();
+  const answerFirst = answer;
+  scene.gone = true;
+  await press("Importar 2 lançamentos");
+  await waitFor(() => expect(scene.confirmations).toHaveLength(2));
+  await act(async () => answerFirst());
+  expect(await screen.findByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Importando…" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 2, name: "Confira o que vai entrar" })).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Categoria de Linha 1,/)).toHaveValue(sales);
+
+  await act(async () => answer());
+  expect(await heading("Importação concluída")).toBeInTheDocument();
 });
 
 test("an expired preview goes back to the first step", async () => {

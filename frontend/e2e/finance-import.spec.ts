@@ -62,7 +62,7 @@ const columns: Schemas["StatementColumnsDto"] = {
 
 async function visit(
   page: Page,
-  { search = "", width = 1280, colorScheme = "light" as "light" | "dark", shown = lines } = {},
+  { search = "", width = 1280, height = 800, colorScheme = "light" as "light" | "dark", shown = lines } = {},
 ) {
   const preview = (format: "ofx" | "csv") => ({
     id: importId,
@@ -88,7 +88,7 @@ async function visit(
       json: { data: { import: preview(searchParams.has("date_column") ? "csv" : "ofx") } },
     });
   });
-  await page.setViewportSize({ width, height: 800 });
+  await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
   await page.goto(`${path}?livro=empresa${search}`);
   await expect(page.locator("h1", { hasText: "Importar extrato" })).toBeVisible();
@@ -148,7 +148,7 @@ for (const width of [360, 768, 1024, 1280]) {
     await page.getByRole("checkbox", { name: /^Linha 3,|^PIX.*Parece repetida|, Parece repetida$/ }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const hidden = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-slot=table-container], ul, .sticky")].map((box) => box.scrollWidth - box.clientWidth),
+      [...document.querySelectorAll("[data-slot=table-container], ul, section")].map((box) => box.scrollWidth - box.clientWidth),
     );
     expect(Math.max(...hidden)).toBeLessThanOrEqual(0);
   });
@@ -180,19 +180,40 @@ test("5.000 lines answer quickly and only one page is drawn", async ({ page }) =
   await expect(page).toHaveURL(/pagina=2/);
 });
 
-for (const width of [360, 1280]) {
-  test(`the fixed bar does not cover the focus at ${width}px`, async ({ page }) => {
+for (const [width, height] of [
+  [360, 800],
+  [1280, 800],
+  [640, 360],
+  [320, 256],
+]) {
+  test(`nothing fixed covers the focus at ${width}x${height}`, async ({ page }) => {
     const shown = Array.from({ length: 50 }, (_, index) => line(index + 1));
-    await visit(page, { search: inPreview, width, shown });
-    const bar = page.locator(".sticky", { has: button(page, "Importar 50 lançamentos") });
+    await visit(page, { search: inPreview, width, height, shown });
+    const bar = page.getByRole("region", { name: "Resumo da importação" });
+    const menu = page.getByRole("navigation", { name: "Principal" });
+    const top = page.locator("header", { hasText: brandName }).first();
     await page.getByRole("checkbox", { name: /^Linha 1,/ }).focus();
     for (let index = 0; index < 24; index++) {
       await page.keyboard.press("Tab");
       const [focused, fixed] = await Promise.all([page.locator(":focus").boundingBox(), bar.boundingBox()]);
-      expect((focused?.y ?? 0) + (focused?.height ?? 0)).toBeLessThanOrEqual(fixed?.y ?? 0);
+      const end = (focused?.y ?? 0) + (focused?.height ?? 0);
+      expect(end).toBeLessThanOrEqual(fixed?.y ?? 0);
+      if (width >= 1024) continue;
+      const [below, above] = await Promise.all([menu.boundingBox(), top.boundingBox()]);
+      expect(end).toBeLessThanOrEqual(below?.y ?? 0);
+      expect(focused?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? 0) + (above?.height ?? 0));
     }
   });
 }
+
+test("Conferir brings the repeated lines to the top of the screen", async ({ page }) => {
+  await visit(page, { search: inPreview, width: 360, height: 640 });
+  await page.getByRole("checkbox", { name: /Parece repetida$/ }).click();
+  await button(page, "Conferir").click();
+  const box = page.getByRole("checkbox", { name: /Parece repetida$/ });
+  await expect.poll(async () => (await box.boundingBox())?.y).toBeLessThan(200);
+  await expect(page.getByRole("heading", { name: "Linhas do arquivo" })).toBeFocused();
+});
 
 test("the back button of the browser returns to the columns, and leaving asks first", async ({ page }) => {
   await visit(page);

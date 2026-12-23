@@ -88,7 +88,7 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
-  return `Parecida com ${similar.description}, ${shownDate(similar.date)}, R$ ${formatMoney(similar.amount)}.`;
+  return `Parecida com ${similar.description}, ${shownDate(similar.date)}, R$\u00a0${formatMoney(similar.amount)}.`;
 }
 
 export const dateText = ({ date }: StatementLine) => (date ? shownDate(date) : "Data não lida");

@@ -100,7 +100,8 @@ function Detail({ line }: { line: StatementLine }) {
   return detail && <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">{detail}</p>;
 }
 
-const textClass = (row: ImportRow) => cn("font-normal", !row.selectable && "cursor-default text-muted-foreground");
+const mutedClass = ({ selectable }: ImportRow) => !selectable && "text-muted-foreground";
+const textClass = (row: ImportRow) => cn("font-normal", !row.selectable && "cursor-default", mutedClass(row));
 
 function LineBlock({ row, id, ...props }: LineProps) {
   const { line } = row;
@@ -134,7 +135,7 @@ function LineRow({ row, id, ...props }: LineProps) {
       <TableCell className="pl-4">
         <LineCheckbox row={row} id={id} onTick={props.onTick} />
       </TableCell>
-      <TableCell className="tabular-nums">{dateText(line)}</TableCell>
+      <TableCell className={cn("tabular-nums", mutedClass(row))}>{dateText(line)}</TableCell>
       <TableCell className="min-w-36 space-y-1 whitespace-normal">
         <Label htmlFor={id} className={textClass(row)}>
           <span className="line-clamp-3 leading-snug wrap-anywhere">{line.description}</span>
@@ -150,7 +151,7 @@ function LineRow({ row, id, ...props }: LineProps) {
       <TableCell className="w-48 min-w-40 xl:w-60">
         <CategorySelect row={row} {...props} />
       </TableCell>
-      <TableCell className="pr-4 text-right">
+      <TableCell className={cn("pr-4 text-right", mutedClass(row))}>
         <Amount line={line} />
       </TableCell>
     </TableRow>

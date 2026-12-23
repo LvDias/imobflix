@@ -40,7 +40,7 @@ type Props = { book: Book; id: string; categories: Category[]; flow: ImportFlow;
 export function PreviewStep(props: Props) {
   const { book, id, flow, headingRef } = props;
   const query = useQuery(importQuery(book.id, id));
-  const gone = query.error instanceof ApiError && query.error.status === 404;
+  const gone = query.error instanceof ApiError && query.error.status === 404 && !flow.confirming.includes(id);
   const expire = useEffectEvent(flow.expire);
   useEffect(() => {
     if (gone) expire();
@@ -75,11 +75,12 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const id = useId();
   const listRef = useRef<HTMLHeadingElement>(null);
   const [asked, setAsked] = useState(false);
+  const [defined, setDefined] = useState("");
   const { choices, picked } = flow;
   const { lines } = preview;
   const rows = useMemo(() => rowsOf(lines, choices, categories), [lines, choices, categories]);
   const summary = useMemo(() => summaryOf(rows), [rows]);
-  const pending = flow.confirming === preview.id;
+  const pending = flow.confirming.includes(preview.id);
 
   const known = situationFilters.find(({ value }) => value === flow.filter);
   const special = picked && picked.filter === flow.filter ? picked : undefined;
@@ -95,7 +96,15 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const canImport = rows.some((row) => row.selectable);
   const similar = countOf("similar");
 
-  const focusList = () => setTimeout(() => listRef.current?.focus());
+  const change = (next: Parameters<typeof flow.changeChoices>[0]) => {
+    setDefined("");
+    flow.changeChoices(next);
+  };
+  const focusList = () =>
+    setTimeout(() => {
+      listRef.current?.focus({ preventScroll: true });
+      listRef.current?.parentElement?.scrollIntoView?.();
+    });
   const openPage = (next: number) => {
     flow.goTo(next);
     focusList();
@@ -110,7 +119,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
       )}
       <fieldset
         disabled={pending}
-        className="min-w-0 space-y-6 [&_:is(a,button,input,select)]:scroll-mb-64 md:[&_:is(a,button,input,select)]:scroll-mb-44"
+        className="min-w-0 space-y-6 [@media(min-height:600px)]:[&_:is(a,button,input,select)]:scroll-mb-64 md:[@media(min-height:600px)]:[&_:is(a,button,input,select)]:scroll-mb-44"
       >
         {canImport ? (
           <Alert role="note">
@@ -127,7 +136,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 </li>
               </ul>
               {similar > 0 && (
-                <p>
+                <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
                   {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
                   marca pode errar: confira também as Novas antes de importar.
@@ -168,7 +177,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 <Checkbox
                   id={`${id}-all`}
                   checked={selectable.every(({ ticked }) => ticked)}
-                  onCheckedChange={(checked) => flow.changeChoices((last) => withTicks(last, filtered, checked === true))}
+                  onCheckedChange={(checked) => change((last) => withTicks(last, filtered, checked === true))}
                 />
                 <Label htmlFor={`${id}-all`} className="min-h-11 font-normal">
                   {selectable.length === 1
@@ -177,11 +186,15 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 </Label>
               </div>
             )}
-            <div className="md:ml-auto">
+            <div className="flex flex-col gap-2 md:ml-auto md:flex-row md:items-center md:gap-3">
+              <p role="status" className="text-sm empty:sr-only max-md:order-last">
+                {defined}
+              </p>
               <CategorySheet
                 ticked={summary.ticked}
                 categories={categories}
-                onChange={flow.changeChoices}
+                onChange={change}
+                onDefined={setDefined}
                 headingRef={headingRef}
               />
             </div>
@@ -199,8 +212,8 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
               categories={categories}
               caption={`Linhas do arquivo, página ${page} de ${pages}`}
               pointsMissing={asked}
-              onTick={(row, ticked) => flow.changeChoices((last) => withTicks(last, [row], ticked))}
-              onCategory={(row, category) => flow.changeChoices((last) => withCategory(last, [row], category))}
+              onTick={(row, ticked) => change((last) => withTicks(last, [row], ticked))}
+              onCategory={(row, category) => change((last) => withCategory(last, [row], category))}
             />
           )}
           {pages > 1 && (

@@ -1,8 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { toast } from "sonner";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +17,7 @@ type Props = {
   ticked: ImportRow[];
   categories: Category[];
   onChange: (next: (last: Choices) => Choices) => void;
+  onDefined: (text: string) => void;
 };
 
 export function CategorySheet({ headingRef, ...props }: Props & { headingRef: HeadingRef }) {
@@ -43,15 +43,22 @@ const sides: { name: Direction; label: string }[] = [
   { name: "out", label: "Saídas" },
 ];
 
-function CategoryForm({ ticked, categories, onChange, onClose }: Props & { onClose: () => void }) {
+function CategoryForm({ ticked, categories, onChange, onDefined, onClose }: Props & { onClose: () => void }) {
   const id = useId();
+  const defined = useRef("");
+  useEffect(
+    () => () => {
+      if (defined.current) onDefined(defined.current);
+    },
+    [onDefined],
+  );
   const [allDefined] = useState(() => ticked.every(({ category }) => category));
   const form = useForm({ defaultValues: { in: "", out: "", onlyEmpty: !allDefined } });
   const onlyEmpty = useWatch({ control: form.control, name: "onlyEmpty" });
   const rowsOfSide = (side: Direction) =>
     ticked.filter(({ line, category }) => line.direction === side && !(onlyEmpty && category));
 
-  const submit = form.handleSubmit((values) => {
+  const submit = (values: { in: string; out: string; onlyEmpty: boolean }) => {
     const chosen = sides.filter(({ name }) => values[name] && rowsOfSide(name).length > 0);
     if (chosen.length === 0) {
       const name = sides.find((side) => rowsOfSide(side.name).length > 0)?.name ?? "in";
@@ -60,12 +67,12 @@ function CategoryForm({ ticked, categories, onChange, onClose }: Props & { onClo
     }
     onChange((last) => chosen.reduce((next, { name }) => withCategory(next, rowsOfSide(name), values[name]), last));
     const total = chosen.reduce((sum, { name }) => sum + rowsOfSide(name).length, 0);
-    toast.success(`Categoria definida em ${counted(total, "linha", "linhas")}.`);
+    defined.current = `Categoria definida em ${counted(total, "linha", "linhas")}.`;
     onClose();
-  });
+  };
 
   return (
-    <form noValidate method="post" className="space-y-6" onSubmit={(event) => void submit(event)}>
+    <form noValidate method="post" className="space-y-6" onSubmit={(event) => void form.handleSubmit(submit)(event)}>
       {sides
         .filter(({ name }) => ticked.some(({ line }) => line.direction === name))
         .map(({ name, label }) => (
