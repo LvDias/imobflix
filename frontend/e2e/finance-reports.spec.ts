@@ -1,0 +1,168 @@
+import type { Page } from "@playwright/test";
+import { brandName } from "../lib/brand";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, test } from "./test";
+
+type Schemas = components["schemas"];
+type Totals = Schemas["TotalsDto"];
+type Group = Schemas["EntryGroupDto"];
+
+const plus = (a: Totals, b: Totals, sign = 1) => ({ counted: a.counted + sign * b.counted, settled: a.settled + sign * b.settled });
+const both = (counted: number, settled = counted): Totals => ({ counted, settled });
+
+function statement(groups: Record<Group, Totals>, before: Totals): Schemas["StatementDto"] {
+  const result = plus(groups.income, groups.expense, -1);
+  const balance = [groups.redemption, groups.contribution].reduce(
+    (sum, part) => plus(sum, part),
+    plus(plus(result, groups.investment, -1), groups.withdrawal, -1),
+  );
+  return { ...groups, result, balance, accumulated: plus(before, balance) };
+}
+
+const groupsOf = (month: number): Record<Group, Totals> => ({
+  income: both(900_000 + month * 40_000, 850_000 + month * 30_000),
+  expense: both(620_000 + (month % 4) * 230_000, 600_000),
+  investment: both(month % 3 ? 0 : 200_000),
+  redemption: both(month === 7 ? 150_000 : 0),
+  contribution: both(month === 5 ? 700_000 : 0),
+  withdrawal: both(350_000),
+});
+
+const opening_balance: Schemas["OpeningBalanceDto"] = { year: 2026, source: "carried", amount: both(-250_000, -310_000), version: null };
+
+const months: Schemas["CashFlowMonthDto"][] = [];
+for (let month = 1; month <= 12; month++) {
+  const before = months.at(-1)?.statement.accumulated ?? opening_balance.amount;
+  months.push({ month, statement: statement(groupsOf(month), before) });
+}
+const groupNames: Group[] = ["income", "expense", "investment", "redemption", "contribution", "withdrawal"];
+const yearGroups = Object.fromEntries(
+  groupNames.map((group) => [group, months.reduce((sum, month) => plus(sum, month.statement[group]), both(0))]),
+) as Record<Group, Totals>;
+const year = statement(yearGroups, opening_balance.amount);
+
+const categories: Schemas["CategoryTotalDto"][] = [
+  "Pessoas",
+  "Marketing e anúncios em portais de imóveis de todo o estado",
+  "Administrativo",
+  "Governo",
+  "Ferramentas",
+  "Logística",
+  "Eventos",
+  "Cursos",
+  "Brindes",
+  "Outros",
+].map((name, index) => ({
+  category_id: `categoria-${index}`,
+  name,
+  group: "expense",
+  totals: index === 0 ? both(350_000) : both(30_000, 20_000),
+}));
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light", hasEntries = true) {
+  await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
+  await page.route(/\/api\/finance\/books\/[^/]+\/summary\?/, (route) => {
+    const month = Number(new URL(route.request().url()).searchParams.get("month"));
+    const data: Schemas["SummaryDto"] = {
+      has_entries: hasEntries,
+      opening_balance,
+      month: { statement: months[month - 1].statement, categories: hasEntries ? categories : [] },
+      year: { statement: year, categories },
+    };
+    return route.fulfill({ json: { data } });
+  });
+  await page.route(/\/api\/finance\/books\/[^/]+\/cash-flow\?/, (route) =>
+    route.fulfill({ json: { data: { opening_balance, months, year } satisfies Schemas["CashFlowDto"] } }),
+  );
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the summary has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await open(page, "/financeiro", width, colorScheme);
+      await expect(page).toHaveTitle(`Resumo · Financeiro · ${brandName}`);
+      await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
+      await expect(page.getByRole("img", { name: /^Receitas e gastos por mês em 2026/ })).toBeVisible();
+      await page.getByText("Outras (2)").click();
+      await expect(page.getByText("Brindes", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`an empty book has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await open(page, "/financeiro", width, colorScheme, false);
+      await expect(page.getByText("Este livro ainda está vazio")).toBeVisible();
+      await expect(page.getByText("Nenhum gasto neste mês.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the cash flow has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await open(page, "/financeiro/fluxo-de-caixa", width, colorScheme);
+      await expect(page).toHaveTitle(`Fluxo de caixa · Financeiro · ${brandName}`);
+      await expect(page.getByRole("img", { name: /^Saldo acumulado em 2026/ })).toBeVisible();
+      await expect(page.getByText("(mês atual)")).toBeVisible();
+      await expect(page.getByRole("img", { name: /^Saldo acumulado/ }).getByText("R$ 0", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Ver em tabela" }).click();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+for (const width of [360, 1280]) {
+  test(`the amounts beside the charts are whole at ${width}px`, async ({ page }) => {
+    for (const path of ["/financeiro", "/financeiro/fluxo-de-caixa"]) {
+      await open(page, path, width);
+      const chart = page.getByRole("img", { name: /em 2026/ });
+      await expect(chart.getByText("R$ 0", { exact: true })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const room = await chart.evaluate((svg) => {
+        const labels = [...svg.querySelectorAll("text")].filter(({ textContent }) => textContent?.includes("R$"));
+        return Math.min(...labels.map((label) => label.getBoundingClientRect().left)) - svg.getBoundingClientRect().left;
+      });
+      expect(room).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
+
+test("both columns of the statements and the balances of the cash flow are in sight at 1024px", async ({ page }) => {
+  await open(page, "/financeiro", 1024);
+  const cutOff = (name: string) =>
+    page.getByRole("table", { name }).evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0));
+  await expect(page.getByRole("table", { name: "Dezembro de 2026" })).toBeVisible();
+  expect(await cutOff("Dezembro de 2026")).toBeLessThanOrEqual(0);
+  expect(await cutOff("Ano de 2026")).toBeLessThanOrEqual(0);
+  await open(page, "/financeiro/fluxo-de-caixa", 1024);
+  await expect(page.getByRole("columnheader", { name: "Acumulado" })).toBeInViewport({ ratio: 1 });
+});
+
+test("the keyboard goes from the cash flow to a month and from a number to its entries", async ({ page }) => {
+  await open(page, "/financeiro/fluxo-de-caixa", 1280);
+  const settled = page.getByRole("radio", { name: "Só efetivado" });
+  await page.getByRole("radio", { name: "Total" }).focus();
+  await page.keyboard.press("ArrowRight", { delay: 100 });
+  await expect(settled).toBeChecked();
+  await expect(page).toHaveURL(/valores=efetivado/);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("region", { name: "Fluxo de caixa de 2026" })).toBeFocused();
+
+  await page.getByRole("link", { name: /^Março ?, ver resumo$/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/financeiro\?livro=empresa&ano=2026&mes=3$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeFocused();
+  const number = page.getByRole("table", { name: "Março de 2026" }).getByRole("link", { name: /^Gastos, total, menos R\$ 13\.100,00 ?, ver lançamentos$/ });
+  await expect(number).toHaveAttribute("href", /lancamentos\?livro=empresa&ano=2026&mes=3&grupo=gasto&situacao=contados$/);
+  expect((await number.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+});
+
+test("the months open with the keyboard on the phone", async ({ page }) => {
+  await open(page, "/financeiro/fluxo-de-caixa", 360);
+  const july = page.getByRole("button", { name: /^Julho/ });
+  await july.focus();
+  await page.keyboard.press("Enter");
+  await expect(july).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("link", { name: "Ver resumo de julho" })).toBeVisible();
+});

@@ -32,4 +32,5 @@ Everything shared is in `features/finance/shared`; an area imports from there an
 - **Fields:** `nameSchema` (60 characters) and `textSchema(max)` count characters as the API does. `unsignedBalanceSchema` accepts zero, for a balance whose sign is another field.
 - **States:** `StatusBadge` with the maps in `statuses.ts`.
 - **Chart:** `MonthlyChart`, with `fact` as the sentence screen readers hear. `accumulated` with an opening balance is never all zeros: a page whose year has no entries shows its own text.
+- **Address of Lançamentos:** `ano`, `mes` (`todos` for the year), `grupo` (`slug` of `entryGroups`, several with a comma), `categoria`, `situacao` (`efetivado` or `contados`) and `novo=1`. Resumo links to them, so the list must read exactly these.
 - **Page title:** children of `/financeiro` get "· Financeiro" from the layout; `/financeiro` itself must write it.

@@ -11,13 +11,13 @@ import type { MoneySign } from "@/components/shared/money-text";
 
 export type EntryGroup = "income" | "expense" | "investment" | "redemption" | "contribution" | "withdrawal";
 
-export const entryGroups: Record<EntryGroup, { label: string; plural: string; sign: MoneySign; icon: LucideIcon }> = {
-  income: { label: "Receita", plural: "Receitas", sign: "+", icon: ArrowDownLeft },
-  expense: { label: "Gasto", plural: "Gastos", sign: "−", icon: ArrowUpRight },
-  investment: { label: "Investimento", plural: "Investimentos", sign: "−", icon: ChartNoAxesColumnIncreasing },
-  redemption: { label: "Resgate", plural: "Resgates", sign: "+", icon: Undo2 },
-  contribution: { label: "Aporte", plural: "Aportes", sign: "+", icon: HandCoins },
-  withdrawal: { label: "Retirada", plural: "Retiradas", sign: "−", icon: LogOut },
+export const entryGroups: Record<EntryGroup, { slug: string; label: string; plural: string; sign: MoneySign; icon: LucideIcon }> = {
+  income: { slug: "receita", label: "Receita", plural: "Receitas", sign: "+", icon: ArrowDownLeft },
+  expense: { slug: "gasto", label: "Gasto", plural: "Gastos", sign: "−", icon: ArrowUpRight },
+  investment: { slug: "investimento", label: "Investimento", plural: "Investimentos", sign: "−", icon: ChartNoAxesColumnIncreasing },
+  redemption: { slug: "resgate", label: "Resgate", plural: "Resgates", sign: "+", icon: Undo2 },
+  contribution: { slug: "aporte", label: "Aporte", plural: "Aportes", sign: "+", icon: HandCoins },
+  withdrawal: { slug: "retirada", label: "Retirada", plural: "Retiradas", sign: "−", icon: LogOut },
 };
 
 export function formatShare(partCents: number, wholeCents: number) {

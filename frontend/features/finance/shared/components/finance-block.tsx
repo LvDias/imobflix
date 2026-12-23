@@ -18,6 +18,10 @@ export const ReportLostBook = createContext<(() => void) | null>(null);
 
 const statusOf = (error: Error | null) => (error instanceof ApiError ? error.status : undefined);
 
+export function showsOnlyError({ data, error }: UseQueryResult<unknown, Error>) {
+  return error !== null && (data === undefined || [401, 403, 404].includes(statusOf(error) ?? 0));
+}
+
 export function FinanceBlock<T>({
   query,
   errorText,
@@ -32,9 +36,8 @@ export function FinanceBlock<T>({
   const client = useQueryClient();
   const reportLostBook = useContext(ReportLostBook);
   const ref = useRef<HTMLDivElement>(null);
-  const status = statusOf(query.error);
-  const gone = status === 404;
-  const refused = gone || status === 401 || status === 403;
+  const gone = statusOf(query.error) === 404;
+  const onlyError = showsOnlyError(query);
 
   useEffect(() => {
     if (!gone) return;
@@ -51,8 +54,8 @@ export function FinanceBlock<T>({
       aria-busy={data === undefined ? query.isPending : query.isPlaceholderData}
       className={cn("transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
     >
-      {data !== undefined && !refused && children(data)}
-      {(data === undefined || refused) && query.isError && (
+      {data !== undefined && !onlyError && children(data)}
+      {onlyError && (
         <ErrorState
           description={errorText}
           retrying={query.isFetching}
