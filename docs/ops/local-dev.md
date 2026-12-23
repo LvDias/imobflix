@@ -44,6 +44,8 @@ The backend tests use the Postgres in `DATABASE_URL`, so run `make dev` first. `
 
 `make e2e-stack` runs the specs of `frontend/e2e-stack` against the real stack: Caddy, web, API, Postgres, RustFS and Mailpit, with codes and links read from Mailpit. It builds the images, starts its own Compose project (`imobflix-e2e`, from `deploy/compose.e2e.yml`), and deletes it with its data at the end, so it can run beside `make dev`. It uses the six ports from 3400 on; for others, `make e2e-stack E2E_STACK_PORT=3500`. While writing specs, run `make e2e-stack-up` once, `make e2e-stack-run` as often as needed, then `make e2e-stack-down`. Docker must be able to mount the repository folder (Colima mounts only the home folder).
 
+The same suite runs on GitHub (`.github/workflows/e2e-stack.yml`) on every push to `main`, every night at 02:17 (Brasília) and on demand (`gh workflow run e2e-stack.yml`). It does not run on PRs. A newer run cancels the one in progress. When it fails, the run keeps the service logs, and the artifact `e2e-stack-traces` holds the traces for 7 days: open one with `pnpm exec playwright show-trace <trace.zip>`. The repository is public, so are the logs and traces: the stack must only ever use the values of `.env.example` and invented people.
+
 ## Stop and reset
 
 - `make down` stops the containers and keeps the data.

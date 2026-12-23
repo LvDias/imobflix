@@ -5,6 +5,7 @@ COMPOSE := docker compose --env-file .env -f deploy/compose.dev.yml
 
 E2E_PORT ?= 3200
 E2E_STACK_PORT ?= 3400
+E2E_BUILD ?= --build
 
 .PHONY: dev down check check-backend check-frontend openapi e2e e2e-run e2e-stack e2e-stack-up e2e-stack-run e2e-stack-down clean
 
@@ -67,10 +68,10 @@ e2e-stack:
 	@trap '$(MAKE) e2e-stack-down' EXIT; $(MAKE) e2e-stack-up && $(MAKE) e2e-stack-run
 
 e2e-stack-up:
-	$(E2E_COMPOSE) up -d --build --wait
+	$(E2E_COMPOSE) up -d $(E2E_BUILD) --wait
 
 e2e-stack-run:
-	cd frontend && pnpm exec playwright install chromium && pnpm exec playwright test -c playwright.stack.config.ts
+	cd frontend && pnpm exec playwright install chromium && pnpm exec playwright test -c playwright.stack.config.ts $(E2E_STACK_ARGS)
 
 e2e-stack-down:
 	$(E2E_COMPOSE) down -v
