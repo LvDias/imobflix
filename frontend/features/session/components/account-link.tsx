@@ -17,9 +17,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { leavePage } from "@/lib/api/send";
 
-const noticesPath = "/clientes/avisos";
+// These pages only exist in an agency.
+const agencyPaths = ["/clientes/avisos", "/clientes/apagamentos"];
 // The pages that the e-mails link to.
-const linkedPaths = ["/financeiro/avisos", noticesPath];
+const linkedPaths = ["/financeiro/avisos", ...agencyPaths];
 
 // Null without a link; empty, so never an account, when it is repeated.
 function linkedAccount() {
@@ -67,8 +68,7 @@ export function AccountLink({ accounts, activeId }: { accounts: Account[]; activ
       current={current}
       onStay={() => {
         setAsking(false);
-        // These notices only exist in an agency.
-        if (window.location.pathname === noticesPath && current?.kind !== "agency") leavePage("/");
+        if (agencyPaths.includes(window.location.pathname) && current?.kind !== "agency") leavePage("/");
       }}
     />
   );

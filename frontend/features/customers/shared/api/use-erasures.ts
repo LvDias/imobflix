@@ -47,6 +47,7 @@ export function useErasureWrites() {
   }
 
   return {
+    readAgain,
     // With `retained`, a closed deal keeps the data and nothing was asked.
     async ask(
       contactId: string,

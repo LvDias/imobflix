@@ -377,14 +377,15 @@ describe("the link of the daily e-mail", () => {
   });
 
   it.each([
-    ["an individual account", a, b, true],
-    ["another agency", b, a, false],
-  ])("of the notices goes to the start page when staying in %s", async (_, active, linked, leaves) => {
-    window.history.replaceState(null, "", `/clientes/avisos?conta=${linked.id}`);
+    ["an individual account", "/clientes/avisos", a, b, true],
+    ["another agency", "/clientes/avisos", b, a, false],
+    ["an individual account", "/clientes/apagamentos", a, b, true],
+  ])("goes to the start page when staying in %s from %s", async (_, path, active, linked, leaves) => {
+    window.history.replaceState(null, "", `${path}?conta=${linked.id}`);
     openGuard(active.id);
     await screen.findByRole("alertdialog");
     await press("Ficar na conta atual");
-    await waitFor(() => expect(address()).toBe("/clientes/avisos"));
+    await waitFor(() => expect(address()).toBe(path));
     expect(vi.mocked(leavePage).mock.calls).toEqual(leaves ? [["/"]] : []);
     expect(switched).toEqual([]);
   });

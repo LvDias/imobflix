@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
 import { localDateTime, nearDay } from "./dates";
 import { documentKindLabels } from "./document-upload";
+import { useFileTab } from "./use-file-tab";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 
 function sizeText(bytes: number) {
@@ -55,28 +56,9 @@ function FileRow({
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const [opening, setOpening] = useState(false);
+  const { opening, open } = useFileTab(() => fileAddress(id), onGone);
   const { date } = localDateTime(created_at);
   const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
-
-  async function open() {
-    if (opening) return;
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    setOpening(true);
-    try {
-      const url = await fileAddress(id);
-      if (!tab) throw new Error("The browser refused the new tab");
-      tab.location.replace(url);
-    } catch (error) {
-      tab?.close();
-      const limited = error instanceof ApiError && error.status === 429;
-      toast.error(limited ? failureText(error) : "Não foi possível abrir o arquivo.");
-      if (isMissing(error)) void onGone();
-    } finally {
-      setOpening(false);
-    }
-  }
 
   async function confirmRemoval() {
     const row = rowRef.current;
@@ -110,7 +92,7 @@ function FileRow({
           variant="outline"
           className="h-11 aria-disabled:opacity-50 md:h-9"
           aria-disabled={opening}
-          onClick={() => void open()}
+          onClick={open}
         >
           {opening ? "Abrindo…" : "Abrir"}{" "}
           <span className="sr-only">{file_name} (nova aba)</span>

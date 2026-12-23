@@ -20,16 +20,19 @@ export function BackToCustomers() {
   );
 }
 
-export function RequestsAndNotices({ active }: { active: "requests" | "notices" }) {
+export function RequestsAndNotices({ active }: { active: "requests" | "notices" | "erasures" }) {
   const toAnswer = useRequestsToAnswer().data?.meta.total;
   const unseen = useUnseenNotices().data?.meta.total;
   return (
-    <nav aria-label="Pedidos e avisos" className="flex border-b">
+    <nav aria-label="Pedidos e avisos" className="flex flex-wrap border-b">
       <ViewLink href="/clientes/pedidos" active={active === "requests"}>
         {withCount("Pedidos", toAnswer)}
       </ViewLink>
       <ViewLink href="/clientes/avisos" active={active === "notices"}>
         {withCount("Avisos", unseen)}
+      </ViewLink>
+      <ViewLink href="/clientes/apagamentos" active={active === "erasures"}>
+        Apagar dados
       </ViewLink>
     </nav>
   );
