@@ -35,8 +35,8 @@ export function StagesSection() {
 
   async function moveStage({ id, name }: Stage, by: 1 | -1) {
     try {
-      const { position, total } = await move({ id, by });
-      setMessage(`${name}, posição ${position} de ${total}.`);
+      const place = await move(id, by);
+      if (place) setMessage(`${name}, posição ${place.position} de ${place.total}.`);
     } catch (error) {
       reportFailure(error);
     }
@@ -125,6 +125,11 @@ function StageRow({
     requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>("[data-edit]")?.focus());
   }
 
+  function moveBy(by: 1 | -1) {
+    setRefusal(undefined);
+    onMove(by);
+  }
+
   async function confirmRemoval() {
     setRefusal(undefined);
     landingRef.current = (rowRef.current && rowAfter(rowRef.current)) ?? headingRef.current;
@@ -170,8 +175,8 @@ function StageRow({
       )}
       {!isFixed(stage) && canManage && (
         <ItemOptions item={name} open={showsOptions} onOpenChange={setShowsOptions}>
-          <ItemAction icon={ArrowUp} label="Subir" item={name} disabled={isFirst} onClick={() => onMove(-1)} />
-          <ItemAction icon={ArrowDown} label="Descer" item={name} disabled={isLast} onClick={() => onMove(1)} />
+          <ItemAction icon={ArrowUp} label="Subir" item={name} disabled={isFirst} onClick={() => moveBy(-1)} />
+          <ItemAction icon={ArrowDown} label="Descer" item={name} disabled={isLast} onClick={() => moveBy(1)} />
           <ItemAction data-edit icon={Pencil} label="Renomear" item={name} onClick={() => setEditing(true)} />
           <ConfirmDialog
             trigger={<ItemAction icon={Trash2} label="Remover" item={name} />}

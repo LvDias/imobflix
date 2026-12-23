@@ -54,7 +54,7 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 
 Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo o uso destes dados para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão dos meus dados a qualquer momento."
 
-After creating, the code opens. Editing the text or the intent of an existing form shows: "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando."
+After creating, the code opens. Editing the text or the intent of an existing form shows: "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando." When the form is off: "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber."
 
 - **Desligar:** `ConfirmDialog` "Desligar este formulário?", "Quem tentar enviar verá uma mensagem de erro no seu site.".
 - **Trocar chave:** `ConfirmDialog` "Trocar a chave deste formulário?", "O código que está no site para de funcionar agora. Você precisará colar o novo.". Then the new code opens.

@@ -29,6 +29,8 @@ const inactive: Status = { label: "Desligado", icon: CircleOff, tone: "muted" };
 const createdNotice = "Formulário criado. Agora copie o código e cole no seu site.";
 const changedNotice =
   "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando.";
+const changedWhileOffNotice =
+  "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber.";
 const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
 
 type View = { kind: "editor"; form?: LeadForm; reloads: number } | { kind: "code"; form: LeadForm; notice?: string };
@@ -69,7 +71,10 @@ function LeadForms() {
     if (before && before.intent === saved.intent && before.consent_text === saved.consent_text) {
       toast.success("Formulário salvo.");
       sheet.onOpenChange(false);
-    } else setView({ kind: "code", form: saved, notice: before ? changedNotice : createdNotice });
+    } else {
+      const changed = saved.is_active ? changedNotice : changedWhileOffNotice;
+      setView({ kind: "code", form: saved, notice: before ? changed : createdNotice });
+    }
   }
 
   async function onReload() {
@@ -141,7 +146,7 @@ function LeadForms() {
         {view.kind === "code" ? (
           <LeadFormCode form={view.form} notice={view.notice} />
         ) : (
-          <LeadFormEditor key={view.reloads} leadForm={view.form} onSaved={onSaved} onReload={onReload} />
+          <LeadFormEditor key={`${view.form?.id} ${view.reloads}`} leadForm={view.form} onSaved={onSaved} onReload={onReload} />
         )}
       </FormSheet>
     </section>
@@ -163,6 +168,7 @@ function LeadFormCard({
   const id = useId();
   const switchRef = useRef<HTMLButtonElement>(null);
   const keyRef = useRef<HTMLButtonElement>(null);
+  const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
   const { update, replaceKey, refresh } = useLeadFormWrites();
 
@@ -192,7 +198,9 @@ function LeadFormCard({
 
   const changeKey = () =>
     run(async () => {
+      const closed = new Promise<void>((resolve) => (dialogClosed.current = resolve));
       const saved = await replaceKey(form);
+      await closed;
       if (keyRef.current) onShowCode(keyRef.current, saved, newKeyNotice);
     });
 
@@ -253,6 +261,7 @@ function LeadFormCard({
             description="O código que está no site para de funcionar agora. Você precisará colar o novo."
             confirmLabel="Trocar chave"
             onConfirm={() => void changeKey()}
+            onClosed={() => dialogClosed.current()}
             headingRef={headingRef}
           />
         </div>

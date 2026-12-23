@@ -14,7 +14,7 @@ import { LabelBadge } from "@/features/customers/shared/components/label-badge";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
-import { isGone } from "@/features/customers/shared/components/is-gone";
+import { ApiError } from "@/lib/api/client";
 import { useLabelWrites, type Label } from "../api/use-label-writes";
 import { maxLabels } from "../schemas/label";
 import { LabelForm } from "./label-form";
@@ -100,7 +100,7 @@ export function LabelsSection() {
       </RecordBlock>
       <FormSheet title={opened.label ? "Editar etiqueta" : "Nova etiqueta"} {...sheet}>
         <LabelForm
-          key={opened.reloads}
+          key={`${opened.label?.id} ${opened.reloads}`}
           label={opened.label}
           onReload={onReload}
           onClose={() => sheet.onOpenChange(false)}
@@ -135,8 +135,10 @@ function LabelRow({
       await onRemove();
       toast.success("Etiqueta removida.");
     } catch (error) {
-      if (isGone(error)) await onGone();
-      else if (error instanceof Error) toast.error(failureText(error));
+      if (error instanceof ApiError && error.status === 404) {
+        await onGone();
+        toast.error("Esta etiqueta já foi removida.");
+      } else if (error instanceof Error) toast.error(failureText(error));
     }
   }
 

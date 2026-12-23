@@ -101,6 +101,50 @@ it("puts the stage back when the move fails", async () => {
   expect(stageNames().slice(1, 3)).toEqual(["Em contato", "Visita"]);
 });
 
+it("announces nothing for a move that waited behind a refused one", async () => {
+  const error = vi.spyOn(toast, "error");
+  let orders = 0;
+  server.use(
+    http.put("*/api/stages/order", async () => {
+      orders += 1;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return refuse(409, "conflict", "Conflito");
+    }),
+  );
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.dblClick(await button("Descer Em contato"));
+  await waitFor(() => expect(error).toHaveBeenCalledOnce());
+  await waitFor(() => expect(stageNames().slice(1, 3)).toEqual(["Em contato", "Visita"]));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(orders).toBe(1);
+  expect(screen.queryByText(/posição/)).toBeNull();
+});
+
+it("moves a stage that was just added while the list still reloads", async () => {
+  let slow = false;
+  let orders: string[][] = [];
+  server.use(
+    http.get("*/api/stages", async () => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 400));
+      return HttpResponse.json({ data: stages });
+    }),
+    http.post("*/api/stages", () => {
+      const data = stage("nova", "Vistoria");
+      stages = stages.toSpliced(-2, 0, data);
+      slow = true;
+      return HttpResponse.json({ data }, { status: 201 });
+    }),
+    http.put("*/api/stages/order", async ({ request }) => {
+      orders = [...orders, ((await request.json()) as Schemas["StageOrderBody"]).stage_ids];
+      return HttpResponse.json({ data: stages });
+    }),
+  );
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.type(await screen.findByRole("textbox", { name: "Nova etapa" }), "Vistoria{Enter}");
+  await userEvent.click(await button("Subir Vistoria"));
+  await waitFor(() => expect(orders).toEqual([["contato", "visita", "nova", "papeis"]]));
+});
+
 it("adds a stage before Fechado and shows a repeated name in the field", async () => {
   server.use(
     http.post("*/api/stages", async ({ request }) => {
@@ -166,6 +210,8 @@ it("links to the deals of a stage that cannot be removed", async () => {
     "href",
     "/negocios?ver=lista&etapa=visita",
   );
+  await userEvent.click(await button("Subir Visita"));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("stops at 20 stages and 50 labels", async () => {
@@ -251,6 +297,21 @@ it("says how many use a label before removing it", async () => {
   await confirm("Remover etiqueta");
   expect(await screen.findByText(/^Nenhuma etiqueta ainda/)).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("heading", { name: "Etiquetas" })).toHaveFocus());
+});
+
+it("says that a label was already removed by someone else", async () => {
+  const error = vi.spyOn(toast, "error");
+  server.use(
+    http.delete("*/api/labels/:id", () => {
+      labels = labels.slice(1);
+      return refuse(404, "not_found", "Erro");
+    }),
+  );
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Remover VIP"));
+  await confirm("Remover etiqueta");
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Esta etiqueta já foi removida."));
+  expect(section("Etiquetas").queryByText("VIP")).toBeNull();
 });
 
 it("goes to the labels when the address asks", async () => {

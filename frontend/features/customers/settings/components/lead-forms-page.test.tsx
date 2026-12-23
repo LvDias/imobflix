@@ -105,6 +105,19 @@ it("shows the new code only when the text or the intent changes", async () => {
   expect(sent).toMatchObject([{ version: 2 }, { version: 3 }]);
 });
 
+it("does not say that a form that is off keeps working", async () => {
+  forms = [{ ...site, is_active: false }];
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  await userEvent.click(await screen.findByRole("radio", { name: "Quero vender" }));
+  await userEvent.click(await button("Salvar"));
+  expect(
+    await screen.findByText(
+      "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber.",
+    ),
+  ).toHaveFocus();
+});
+
 it("offers the current version after a conflict", async () => {
   server.use(http.patch("*/api/lead-forms/:id", () => refuse(409, "conflict"), { once: true }));
   open();

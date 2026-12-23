@@ -275,6 +275,31 @@ test("the code for who sells asks for no money", async ({ page }) => {
   await expect(site.getByText("em reais")).toHaveCount(0);
 });
 
+for (const width of [360, 768, 1280]) {
+  for (const reducedMotion of ["reduce", "no-preference"] as const) {
+    for (const delay of [0, 40, 300]) {
+      test(`the new key takes the focus into the sheet at ${width}px, ${reducedMotion}, ${delay} ms`, async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/lead-forms/*/key", async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          await route.fulfill({ json: { data: { ...siteForm, key: id("f9"), version: 2 } } });
+        });
+        await open(page, "formularios", width);
+        await page.emulateMedia({ reducedMotion });
+        await button(page, `Trocar chave ${siteForm.name}`).press("Enter");
+        await button(page, "Trocar chave").press("Enter");
+        const notice = page.getByText(/^A chave foi trocada/);
+        await expect(notice).toBeFocused();
+        await page.waitForTimeout(400);
+        await expect(notice).toBeFocused();
+        await expect(page.getByRole("textbox", { name: "Código do formulário" })).toHaveValue(/0000000000f9/);
+        await page.keyboard.press("Escape");
+        await expect(button(page, `Trocar chave ${siteForm.name}`)).toBeFocused();
+      });
+    }
+  }
+}
+
 test("closing a changed form asks first", async ({ page }) => {
   await serve(page);
   await open(page, "formularios", 360);

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
 import { stagesKey, type Stage } from "@/features/customers/shared/api/use-stages";
 import { api } from "@/lib/api/client";
@@ -8,7 +9,13 @@ import { useRefresh } from "./use-refresh";
 export function useStageWrites() {
   const queryClient = useQueryClient();
   const refresh = useRefresh(stagesKey);
+  const refusals = useRef(0);
   const read = () => queryClient.getQueryData<Stage[]>(stagesKey) ?? [];
+
+  async function write(change: (stages: Stage[]) => Stage[]) {
+    await queryClient.cancelQueries({ queryKey: stagesKey });
+    queryClient.setQueryData<Stage[]>(stagesKey, (stages) => stages && change(stages));
+  }
 
   const shared = {
     mutationKey: stagesKey,
@@ -19,7 +26,8 @@ export function useStageWrites() {
 
   const move = useMutation({
     ...shared,
-    mutationFn: async ({ id }: { id: string; by: 1 | -1 }) => {
+    mutationFn: async ({ id, refusalsSeen }: { id: string; by: 1 | -1; refusalsSeen: number }) => {
+      if (refusalsSeen !== refusals.current) return undefined;
       const stages = read();
       const stage_ids = stages.filter((stage) => !isFixed(stage)).map((stage) => stage.id);
       await answer(api.PUT("/api/stages/order", { body: { stage_ids } }));
@@ -35,25 +43,39 @@ export function useStageWrites() {
       return { before };
     },
     onError: (_error, _move, context) => {
+      refusals.current += 1;
       if (context) queryClient.setQueryData(stagesKey, context.before);
     },
   });
 
   const add = useMutation({
     ...shared,
-    mutationFn: (name: string) => answer(api.POST("/api/stages", { body: { name } })),
+    mutationFn: async (name: string) => {
+      const stage = await answer(api.POST("/api/stages", { body: { name } }));
+      await write((stages) => stages.toSpliced(-2, 0, stage));
+    },
   });
 
   const rename = useMutation({
     ...shared,
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      answer(api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { name } })),
+    mutationFn: async ({ id, name }: { id: string; name: string }) => {
+      const saved = await answer(api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { name } }));
+      await write((stages) => stages.map((stage) => (stage.id === id ? saved : stage)));
+    },
   });
 
   const remove = useMutation({
     ...shared,
-    mutationFn: (id: string) => answer(api.DELETE("/api/stages/{id}", { params: { path: { id } } })),
+    mutationFn: async (id: string) => {
+      await answer(api.DELETE("/api/stages/{id}", { params: { path: { id } } }));
+      await write((stages) => stages.filter((stage) => stage.id !== id));
+    },
   });
 
-  return { move: move.mutateAsync, add: add.mutateAsync, rename: rename.mutateAsync, remove: remove.mutateAsync };
+  return {
+    move: (id: string, by: 1 | -1) => move.mutateAsync({ id, by, refusalsSeen: refusals.current }),
+    add: add.mutateAsync,
+    rename: rename.mutateAsync,
+    remove: remove.mutateAsync,
+  };
 }
