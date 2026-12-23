@@ -356,6 +356,122 @@ async fn every_route_of_an_account_refuses_a_tab_that_shows_another(pool: PgPool
     assert!(checked > 100, "{checked}");
 }
 
+#[sqlx::test(migrations = false)]
+async fn every_route_of_an_account_asks_who_has_several_and_chose_none(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &ana, bia.workspace_id).await;
+    let session = ana.sign_in(&router).await;
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut checked = 0;
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        if path == "/api/me"
+            || ROUTES_WITHOUT_AN_ACCOUNT
+                .iter()
+                .any(|prefix| path.starts_with(prefix))
+        {
+            continue;
+        }
+        let uri = path
+            .split('/')
+            .map(|part| match part.starts_with('{') {
+                true => Uuid::now_v7().to_string(),
+                false => part.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("/");
+        for method in operations.as_object().unwrap().keys() {
+            let request = Request::builder()
+                .method(method.to_uppercase().as_str())
+                .uri(&uri)
+                .header(header::COOKIE, &session)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("sec-fetch-site", "same-origin");
+            let response = router
+                .clone()
+                .oneshot(request.body(Body::from("{}")).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            assert_eq!(
+                (status.as_u16(), &body["error"]["code"]),
+                (403, &json!("workspace_choice_required")),
+                "{method} {path}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+async fn join_too(pool: &PgPool, person: &Person, workspace_id: Uuid) {
+    sqlx::query("DROP INDEX auth.members_user_key")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'admin', now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(person.user_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_charge_email_of_each_account_names_and_links_only_that_account(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &ana, bia.workspace_id).await;
+    sqlx::query("UPDATE auth.workspaces SET name = 'Conta da Bia' WHERE id = $1")
+        .bind(bia.workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let mailer = EmailChargeMailer {
+        pool: pool.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+    };
+
+    for workspace_id in [ana.workspace_id, bia.workspace_id] {
+        let email = finance::ChargeNoticeEmail {
+            id: Uuid::now_v7(),
+            workspace_id,
+            user_id: ana.user_id,
+            charges: Vec::new(),
+        };
+        finance::ChargeMailer::send(&mailer, &email).await.unwrap();
+    }
+
+    let accounts = [
+        ("Imobiliária Inventada", ana.workspace_id),
+        ("Conta da Bia", bia.workspace_id),
+    ];
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 2);
+    for (index, email) in sent.iter().enumerate() {
+        assert_eq!(email.to, ana.email);
+        for (other, (name, id)) in accounts.iter().enumerate() {
+            let link = format!("/financeiro/avisos?conta={id}\n");
+            assert_eq!(
+                email.text.contains(&format!("da conta {name} ")),
+                index == other
+            );
+            assert_eq!(email.text.contains(&link), index == other);
+        }
+    }
+}
+
 #[test]
 fn openapi_documents_every_route() {
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();

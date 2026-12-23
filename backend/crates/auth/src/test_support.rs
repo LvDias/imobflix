@@ -143,6 +143,23 @@ pub async fn insert_member(pool: &PgPool, workspace_id: Uuid, user_id: Uuid, rol
     id
 }
 
+pub async fn wait_for_a_blocked_query(pool: &PgPool) {
+    for _ in 0..500 {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("no query waited for a lock");
+}
+
 pub fn code_in(text: &str) -> String {
     text.split(|character: char| !character.is_ascii_digit())
         .find(|digits| digits.len() == 6)

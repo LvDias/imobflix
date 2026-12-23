@@ -9,7 +9,9 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
+use crate::application::repositories::traits::{
+    MembershipRepository, WorkspaceInsertion, WorkspaceRepository,
+};
 use crate::enterprise::entities::{Member, MemberData, Workspace};
 use crate::enterprise::value_objects::{Document, DocumentType, RateLimit, Role};
 
@@ -27,6 +29,7 @@ pub struct RegisterWorkspaceResponse {
 
 pub struct RegisterWorkspaceUseCase {
     workspace_repository: Arc<dyn WorkspaceRepository>,
+    membership_repository: Arc<dyn MembershipRepository>,
     rate_limiter: Arc<RateLimiter>,
     refused_documents: RateLimit,
 }
@@ -34,11 +37,13 @@ pub struct RegisterWorkspaceUseCase {
 impl RegisterWorkspaceUseCase {
     pub fn new(
         workspace_repository: Arc<dyn WorkspaceRepository>,
+        membership_repository: Arc<dyn MembershipRepository>,
         rate_limiter: Arc<RateLimiter>,
         refused_documents: RateLimit,
     ) -> Self {
         Self {
             workspace_repository,
+            membership_repository,
             rate_limiter,
             refused_documents,
         }
@@ -51,6 +56,14 @@ impl RegisterWorkspaceUseCase {
     ) -> Result<RegisterWorkspaceResponse, UseCaseError> {
         if let Some(data) = self.workspace_repository.find_owned(user.user_id).await? {
             return Ok(RegisterWorkspaceResponse { data });
+        }
+        if !self
+            .membership_repository
+            .list(user.user_id)
+            .await?
+            .is_empty()
+        {
+            return Err(already_member());
         }
         let now = clock::now();
         let document_type = DocumentType::parse(&request.document_type).ok_or_else(|| {
@@ -114,15 +127,17 @@ impl RegisterWorkspaceUseCase {
             return Ok(owned);
         }
         Err(match outcome {
-            WorkspaceInsertion::AlreadyMember => {
-                UseCaseError::Conflict("user already has a workspace".into())
-            }
+            WorkspaceInsertion::AlreadyMember => already_member(),
             _ => UseCaseError::validation(
                 "document",
                 "Não foi possível usar este documento. Fale com o suporte.",
             ),
         })
     }
+}
+
+fn already_member() -> UseCaseError {
+    UseCaseError::Conflict("user already has a workspace".into())
 }
 
 fn created_event(workspace: &Workspace) -> Result<OutboxEvent, UseCaseError> {
@@ -148,6 +163,7 @@ mod tests {
 
     fn use_case(store: &Arc<InMemoryAccountStore>) -> RegisterWorkspaceUseCase {
         RegisterWorkspaceUseCase::new(
+            store.clone(),
             store.clone(),
             Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
@@ -266,8 +282,17 @@ mod tests {
         });
         store.state().members.push(member.unwrap());
 
-        let refused = use_case(&store).handle(user, request("52998224725")).await;
+        let use_case = use_case(&store);
+        use_case
+            .handle(self::user(), request("52998224725"))
+            .await
+            .unwrap();
 
-        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        for document in ["52998224725", "11144477735", "123"] {
+            for _ in 0..6 {
+                let refused = use_case.handle(user, request(document)).await;
+                assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+            }
+        }
     }
 }

@@ -122,18 +122,18 @@ impl WorkspaceRepository for InMemoryAccountStore {
     ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut state = self.state();
         if state
-            .workspaces
-            .iter()
-            .any(|other| other.holder_document() == workspace.holder_document())
-        {
-            return Ok(WorkspaceInsertion::DocumentTaken);
-        }
-        if state
             .members
             .iter()
             .any(|member| member.user_id() == owner.user_id())
         {
             return Ok(WorkspaceInsertion::AlreadyMember);
+        }
+        if state
+            .workspaces
+            .iter()
+            .any(|other| other.holder_document() == workspace.holder_document())
+        {
+            return Ok(WorkspaceInsertion::DocumentTaken);
         }
         state.workspaces.push(workspace.clone());
         state.members.push(owner.clone());

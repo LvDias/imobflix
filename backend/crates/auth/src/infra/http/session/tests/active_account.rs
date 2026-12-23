@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::wait_for_a_blocked_query;
 
 const HEADER: &str = "x-workspace-id";
 const CPFS: [&str; 3] = ["52998224725", "11144477735", "39053344705"];
@@ -329,4 +330,91 @@ async fn the_sign_in_of_an_assistant_stays_in_the_audit_of_the_account(pool: PgP
         assert_eq!(payload["action"], action);
         assert_eq!(payload["actor_id"], json!(ana));
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_choice_made_during_the_first_use_is_not_overwritten(pool: PgPool) {
+    let (ana, first) = one_account(&pool, Role::Owner).await;
+    execute(&pool, "DROP INDEX auth.members_user_key").await;
+    let second = insert_workspace(&pool, CPFS[1]).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+
+    let mut choosing = pool.begin().await.unwrap();
+    sqlx::query("UPDATE auth.sessions SET active_workspace_id = $1")
+        .bind(second)
+        .execute(&mut *choosing)
+        .await
+        .unwrap();
+    let mut tab = browser.clone();
+    let first_use = tokio::spawn(async move { tab.get("/business").await });
+    wait_for_a_blocked_query(&pool).await;
+    insert_member(&pool, second, ana, Role::Admin).await;
+    choosing.commit().await.unwrap();
+
+    assert_eq!(code(&first_use.await.unwrap()), CHOICE);
+    assert_eq!(recorded(&pool).await, [Some(second)]);
+    let me = browser.get("/me").await.body;
+    assert_eq!(me["data"]["workspace"]["id"], json!(second));
+    assert_ne!(first, second);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_session_ended_during_the_first_use_answers_401(pool: PgPool) {
+    one_account(&pool, Role::Owner).await;
+    let browser = signed_in(&pool, "ana@example.com").await;
+
+    let mut ending = pool.begin().await.unwrap();
+    sqlx::query("UPDATE auth.sessions SET ended_at = now()")
+        .execute(&mut *ending)
+        .await
+        .unwrap();
+    let mut tab = browser.clone();
+    let first_use = tokio::spawn(async move { tab.get("/business").await });
+    wait_for_a_blocked_query(&pool).await;
+    ending.commit().await.unwrap();
+
+    assert_eq!(first_use.await.unwrap().status, 401);
+    assert_eq!(recorded(&pool).await, [None]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_header_is_refused_unless_every_value_is_the_active_account(pool: PgPool) {
+    let (_, workspace) = one_account(&pool, Role::Owner).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    let (active, other) = (workspace.to_string(), Uuid::now_v7().to_string());
+
+    for (shown, expected) in [
+        ([&active, &active], 200),
+        ([&active, &other], 409),
+        ([&other, &active], 409),
+    ] {
+        let request = Request::get("/business")
+            .header(HEADER, shown[0])
+            .header(HEADER, shown[1]);
+        assert_eq!(browser.send(request, None).await.status, expected);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_device_of_who_changed_accounts_asks_until_it_switches(pool: PgPool) {
+    let (ana, left) = one_account(&pool, Role::Admin).await;
+    let mut phone = signed_in(&pool, "ana@example.com").await;
+    assert_eq!(phone.get("/business").await.status, 200);
+    leave(&pool, ana, left).await;
+    assert_eq!(
+        code(&phone.get("/business").await),
+        (403, "workspace_required")
+    );
+    let joined = insert_workspace(&pool, CPFS[1]).await;
+    insert_member(&pool, joined, ana, Role::Admin).await;
+
+    assert_eq!(code(&phone.get("/business").await), CHOICE);
+    let me = phone.get("/me").await.body;
+    assert_eq!(me["data"]["workspace"], Value::Null);
+    assert_eq!(me["data"]["workspaces"][0]["id"], json!(joined));
+    let mut laptop = signed_in(&pool, "ana@example.com").await;
+    assert_eq!(laptop.get("/business").await.status, 200);
+
+    assert_eq!(phone.switch(joined).await.status, 200);
+    assert_eq!(phone.get("/business").await.status, 200);
 }

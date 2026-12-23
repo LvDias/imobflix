@@ -53,6 +53,19 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         events: &[OutboxEvent],
     ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
+            .bind(owner.user_id())
+            .execute(&mut *tx)
+            .await?;
+        let is_member: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM auth.members WHERE user_id = $1 AND deleted_at IS NULL)",
+        )
+        .bind(owner.user_id())
+        .fetch_one(&mut *tx)
+        .await?;
+        if is_member {
+            return Ok(WorkspaceInsertion::AlreadyMember);
+        }
         let document = workspace.holder_document();
         let inserted = sqlx::query(
             "INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
@@ -89,6 +102,7 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         .map(TryInto::try_into)
         .transpose()
     }
+
     async fn find_owned(&self, user_id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
         sqlx::query_as::<_, WorkspaceRow>(
             "SELECT w.id, w.name, w.holder_document_type, w.holder_document, w.created_at \
