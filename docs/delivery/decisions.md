@@ -22,7 +22,11 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
   - The three do not become an item of an erasure request.
   - The kept value is in the export for the person concerned, and goes with the anonymization, like the others.
 - **The terms are in one place each,** easy to change.
-- **After 90 days without an account** the documents, the other protected data and the files are erased from the package; the name, the contacts and the history go on waiting. It is built turned off, with a key of its own, until the legal review. Nothing is erased without the e-mail of 7 days before having been sent, and turning the key on erases nothing at once.
+- **After 90 days without an account** the documents, the other protected data and the files are erased from the package, in every form; the name, the contacts and the history go on waiting. It is built turned off, with a key of its own, until the legal review [confirmar].
+  - The term does not run for who already owns an individual account.
+  - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
+  - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
+  - Turning it on erases nothing at once. The backups keep the documents until they expire.
 
 From the security review:
 
@@ -32,7 +36,7 @@ From the security review:
 
 - **The customers the broker had removed get the clock of criterion 74,** built turned off, with a configuration key of its own. Nothing is erased by a term without Luan's OK, and he has not been asked about this case yet. Until then they stay in the agency.
 
-**Open for Luan:** holding a deal for up to 90 days, with the commission; the term of the customers the broker had removed; and until when the name, the contacts and the history wait for who never creates an account. These and the legal review block turning agencies on, not building.
+**Open for Luan:** holding a deal for up to 90 days, with the commission; the term of the customers the broker had removed; and whether the name, the contacts and the history of who never creates an account are erased on day 180, as the security review recommends. These and the legal review block turning agencies on, not building.
 
 ## 2026-12-23 — Protection of the broker's customer (T5)
 
