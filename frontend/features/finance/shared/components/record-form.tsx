@@ -15,14 +15,17 @@ import { ApiError } from "@/lib/api/client";
 import { nothingRemoved, nothingSaved, recordGone } from "../messages";
 import type { HeadingRef } from "./record-sheet";
 
-export type Removal = {
+export type Removal<Removed = unknown> = {
   label: string;
   title: string;
   description: string;
+  choice?: React.ReactNode;
   confirmLabel: string;
-  done: string;
-  run: () => Promise<unknown>;
+  done: string | ((removed: Removed) => string);
+  run: () => Promise<Removed>;
 };
+
+export type FieldNames = Record<string, string>;
 
 export const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
 export const isStale = (error: Error) => isConflict(error) && error.detail?.code !== "refused";
@@ -32,10 +35,12 @@ export function failureMessage(error: Error) {
   return isStale(error) ? staleVersion : (error.detail?.message ?? submitFailed);
 }
 
-export function RecordForm<Input extends FieldValues, Output, Saved>({
+export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   form,
   onSave,
   done,
+  doneAction,
+  fieldNames,
   saveLabel,
   removal,
   headingRef,
@@ -46,8 +51,10 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
   form: UseFormReturn<Input, unknown, Output>;
   onSave: (values: Output) => Promise<Saved>;
   done: string | ((saved: Saved) => string);
+  doneAction?: (saved: Saved) => { label: string; onClick: () => void } | undefined;
+  fieldNames?: FieldNames;
   saveLabel?: string;
-  removal?: Removal;
+  removal?: Removal<Removed>;
   headingRef: HeadingRef;
   onClose: () => void;
   onSaved?: (saved: Saved) => void;
@@ -59,7 +66,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const save = useMutation({ mutationFn: onSave, onSuccess: reload });
-  const remove = useMutation({ mutationFn: async () => removal?.run(), onSuccess: reload });
+  const remove = useMutation({ mutationFn: async (chosen: Removal<Removed>) => chosen.run(), onSuccess: reload });
   const saving = save.isPending || save.isSuccess;
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
@@ -86,23 +93,24 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
     try {
       saved = await save.mutateAsync(values);
     } catch (failure) {
-      if (showFieldFailure(form, failure)) save.reset();
+      if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, nothingSaved);
     }
-    toast.success(typeof done === "string" ? done : done(saved));
+    toast.success(typeof done === "string" ? done : done(saved), { action: doneAction?.(saved) });
     if (!isClosed()) onSaved(saved);
   };
 
   const confirmRemoval = async () => {
-    if (sending.current) return;
+    if (sending.current || !removal) return;
     sending.current = true;
     save.reset();
+    let removed: Removed;
     try {
-      await remove.mutateAsync();
+      removed = await remove.mutateAsync(removal);
     } catch (failure) {
       return settleFailure(failure, nothingRemoved);
     }
-    if (removal) toast.success(removal.done);
+    toast.success(typeof removal.done === "string" ? removal.done : removal.done(removed));
     if (!isClosed()) onClose();
   };
 
@@ -131,7 +139,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved>({
             confirmLabel={removal.confirmLabel}
             onConfirm={() => void confirmRemoval()}
             headingRef={headingRef}
-          />
+          >
+            {removal.choice}
+          </ConfirmDialog>
         </div>
       )}
       <FormSheetFooter dirty={isDirty} pending={saving || removing} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>

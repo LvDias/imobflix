@@ -22,6 +22,7 @@ export function ConfirmDialog({
   onConfirm,
   onClosed,
   headingRef,
+  children,
 }: {
   trigger: React.ReactElement;
   title: string;
@@ -31,6 +32,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClosed?: () => void;
   headingRef: React.RefObject<HTMLElement | null>;
+  children?: React.ReactNode;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
@@ -50,6 +52,7 @@ export function ConfirmDialog({
           <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel className="h-11 md:h-9">{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" className="h-11 md:h-9" onClick={onConfirm}>

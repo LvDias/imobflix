@@ -6,7 +6,8 @@ import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import { undoPayment, type InvoicePayment } from "../api/invoices";
-import { actionFailure, shortDate } from "./texts";
+import { actionFailure } from "../../shared/invoice-texts";
+import { shownDate } from "../../shared/periods";
 
 const undoText = (count: number) =>
   count === 1
@@ -48,7 +49,7 @@ export function Payments({
     <ul className="space-y-3">
       {payments.map(({ id, date, account, total, entry_count }) => {
         const undoing = undo.isPending && undo.variables === id;
-        const which = `R$ ${formatMoney(total)} em ${shortDate(date)}`;
+        const which = `R$ ${formatMoney(total)} em ${shownDate(date)}`;
         return (
           <li key={id} className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <p className="text-sm wrap-anywhere">
@@ -59,7 +60,7 @@ export function Payments({
                   <Money cents={total} /> pagos
                 </>
               )}{" "}
-              em {shortDate(date)} pela conta {account.name}.
+              em {shownDate(date)} pela conta {account.name}.
             </p>
             <ConfirmDialog
               trigger={

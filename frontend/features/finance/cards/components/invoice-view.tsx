@@ -13,13 +13,13 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { capitalize } from "../../shared/periods";
+import { capitalize, shownDate } from "../../shared/periods";
 import { cardUsageKey, useInvoice, type CardUsage, type Invoice } from "../api/invoices";
 import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceEntries } from "./invoice-entries";
 import { PaymentSheet } from "./payment-sheet";
 import { Payments } from "./payments";
-import { invoiceDays, invoiceName, shortDate } from "./texts";
+import { invoiceDays, invoiceName } from "../../shared/invoice-texts";
 
 export function InvoiceView({
   book,
@@ -121,7 +121,7 @@ function Summary({ book, invoice, headingRef }: { book: Book; invoice: Invoice; 
       <PaymentSheet key={closing_on} book={book} invoice={invoice} headingRef={headingRef} />
       <Payments bookId={book.id} cardId={card.id} payments={payments} isPaid={status === "paid"} headingRef={headingRef} />
       {status === "open" && pending > 0 && (
-        <p className="text-sm">Você pode registrar o pagamento depois do fechamento, em {shortDate(closing_on)}.</p>
+        <p className="text-sm">Você pode registrar o pagamento depois do fechamento, em {shownDate(closing_on)}.</p>
       )}
     </Card>
   );
