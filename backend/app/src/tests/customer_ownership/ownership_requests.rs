@@ -200,6 +200,13 @@ async fn a_repeated_document_is_told_only_to_who_sees_both(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(audited, 1);
+    let authors: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT author_id FROM customers.activities WHERE kind = 'ownership_answered'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(authors, [None]);
 
     assert_eq!(message(&ask(&router, &of_ana, contact).await), AT_AGENCY);
     let (status, asked) = ask(&router, &of_bia, contact).await;
@@ -323,6 +330,59 @@ async fn at_the_same_moment_only_one_request_opens_and_only_one_answer_counts(po
     assert_eq!(statuses, [204, 409, 409]);
     let is_agency = origin(&router, &of_ana, contact).await["ownership"] == "agency";
     assert_eq!(is_agency, answered.0.0 == 204);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_answers_that_wait_for_the_same_customer_never_both_count(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    for (rival, verb) in [
+        (&of_ana, "accept"),
+        (&of_ana, "refuse"),
+        (&of_bia, "cancel"),
+    ] {
+        let contact = register(&router, &of_bia, "Cliente", Some("me")).await;
+        let request = id_of(&ask(&router, &of_bia, contact).await.1);
+        let mut other = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(contact)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let release = async {
+            wait_for_locks(&pool, 2).await;
+            other.rollback().await.unwrap();
+        };
+        let (accepted, rivaled, ()) = tokio::join!(
+            answer(&router, &of_ana, request, "accept"),
+            answer(&router, rival, request, verb),
+            release,
+        );
+        let answers = [&accepted, &rivaled];
+        let counted = answers.iter().filter(|answer| answer.0 == 204).count();
+        assert_eq!(counted, 1, "{verb} {answers:?}");
+        let lost = answers.into_iter().find(|answer| answer.0 != 204).unwrap();
+        assert_eq!(message(lost), "Este pedido não vale mais.", "{verb}");
+        let written: Vec<String> = sqlx::query_scalar(
+            "SELECT details->'ownership'->>'status' FROM customers.activities \
+             WHERE kind = 'ownership_answered' AND contact_id = $1",
+        )
+        .bind(contact)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let has_moved = accepted.0 == 204 || verb == "accept";
+        let status = match (has_moved, verb) {
+            (true, _) => "accepted",
+            (_, "refuse") => "refused",
+            _ => "cancelled",
+        };
+        assert_eq!(written, [status], "{verb}");
+        assert_eq!(status_of(&pool, request).await, status);
+        let ownership = origin(&router, &of_ana, contact).await["ownership"].clone();
+        assert_eq!(ownership == "agency", has_moved, "{verb}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

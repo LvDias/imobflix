@@ -31,12 +31,12 @@ pub struct OwnerNoticeListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "about is null when the reader no longer sees the contact. actor_id is the member who did it. left_deal: the reader was taken out of the deal"
+    description = "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal"
 )]
 struct OwnerNoticeDto {
     id: Uuid,
     kind: OwnerNoticeKindDto,
-    actor_id: Uuid,
+    actor_id: Option<Uuid>,
     left_deal: bool,
     #[serde(with = "time::serde::rfc3339")]
     occurred_at: OffsetDateTime,
@@ -46,7 +46,7 @@ struct OwnerNoticeDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "deal is null when the reader does not see it. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized"
+    description = "deal is null when the reader does not see it, and then fields is empty. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized"
 )]
 struct NoticeAboutDto {
     contact_id: Uuid,

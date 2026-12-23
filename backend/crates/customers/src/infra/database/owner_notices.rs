@@ -64,13 +64,14 @@ pub async fn tell_owner(
     Ok(told.rows_affected() > 0)
 }
 
-/// About a request: the broker of it, who may not be the owner of the contact.
+/// About a request: the broker of it, who may not be the owner of the contact. What cancels it
+/// alone names nobody, as in the history: the name would tell the cause.
 pub async fn tell_broker(
     conn: &mut PgConnection,
     scope: Scope,
     contact_id: Uuid,
     broker_member_id: Uuid,
-    kind: OwnerNoticeKind,
+    (kind, is_automatic): (OwnerNoticeKind, bool),
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let Some(actor) = scope
@@ -88,7 +89,7 @@ pub async fn tell_broker(
     .bind(broker_member_id)
     .bind(contact_id)
     .bind(kind.as_str())
-    .bind(actor)
+    .bind((!is_automatic).then_some(actor))
     .bind(now)
     .execute(conn)
     .await?;

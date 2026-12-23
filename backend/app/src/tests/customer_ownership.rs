@@ -55,20 +55,24 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
 }
 
 async fn wait_for_a_lock(pool: &PgPool) {
+    wait_for_locks(pool, 1).await;
+}
+
+async fn wait_for_locks(pool: &PgPool, expected: i64) {
     for _ in 0..1_000 {
-        let is_blocked: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        let blocked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock'",
         )
         .fetch_one(pool)
         .await
         .unwrap();
-        if is_blocked {
+        if blocked >= expected {
             return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("nothing waited for a lock");
+    panic!("fewer than {expected} waited for a lock");
 }
 
 async fn member_of(pool: &PgPool, person: &Person) -> Uuid {

@@ -70,7 +70,8 @@ pub struct NoticeAbout {
 pub struct OwnerNotice {
     pub id: Uuid,
     pub kind: OwnerNoticeKind,
-    pub actor_member_id: Uuid,
+    /// None: the request lost its sense, and nobody cancelled it by hand.
+    pub actor_member_id: Option<Uuid>,
     pub left_deal: bool,
     pub occurred_at: OffsetDateTime,
     pub is_seen: bool,

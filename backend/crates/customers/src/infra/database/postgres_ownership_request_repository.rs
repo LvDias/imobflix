@@ -239,7 +239,15 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         };
         add_history(&mut tx, workspace_id, Some(author_id), asked).await?;
         let (broker, kind) = (change.broker_member_id, OwnerNoticeKind::RequestOpened);
-        tell_broker(&mut tx, scope, contact_id, broker, kind, clock::now()).await?;
+        tell_broker(
+            &mut tx,
+            scope,
+            contact_id,
+            broker,
+            (kind, false),
+            clock::now(),
+        )
+        .await?;
         let step = RequestStep {
             contact_id,
             change,
@@ -344,7 +352,15 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
             _ => OwnerNoticeKind::RequestCancelled,
         };
         let (contact_id, broker) = (request.contact_id, change.broker_member_id);
-        tell_broker(&mut tx, scope, contact_id, broker, kind, clock::now()).await?;
+        tell_broker(
+            &mut tx,
+            scope,
+            contact_id,
+            broker,
+            (kind, false),
+            clock::now(),
+        )
+        .await?;
         outbox::publish(&mut tx, &audit(step)?).await?;
         tx.commit().await?;
         if step.is_repeated {

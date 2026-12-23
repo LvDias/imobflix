@@ -23805,7 +23805,7 @@
       },
       "NoticeAboutDto": {
         "type": "object",
-        "description": "deal is null when the reader does not see it. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized",
+        "description": "deal is null when the reader does not see it, and then fields is empty. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized",
         "required": [
           "contact_id",
           "contact_name",
@@ -24031,11 +24031,10 @@
       },
       "OwnerNoticeDto": {
         "type": "object",
-        "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it. left_deal: the reader was taken out of the deal",
+        "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal",
         "required": [
           "id",
           "kind",
-          "actor_id",
           "left_deal",
           "occurred_at",
           "is_seen"
@@ -24052,7 +24051,10 @@
             ]
           },
           "actor_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "id": {

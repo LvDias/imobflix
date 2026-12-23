@@ -68,7 +68,7 @@ pub async fn cancel_open(
         status: RequestStatus::Cancelled,
     };
     add_history(conn, workspace_id, None, change).await?;
-    let kind = OwnerNoticeKind::RequestCancelled;
+    let kind = (OwnerNoticeKind::RequestCancelled, true);
     tell_broker(conn, scope, contact_id, broker, kind, clock::now()).await?;
     Ok(with_cancelled_request(audit))
 }

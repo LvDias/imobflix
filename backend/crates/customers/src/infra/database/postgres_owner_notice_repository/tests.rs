@@ -38,7 +38,7 @@ async fn another_workspace_neither_tells_lists_nor_marks(pool: PgPool) {
     assert!(!told.unwrap());
     let told = tell_owner(&mut conn, of(ana, owner), id, kind, Notice::default(), now).await;
     assert!(!told.unwrap());
-    tell_broker(&mut conn, of(ana, owner), id, owner, kind, now)
+    tell_broker(&mut conn, of(ana, owner), id, owner, (kind, false), now)
         .await
         .unwrap();
     let told = tell_owner(
@@ -58,7 +58,7 @@ async fn another_workspace_neither_tells_lists_nor_marks(pool: PgPool) {
         assert_eq!(repository.list(stranger, false, page).await.unwrap().1, 0);
     }
     let (notices, total) = repository.list(of(ana, owner), true, page).await.unwrap();
-    assert_eq!((notices[0].actor_member_id, total), (manager, 1));
+    assert_eq!((notices[0].actor_member_id, total), (Some(manager), 1));
     let ids = [notices[0].id];
     for stranger in [of(bia, owner), of(ana, manager)] {
         repository.mark_seen(stranger, &ids).await.unwrap();

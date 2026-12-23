@@ -28,7 +28,7 @@ struct NoticeRow {
     contact_id: Uuid,
     deal_id: Option<Uuid>,
     kind: String,
-    actor_member_id: Uuid,
+    actor_member_id: Option<Uuid>,
     fields: Vec<String>,
     left_deal: bool,
     previous_value: Option<Vec<u8>>,
@@ -41,15 +41,20 @@ struct NoticeRow {
 
 impl NoticeRow {
     fn into_notice(self, encryption: &Encryption) -> Result<OwnerNotice, UseCaseError> {
+        let is_deal_hidden = self.deal_id.is_some() && self.sees_deal != Some(true);
         let about = match self.contact_name {
             Some(contact_name) => Some(NoticeAbout {
                 contact_id: self.contact_id,
                 contact_name,
                 deal: self
                     .deal_id
-                    .filter(|_| self.sees_deal == Some(true))
+                    .filter(|_| !is_deal_hidden)
                     .map(|id| (id, self.property_title)),
-                fields: self.fields,
+                fields: if is_deal_hidden {
+                    Vec::new()
+                } else {
+                    self.fields
+                },
                 previous: self
                     .previous_value
                     .map(|value| readable(encryption, self.id, &value))

@@ -13,13 +13,16 @@ CREATE TABLE customers.owner_notices (
         'deal_edited', 'deal_moved', 'deal_closed', 'deal_lost', 'deal_reopened',
         'request_opened', 'request_accepted', 'request_refused', 'request_cancelled'
     )),
-    actor_member_id UUID NOT NULL,
+    actor_member_id UUID,
     fields TEXT[] NOT NULL DEFAULT '{}',
     removed_user_ids UUID[] NOT NULL DEFAULT '{}',
     previous_value BYTEA,
     occurred_at TIMESTAMPTZ NOT NULL,
     seen_at TIMESTAMPTZ,
     emailed_on DATE,
+    CONSTRAINT owner_notices_nobody_named_only_when_cancelled CHECK (
+        actor_member_id IS NOT NULL OR kind = 'request_cancelled'
+    ),
     CONSTRAINT owner_notices_never_about_themselves CHECK (member_id <> actor_member_id),
     FOREIGN KEY (workspace_id, deal_id) REFERENCES customers.deals (workspace_id, id)
 );

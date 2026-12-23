@@ -159,6 +159,18 @@ async fn who_brought_the_customer_is_told_what_others_did_and_keeps_the_old_what
         assert_eq!(unseen["meta"]["total"], json!(left));
         assert_eq!(unseen["data"].as_array().unwrap().len(), 2);
     }
+    for (filter, expected) in [("", &told[..]), ("&unseen=true", &told[1..])] {
+        let mut paged = Vec::new();
+        for page in 1..=3 {
+            let uri = format!("/api/owner-notices?per_page=2&page={page}{filter}");
+            let (_, answer) = get_as(&router, &of_bia, &uri).await;
+            assert_eq!(answer["meta"]["total"], json!(expected.len()), "{uri}");
+            let rows = answer["data"].as_array().unwrap();
+            paged.extend(rows.iter().map(|notice| notice["id"].clone()));
+        }
+        let expected: Vec<Value> = expected.iter().map(|notice| notice["id"].clone()).collect();
+        assert_eq!(paged, expected, "{filter}");
+    }
     let many = json!({ "ids": vec![Uuid::now_v7(); 101] });
     let refused = call(&router, &of_bia, "POST", "/api/owner-notices/seen", many).await;
     assert_eq!(field_of(&refused), (422, Some("ids")));
@@ -184,7 +196,7 @@ async fn who_brought_the_customer_is_told_what_others_did_and_keeps_the_old_what
     let told = notices(&router, &of_bia).await;
     assert_eq!(told.len(), before + 1);
     assert_eq!(kinds(&told)[0], "request_cancelled");
-    assert_eq!(told[0]["actor_id"], json!(member_ana));
+    assert_eq!(told[0]["actor_id"], Value::Null, "{told:?}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -225,6 +237,7 @@ async fn what_happens_to_a_deal_is_told_to_who_brought_its_customer(pool: PgPool
     for notice in &told {
         assert_eq!(notice["about"]["contact_name"], "Cliente da Bia");
         assert_eq!(notice["about"]["deal"], Value::Null);
+        assert_eq!(notice["about"]["fields"], json!([]));
     }
     let (_, timeline) = get_as(&router, &of_ana, &format!("{uri}/timeline")).await;
     let edited: Vec<&Value> = timeline["data"].as_array().unwrap().iter().collect();
@@ -260,6 +273,18 @@ async fn what_happens_to_a_deal_is_told_to_who_brought_its_customer(pool: PgPool
     let told = kinds(&told);
     assert_eq!(told[0], "deal_reopened", "{told:?}");
     assert!(told.contains(&"deal_closed"), "{told:?}");
+
+    let before = notices(&router, &of_bia).await.len();
+    let house = register(&router, &of_ana, "Da casa", Some("agency")).await;
+    let parties = json!([
+        { "contact_id": house, "role": "buyer" }, { "contact_id": buyer, "role": "seller" },
+    ]);
+    let shared = json!({ "contact_id": house });
+    let shared = create(&router, &of_ana, "/api/deals", shared).await;
+    let both = json!({ "parties": parties, "property_title": "Outra casa" });
+    edit(&router, &of_ana, &format!("/api/deals/{shared}"), both).await;
+    let after = notices(&router, &of_bia).await.len();
+    assert_eq!(after, before, "only a seller: the deal follows the buyer");
 }
 
 #[sqlx::test(migrations = false)]
@@ -357,6 +382,15 @@ async fn at_most_one_email_a_day_and_never_with_the_name_of_a_customer(pool: PgP
     let workers: [SendOwnerNoticeEmailsUseCase; 2] = [worker(), worker()];
     let midnight = clock::next_business_day_start(clock::now());
     let at = |hours: u64| midnight + Duration::from_secs(hours * 3600);
+    // Arrives while the e-mail of nine o'clock goes out.
+    sqlx::query(
+        "UPDATE customers.owner_notices SET occurred_at = $1 \
+         WHERE id = (SELECT id FROM customers.owner_notices ORDER BY id DESC LIMIT 1)",
+    )
+    .bind(at(10))
+    .execute(&pool)
+    .await
+    .unwrap();
     workers[0].handle(at(7)).await.unwrap();
     assert_eq!(emails.sent().len(), before);
 
@@ -378,15 +412,19 @@ async fn at_most_one_email_a_day_and_never_with_the_name_of_a_customer(pool: PgP
         assert!(!sent[0].text.contains(hidden), "{}", sent[0].text);
     }
 
-    workers[0].handle(at(24 + 9)).await.unwrap();
-    assert_eq!(emails.sent().len(), before + 1, "nothing new to tell");
-    sqlx::query("UPDATE customers.owner_notices SET occurred_at = $1, emailed_on = NULL")
-        .bind(at(10))
-        .execute(&pool)
-        .await
-        .unwrap();
     workers[0].handle(at(11)).await.unwrap();
     assert_eq!(emails.sent().len(), before + 1, "one a day");
+    workers[0].handle(at(24 + 9)).await.unwrap();
+    let sent = emails.sent().split_off(before);
+    assert_eq!(
+        sent.len(),
+        2,
+        "what came after the e-mail goes the next day"
+    );
+    assert_eq!(sent[1].to, bia.email);
+    workers[0].handle(at(48 + 9)).await.unwrap();
+    assert_eq!(emails.sent().len(), before + 2, "nothing new to tell");
+    change(of_the_bia, "Inhumas").await;
     let seen: Vec<Value> = notices(&router, &of_bia).await;
     let ids: Vec<&Value> = seen.iter().map(|notice| &notice["id"]).collect();
     let body = json!({ "ids": ids });
@@ -397,10 +435,10 @@ async fn at_most_one_email_a_day_and_never_with_the_name_of_a_customer(pool: PgP
         .execute(&pool)
         .await
         .unwrap();
-    workers[0].handle(at(48 + 9)).await.unwrap();
+    workers[0].handle(at(72 + 9)).await.unwrap();
     assert_eq!(
         emails.sent().len(),
-        before + 1,
+        before + 2,
         "seen, or no longer in the account"
     );
 }

@@ -28,10 +28,10 @@ impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
         let message = EmailMessage {
             id: email.id,
             to,
-            subject: "Mudanças nos seus clientes".into(),
+            subject: "Avisos sobre clientes".into(),
             text: format!(
-                "Na conta {account}, outra pessoa fez mudanças em clientes que você trouxe ou em pedidos \
-                 para mudar quem trouxe um cliente.\n\n\
+                "Na conta {account}, há avisos novos sobre clientes que você trouxe ou sobre \
+                 pedidos para mudar quem trouxe um cliente.\n\n\
                  Veja em:\n{}/clientes/avisos?conta={}\n\n\
                  Você recebe no máximo um e-mail destes por dia em cada conta.\n",
                 self.web_url, email.workspace_id

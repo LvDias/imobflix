@@ -4453,7 +4453,7 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        /** @description deal is null when the reader does not see it. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized */
+        /** @description deal is null when the reader does not see it, and then fields is empty. fields has the names the audit uses. previous has what was replaced, until the customer goes to the agency or is anonymized */
         NoticeAboutDto: {
             /** Format: uuid */
             contact_id: string;
@@ -4513,11 +4513,11 @@ export interface components {
             name: string;
             role: components["schemas"]["RoleDto"];
         };
-        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it. left_deal: the reader was taken out of the deal */
+        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal */
         OwnerNoticeDto: {
             about?: components["schemas"]["NoticeAboutDto"] | null;
             /** Format: uuid */
-            actor_id: string;
+            actor_id?: string | null;
             /** Format: uuid */
             id: string;
             is_seen: boolean;
