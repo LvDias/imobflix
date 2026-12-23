@@ -285,6 +285,15 @@ async fn what_happens_to_a_deal_is_told_to_who_brought_its_customer(pool: PgPool
     edit(&router, &of_ana, &format!("/api/deals/{shared}"), both).await;
     let after = notices(&router, &of_bia).await.len();
     assert_eq!(after, before, "only a seller: the deal follows the buyer");
+
+    let ask = format!("/api/contacts/{buyer}/ownership-requests");
+    let request = create(&router, &of_ana, &ask, json!({})).await;
+    let cancel = format!("/api/ownership-requests/{request}/cancel");
+    let (status, answer) = call(&router, &of_ana, "POST", &cancel, Value::Null).await;
+    assert_eq!(status, 204, "{answer}");
+    let told = notices(&router, &of_bia).await;
+    assert_eq!(kinds(&told)[..2], ["request_cancelled", "request_opened"]);
+    assert_eq!(told[0]["actor_id"], json!(member_of(&pool, &ana).await));
 }
 
 #[sqlx::test(migrations = false)]
