@@ -1,5 +1,5 @@
 import { formatMoney } from "@/components/shared/money";
-import { shortDate } from "../shared/invoice-texts";
+import { shownDate } from "../shared/periods";
 
 export const minInstallments = 2;
 export const maxInstallments = 120;
@@ -27,5 +27,5 @@ export function installmentsText(total: number, count: number, first: string) {
     firstPart === part
       ? `${count} parcelas de R$\u00a0${formatMoney(part)}.`
       : `${count} parcelas: a 1ª de R$\u00a0${formatMoney(firstPart)} e ${others} R$\u00a0${formatMoney(part)}.`;
-  return `${amounts} De ${shortDate(first)} a ${shortDate(dateOfInstallment(first, count - 1))}.`;
+  return `${amounts} De ${shownDate(first)} a ${shownDate(dateOfInstallment(first, count - 1))}.`;
 }

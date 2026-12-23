@@ -4,11 +4,11 @@ import { useEffect, useEffectEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
-import { NativeSelectOption } from "@/components/ui/native-select";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import { useCatalog } from "../../shared/api/use-catalog";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
+import { optionsOf, SelectField } from "../../shared/components/select-field";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
 import { registerPersonalMoney } from "../api/transfers";
@@ -23,7 +23,6 @@ import {
 } from "../schemas/transfer";
 import { companyContribution, personalExpense } from "../suggestions";
 import { AmountField, EntryDateField, NoteField, StatusField } from "./common-fields";
-import { RecordChoices, SelectField } from "./select-field";
 import { senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
 
 export function PersonalMoneyForm({
@@ -116,10 +115,9 @@ export function PersonalMoneyForm({
           label="Livro pessoal de onde saiu (opcional)"
           help={sender && <SenderHelp sender={sender} categoryId={senderCategory} />}
           onChange={() => form.setValue("sender_category", "")}
-        >
-          <NativeSelectOption value="">Não informar</NativeSelectOption>
-          <RecordChoices records={personalBooks} />
-        </SelectField>
+          options={optionsOf(personalBooks)}
+          emptyLabel="Não informar"
+        />
       )}
       {sender ? (
         <SideFields

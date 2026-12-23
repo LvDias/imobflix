@@ -9,9 +9,10 @@ import type { EntryGroup } from "../../shared/amounts";
 import type { Entry } from "../../shared/api/entry-invoice";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { BlockSkeleton } from "../../shared/components/finance-block";
+import { optionsOf, SelectField } from "../../shared/components/select-field";
 import { subcategoriesOf, withCurrent } from "../options";
 import type { Part, TransferInput, TransferOutput } from "../schemas/transfer";
-import { CategoryChoices, RecordChoices, SelectField } from "./select-field";
+import { CategoryChoices } from "./choices";
 
 export type TransferFormReturn = UseFormReturn<TransferInput, unknown, TransferOutput>;
 
@@ -107,16 +108,22 @@ function SideChoices({
         </SelectField>
       )}
       {withSubcategory && subcategories.length > 0 && (
-        <SelectField form={form} name={subcategoryName} label="Subcategoria (opcional)">
-          <NativeSelectOption value="">Nenhuma</NativeSelectOption>
-          <RecordChoices records={subcategories} />
-        </SelectField>
+        <SelectField
+          form={form}
+          name={subcategoryName}
+          label="Subcategoria (opcional)"
+          options={optionsOf(subcategories)}
+          emptyLabel="Nenhuma"
+        />
       )}
       {accountLabel && accounts.length > 0 && (
-        <SelectField form={form} name={accountName} label={accountLabel}>
-          <NativeSelectOption value="">Não informar</NativeSelectOption>
-          <RecordChoices records={accounts} />
-        </SelectField>
+        <SelectField
+          form={form}
+          name={accountName}
+          label={accountLabel}
+          options={optionsOf(accounts)}
+          emptyLabel="Não informar"
+        />
       )}
     </>
   );

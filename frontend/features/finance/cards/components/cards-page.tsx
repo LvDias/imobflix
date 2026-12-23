@@ -15,8 +15,8 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { invoiceName, shortDate } from "../../shared/invoice-texts";
-import { capitalize } from "../../shared/periods";
+import { invoiceName } from "../../shared/invoice-texts";
+import { capitalize, shownDate } from "../../shared/periods";
 import { useCardUsage, type CardUsage } from "../api/invoices";
 import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceView } from "./invoice-view";
@@ -168,7 +168,7 @@ function CardSummary({ card }: { card: CardUsage }) {
           <InvoiceBadge invoice={invoice} />
         </div>
         <InvoiceAmount invoice={invoice} />
-        <p className="text-sm text-muted-foreground tabular-nums">Vence em {shortDate(invoice.due_on)}</p>
+        <p className="text-sm text-muted-foreground tabular-nums">Vence em {shownDate(invoice.due_on)}</p>
         <Button asChild variant="outline" className="h-11 w-full md:h-9 md:w-auto">
           <Link
             href={href(cardsPath, { cartao: card.id, fatura: invoice.closing_on })}

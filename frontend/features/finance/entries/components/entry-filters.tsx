@@ -18,8 +18,8 @@ import {
   statusFilters,
   subcategoriesOf,
 } from "../options";
-import { CategoryChoices, Choices, RecordChoices } from "./select-field";
 import { countOf, noFilters, type EntryFilters, type FilterName } from "./use-entry-filters";
+import { CategoryChoices, Choices, RecordChoices } from "./choices";
 
 const inRow: FilterName[] = ["grupo", "categoria", "situacao"];
 const behindButton: FilterName[] = ["subcategoria", "forma", "origem"];

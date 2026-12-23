@@ -8,8 +8,8 @@ import { EntryAmount, installmentText } from "../../shared/components/entry-amou
 import { Fact, Facts } from "../../shared/components/facts";
 import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
 import { RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
-import { shortDate } from "../../shared/invoice-texts";
 import { entryStatuses } from "../../shared/statuses";
+import { shownDate } from "../../shared/periods";
 
 export function EntrySheet({
   book,
@@ -32,7 +32,7 @@ export function EntrySheet({
             <Fact label="Valor">
               <EntryAmount entry={entry} />
             </Fact>
-            <Fact label="Data da compra">{shortDate(entry.date)}</Fact>
+            <Fact label="Data da compra">{shownDate(entry.date)}</Fact>
             <Fact label="Categoria">{[category.name, subcategory?.name].filter(Boolean).join(" · ")}</Fact>
             {installment && <Fact label="Parcela">{installment}</Fact>}
             <Fact label="Situação">

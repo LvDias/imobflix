@@ -13,6 +13,7 @@ import { useCatalog } from "../../shared/api/use-catalog";
 import { bookLabel } from "../../shared/components/book-picker";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
+import { SelectField } from "../../shared/components/select-field";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
 import { registerTransfer } from "../api/transfers";
@@ -27,8 +28,8 @@ import {
 } from "../schemas/transfer";
 import { suggestedCategories, suggestedDescription } from "../suggestions";
 import { AmountField, EntryDateField, StatusField } from "./common-fields";
-import { Choices, SelectField } from "./select-field";
 import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "./side-fields";
+import { Choices } from "./choices";
 
 export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description"> & {
   direction: "contribution" | "withdrawal";

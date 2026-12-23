@@ -10,8 +10,8 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { entryGroups } from "../../shared/amounts";
 import type { Entry } from "../../shared/api/entry-invoice";
 import { EntryAmount } from "../../shared/components/entry-amount";
-import { shortDate } from "../../shared/invoice-texts";
 import { entryStatuses } from "../../shared/statuses";
+import { shownDate } from "../../shared/periods";
 import type { EntryList as List } from "../api/entries";
 import { groupNames, marksOf } from "../options";
 import type { ShowFrom } from "./entry-sheets";
@@ -79,7 +79,7 @@ function EntryRows({ entries, showFrom }: Props) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
-              {[shortDate(entry.date).slice(0, 5), entry.category.name, sourceName(entry), ...marksOf(entry)]
+              {[shownDate(entry.date).slice(0, 5), entry.category.name, sourceName(entry), ...marksOf(entry)]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -133,7 +133,7 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
   const { icon: Icon, label } = entryGroups[entry.group];
   return (
     <TableRow>
-      <TableCell className="pl-4 tabular-nums">{shortDate(entry.date)}</TableCell>
+      <TableCell className="pl-4 tabular-nums">{shownDate(entry.date)}</TableCell>
       <TableCell className="min-w-36 whitespace-normal">
         <div className="flex flex-wrap items-center gap-x-2">
           <EntryButton entry={entry} showFrom={showFrom} />

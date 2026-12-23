@@ -10,17 +10,19 @@ export function SelectField<Values extends FieldValues, Output>({
   name,
   label,
   help,
-  options,
+  options = [],
   emptyLabel = "Escolha",
   onChange,
+  children,
 }: {
   form: UseFormReturn<Values, unknown, Output>;
   name: FieldPath<Values>;
   label: string;
   help?: React.ReactNode;
-  options: { value: string; label: string }[];
+  options?: { value: string; label: string }[];
   emptyLabel?: string;
   onChange?: (value: string) => void;
+  children?: React.ReactNode;
 }) {
   const { error } = form.getFieldState(name, form.formState);
   return (
@@ -30,12 +32,16 @@ export function SelectField<Values extends FieldValues, Output>({
           {...control}
           {...form.register(name, { onChange: (event: { target: { value: string } }) => onChange?.(event.target.value) })}
         >
-          <NativeSelectOption value="">{emptyLabel}</NativeSelectOption>
-          {options.map((option) => (
-            <NativeSelectOption key={option.value} value={option.value}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
+          {children ?? (
+            <>
+              <NativeSelectOption value="">{emptyLabel}</NativeSelectOption>
+              {options.map((option) => (
+                <NativeSelectOption key={option.value} value={option.value}>
+                  {option.label}
+                </NativeSelectOption>
+              ))}
+            </>
+          )}
         </NativeSelect>
       )}
     </FormField>

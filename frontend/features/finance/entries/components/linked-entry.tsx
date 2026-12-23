@@ -7,7 +7,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFormState, useWatch } from "react-hook-form";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { NativeSelectOption } from "@/components/ui/native-select";
 import { entryGroups } from "../../shared/amounts";
 import { useEntryInvoice, type Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
@@ -19,13 +18,13 @@ import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { shortDate } from "../../shared/invoice-texts";
 import { entryStatuses } from "../../shared/statuses";
+import { optionsOf, SelectField } from "../../shared/components/select-field";
+import { shownDate } from "../../shared/periods";
 import { fieldsOf, updateEntry } from "../api/entries";
 import { isPersonalMoney, methods, subcategoriesOf, withCurrent } from "../options";
 import { linkedEntrySchema } from "../schemas/entry";
 import { NoteField } from "./common-fields";
-import { RecordChoices, SelectField } from "./select-field";
 
 type Props = {
   book: Book;
@@ -57,7 +56,7 @@ function EntryFacts({ entry, children }: { entry: Entry; children?: React.ReactN
       <Fact label={entryGroups[entry.group].label}>
         <EntryAmount entry={entry} />
       </Fact>
-      <Fact label="Data">{shortDate(entry.date)}</Fact>
+      <Fact label="Data">{shownDate(entry.date)}</Fact>
       <Fact label="Situação">
         <StatusBadge status={entryStatuses[entry.status]} />
       </Fact>
@@ -117,15 +116,17 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
           const fits = subcategoriesOf(catalog, chosen).some(({ id }) => id === form.getValues("subcategory"));
           if (!fits) form.setValue("subcategory", "", { shouldDirty: true });
         }}
-      >
-        <NativeSelectOption value="">Escolha uma categoria</NativeSelectOption>
-        <RecordChoices records={categories} />
-      </SelectField>
+        options={optionsOf(categories)}
+        emptyLabel="Escolha uma categoria"
+      />
       {subcategories.length > 0 && (
-        <SelectField form={form} name="subcategory" label="Subcategoria (opcional)">
-          <NativeSelectOption value="">Nenhuma</NativeSelectOption>
-          <RecordChoices records={subcategories} />
-        </SelectField>
+        <SelectField
+          form={form}
+          name="subcategory"
+          label="Subcategoria (opcional)"
+          options={optionsOf(subcategories)}
+          emptyLabel="Nenhuma"
+        />
       )}
       <NoteField form={form} />
       {entry.card && !entry.invoice_payment_id && (

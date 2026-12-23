@@ -9,8 +9,8 @@ import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
 import { EntryAmount, installmentText } from "../../shared/components/entry-amount";
 import type { HeadingRef } from "../../shared/components/record-sheet";
-import { shortDate } from "../../shared/invoice-texts";
 import { entryStatuses } from "../../shared/statuses";
+import { shownDate } from "../../shared/periods";
 import { EntrySheet } from "./entry-sheet";
 
 type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
@@ -54,7 +54,7 @@ function EntryRows({ entries, ...props }: Props) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
-              {[shortDate(entry.date), entry.category.name, installmentText(entry)].filter(Boolean).join(" · ")}
+              {[shownDate(entry.date), entry.category.name, installmentText(entry)].filter(Boolean).join(" · ")}
             </p>
             <StatusBadge status={entryStatuses[entry.status]} />
           </div>
@@ -82,7 +82,7 @@ function EntryTable({ entries, ...props }: Props) {
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell className="px-4 tabular-nums">{shortDate(entry.date)}</TableCell>
+              <TableCell className="px-4 tabular-nums">{shownDate(entry.date)}</TableCell>
               <TableCell className="whitespace-normal">
                 <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
               </TableCell>

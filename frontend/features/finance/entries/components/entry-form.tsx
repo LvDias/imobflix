@@ -23,11 +23,11 @@ import { ExternalReference } from "../../shared/components/external-reference";
 import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
 import { RecordForm, type Removal } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
+import { optionsOf, SelectField } from "../../shared/components/select-field";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { shortDate } from "../../shared/invoice-texts";
-import { periodLabel, type Period } from "../../shared/periods";
+import { periodLabel, shownDate, type Period } from "../../shared/periods";
 import { entryStatuses } from "../../shared/statuses";
 import { registerEntry, removeEntry, updateEntry, type RemovalScope } from "../api/entries";
 import { installmentsText, readInstallments } from "../installments";
@@ -47,8 +47,8 @@ import {
 import { entrySchema, type EntryInput, type EntryOutput } from "../schemas/entry";
 import { AmountField, EntryDateField, inlineOptions, NoteField, StatusField } from "./common-fields";
 import { SourceChoices } from "./entry-filters";
-import { CategoryChoices, Choices, RecordChoices, SelectField } from "./select-field";
 import type { TransferDraft } from "./transfer-form";
+import { CategoryChoices, Choices } from "./choices";
 
 export type EntryDraft = Pick<EntryInput, "type" | "date" | "source">;
 
@@ -374,7 +374,7 @@ function Folded({
 
 function Filled({ form, catalog: { accounts, cards } }: { form: Form; catalog: Catalog }) {
   const [date, source, status] = useWatch({ control: form.control, name: ["date", "source", "status"] });
-  const day = date === businessDate() ? "Hoje" : isValidDate(date) ? shortDate(date) : "Sem data";
+  const day = date === businessDate() ? "Hoje" : isValidDate(date) ? shownDate(date) : "Sem data";
   const [chosen] = [
     ...accounts.filter((account) => sourceOf({ account }) === source),
     ...cards.filter((card) => sourceOf({ card }) === source),
@@ -414,10 +414,13 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
         error={form.formState.errors.status?.message}
       />
       {subcategories.length > 0 && (
-        <SelectField form={form} name="subcategory" label="Subcategoria (opcional)">
-          <NativeSelectOption value="">Nenhuma</NativeSelectOption>
-          <RecordChoices records={subcategories} />
-        </SelectField>
+        <SelectField
+          form={form}
+          name="subcategory"
+          label="Subcategoria (opcional)"
+          options={optionsOf(subcategories)}
+          emptyLabel="Nenhuma"
+        />
       )}
       {card ? (
         <p className="text-sm">
