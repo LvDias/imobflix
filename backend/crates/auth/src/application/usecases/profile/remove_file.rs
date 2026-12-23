@@ -34,6 +34,7 @@ impl RemoveProfileFileUseCase {
         signed_in: &SignedInUser,
         request: RemoveProfileFileRequest,
     ) -> Result<RemoveProfileFileResponse, UseCaseError> {
+        actor.require_change()?;
         let profile = find(&self.profile_repository, actor).await?;
         if let Some(stored) = profile.file(request.file) {
             self.storage

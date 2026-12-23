@@ -61,6 +61,9 @@ impl AuditEntry {
     }
 
     pub fn into_event(self, workspace_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+        if self.channel == Channel::Assistant {
+            return Err(UseCaseError::Forbidden);
+        }
         let payload = serde_json::to_value(self)
             .map_err(|error| UseCaseError::Internal(error.to_string()))?;
         Ok(OutboxEvent::new(workspace_id, AUDIT_RECORDED, payload))
@@ -86,6 +89,31 @@ mod tests {
             AuditAction::ALL.map(AuditAction::as_str),
             ["created", "updated", "deleted", "revealed"]
         );
+    }
+
+    #[test]
+    fn only_the_assistant_is_refused_a_change() {
+        let workspace_id = Uuid::now_v7();
+        for (channel, refused) in [
+            (Channel::Assistant, true),
+            (Channel::Web, false),
+            (Channel::Mcp, false),
+            (Channel::Extension, false),
+            (Channel::Import, false),
+            (Channel::System, false),
+        ] {
+            let actor = Actor::new(Uuid::now_v7(), workspace_id, vec![], channel);
+            for action in AuditAction::ALL {
+                let changes = AuditChanges::new();
+                let entry = AuditEntry::new(&actor, action, "contact", Uuid::now_v7(), changes);
+                let event = entry.into_event(workspace_id);
+                assert_eq!(
+                    matches!(event, Err(UseCaseError::Forbidden)),
+                    refused,
+                    "{channel:?} {action:?}"
+                );
+            }
+        }
     }
 
     #[test]

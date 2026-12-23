@@ -17791,7 +17791,8 @@
           "mcp",
           "extension",
           "import",
-          "system"
+          "system",
+          "assistant"
         ]
       },
       "ChannelStateDto": {

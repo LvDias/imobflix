@@ -9,6 +9,7 @@ describe("audit format", () => {
 
   it("labels known channels and actions, passes unknown through", () => {
     expect(channelLabel("mcp")).toBe("Assistente de IA");
+    expect(channelLabel("assistant")).toBe("Ajuda com IA");
     expect(channelLabel("fax")).toBe("fax");
     expect(actionLabel("created")).toBe("Criou");
     expect(actionLabel("reveal")).toBe("Consultou");

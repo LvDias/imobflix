@@ -8,6 +8,7 @@ const channelLabels: Record<string, string> = {
   extension: "Extensão",
   import: "Importação",
   system: "Sistema",
+  assistant: "Ajuda com IA",
 };
 
 const actionLabels: Record<string, string> = {

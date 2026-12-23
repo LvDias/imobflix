@@ -40,6 +40,7 @@ impl RegisterStatementImportUseCase {
         actor: &Actor,
         request: RegisterStatementImportRequest,
     ) -> Result<RegisterStatementImportResponse, UseCaseError> {
+        actor.require_change()?;
         let (workspace_id, user_id) = (actor.workspace_id(), actor.user_id());
         self.desk.book_access.open(actor, request.book_id).await?;
         let catalog = self

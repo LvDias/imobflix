@@ -96,6 +96,7 @@ impl UpdateProfileStepUseCase {
         signed_in: &SignedInUser,
         request: UpdateProfileStepRequest,
     ) -> Result<UpdateProfileStepResponse, UseCaseError> {
+        actor.require_change()?;
         let profile = find(&self.profile_repository, actor).await?;
         let data = request.change.apply_to(&profile)?;
         let step = data.step();

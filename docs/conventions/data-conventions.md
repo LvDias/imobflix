@@ -4,7 +4,7 @@
 - Money in cents (`i64`), never float. Percentages and rates as decimal (`rust_decimal`).
 - `remove` is a soft delete (`deleted_at`). Uniqueness uses partial indexes `WHERE deleted_at IS NULL`.
 - Every list is paginated with deterministic ordering (always end the `ORDER BY` with `id`).
-- Every change writes an audit record: who, when, through which channel (`web`, `mcp`, `extension`, `import`) and what changed.
+- Every change writes an audit record: who, when, through which channel (`web`, `mcp`, `extension`, `import`, `assistant`) and what changed.
 - The audit `entity` of the `finance` module starts with `FINANCE_ENTITY_PREFIX` (`finance.entry`): only who has `finance:manage` sees those records. Without the prefix, whoever has `audit:read` reads them.
 - Encrypt at rest: RG, bank data, Pix keys, 2FA secrets, integration tokens. Encryption context: `<module>.<field>:<owner_id>`, never the context of another module.
 - Rate-limit scope: `<module>.<name>`, window of at most 2 days.

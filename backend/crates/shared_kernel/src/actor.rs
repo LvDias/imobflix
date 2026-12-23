@@ -4,6 +4,8 @@ use uuid::Uuid;
 
 use crate::{Channel, UseCaseError};
 
+const ASSISTANT_PERMISSIONS: [&str; 3] = ["customer:read", "customer:read_all", "finance:access"];
+
 #[derive(Debug, Clone)]
 pub struct Actor {
     user_id: Uuid,
@@ -17,9 +19,12 @@ impl Actor {
     pub fn new(
         user_id: Uuid,
         workspace_id: Uuid,
-        permissions: Vec<String>,
+        mut permissions: Vec<String>,
         channel: Channel,
     ) -> Self {
+        if channel == Channel::Assistant {
+            permissions.retain(|granted| ASSISTANT_PERMISSIONS.contains(&granted.as_str()));
+        }
         Self {
             user_id,
             workspace_id,
@@ -50,6 +55,13 @@ impl Actor {
 
     pub fn channel(&self) -> Channel {
         self.channel
+    }
+
+    pub fn require_change(&self) -> Result<(), UseCaseError> {
+        if self.channel == Channel::Assistant {
+            return Err(UseCaseError::Forbidden);
+        }
+        Ok(())
     }
 
     pub fn require(&self, permission: &str) -> Result<(), UseCaseError> {
@@ -130,6 +142,40 @@ mod tests {
             actor.require("finance:read"),
             Err(UseCaseError::Forbidden)
         ));
+    }
+
+    #[test]
+    fn the_assistant_keeps_only_the_reading_the_person_has() {
+        let owner = [
+            "workspace:write",
+            "member:write",
+            "member:read",
+            "audit:read",
+            "billing:read",
+            "customer:read",
+            "customer:read_all",
+            "customer:write",
+            "customer:document",
+            "customer:manage",
+            "deal:close",
+            "finance:access",
+            "finance:manage",
+        ];
+        let actor = |permissions: &[&str], channel| {
+            let permissions = permissions.iter().map(|name| name.to_string()).collect();
+            Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, channel)
+        };
+        assert_eq!(
+            actor(&owner, Channel::Assistant).permissions,
+            ASSISTANT_PERMISSIONS
+        );
+        assert_eq!(
+            actor(&["customer:read", "customer:write"], Channel::Assistant).permissions,
+            ["customer:read"]
+        );
+        assert_eq!(actor(&owner, Channel::Web).permissions, owner);
+        assert!(actor(&owner, Channel::Assistant).require_change().is_err());
+        assert!(actor(&owner, Channel::Web).require_change().is_ok());
     }
 
     #[tokio::test]

@@ -44,6 +44,13 @@ async fn authenticate(
     mut request: Request,
     next: Next,
 ) -> Result<Response, UseCaseError> {
+    let acts_in_another_channel = request
+        .extensions()
+        .get::<Actor>()
+        .is_some_and(|actor| actor.channel() != Channel::Web);
+    if acts_in_another_channel {
+        return Err(UseCaseError::Forbidden);
+    }
     let now = clock::now();
     let user = read_cookie(request.headers(), ACCESS_COOKIE)
         .and_then(|token| authentication.keys.read(token, now));
