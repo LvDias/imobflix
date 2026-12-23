@@ -329,6 +329,7 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
     let by_phone = removed(&whole).await;
     assert!(by_phone.0.contains(&ana_name), "{by_phone:?}");
     assert_eq!(removed("?text=ninguem").await, (vec![], json!(0)));
+    assert_eq!(removed("?text=11900000000").await, (vec![], json!(0)));
     assert_eq!(
         removed("?per_page=1").await,
         (vec![json!("Bia Inventada")], json!(2))
@@ -367,6 +368,13 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
         let (status, _) = send(&app, &manager, method, &uri(&ana, action), body).await;
         assert_eq!(status, 404, "{method} {action}");
     }
+    let live = insert_contact(&pool, workspace_id, "Caio Inventado").await;
+    for (stays, goes, version, other_version) in [(&live, &ana, 1, 2), (&ana, &live, 2, 1)] {
+        let body =
+            json!({ "version": version, "other_id": goes.id(), "other_version": other_version });
+        let (status, _) = send(&app, &manager, "POST", &uri(stays, "/merge"), body).await;
+        assert_eq!(status, 404, "a removed customer takes part in no merge");
+    }
     assert!(storage.get(workspace_id, key).is_some());
 
     let name = json!({ "name": ana.data().name });
@@ -388,7 +396,7 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
     .unwrap();
     assert_eq!(left, 0);
     let (_, list) = send(&app, &manager, "GET", "/contacts", json!({})).await;
-    assert_eq!(list["meta"]["total"], 0);
+    assert_eq!(list["meta"]["total"], 1, "only the live one");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -447,4 +455,31 @@ async fn a_removed_customer_keeps_every_rule_of_the_erasure(pool: PgPool) {
     let (status, refused) = send(&app, &manager, "POST", &uri(&ana, "/anonymize"), name).await;
     let code = &refused["error"]["code"];
     assert_eq!((status, code), (409, &json!("retention_period")));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn one_request_never_holds_two_connections(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    shared_kernel::migrate(&pool).await.unwrap();
+    let ana = insert_full(&pool, workspace_id).await;
+    let single = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(std::time::Duration::from_secs(2))
+        .connect_with(pool.connect_options().as_ref().clone())
+        .await
+        .unwrap();
+    let app = app(&single, Arc::new(InMemoryStorage::default())).await;
+    let uri = |action: &str| format!("/contacts/{}{action}", ana.id());
+    let name = json!({ "name": ana.data().name });
+    for (method, uri, body, expected) in [
+        ("DELETE", uri(""), json!({}), 200),
+        ("GET", "/contacts/removed".to_string(), json!({}), 200),
+        ("GET", uri("/anonymize"), json!({}), 200),
+        ("POST", uri("/exports"), json!({}), 200),
+        ("POST", uri("/anonymize"), name, 204),
+    ] {
+        let (status, answer) = send(&app, &manager, method, &uri, body).await;
+        assert_eq!(status, expected, "{method} {uri} {answer}");
+    }
 }

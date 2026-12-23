@@ -1725,3 +1725,39 @@ async fn the_app_role_changes_the_deadline_and_records_who_accepts_it(pool: PgPo
     assert_eq!(answer["data"]["accepted"]["hold_days"], 45);
     app.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_owner_erases_what_a_broker_brought_and_removed_and_the_broker_never_lists_it(
+    pool: PgPool,
+) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let uri = format!("/api/contacts/{contact}");
+    let (status, _) = call(&router, &of_bia, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, 200);
+
+    let name = json!({ "name": "Cliente da Bia" });
+    let list = "/api/contacts/removed";
+    for (method, uri) in [
+        ("GET", list.to_string()),
+        ("POST", format!("{uri}/exports")),
+        ("GET", format!("{uri}/anonymize")),
+        ("POST", format!("{uri}/anonymize")),
+    ] {
+        let (status, _) = call(&router, &of_bia, method, &uri, name.clone()).await;
+        assert_eq!(status, 403, "{method} {uri}");
+    }
+    let (_, listed) = call(&router, &of_ana, "GET", list, Value::Null).await;
+    assert_eq!(listed["data"][0]["id"], json!(contact));
+    let exports = format!("{uri}/exports");
+    let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
+    assert_eq!(status, 200, "{export}");
+    assert_eq!(export["data"]["contact"]["name"], "Cliente da Bia");
+    let anonymize = format!("{uri}/anonymize");
+    let (status, answer) = call(&router, &of_ana, "POST", &anonymize, name).await;
+    assert_eq!(status, 204, "{answer}");
+    let (_, listed) = call(&router, &of_ana, "GET", list, Value::Null).await;
+    assert_eq!(listed["meta"]["total"], 0);
+}

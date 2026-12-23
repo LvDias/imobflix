@@ -546,7 +546,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             )))
             .bind(workspace_id)
             .bind(id)
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *conn)
             .await?;
         Ok(deals
             .into_iter()
