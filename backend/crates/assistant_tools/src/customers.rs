@@ -1,0 +1,460 @@
+use serde_json::{Map, Value, json};
+
+use crate::answer::{names, not_in_the_chat, page, pick, rows};
+use crate::tool::{Field, PER_PAGE, Tool};
+
+const LIST: &[(&str, &str)] = &[("per_page", PER_PAGE)];
+const CONTACT: &str = "Identificador do cliente, vindo de outra ferramenta.";
+const DEAL: &str = "Identificador do negócio, vindo de outra ferramenta.";
+
+pub fn tools() -> Vec<Tool> {
+    let read = |name, description, path, fixed, fields, cut| Tool {
+        name,
+        description,
+        permission: "customer:read",
+        reads_only: true,
+        method: "GET",
+        path,
+        fixed,
+        fields,
+        cut,
+    };
+    vec![
+        read(
+            "search_contacts",
+            "Procura clientes por nome, e-mail ou WhatsApp. Não procura por CPF, CNPJ, RG nem dado bancário.",
+            "/api/contacts",
+            LIST,
+            &[
+                Field::Text("text", "Parte do nome, do e-mail ou do WhatsApp."),
+                Field::Choice(
+                    "profile",
+                    &["buyer", "seller", "investor"],
+                    "Só clientes com este perfil.",
+                ),
+                Field::Page,
+            ],
+            contacts,
+        ),
+        read(
+            "read_contact",
+            "Abre a ficha de um cliente. CPF, CNPJ e RG vêm mascarados.",
+            "/api/contacts/{id}",
+            &[],
+            &[Field::RequiredId("id", CONTACT)],
+            contact,
+        ),
+        read(
+            "read_contact_timeline",
+            "Linha do tempo de um cliente: conversas, visitas, propostas, anotações e mudanças, da mais recente para a mais antiga.",
+            "/api/contacts/{id}/timeline",
+            LIST,
+            &[Field::RequiredId("id", CONTACT), Field::Page],
+            timeline,
+        ),
+        read(
+            "list_follow_ups",
+            "Follow-ups em aberto, do mais antigo para o mais novo. Os que estão sem responsável não aparecem no chat.",
+            "/api/follow-ups",
+            LIST,
+            &[
+                Field::Choice(
+                    "when",
+                    &["late", "today", "until_today", "next"],
+                    "late: atrasados; today: de hoje; until_today: atrasados e de hoje; next: próximos.",
+                ),
+                Field::Choice(
+                    "assignee",
+                    &["me"],
+                    "me: só os da pessoa que pergunta. Sem este campo, os de todos que ela pode ver.",
+                ),
+                Field::Id("contact_id", CONTACT),
+                Field::Id("deal_id", DEAL),
+                Field::Page,
+            ],
+            follow_ups,
+        ),
+        read(
+            "list_stages",
+            "Etapas do funil, na ordem, com o identificador que list_deals usa.",
+            "/api/stages",
+            &[],
+            &[],
+            stages,
+        ),
+        read(
+            "list_deals",
+            "Negócios do funil. Valores em centavos de real. O total considera os filtros usados.",
+            "/api/deals",
+            LIST,
+            &[
+                Field::Text("customer", "Parte do nome do cliente."),
+                Field::Text("property", "Parte do nome do imóvel."),
+                Field::Id("contact_id", CONTACT),
+                Field::Id("stage_id", "Identificador da etapa, vindo de list_stages."),
+                Field::Choice("assignee", &["me"], "me: só os da pessoa que pergunta."),
+                Field::Flag("stopped", "true: só os parados há dias demais."),
+                Field::Choice(
+                    "sort",
+                    &[
+                        "last_change",
+                        "highest_value",
+                        "lowest_value",
+                        "due_date",
+                        "longest_stopped",
+                    ],
+                    "Ordem da lista.",
+                ),
+                Field::Page,
+            ],
+            deals,
+        ),
+        read(
+            "read_deal",
+            "Abre um negócio. Valores em centavos de real. A comissão não aparece no chat.",
+            "/api/deals/{id}",
+            &[],
+            &[Field::RequiredId("id", DEAL)],
+            deal,
+        ),
+    ]
+}
+
+fn link(screen: &str, record: &Value) -> Value {
+    json!(format!(
+        "/{screen}/{}",
+        record["id"].as_str().unwrap_or_default()
+    ))
+}
+
+fn contacts(body: &Value) -> Value {
+    let mut listed = page(body);
+    listed["contacts"] = rows(body, |contact| {
+        let mut cut = pick(
+            contact,
+            &[
+                "id",
+                "name",
+                "contact_type",
+                "email",
+                "whatsapp",
+                "profiles",
+                "first_contact_on",
+            ],
+        );
+        cut.insert("labels".into(), names(&contact["labels"]));
+        cut.insert("link".into(), link("clientes", contact));
+        cut
+    });
+    listed
+}
+
+fn contact(body: &Value) -> Value {
+    let contact = &body["data"];
+    let mut cut = pick(
+        contact,
+        &[
+            "id",
+            "name",
+            "contact_type",
+            "email",
+            "whatsapp",
+            "birth_date",
+            "age",
+            "marital_status",
+            "profession",
+            "street",
+            "number",
+            "complement",
+            "district",
+            "city",
+            "state",
+            "zip_code",
+            "profiles",
+            "source",
+            "first_contact_on",
+            "notes",
+            "anonymized_on",
+        ],
+    );
+    let link = link("clientes", contact);
+    let masked = |field: &str| match &contact[field] {
+        Value::Null => Value::Null,
+        document => Value::Object(pick(document, &["type", "ending"])),
+    };
+    cut.insert("masked_document".into(), masked("document"));
+    cut.insert("masked_rg".into(), masked("rg"));
+    cut.insert("labels".into(), names(&contact["labels"]));
+    cut.insert(
+        "files".into(),
+        not_in_the_chat(&format!("{}#arquivos", link.as_str().unwrap_or_default())),
+    );
+    cut.insert("link".into(), link);
+    json!({ "contact": cut })
+}
+
+fn timeline(body: &Value) -> Value {
+    let mut listed = page(body);
+    listed["timeline"] = rows(body, |entry| {
+        let mut cut = pick(
+            entry,
+            &[
+                "occurred_at",
+                "author",
+                "type",
+                "kind",
+                "text",
+                "amount_cents",
+                "change",
+                "form_name",
+            ],
+        );
+        insert_deal(&mut cut, &entry["deal"]);
+        cut
+    });
+    listed
+}
+
+fn insert_deal(cut: &mut Map<String, Value>, deal: &Value) {
+    if !deal.is_null() {
+        let deal = pick(deal, &["id", "property_title"]);
+        cut.insert("deal".into(), Value::Object(deal));
+    }
+}
+
+fn follow_ups(body: &Value) -> Value {
+    let mut listed = page(body);
+    if let Some(listed) = listed.as_object_mut() {
+        listed.remove("total");
+    }
+    let mut assigned = body.clone();
+    if let Some(rows) = assigned["data"].as_array_mut() {
+        rows.retain(|follow_up| !follow_up["assignee"].is_null());
+    }
+    listed["follow_ups"] = rows(&assigned, |follow_up| {
+        let mut cut = pick(follow_up, &["action", "due_on", "due_time"]);
+        cut.insert("assignee".into(), follow_up["assignee"]["name"].clone());
+        let contact = pick(&follow_up["contact"], &["id", "name"]);
+        cut.insert("contact".into(), Value::Object(contact));
+        insert_deal(&mut cut, &follow_up["deal"]);
+        cut
+    });
+    listed["without_assignee"] = not_in_the_chat("/agenda?responsavel=sem-responsavel");
+    listed
+}
+
+fn stages(body: &Value) -> Value {
+    json!({ "stages": rows(body, |stage| pick(stage, &["id", "name", "kind"])) })
+}
+
+fn deals(body: &Value) -> Value {
+    let mut listed = page(body);
+    listed["deals"] = rows(body, |deal| {
+        let mut cut = pick(
+            deal,
+            &[
+                "id",
+                "property_title",
+                "stage_id",
+                "value_cents",
+                "due_on",
+                "is_late",
+                "stopped_days",
+                "closed_on",
+                "loss_reason",
+                "updated_at",
+            ],
+        );
+        let customer = pick(&deal["customer"], &["contact_id", "name"]);
+        cut.insert("customer".into(), Value::Object(customer));
+        if !deal["next_action"].is_null() {
+            let next = pick(&deal["next_action"], &["action", "due_on", "due_time"]);
+            cut.insert("next_action".into(), Value::Object(next));
+        }
+        cut.insert("assignees".into(), names(&deal["assignees"]));
+        cut.insert("labels".into(), names(&deal["labels"]));
+        cut.insert("link".into(), link("negocios", deal));
+        cut
+    });
+    listed
+}
+
+fn deal(body: &Value) -> Value {
+    let deal = &body["data"];
+    let mut cut = pick(
+        deal,
+        &[
+            "id",
+            "property_title",
+            "property_type",
+            "property_use",
+            "development",
+            "floor_plan",
+            "description",
+            "stage_id",
+            "value_cents",
+            "due_on",
+            "is_late",
+            "stopped_days",
+            "closed_on",
+            "days_to_close",
+            "loss_reason",
+            "created_at",
+            "updated_at",
+        ],
+    );
+    let link = link("negocios", deal);
+    let list = |field: &str, keys: &[&str]| {
+        let found = deal[field].as_array().into_iter().flatten();
+        found
+            .map(|row| Value::Object(pick(row, keys)))
+            .collect::<Value>()
+    };
+    cut.insert(
+        "parties".into(),
+        list(
+            "parties",
+            &["contact_id", "name", "role", "is_main", "whatsapp"],
+        ),
+    );
+    cut.insert(
+        "leads".into(),
+        list(
+            "leads",
+            &[
+                "contact_id",
+                "intent",
+                "source",
+                "message",
+                "property_of_interest",
+                "down_payment_cents",
+                "desired_installment_cents",
+                "received_at",
+            ],
+        ),
+    );
+    cut.insert("assignees".into(), names(&deal["assignees"]));
+    cut.insert("labels".into(), names(&deal["labels"]));
+    cut.insert(
+        "commission".into(),
+        not_in_the_chat(link.as_str().unwrap_or_default()),
+    );
+    cut.insert("link".into(), link);
+    json!({ "deal": cut })
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::UseCaseError;
+
+    use super::*;
+
+    const SEE_THE_SCREEN: &str = "Isto não aparece no chat. Veja na tela.";
+
+    fn tool(name: &str) -> Tool {
+        tools().into_iter().find(|tool| tool.name == name).unwrap()
+    }
+
+    #[test]
+    fn the_files_of_a_customer_are_never_counted() {
+        let notice = json!({ "notice": SEE_THE_SCREEN, "link": "/clientes/c1#arquivos" });
+        for extra in [
+            json!({}),
+            json!({ "documents": 3 }),
+            json!({ "documents": 0 }),
+        ] {
+            let mut data = json!({ "id": "c1", "name": "Cliente Inventado" });
+            data.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let answer = tool("read_contact").answer(&json!({ "data": data }));
+            assert_eq!(answer["contact"]["files"], notice);
+            assert!(answer["contact"].get("documents").is_none());
+        }
+    }
+
+    #[test]
+    fn the_commission_of_a_deal_never_appears() {
+        let notice = json!({ "notice": SEE_THE_SCREEN, "link": "/negocios/d1" });
+        for fee in [
+            Value::Null,
+            json!({ "amount_cents": 777_000, "percentage": "6.00", "typed": "percentage" }),
+        ] {
+            let missing = json!({ "deal": ["fee"], "contacts": [] });
+            let body = json!({ "data": { "id": "d1", "fee": fee, "missing": missing } });
+            let answer = tool("read_deal").answer(&body);
+            assert_eq!(answer["deal"]["commission"], notice);
+            let text = answer.to_string();
+            assert!(!text.contains("fee") && !text.contains("777000"), "{text}");
+        }
+    }
+
+    #[test]
+    fn follow_ups_without_an_assignee_are_never_shown_nor_counted() {
+        let mine = json!({ "id": "f1", "action": "Ligar", "assignee": { "id": "m", "name": "Ana" },
+            "contact": { "id": "c1", "name": "Cliente Inventado" }, "deal": null, "due_on": "2026-01-10" });
+        let nobodys = json!({ "id": "f2", "action": "Visitar", "assignee": null,
+            "contact": { "id": "c2", "name": "Outro Cliente" }, "deal": null, "due_on": "2026-01-10" });
+        let answer = |data: Vec<&Value>| {
+            let meta = json!({ "page": 1, "per_page": 20, "total": data.len() });
+            tool("list_follow_ups").answer(&json!({ "data": data, "meta": meta }))
+        };
+        let with = answer(vec![&mine, &nobodys]);
+        assert_eq!(with, answer(vec![&mine]));
+        assert_eq!(with["follow_ups"].as_array().unwrap().len(), 1);
+        assert!(with.get("total").is_none());
+        let notice =
+            json!({ "notice": SEE_THE_SCREEN, "link": "/agenda?responsavel=sem-responsavel" });
+        assert_eq!(with["without_assignee"], notice);
+        assert_eq!(answer(vec![])["without_assignee"], notice);
+    }
+
+    #[test]
+    fn numbers_in_free_text_are_hidden_and_contact_data_stays() {
+        let body = json!({ "data": { "id": "c1", "notes": "CPF dele: 529.982.247-25",
+            "whatsapp": "52998224725", "document": { "type": "cpf", "ending": "25", "number": "52998224725" } } });
+        let answer = tool("read_contact").answer(&body);
+        assert_eq!(answer["contact"]["notes"], "CPF dele: [CPF oculto]");
+        assert_eq!(answer["contact"]["whatsapp"], "52998224725");
+        assert_eq!(
+            answer["contact"]["masked_document"],
+            json!({ "type": "cpf", "ending": "25" })
+        );
+    }
+
+    #[test]
+    fn a_search_refuses_a_document_and_a_field_that_does_not_exist() {
+        let search = tool("search_contacts");
+        for input in [
+            json!({ "text": "529.982.247-25" }),
+            json!({ "text": "11222333000181" }),
+            json!({ "text": "a".repeat(201) }),
+            json!({ "workspace_id": "x" }),
+            json!({ "per_page": 100 }),
+            json!({ "page": 0 }),
+            json!({ "profile": "owner" }),
+            json!([]),
+        ] {
+            let refused = search.request(&input);
+            assert!(
+                matches!(refused, Err(UseCaseError::Validation { .. })),
+                "{input}"
+            );
+        }
+        let request = search
+            .request(&json!({ "text": "Ana & Bia", "page": 2 }))
+            .unwrap();
+        assert_eq!(
+            request.uri(),
+            "/api/contacts?per_page=20&text=Ana%20%26%20Bia&page=2"
+        );
+        let read = tool("read_contact");
+        for input in [
+            json!({}),
+            json!({ "id": "../deals" }),
+            json!({ "id": null }),
+        ] {
+            assert!(read.request(&input).is_err(), "{input}");
+        }
+    }
+}
