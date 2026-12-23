@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
@@ -39,7 +39,7 @@ export function OwnershipSection({ id, title, contact }: { id: string; title: st
         )
       }
     >
-      <MemberNamesFailure />
+      <MemberNamesFailure focusTitle={() => headingRef.current?.focus()} />
       <Values>
         <Value label="Quem trouxe">{origin.owner_id ? <MemberName id={origin.owner_id} /> : "Da imobiliária"}</Value>
         <Value label="Responsável">
@@ -70,6 +70,15 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
   const { assign, readAgain } = useOwnershipWrites();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const leaving = useLeavingSheet();
+  const stays = useRef(true);
+  const [reading, setReading] = useState(false);
+  useLayoutEffect(() => {
+    stays.current = !leaving;
+    return () => {
+      stays.current = false;
+    };
+  }, [leaving]);
   const before = contact.origin?.assignee_id ?? "";
   const form = useForm({ defaultValues: { assignee_id: before } });
   const after = useWatch({ control: form.control, name: "assignee_id" });
@@ -89,6 +98,14 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
     toast.success("Responsável alterado.");
     onSaved();
   });
+  async function showRepeated() {
+    if (reading) return;
+    setReading(true);
+    await readAgain(contact.id);
+    setReading(false);
+    if (stays.current) onShowRepeated();
+  }
+
   const refused = failure instanceof ApiError && failure.status === 409 && failure.detail?.code === "refused";
 
   return (
@@ -99,8 +116,9 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
             <Button
               type="button"
               variant="outline"
-              className="mt-2 h-11 text-foreground md:h-9"
-              onClick={() => void readAgain(contact.id).then(onShowRepeated)}
+              className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+              aria-disabled={reading}
+              onClick={() => void showRepeated()}
             >
               Ver cadastro repetido
             </Button>

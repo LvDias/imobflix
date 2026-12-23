@@ -487,6 +487,15 @@ describe("parties", () => {
     await save(dialog);
     expect(await within(dialog).findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("radio", { name: "Eu trouxe" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    expect(within(dialog).getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
+    for (const [label, value] of [["Nome", dora.name], ["WhatsApp", "62999990001"]] as const) {
+      await userEvent.clear(within(dialog).getByLabelText(label));
+      await userEvent.type(within(dialog).getByLabelText(label), value);
+    }
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Eu trouxe" }));
     await save(dialog);
     await waitFor(() =>
       expect(registered).toEqual([{ name: dora.name, whatsapp: "+5562999990001", ownership: "me" }]),

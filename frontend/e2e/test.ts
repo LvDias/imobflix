@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { test as base, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 
 export const owner: components["schemas"]["CurrentUserDto"] = {
@@ -53,5 +53,10 @@ export const test = base.extend({
     await provide(context);
   },
 });
+
+export async function asAgency(page: Page) {
+  const workspaces = owner.workspaces?.map((account) => ({ ...account, name: "Imobiliária Exemplo", kind: "agency" }));
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspaces } } }));
+}
 
 export { expect } from "@playwright/test";

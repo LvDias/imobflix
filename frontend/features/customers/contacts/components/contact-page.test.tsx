@@ -100,6 +100,28 @@ describe("data", () => {
     await expectFailureAfterDiscarding(dialog, { title: "Editar Contato", release });
   });
 
+  it("keeps a sheet opened again when the discarded save ends late", async () => {
+    const { held, release } = heldRequest();
+    server.use(
+      http.patch("*/api/contacts/:id", async () => {
+        await held;
+        return HttpResponse.json({ data: { ...contact, version: 4 } });
+      }),
+    );
+    open();
+    const first = await edit("Contato");
+    await userEvent.type(within(first).getByLabelText("Nome"), " Um");
+    await userEvent.click(within(first).getByRole("button", { name: "Salvar" }));
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const second = await edit("Contato");
+    await userEvent.type(within(second).getByLabelText("Nome"), " Dois");
+    release();
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(within(second).getByLabelText("Nome")).toHaveValue("Bia Inventada Dois");
+  });
+
   it("says that nothing was saved when the discarded change met a conflict", async () => {
     const { held, release } = heldRequest();
     server.use(http.patch("*/api/contacts/:id", () => held.then(() => refuse(409, "Mudou", null, "conflict"))));

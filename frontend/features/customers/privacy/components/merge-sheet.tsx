@@ -58,9 +58,9 @@ export const MergeSheet: MergeSheetType = ({ contact, other, sheet }) => {
   );
 };
 
-function StepTitle({ children }: { children: React.ReactNode }) {
+function StepTitle({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
-    <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
+    <h3 id={id} ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
       {children}
     </h3>
   );
@@ -160,7 +160,9 @@ function ResultStep({
 }) {
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
-  const members = useAllMembers();
+  const [current, other] = query.data ?? [];
+  const inAgency = Boolean(current?.contact.origin);
+  const members = useAllMembers(inAgency);
   const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
   const landingRef = useRef<HTMLElement>(null);
   const [failure, setFailure] = useState<Failure>();
@@ -191,12 +193,11 @@ function ResultStep({
       </div>
     );
   }
-  const [current, other] = query.data ?? [];
   if (current && other && (current.contact.origin?.owner_id ?? null) !== (other.contact.origin?.owner_id ?? null)) {
     return (
       <div className="space-y-6">
-        <StepTitle>Estes cadastros têm origens diferentes e não podem ser unidos.</StepTitle>
-        <MemberNamesFailure />
+        <StepTitle id="origens-diferentes">Estes cadastros têm origens diferentes e não podem ser unidos.</StepTitle>
+        <MemberNamesFailure focusTitle={() => document.getElementById("origens-diferentes")?.focus()} />
         <div className="space-y-2 text-sm wrap-anywhere">
           {[current, other].map(({ contact: { id, name, origin } }) => (
             <p key={id}>
@@ -210,7 +211,7 @@ function ResultStep({
   }
   const keepsCurrent = keptId === contactId;
   // Who loses access depends on the members: the result comes whole, or not yet.
-  const waitsForMembers = Boolean(current?.contact.origin) && members.isPending;
+  const waitsForMembers = inAgency && members.isPending;
   let choice: Choice | undefined;
   if (current && other && !waitsForMembers) {
     choice = keepsCurrent

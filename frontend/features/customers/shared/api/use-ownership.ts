@@ -44,7 +44,7 @@ export function useCanMerge(origin: Origin | null | undefined) {
   const canManage = useCanManagePrivacy();
   const canSeeDocuments = useCanSeeDocuments();
   const { data: user } = useCurrentUser();
-  const reader = useCurrentMember();
+  const reader = useCurrentMember(!canManage && Boolean(origin?.owner_id));
   if (canManage) return true;
   const canWrite = user?.workspace?.permissions.includes("customer:write");
   return Boolean(origin?.owner_id && origin.owner_id === reader.id && canWrite && canSeeDocuments);

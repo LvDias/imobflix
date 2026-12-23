@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, owner, test } from "./test";
+import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 type Deal = Schemas["DealCardDto"];
@@ -448,3 +448,25 @@ test("at 360px the result is announced only after the filters close", async ({ p
   await expect(sheet).toBeHidden();
   await expect(result).toBeAttached();
 });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`in an agency, quick creation asks who brought the customer at ${width} px, ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await asAgency(page);
+      await open(page, "/negocios", width, colorScheme);
+      await page.getByRole("button", { name: "Adicionar negócio em Novo" }).click();
+      const column = stage(page, "Novo");
+      await column.getByLabel("Nome").fill("Dora Nova");
+      await column.getByLabel("WhatsApp").fill("62999990001");
+      await column.getByRole("button", { name: "Adicionar", exact: true }).click();
+      await expect(column.getByText("Diga quem trouxe este cliente.")).toBeVisible();
+      await expect(column.getByRole("radio", { name: "Eu trouxe" })).toBeFocused();
+      await expectAccessible(page, width);
+      await column.getByRole("radio", { name: "A imobiliária" }).click();
+      const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/deals"));
+      await column.getByRole("button", { name: "Adicionar", exact: true }).click();
+      expect((await sent).postDataJSON()).toMatchObject({ name: "Dora Nova", ownership: "agency" });
+    });
+  }
+}

@@ -175,6 +175,8 @@ describe("merging", () => {
   };
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
+    const members = vi.fn();
+    server.use(http.get("*/api/members", () => void members()));
     open();
     await toResult();
     expect(screen.getByRole("heading", { name: "Qual cadastro fica?" })).toHaveFocus();
@@ -190,6 +192,7 @@ describe("merging", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, "Cadastros unidos."));
     expect(sent).toEqual([[beatriz.id, { version: 7, other_id: bia.id, other_version: 3 }]]);
+    expect(members).not.toHaveBeenCalled();
   });
 
   describe("when the person in charge of the discarded one changes", () => {

@@ -17,11 +17,18 @@ export function MemberName({ id }: { id: string }) {
   );
 }
 
-export function MemberNamesFailure() {
+// The button leaves with the failure, so the focus goes to the title first.
+export function MemberNamesFailure({ focusTitle }: { focusTitle: () => void }) {
   const { isLoadingError, isFetching, refetch } = useAllMembers();
   if (!isLoadingError) return null;
   return (
-    <LoadFailure retrying={isFetching} onRetry={() => void refetch()}>
+    <LoadFailure
+      retrying={isFetching}
+      onRetry={() => {
+        focusTitle();
+        void refetch();
+      }}
+    >
       Não foi possível carregar os nomes.
     </LoadFailure>
   );

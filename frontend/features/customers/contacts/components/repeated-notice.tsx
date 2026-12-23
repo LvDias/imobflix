@@ -5,7 +5,7 @@ import Link from "next/link";
 import { documentLabels } from "@/components/shared/document-number";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
+import { MemberName } from "@/features/customers/shared/components/member-name";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { Contact } from "../api/use-contacts";
 import { taxDocumentType } from "./data-forms";
@@ -30,7 +30,6 @@ export function RepeatedNotice({
           Cadastro repetido
         </h2>
         <p>Este {documentLabels[taxDocumentType(contact)]} também está em:</p>
-        <MemberNamesFailure />
         <ul className="space-y-3">
           {origin.repeated.map(({ id, name, owner_id, assignee_id }) => (
             <li key={id} className="flex flex-col items-start gap-2 md:flex-row md:items-center md:justify-between">
