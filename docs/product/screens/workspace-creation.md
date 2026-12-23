@@ -30,8 +30,8 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 
 - First comes only the radio group "Tipo da conta", with nothing chosen, and the button. Help: "Não dá para mudar o tipo depois." Error: "Escolha o tipo da conta."
 - "Corretor individual" ("Você trabalha por conta própria.") and "Imobiliária" ("Você convida corretores para a sua equipe."). The other fields show up after the choice.
-- **Imobiliária:** the name starts empty, with the help "O nome da sua imobiliária."; no "Titular da conta", only "CNPJ": "Usamos o CNPJ para identificar a imobiliária e evitar contas repetidas. Ele é privado e não aparece nos anúncios." A name already typed stays when the kind changes; a CPF is cleared.
-- Turned off with the form open (403 `agency_unavailable`): alert "Ainda não é possível criar conta de imobiliária."
+- **Imobiliária:** the name starts empty, with the help "O nome da sua imobiliária."; no "Titular da conta", only "CNPJ": "Usamos o CNPJ para identificar a imobiliária e evitar contas repetidas. Ele é privado e não aparece nos anúncios." A name already typed stays when the kind changes; a CPF is cleared. Back to "Corretor individual" with no document typed, it starts on CPF again.
+- Turned off with the form open (403 `agency_unavailable`): alert "Ainda não é possível criar conta de imobiliária.", and the kind stays on the screen, to be changed.
 
 ## Layout
 

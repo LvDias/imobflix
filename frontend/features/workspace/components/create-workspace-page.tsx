@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { DocumentField } from "@/components/shared/document-field";
@@ -106,13 +106,15 @@ export function CreateWorkspacePage() {
 
 function WorkspaceForm({
   defaultName,
-  offersAgency,
+  offersAgency: offersNow,
   disabled,
 }: {
   defaultName: string;
   offersAgency: boolean;
   disabled: boolean;
 }) {
+  // Turned off with the form open, the choice stays: without it, an agency would be sent as an individual account.
+  const [offersAgency] = useState(offersNow);
   const { mutateAsync, isPending, isSuccess, error } = useCreateWorkspace();
   const { clearErrors, control, formState, getValues, handleSubmit, register, setError, setValue } = useForm<
     z.infer<ReturnType<typeof schemaFor>>
@@ -134,9 +136,13 @@ function WorkspaceForm({
 
   const changeKind = (next: string) => {
     const startingName = (value: string) => (value === "agency" ? "" : defaultName);
-    if (getValues("name") === startingName(kind)) setValue("name", startingName(next));
-    if (next === "agency" && documentType !== "cnpj") {
-      setValue("document_type", "cnpj");
+    if (getValues("name") === startingName(kind)) {
+      setValue("name", startingName(next));
+      clearErrors("name");
+    }
+    const type = next === "agency" ? "cnpj" : getValues("document") ? documentType : "cpf";
+    if (type !== documentType) {
+      setValue("document_type", type);
       clearDocument();
     }
     // The fields that show up now were not there to be filled in before.

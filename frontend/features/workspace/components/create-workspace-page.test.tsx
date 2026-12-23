@@ -219,14 +219,52 @@ describe("with agencies on", () => {
     expect(screen.getByLabelText("CNPJ")).toHaveValue("");
   });
 
-  it("says so when agencies were turned off meanwhile", async () => {
-    server.use(create(() => fail(403, null, "Erro", "agency_unavailable")));
+  it("goes back to the name of the person and a CPF when nothing was typed for the agency", async () => {
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    await userEvent.click(button());
+    expect(await screen.findByText("Informe um nome para a conta.")).toBeInTheDocument();
+    await userEvent.click(kind("Corretor individual"));
+    expect(nameField()).toHaveValue("Ana Exemplo");
+    expect(nameField()).toBeValid();
+    expect(screen.getByLabelText("CPF")).toBeValid();
+  });
+
+  it("keeps a typed CNPJ when the kind changes to individual", async () => {
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181");
+    await userEvent.click(kind("Corretor individual"));
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.222.333/0001-81");
+  });
+
+  it("says so when agencies were turned off meanwhile, and lets the person choose again", async () => {
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        const data = { id: "ana", name: "Ana Exemplo", workspace: null, agency_creation_enabled: reads === 1 };
+        return HttpResponse.json({ data });
+      }),
+      create((body) => {
+        sent.push(body);
+        return (body as { kind: string }).kind === "agency"
+          ? fail(403, null, "Erro", "agency_unavailable")
+          : HttpResponse.json({ data: { id: "conta", name: "Conta" } }, { status: 201 });
+      }),
+    );
     await openChoice();
     await userEvent.click(kind("Imobiliária"));
     await userEvent.type(nameField(), "Imobiliária Exemplo");
     await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Ainda não é possível criar conta de imobiliária.");
     expect(nameField()).toHaveValue("Imobiliária Exemplo");
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(kind("Imobiliária")).toBeChecked();
+    await userEvent.click(kind("Corretor individual"));
+    await userEvent.click(button());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ kind: "individual", document_type: "cnpj" });
   });
 });
 
