@@ -52,7 +52,7 @@ export function renderSignedIn(ui: React.ReactNode, permissions = ["customer:rea
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return render(ui, { wrapper });
+  return { ...render(ui, { wrapper }), client };
 }
 
 export const refusal = (status: number, field: string | null = null, message = "Erro", retryAfter?: number) =>
