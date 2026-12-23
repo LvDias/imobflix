@@ -12,7 +12,7 @@ import { BlockSkeleton } from "./finance-block";
 import { optionsOf, SelectField } from "./select-field";
 import { subcategoriesOf, withCurrent } from "../options";
 import type { Part, TransferInput, TransferOutput } from "../schemas/transfer";
-import { CategoryChoices } from "../../shared/components/choices";
+import { CategoryChoices } from "./choices";
 
 export type TransferFormReturn = UseFormReturn<TransferInput, unknown, TransferOutput>;
 

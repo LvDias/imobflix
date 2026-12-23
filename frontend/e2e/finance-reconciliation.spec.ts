@@ -51,7 +51,7 @@ const pairs: Row[] = [
   { entry: entry("fechado", { description: "Transferência com outro livro", has_hidden_side: true }), suggestions: [] },
 ];
 
-async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light") {
+async function answerReconciliation(page: Page) {
   let unpaired = [first, second];
   const sum = { total: most * 9, paired: most, unpaired: most * 8 };
   await page.route("**/api/finance/reconciliation?*", (route) => {
@@ -82,6 +82,10 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
     unpaired = route.request().method() === "DELETE" ? [first, second] : [second];
     return route.fulfill({ json: { data: { id: "t", version: "v1" } } });
   });
+}
+
+async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await answerReconciliation(page);
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
   await page.goto(`${path}${search}`);
@@ -175,4 +179,54 @@ test("the lists and the years keep both books in the address", async ({ page }) 
   await expect(page).toHaveURL(/ano=2025/);
   const { searchParams } = new URL(page.url());
   expect(Object.fromEntries(searchParams)).toMatchObject({ livro: "empresa", pessoal: "pessoal", ver: "pareados" });
+});
+
+test("the link of the import opens the pairs of the same company book and year", async ({ page }) => {
+  const [importId, withdrawals] = ["0193e0a0-0000-7000-8000-000000000090", "0193e0a0-0000-7000-8000-000000000002"];
+  const bank = { id: "0193e0a0-0000-7000-8000-000000000003", name: "Banco Exemplo" };
+  const reads: Record<string, string>[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/finance/reconciliation") reads.push(Object.fromEntries(url.searchParams));
+  });
+  await answerReconciliation(page);
+  await page.route("**/api/finance/books/empresa/catalog", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          accounts: [{ ...bank, version: 1 }],
+          cards: [],
+          categories: [{ id: withdrawals, name: "Retiradas dos sócios", group: "withdrawal", version: 1 }],
+          subcategories: [],
+          ids_with_entries: [],
+        } satisfies Schemas["CatalogDto"],
+      },
+    }),
+  );
+  await page.route(/\/statement-imports\/.*$/, (route) =>
+    route.fulfill({
+      json: {
+        data: new URL(route.request().url()).pathname.endsWith("/confirmation")
+          ? { entries: 1, newest_on: "2025-12-18" }
+          : {
+              id: importId,
+              format: "ofx",
+              account: bank,
+              expires_at: "2027-01-01T12:00:00Z",
+              lines: [
+                { number: 1, date: "2025-12-18", description: "Saque", amount: 600_000, direction: "out", situation: "new" },
+              ],
+            },
+      },
+    }),
+  );
+  await page.goto(`/financeiro/importar?livro=empresa&ano=2025&mes=12&importacao=${importId}`);
+  await page.getByLabel(/^Categoria de Saque/).selectOption(withdrawals);
+  await button(page, "Importar 1 lançamento").click();
+  await page.getByRole("link", { name: "Conciliar com o livro pessoal" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Conciliação" })).toBeVisible();
+  await expect(row(page, longText)).toBeVisible();
+  expect(reads[0]).toMatchObject({ company_book: "empresa", personal_book: "pessoal", year: "2025", paired: "false" });
+  await expect(page).toHaveURL(/pessoal=pessoal/);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ livro: "empresa", ano: "2025" });
 });
