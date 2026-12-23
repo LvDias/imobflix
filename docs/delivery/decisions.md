@@ -62,7 +62,7 @@ All reversible. frontend-dev.
 - **Different CPF or CNPJ already show in the comparison** that the merge will be refused; the API decides.
 - **While a merge or an erasure is being sent, the sheet does not close:** it can no longer be cancelled.
 - **The address of the exported file is dropped 40 seconds after the download starts,** because Safari may read it only after asking the person.
-- **Who leaves the page while a merge or an erasure is sent is told what happened,** without the name of the customer: done, refused with the reason, or, when the answer is lost, that it could not be confirmed and where to check.
+- **Who leaves the page while a merge or an erasure is sent is told what happened,** without the name of the customer: done, refused with the reason, or, when the answer is lost, that it could not be confirmed and where to check. In that last case the other tabs are not told: if it was done and nobody tries again, they keep the old data until they read it again.
 - **A cancelled export may still count in the limit of the hour and in the audit,** if the request had already arrived.
 - **The highlight "Pode ser repetido" on the board card is still missing** (`screens/phase-2-board.md`); the open card has the notice.
 
