@@ -5,6 +5,7 @@ import { expect } from "@playwright/test";
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
 export const bucketUrl = `http://localhost:${process.env.RUSTFS_PORT ?? port + 3}`;
+const project = process.env.E2E_PROJECT ?? "imobflix-e2e";
 const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api/v1`;
 
 const docker = (...args: string[]) =>
@@ -12,13 +13,13 @@ const docker = (...args: string[]) =>
 
 /** Every test signs people up from the same IP, so the daily limits start over before each one. */
 export const resetLimits = () =>
-  docker("exec", "imobflix-e2e-postgres-1", "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
 
 export const databaseDump = () =>
-  docker("exec", "imobflix-e2e-postgres-1", "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
+  docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
 export const serviceLogs = (service: string) => {
-  const name = `imobflix-e2e-${service}-1`;
+  const name = `${project}-${service}-1`;
   return execFileSync("sh", ["-c", `docker logs ${name} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 };
 
