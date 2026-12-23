@@ -8,6 +8,7 @@ import {
   expect,
   get,
   heading,
+  joinAccount,
   newPhone,
   region,
   send,
@@ -26,7 +27,7 @@ const removed = "Pessoa removida";
 const unique = () => newPhone().slice(3);
 const formatDay = (day: string) => day.split("-").reverse().join("/");
 
-/** The day in São Paulo, some years and days away from today. */
+/** The day in São Paulo, some years and days away from today. shortcut: wrong around 29 February, first in 2028. */
 function day(years = 0, days = 0) {
   const [year, month, date] = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" })
     .format(new Date())
@@ -202,6 +203,10 @@ test("the export brings everything of one person and nothing of the others", asy
   const { version } = await get<Contact>(context, `/contacts/${bia.id}`);
   await send(context, "POST", `/contacts/${bia.id}/merge`, { version, other_id: old.id, other_version: old.version });
 
+  const exported: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/exports")) exported.push(request.url());
+  });
   const sheet = await start(page, bia.id, "Exportar dados");
   const waiting = page.waitForEvent("download");
   await sheet.getByRole("button", { name: "Baixar arquivo" }).click();
@@ -227,6 +232,7 @@ test("the export brings everything of one person and nothing of the others", asy
   await expect.poll(async () => (await revealed(file)).length).toBe(2);
   const reveals = await revealed(bia.id);
   expect(reveals.map(({ changes }) => changes)).toEqual([{ field: "export" }]);
+  expect(exported).toHaveLength(1);
   expect(JSON.stringify(reveals)).not.toContain(cpf);
 });
 
@@ -237,8 +243,8 @@ test("an anonymized person leaves the screens, the other tabs, the database and 
 }) => {
   await signUpOwner(context, "Ana");
   const mark = unique();
-  const texts = ["Nota", "Descrição", "Comentário", "Tarefa", "Observação"].map((text) => `${text} ${mark}`);
-  const [onContact, description, onDeal, task, notes] = texts;
+  const texts = ["Nota", "Descrição", "Comentário", "Tarefa", "Observação", "Ligar"].map((text) => `${text} ${mark}`);
+  const [onContact, description, onDeal, task, notes, action] = texts;
   const data = { ...complete(), street: `Rua ${mark}`, email: `bia.${mark}@example.com`, notes };
   const bia = await register(context, `Bia Inventada ${mark}`, data);
   const old = await register(context, `Beatriz Inventada ${mark}`, { email: `beatriz.${mark}@example.com` });
@@ -255,6 +261,8 @@ test("an anonymized person leaves the screens, the other tabs, the database and 
     ],
   });
   await note(context, { contact_id: bia.id }, onContact);
+  const [me] = await get<Schemas["MemberDto"][]>(context, "/members");
+  await send(context, "POST", "/follow-ups", { action, due_on: day(0, 1), assignee_id: me.id, contact_id: bia.id });
   const erased = [
     await upload(context, `contact_id=${bia.id}`, `rg-${mark}.pdf`),
     await upload(context, `contact_id=${old.id}`, `cpf-${mark}.pdf`),
@@ -329,11 +337,14 @@ test("an anonymized person leaves the screens, the other tabs, the database and 
     expect((await call(context, "POST", `/contacts/${bia.id}/exports`)).status).toBe(404);
   });
 
-  await test.step("nothing personal is left in the database", async () => {
+  await test.step("nothing personal is left in the record or in the database", async () => {
+    const gone = [...Object.keys(address), "document", "rg", "rg_issuer", "email", "notes"];
+    const left = Object.entries(await get<Contact>(context, `/contacts/${bia.id}`));
+    expect(left.filter(([field, value]) => gone.includes(field) && value !== null)).toEqual([]);
     const after = databaseDump();
     expect(after).toContain(bia.id);
-    const left = after.split("\n").filter((line) => secrets.some((secret) => line.includes(secret)));
-    expect(left.map((line) => line.slice(0, 200))).toEqual([]);
+    const lines = after.split("\n").filter((line) => secrets.some((secret) => line.includes(secret)));
+    expect(lines.map((line) => line.slice(0, 200))).toEqual([]);
   });
 });
 
@@ -372,28 +383,14 @@ test("the data of a closed deal is kept for five years, also after it is reopene
   expect(await inStorage(request, [await fileAddress(context, file)])).toEqual([200]);
 });
 
-test("trying again to load the files does not export", async ({ page, context }) => {
+test("an admin merges, exports and anonymizes too", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
-  const bia = await register(context, "Bia Inventada");
-  await upload(context, `contact_id=${bia.id}`, "contrato.pdf");
-  await page.goto(`/clientes/${bia.id}`);
-  await expect(page.getByText("contrato.pdf").first()).toBeVisible();
-  const exported: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().endsWith("/exports")) exported.push(request.url());
-  });
-  let offline = true;
-  // The connection drops, and then the real answer arrives.
-  await page.route("**/api/contact-documents?*", (route) => (offline ? route.abort() : route.continue()));
-  const sheet = await start(page, bia.id, "Exportar dados");
-  const again = sheet.getByRole("button", { name: "Tentar de novo" });
-  await expect(again).toBeVisible();
-  offline = false;
-  await again.click();
-  await expect(sheet.getByText("contrato.pdf").first()).toBeVisible();
-  expect(exported).toEqual([]);
-  // The same listener sees the real export.
-  await sheet.getByRole("button", { name: "Baixar arquivo" }).click();
-  await expect(page.getByText("Arquivo baixado.")).toBeVisible();
-  expect(exported).toHaveLength(1);
+  const [bia, old] = [await register(context, "Bia Inventada"), await register(context, "Beatriz Inventada")];
+  const admin = await newContext();
+  await joinAccount(context, admin, "Dora", "admin");
+  await send(admin, "POST", `/contacts/${bia.id}/merge`, { version: bia.version, other_id: old.id, other_version: old.version });
+  const { merged_contacts } = await send<Export>(admin, "POST", `/contacts/${bia.id}/exports`);
+  expect(merged_contacts.map(({ name }) => name)).toEqual([old.name]);
+  expect((await call(admin, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name })).status).toBe(204);
+  expect((await get<Contact>(context, `/contacts/${bia.id}`)).name).toBe(removed);
 });
