@@ -1,0 +1,188 @@
+import type { Page } from "@playwright/test";
+import { closedDeal, commissions, createBook, createEntry, dialog, place, readyDeal, statement } from "./finance";
+import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
+
+type Entry = Schemas["EntryDto"];
+const deal = "Casa Inventada · Bia Inventada";
+const november = { ano: "2026", mes: "11" };
+
+async function closeOnScreen(page: Page, id: string, fee: string) {
+  await page.goto(`/negocios/${id}`);
+  await button(page, "Fechar negócio").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Honorários em reais").fill(fee);
+  await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+  await expect(page.getByText(/^Negócio fechado em /)).toBeVisible();
+}
+
+async function reopenOnScreen(page: Page, id: string) {
+  await page.goto(`/negocios/${id}`);
+  await button(page, "Reabrir").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Motivo").fill("Banco pediu outro contrato");
+  await sheet.getByRole("button", { name: "Reabrir negócio" }).click();
+  await expect(page.getByText("Negócio reaberto.")).toBeVisible();
+}
+
+/** Opens a list again until the event of the deal gets there. */
+async function openList(page: Page, slug: string, text: string | RegExp) {
+  await expect(async () => {
+    await page.goto(`/financeiro/comissoes?ver=${slug}`);
+    await expect(page.getByRole("main").getByText(text).first()).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 45_000 });
+}
+
+test("a commission is born with the deal, is confirmed in 3, received, and survives the reopening", async ({ page, context }) => {
+  test.setTimeout(240_000);
+  await signUpOwner(context, "Ana");
+  const { id } = await readyDeal(context);
+  const company = await createBook(context, "Empresa", "business");
+  const income = async (title: string) => (await statement(page, title)).Receitas;
+  const entries = () => get<Entry[]>(context, `/finance/books/${company.id}/entries?year=2026&text=Casa&per_page=100`);
+
+  await test.step("the closed deal waits for the review, out of every total", async () => {
+    await closeOnScreen(page, id, "10.000,00");
+    await openList(page, "a-revisar", deal);
+    await expect(page.getByText(/^2,5% de R\$\s400\.000,00$/)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Comissões" }).getByRole("link", { name: "A revisar (1)" })).toBeVisible();
+    expect(await entries()).toEqual([]);
+  });
+
+  await test.step("it is confirmed in three installments", async () => {
+    await button(page, `Revisar ${deal}`).click();
+    const form = dialog(page, "Revisar comissão");
+    await expect(form.getByLabel("Categoria")).toHaveValue(company.category("Vendas diretas"));
+    await expect(form.getByLabel("Valor da comissão em reais")).toHaveValue("10.000,00");
+    await form.getByLabel("Receber em").fill("3");
+    await form.getByLabel("Data da 1ª parcela").fill("2026-11-30");
+    for (const [index, date, amount] of [[1, "2026-11-30", "3.333,34"], [2, "2026-12-30", "3.333,33"], [3, "2027-01-30", "3.333,33"]]) {
+      const part = form.getByRole("group", { name: `Parcela ${index}` });
+      await expect(part.getByLabel("Data")).toHaveValue(String(date));
+      await expect(part.getByLabel("Valor em reais")).toHaveValue(String(amount));
+    }
+    await button(page, "Confirmar comissão").click();
+    await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+    await expect(page.getByText("Nenhuma comissão para revisar")).toBeVisible();
+    await page.goto(place("", company, november));
+    await expect.poll(() => income("Novembro de 2026")).toEqual(["3.333,34", "0,00"]);
+    await expect.poll(() => income("Ano de 2026")).toEqual(["6.666,67", "0,00"]);
+  });
+
+  await test.step("the first installment is received", async () => {
+    await openList(page, "confirmadas", "0 de 3 recebidas");
+    await page.getByRole("link", { name: `Ver lançamentos de ${deal}` }).click();
+    const first = page.getByRole("row").filter({ hasText: "30/11/2026" });
+    await first.getByRole("button", { name: /^Marcar como efetivado/ }).click();
+    await dialog(page, "Marcar como efetivado").getByRole("button", { name: "Marcar como efetivado" }).click();
+    await expect(page.getByText("Lançamento efetivado.")).toBeVisible();
+    await expect(first).toContainText("Efetivado");
+    await openList(page, "confirmadas", "1 de 3 recebidas");
+  });
+
+  await test.step("reopening the deal changes no entry and leaves a pending matter", async () => {
+    const before = await entries();
+    await reopenOnScreen(page, id);
+    await openList(page, "pendencias", "Negócio reaberto depois do recebimento");
+    await expect(page.getByText(/^Já recebido: R\$\s3\.333,34$/)).toBeVisible();
+    await expect(page.getByText(/^Ainda aguardando: R\$\s6\.666,66$/)).toBeVisible();
+    expect(await entries()).toEqual(before);
+  });
+
+  await test.step("closing again brings another commission, and reopening it before any payment cancels its entry", async () => {
+    await closeOnScreen(page, id, "6.000,00");
+    await openList(page, "a-revisar", "Este negócio tem outra comissão com pendência.");
+    await button(page, `Revisar ${deal}`).click();
+    const form = dialog(page, "Revisar comissão");
+    await form.getByLabel("Data", { exact: true }).fill("2026-11-30");
+    await expect(form.getByLabel("Categoria")).toHaveValue(company.category("Vendas diretas"));
+    await button(page, "Confirmar comissão").click();
+    await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+    await page.goto(place("", company, november));
+    await expect.poll(() => income("Novembro de 2026")).toEqual(["9.333,34", "3.333,34"]);
+
+    await reopenOnScreen(page, id);
+    await openList(page, "encerradas", /Os lançamentos passaram para Cancelado\.$/);
+    await page.goto(place("", company, november));
+    await expect.poll(() => income("Novembro de 2026")).toEqual(["3.333,34", "3.333,34"]);
+  });
+
+  await test.step("the pending matter is marked as resolved and the entries stay", async () => {
+    await openList(page, "pendencias", deal);
+    await button(page, `Marcar como resolvida: ${deal}`).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Marcar como resolvida" }).click();
+    await expect(page.getByText("Pendência resolvida.", { exact: true })).toBeVisible();
+    await openList(page, "confirmadas", /^Negócio reaberto\. Pendência resolvida em /);
+    expect((await entries()).map(({ status, amount }) => `${status} ${amount}`).sort()).toEqual([
+      "cancelled 600000",
+      "pending 333333",
+      "settled 333334",
+    ]);
+  });
+});
+
+test("an installment linked to another book keeps everything as it is when the deal is reopened", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const personal = await createBook(context, "Pessoal", "personal");
+  const id = await closedDeal(context, 1_000_000);
+  const [{ id: commission }] = await commissions(context, "to_review");
+  await send(context, "POST", `/finance/commissions/${commission}/confirmation`, {
+    book: company.id,
+    category: company.category("Vendas diretas"),
+    amount: 1_000_000,
+    date: "2026-11-30",
+    installments: 1,
+  });
+  const read = () => get<Entry[]>(context, `/finance/books/${company.id}/entries?commission=${commission}`);
+  const [entry] = await read();
+  const other = await createEntry(context, personal, {
+    category: "Empresa",
+    date: "2026-11-30",
+    amount: 1_000_000,
+    description: "Enviado",
+    status: "pending",
+  });
+  const side = (book: string, { id, version }: Entry) => ({ book, id, version });
+  await send(context, "POST", "/finance/pairs", { entry: side(company.id, entry), counterpart: side(personal.id, other) });
+
+  await reopenOnScreen(page, id);
+  await openList(page, "pendencias", "Negócio reaberto com parcela ligada a uma transferência");
+  await expect(page.getByRole("main")).not.toContainText("Pessoal");
+  await expect(page.getByText(/^Ainda aguardando: R\$\s10\.000,00$/)).toBeVisible();
+  expect((await read()).map(({ status }) => status)).toEqual(["pending"]);
+});
+
+test("a commission is discarded and restored, and parts that do not add up ask before saving", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  await closedDeal(context, 1_000_000);
+  await page.goto("/financeiro/comissoes");
+  await expect(page.getByText("Crie um livro da empresa para confirmar as comissões.")).toBeVisible();
+  await expect(button(page, `Revisar ${deal}`)).toHaveCount(0);
+  const company = await createBook(context, "Empresa", "business");
+  await page.reload();
+  await button(page, `Descartar ${deal}`).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar comissão" }).click();
+  await expect(page.getByText("Comissão descartada.")).toBeVisible();
+  await page.goto("/financeiro/comissoes?ver=encerradas");
+  await button(page, `Restaurar ${deal}`).click();
+  await expect(page.getByText("Comissão de volta em A revisar.")).toBeVisible();
+
+  await page.goto("/financeiro/comissoes");
+  await button(page, `Revisar ${deal}`).click();
+  const form = dialog(page, "Revisar comissão");
+  await expect(form.getByLabel("Categoria")).toHaveValue(company.category("Vendas diretas"));
+  await form.getByLabel("Receber em").fill("2");
+  await form.getByRole("group", { name: "Parcela 2" }).getByLabel("Valor em reais").fill("4.000,00");
+  await button(page, "Confirmar comissão").click();
+  const question = page.getByRole("alertdialog", { name: "Confirmar com diferença?" });
+  await expect(question).toContainText(/somam R\$\s9\.000,00 e a comissão é de R\$\s10\.000,00/);
+  expect(await commissions(context, "confirmed")).toEqual([]);
+  await question.getByRole("button", { name: "Confirmar assim" }).click();
+  await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+  const [{ id }] = await commissions(context, "confirmed");
+  const saved = await get<Entry[]>(context, `/finance/books/${company.id}/entries?commission=${id}`);
+  expect(saved.map(({ amount }) => amount).sort()).toEqual([400_000, 500_000]);
+  await page.goto("/financeiro/comissoes?ver=confirmadas");
+  await expect(heading(page, "Confirmadas", 2)).toBeVisible();
+  await expect(region(page, "Confirmadas").getByText("0 de 2 recebidas")).toBeVisible();
+});
