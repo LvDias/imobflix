@@ -7830,7 +7830,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or another contact with the same document must be merged first */
+            /** @description refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or the other side already has a contact with the same document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16290,7 +16290,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again */
+            /** @description refused, with the message to show: the request is no longer open, or the other side already has a contact with the same document; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again */
             409: {
                 headers: {
                     [name: string]: unknown;

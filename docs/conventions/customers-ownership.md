@@ -74,7 +74,7 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 - A colleague who attends the customer gets `open_request: null`, but reads in the history that there was a request and how it ended, on purpose: criterion 35 puts both there. The history never has the reason.
 - An open request refuses a merge of either contact. Removing or anonymizing the customer cancels it, and changing the person in charge cancels one that would give the customer to the one before. Then nobody is in `answered_by_member_id`, and the audit of that change says `ownership_request: cancelled`.
 - Locks: the contact first, then the request.
-- `ownership_reviewed_at` does not change when a customer goes to a broker by request.
+- A customer that goes to a broker by request counts as reviewed, also as repeated: both sides agreed, so it never enters the review list.
 
 ## One CPF per person
 

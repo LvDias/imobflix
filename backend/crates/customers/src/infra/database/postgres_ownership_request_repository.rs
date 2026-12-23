@@ -136,8 +136,11 @@ async fn change_owner(
     };
     let changed = sqlx::query(
         "UPDATE customers.contacts SET ownership = $3, owner_member_id = $5, version = version + 1, \
-         updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
-         AND transferred_at IS NULL AND ownership IS NOT NULL AND owner_member_id IS NOT DISTINCT FROM $4 \
+         updated_at = now(), \
+         ownership_reviewed_at = CASE WHEN $5::uuid IS NULL THEN ownership_reviewed_at ELSE now() END, \
+         ownership_reviewed_as_repeated = CASE WHEN $5::uuid IS NULL THEN ownership_reviewed_as_repeated \
+         ELSE true END \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND transferred_at IS NULL AND ownership IS NOT NULL AND owner_member_id IS NOT DISTINCT FROM $4 \
          AND ($5::uuid IS NULL OR assignee_member_id = $5)",
     )
     .bind(workspace_id)

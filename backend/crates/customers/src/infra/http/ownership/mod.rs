@@ -244,7 +244,7 @@ async fn review_ownership(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:write, not an agency, or a colleague who neither brought nor manages the contact", body = ErrorBody),
         (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or another contact with the same document must be merged first", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or the other side already has a contact with the same document", body = ErrorBody),
         (status = 422, description = "Field reason", body = ErrorBody),
     )
 )]
@@ -322,7 +322,7 @@ async fn answer(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:write, not an agency, or this person is not who may do it", body = ErrorBody),
         (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: the request is no longer open, or the other side already has a contact with the same document; conflict: the contact changed since it was shown, for example who is in charge; nothing was accepted, read it again", body = ErrorBody),
         (status = 422, description = "No version", body = ErrorBody),
     )
 )]

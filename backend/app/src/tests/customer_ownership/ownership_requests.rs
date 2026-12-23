@@ -524,3 +524,87 @@ async fn a_customer_that_changed_since_it_was_shown_is_not_accepted(pool: PgPool
     let (status, _) = get_as(&router, &of_bia, &format!("/api/contacts/{contact}")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = false)]
+async fn what_waits_for_a_person_is_what_the_whole_list_says_they_can_answer(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(caio.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let mut requests = Vec::new();
+    for (brings, asks) in [
+        (&of_bia, &of_bia),
+        (&of_bia, &of_ana),
+        (&of_caio, &of_caio),
+        (&of_caio, &of_ana),
+        (&of_bia, &of_caio),
+        (&of_bia, &of_bia),
+    ] {
+        let contact = register(&router, brings, "Cliente", Some("me")).await;
+        requests.push(id_of(&ask(&router, asks, contact).await.1));
+    }
+    let attended = register(&router, &of_caio, "Atendido pela Bia", Some("me")).await;
+    hand_over(&router, &of_ana, attended, member_of(&pool, &bia).await).await;
+    requests.push(id_of(&ask(&router, &of_ana, attended).await.1));
+    assert_eq!(answer(&router, &of_ana, requests[5], "refuse").await.0, 204);
+
+    for (session, waiting) in [
+        (&of_ana, vec![2, 0]),
+        (&of_caio, vec![6, 3, 0]),
+        (&of_bia, vec![4, 1]),
+    ] {
+        let (_, all) = get_as(&router, session, "/api/ownership-requests?per_page=100").await;
+        let (_, page) = get_as(&router, session, "/api/ownership-requests?answerable=true").await;
+        let rows = all["data"].as_array().unwrap().iter();
+        let said: Vec<&Value> = rows.filter(|row| row["can_answer"] == true).collect();
+        assert_eq!(
+            page["data"].as_array().unwrap().iter().collect::<Vec<_>>(),
+            said
+        );
+        assert_eq!(page["meta"]["total"], json!(waiting.len()));
+        let ids: Vec<_> = said.iter().map(|row| row["id"].clone()).collect();
+        let expected: Vec<_> = waiting
+            .iter()
+            .map(|index| json!(requests[*index]))
+            .collect();
+        assert_eq!(ids, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_that_goes_to_a_broker_by_request_is_not_to_review(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let to_review = async || {
+        let (_, page) = get_as(&router, &of_ana, "/api/contacts/ownership-reviews").await;
+        page["meta"]["total"].clone()
+    };
+    for whatsapp in ["62987650001", "62987650002"] {
+        if whatsapp.ends_with('2') {
+            let older =
+                json!({ "name": "Mais antigo", "whatsapp": whatsapp, "ownership": "agency" });
+            create(&router, &of_ana, "/api/contacts", older).await;
+        }
+        let body = json!({ "name": "Cliente", "whatsapp": whatsapp, "ownership": "agency" });
+        let contact = create(&router, &of_bia, "/api/contacts", body).await;
+        let request = id_of(&ask(&router, &of_bia, contact).await.1);
+        assert_eq!(answer(&router, &of_ana, request, "accept").await.0, 204);
+        assert_eq!(
+            origin(&router, &of_bia, contact).await["ownership"],
+            "broker"
+        );
+        assert_eq!(to_review().await, 0, "{whatsapp}");
+    }
+    let body = json!({ "name": "Novo", "whatsapp": "62987650002", "ownership": "me" });
+    create(&router, &of_bia, "/api/contacts", body).await;
+    assert_eq!(to_review().await, 1);
+}

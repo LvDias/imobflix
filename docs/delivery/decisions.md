@@ -27,7 +27,7 @@ Requests to change who brought a customer (T5b), proposed by the developer and *
 - **When the main customer of a deal is being changed by someone else at that moment, the change answers 409** instead of waiting, which could deadlock with a merge.
 - **A customer that goes to a broker by request is not marked for review again,** because both sides agreed.
 - **Every owner and admin reads the reason of a request,** not only who asked.
-- **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. **[to confirm by the security review]**
+- **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. Accepted by the security review: the broker cannot provoke it, and learns only that another record has a CPF they already have.
 - **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active.
 
 ## 2026-12-23 — Rule of the agency (T4)
