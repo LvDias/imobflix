@@ -5,27 +5,82 @@ type Transport = (request: Request) => Promise<Response>;
 const sessionLock = "session";
 const refreshedAtKey = "session-refreshed-at";
 const signUpRoutes = /^\/api\/sign-ups(\/|$)/;
-const sessionRoutes = /^\/api\/(sign-(in|out)(\/|$)|sign-ups\/current\/[^/]+\/confirm$)/;
+const switchRoute = "/api/active-workspace";
+const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/current\/[^/]+\/confirm$)/;
+const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
-let pagePerson: string | undefined;
-let leavePage = () => {};
+type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
+type PageWatch = { leave: (leaving: Leaving) => void; stop: () => void };
 
-export function onPersonChange(leave: () => void) {
-  const listener = () => {
-    if (pagePerson) leave();
+export class AccountChangedError extends Error {}
+
+const stopped = new AbortController();
+let page: { personId: string; account?: { id: string; name?: string } } | undefined;
+let watch: PageWatch = { leave: () => {}, stop: () => {} };
+
+export function watchPage(next: PageWatch) {
+  const listener = ({ data }: MessageEvent) => {
+    if (!page) return;
+    if (data === accountNotice) void checkPage();
+    else next.leave({});
   };
-  leavePage = leave;
+  watch = next;
   channel?.addEventListener("message", listener);
   return () => channel?.removeEventListener("message", listener);
 }
 
-export function confirmPerson(user: components["schemas"]["CurrentUserDto"]) {
-  const person = `${user.id} ${user.workspace?.id}`;
-  pagePerson ??= person;
-  if (person === pagePerson) return;
-  leavePage();
+export const leavePage = (path?: string) => watch.leave({ path });
+
+// From here on this page sends nothing: it only keeps what is on the screen, to be copied.
+function stopPage(): never {
+  if (!stopped.signal.aborted) {
+    stopped.abort();
+    watch.stop();
+  }
+  throw new AccountChangedError("Another account is active in this session");
+}
+
+export function confirmPerson({ id, workspace, workspaces = [] }: components["schemas"]["CurrentUserDto"]) {
+  const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
+  page ??= { personId: id, account: workspace ? { id: workspace.id, name: nameOf(workspace.id) } : undefined };
+  const { account, personId } = page;
+  if (personId === id && account?.id === workspace?.id) return;
+  if (personId === id && account) {
+    if (workspace && workspaces.some((own) => own.id === account.id)) stopPage();
+    watch.leave({
+      lostAccount: { personId, name: account.name, choosing: !workspace && workspaces.length > 0 },
+    });
+  } else watch.leave({});
   throw new Error("Another person signed in on this browser");
+}
+
+// False when the person may no longer see what is on the screen, or when that cannot be known: the page is dropped.
+export async function checkPage() {
+  try {
+    const response = await send(new Request(new URL("/api/me", window.location.origin)));
+    if (!response.ok) throw new Error(`Session check responded ${response.status}`);
+    confirmPerson((await response.json()).data);
+  } catch (error) {
+    if (error instanceof AccountChangedError) return true;
+    watch.leave({});
+    return false;
+  }
+  return true;
+}
+
+async function confirmAccount(response: Response) {
+  if (!page?.account || (response.status !== 409 && response.status !== 403)) return;
+  const body: components["schemas"]["ErrorBody"] | undefined = await response.clone().json().catch(() => undefined);
+  const code = body?.error?.code;
+  if (code === "workspace_changed") {
+    if (await checkPage()) stopPage();
+    throw new Error("The person left the account of this page");
+  }
+  if (code !== "workspace_choice_required" && code !== "workspace_required") return;
+  const { account, personId } = page;
+  watch.leave({ lostAccount: { personId, name: account.name, choosing: code === "workspace_choice_required" } });
+  throw new Error("The person left the account of this page");
 }
 
 async function changedSession(request: Request, response: Response) {
@@ -40,7 +95,9 @@ async function changeSession(request: Request) {
   const response = await navigator.locks.request(sessionLock, () =>
     globalThis.fetch(request, { signal: AbortSignal.timeout(15_000) }),
   );
-  if (await changedSession(request, response)) channel?.postMessage("changed");
+  if (await changedSession(request, response)) {
+    channel?.postMessage(new URL(request.url).pathname === switchRoute ? accountNotice : "person");
+  }
   return response;
 }
 
@@ -58,7 +115,7 @@ async function refreshSession(url: string, refreshedAt: string | null) {
 }
 
 async function writeAsPagePerson(request: Request, transport: Transport) {
-  if (!pagePerson) return transport(request);
+  if (!page) return transport(request);
   const { response } = await navigator.locks.request(sessionLock, { mode: "shared" }, async () => {
     const current = await globalThis.fetch(new URL("/api/me", request.url), { signal: AbortSignal.timeout(10_000) });
     if (current.status === 401) return { response: Promise.resolve(current) };
@@ -103,13 +160,26 @@ export function send(request: Request) {
 
 async function sendThrough(request: Request, transport: Transport) {
   const { pathname } = new URL(request.url);
-  if (sessionRoutes.test(pathname)) return changeSession(request);
+  const switching = pathname === switchRoute;
+  if (sessionRoutes.test(pathname) && !switching) return changeSession(request);
+  if (!switching && pathname !== "/api/me") {
+    if (stopped.signal.aborted) stopPage();
+    request = new Request(request, { signal: AbortSignal.any([request.signal, stopped.signal]) });
+  }
   if (signUpRoutes.test(pathname)) return globalThis.fetch(request, { signal: AbortSignal.timeout(60_000) });
-  const attempt = (copy: Request) =>
-    request.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport);
+  // Only compared by the server: the account this page was opened with, never the one that is active now.
+  if (page?.account) request.headers.set("X-Workspace-Id", page.account.id);
+  const attempt = async (copy: Request) => {
+    if (switching) return changeSession(copy);
+    const response = await (copy.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport));
+    await confirmAccount(response);
+    return response;
+  };
   const refreshedAt = localStorage.getItem(refreshedAtKey);
   const response = await attempt(request.clone());
   if (response.status !== 401) return response;
   const refreshed = await navigator.locks.request(sessionLock, () => refreshSession(request.url, refreshedAt));
-  return refreshed ? attempt(request) : response;
+  if (refreshed) return attempt(request);
+  if (page?.account) watch.leave({ signedOut: true });
+  return response;
 }

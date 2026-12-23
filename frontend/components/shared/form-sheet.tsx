@@ -105,7 +105,7 @@ export function FormSheet({
           </SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
+        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:pb-48">
           <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
           </SheetState>

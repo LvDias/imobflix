@@ -1,0 +1,86 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check } from "lucide-react";
+import { ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey, switchAccount } from "@/lib/session";
+import { focusOnMount } from "./failure-text";
+import { FormAlert } from "./form-alert";
+import { accountNotOpened, accountNotSwitched } from "./messages";
+
+export type Account = components["schemas"]["OwnWorkspaceDto"];
+
+export function useSwitchAccount() {
+  const queryClient = useQueryClient();
+  const busy = useRef(false);
+  const [pendingId, setPendingId] = useState<string>();
+  const [failure, setFailure] = useState<{ text: string }>();
+  return {
+    pendingId,
+    failure,
+    async open({ id }: Account, path?: string) {
+      if (busy.current) return;
+      busy.current = true;
+      setPendingId(id);
+      setFailure(undefined);
+      try {
+        await switchAccount(id, path);
+      } catch (error) {
+        const gone = error instanceof ApiError && error.status === 404;
+        if (gone) void queryClient.invalidateQueries({ queryKey: currentUserKey });
+        setFailure({ text: gone ? accountNotOpened : accountNotSwitched });
+        setPendingId(undefined);
+        busy.current = false;
+      }
+    },
+  };
+}
+
+export function AccountList({
+  accounts,
+  activeId,
+  switching: { pendingId, failure },
+  onPick,
+}: {
+  accounts: Account[];
+  activeId?: string;
+  switching: Pick<ReturnType<typeof useSwitchAccount>, "pendingId" | "failure">;
+  onPick: (account: Account) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {failure && (
+        <div key={pendingId} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{failure.text}</FormAlert>
+        </div>
+      )}
+      <ul aria-label="Suas contas" className="space-y-1">
+        {accounts.map((account) => {
+          const active = account.id === activeId;
+          return (
+            <li key={account.id}>
+              <button
+                type="button"
+                aria-current={active || undefined}
+                aria-disabled={pendingId !== undefined}
+                className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-base hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-50 aria-[current]:bg-accent aria-[current]:font-semibold aria-[current]:text-accent-foreground"
+                onClick={() => pendingId === undefined && onPick(account)}
+              >
+                <span className="min-w-0 flex-1 wrap-anywhere">{account.name}</span>
+                {pendingId === account.id && <span className="shrink-0 text-sm">Trocando…</span>}
+                {active && (
+                  <span className="flex shrink-0 items-center gap-1 text-sm">
+                    <Check className="size-4" aria-hidden />
+                    Conta atual
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

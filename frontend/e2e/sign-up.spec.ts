@@ -30,7 +30,7 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
   const answer = (route: Route, status = 200) => route.fulfill({ status, json: { data: api.current } });
   await page.route("**/api/me", (route) =>
     api.signedIn
-      ? route.fulfill({ json: { data: { ...owner, workspace: null } } })
+      ? route.fulfill({ json: { data: { ...owner, workspace: null, workspaces: [] } } })
       : refuse(route, 401),
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));

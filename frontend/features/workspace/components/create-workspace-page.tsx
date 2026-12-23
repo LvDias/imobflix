@@ -53,7 +53,7 @@ export function CreateWorkspacePage() {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
-  const hasWorkspace = Boolean(user?.workspace);
+  const hasWorkspace = Boolean(user?.workspace || user?.workspaces?.length);
 
   useEffect(() => {
     if (signedOut) {
@@ -108,7 +108,7 @@ function WorkspaceForm({ defaultName, disabled }: { defaultName: string; disable
       await mutateAsync(values);
     } catch (failure) {
       if (!(failure instanceof ApiError)) return;
-      if (failure.status === 409) return replaceDocument("/");
+      if (failure.status === 409) return replaceDocument("/", { warning: "Você já participa de uma conta." });
       const refused = formFields.safeParse(failure.detail?.field);
       if (refused.success) setError(refused.data, { message: failure.detail?.message }, { shouldFocus: true });
       return;

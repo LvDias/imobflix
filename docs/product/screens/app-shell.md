@@ -24,12 +24,22 @@ The list lives in one array in `components/shared` and feeds both the sidebar an
 **≥ lg (1024 px): sidebar.** Fixed left, 240 px, `bg-sidebar`, right border `sidebar-border`. Top: brand name (`text-base font-semibold`, links to `/`). Below: `<nav aria-label="Principal">` with a `<ul>` of links, each icon (20 px, `aria-hidden`) + label, `h-9 px-3 rounded-md text-sm`. Configurações sits at the bottom, separated by a border. Content to the right, `max-w-6xl`, padding per design system.
 
 **< lg: top bar + bottom bar.**
-- Top bar (56 px, sticky, `bg-background` with bottom border): brand name only.
+- Top bar (56 px, sticky, `bg-background` with bottom border): brand name and, on the right, the active account.
 - Bottom bar (64 px + `env(safe-area-inset-bottom)`, fixed, `bg-sidebar`, top border): `<nav aria-label="Principal">` with five equal items, icon above a `text-xs` label: **Início, Clientes, Negócios, Imóveis, Mais**.
 - "Mais" opens a `Sheet` from the bottom with the remaining items (Afiliados, Publicações, Financeiro, Configurações) as full-width 48 px rows. Title "Mais opções" (`SheetTitle`). Choosing an item closes the sheet.
 - Content gets `pb-20` so nothing hides under the bar.
 
 **Why a bottom bar and not a hamburger sheet:** the broker uses the phone daily for leads, follow-ups and deals; those areas must be one thumb tap away and always visible. Four direct items plus "Mais" keeps labels readable at 360 px (72 px per item). A hamburger hides everything behind two taps.
+
+## Active account
+
+- The name of the active account is always shown: under the brand in the sidebar, on the right of the top bar below lg. With one account it is plain text (sr-only "Conta ativa: "). With more than one it is a button, "Conta ativa: {nome}. Trocar de conta", with `ChevronsUpDown`: up to 2 lines in the sidebar, one line with an ellipsis and 44 px in the top bar. Two accounts with the same name look alike until the kind of account exists.
+- **List:** `Sheet` from the left at lg, from the bottom below it. Title "Trocar de conta", text "A troca vale para todas as abas abertas neste navegador. O que não foi salvo nelas se perde." Rows of at least 48 px with the whole name; the current one has `Check`, "Conta atual" and `aria-current`, and only closes the sheet. "Trocando…" on the chosen row. Failure: alert on top, focused, "Não foi possível trocar de conta. Tente de novo."; on 404, "Não foi possível abrir esta conta."
+- **Unsaved text in the page:** before switching, "Descartar o que você digitou?", "Ao trocar para {conta}, o que não foi salvo se perde.", "Descartar e trocar".
+- After switching, the document is loaded again at Início.
+- **Choosing** (accounts, but none active): no menu, only the brand on top. "Escolha uma conta", "Escolha qual conta você quer abrir agora.", the same rows and "Sair". Also with a single account: the system never chooses. When this tab knows which account was lost: "Escolha outra conta", "Você não tem mais acesso à conta {nome}."
+- **Stopped page:** when the account changes in another tab and the person still belongs to the one on the screen, the page becomes a still copy: fields are read-only and can be copied, revealed documents are hidden, nothing is requested. Fixed bar at the bottom: "A conta ativa mudou em outra aba. Nada desta página será salvo. Copie o que precisar e recarregue.", "Recarregar". It is checked again when the person comes back to the tab, and dropped if they left the account, signed out or another person signed in.
+- **`/financeiro/avisos?conta={id}`:** another account of the person asks "Abrir a conta {nome}?", "Este link é dessa conta. Você está em {atual}.", "Ficar na conta atual" / "Abrir a conta". Unknown, malformed or repeated: "Não foi possível abrir este link."
 
 ## Active state
 

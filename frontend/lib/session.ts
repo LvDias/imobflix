@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
-import { confirmPerson } from "@/lib/api/send";
+import { confirmPerson, leavePage } from "@/lib/api/send";
 
 export const currentUserKey = ["current-user"];
 
@@ -36,6 +36,12 @@ export function useAccountEntry(enabled: boolean) {
   });
 }
 
+export async function switchAccount(workspaceId: string, path = "/") {
+  const { data, error, response } = await api.PUT("/api/active-workspace", { body: { workspace_id: workspaceId } });
+  if (!data) throw new ApiError(response, error);
+  leavePage(path);
+}
+
 export async function signOut() {
   const { error, response } = await api.POST("/api/sign-out");
   if (!response.ok) throw new ApiError(response, error);
@@ -44,12 +50,29 @@ export async function signOut() {
 export type ArrivalNotice = string | { warning: string };
 
 const arrivalNoticeKey = "arrival-notice";
+const lostAccountKey = "lost-account";
 
 export function replaceDocument(path: string, arrivalNotice?: ArrivalNotice) {
   try {
     if (arrivalNotice) sessionStorage.setItem(arrivalNoticeKey, JSON.stringify(arrivalNotice));
   } catch {}
   window.location.replace(path);
+}
+
+export function keepLostAccount(personId: string, name: string) {
+  try {
+    sessionStorage.setItem(lostAccountKey, JSON.stringify({ personId, name }));
+  } catch {}
+}
+
+export function takeLostAccount(personId: string): string | null {
+  try {
+    const lost = JSON.parse(sessionStorage.getItem(lostAccountKey) ?? "null");
+    sessionStorage.removeItem(lostAccountKey);
+    return lost?.personId === personId ? lost.name : null;
+  } catch {
+    return null;
+  }
 }
 
 export function takeArrivalNotice(): ArrivalNotice | null {
