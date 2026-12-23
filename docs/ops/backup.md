@@ -24,7 +24,7 @@ Then encrypt both files before they leave the server, because they hold personal
 
 ## Restore
 
-**This replaces what is there now. Back up the current state first.**
+**This replaces what is there now. Back up the current state first, in another folder:** the files have the same names, so in the same folder they would overwrite the backup you are about to restore.
 
 Stop the API: `docker stop <api container>`.
 
