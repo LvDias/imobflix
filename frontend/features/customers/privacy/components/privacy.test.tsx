@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -596,9 +597,8 @@ describe("anonymizing", () => {
       </>,
     );
     release();
-    expect(await screen.findByText("Dados apagados.")).toBeInTheDocument();
-    expect(replaceDocument).not.toHaveBeenCalled();
-    expect(client.getQueryData(["customers", "timeline", "contact", bia.id])).toBeUndefined();
+    // The page where the person is now opens again: the record is still hidden in the document.
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", "Dados apagados."));
   });
 });
 
@@ -690,19 +690,40 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
-  it("only forgets what is kept when the page shows something else", async () => {
+  it.each<[string, (client: QueryClient) => void]>([
+    ["is kept", () => {}],
+    ["left the cache", (client) => client.removeQueries({ queryKey: ["customers"] })],
+    ["was read again without the person", (client) => client.setQueryData(["customers", "contacts"], [])],
+  ])("reloads when an earlier page showed the person and its data %s", async (_, change) => {
     const { client } = open();
-    client.setQueryData(["customers", "contact", bia.id], bia);
+    client.setQueryData(["customers", "contacts"], [bia]);
+    change(client);
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
-    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  it("reloads when an earlier page showed commissions, which have the name of the buyer but not the id", async () => {
+    const { client } = open();
+    client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  it("only forgets what is kept when this tab never showed the person", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "contact", beatriz.id], beatriz);
+    client.setQueryData(["finance", "commission-count"], 2);
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", beatriz.id])).toBeUndefined());
+    expect(client.getQueryData(["finance", "commission-count"])).toBe(2);
     expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("opens the next page as a new document, without showing the old ones", async () => {
     const { client, rerender } = open();
-    client.setQueryData(["customers", "contact", bia.id], bia);
+    client.setQueryData(["customers", "contact", beatriz.id], beatriz);
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
-    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", beatriz.id])).toBeUndefined());
     route.path = "/clientes";
     rerender(<ErasureWatch>Bia Inventada</ErasureWatch>);
     expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument();
@@ -736,15 +757,6 @@ describe("other tabs", () => {
     otherTab.postMessage({ id: beatriz.id, reason: "merged" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(`/clientes/${beatriz.id}`, undefined));
     window.history.replaceState(null, "", "/");
-  });
-
-  it("forgets the commissions, which show the name of the buyer", async () => {
-    const { client } = open();
-    client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
-    client.setQueryData(["finance", "commission-count"], 2);
-    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
-    await waitFor(() => expect(client.getQueryData(["finance", "commissions", "all", 1])).toBeUndefined());
-    expect(client.getQueryData(["finance", "commission-count"])).toBe(2);
   });
 
   it("is told also when a second try finds nobody, because the first answer was lost", async () => {

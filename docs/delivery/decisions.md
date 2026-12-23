@@ -127,6 +127,7 @@ Taken by the developer of the task; all reversible, except for what was already 
 All reversible. frontend-dev.
 
 - **Merging or anonymizing opens the next page as a new document,** and the other tabs of the same browser are told. On another device, the old data leaves the screen when the page asks the server again (on focus, for example).
+- **An anonymization reloads every tab of the browser that has shown the person,** also on an earlier page, because the browser keeps earlier pages hidden in the document with the name. A tab that has shown commissions reloads too: they carry the name of the buyer, but not the id. Text not saved in that tab is lost: an anonymization is rare. A tab remembers only ids, in memory.
 - **The confirmation of a merge says "cadastro atual" and "outro cadastro",** with name, WhatsApp, e-mail and number of deals, because two records of one person often have the same name and WhatsApp.
 - **The comparison shows "Primeiro contato em",** not the registration date, which the API does not return.
 - **Two RGs with the same ending look the same in the comparison:** the screen only has the masked numbers. The one that stays is never changed. If only the other one has the issuer, the comparison says "Completado com o outro cadastro", but the API brings it only when the numbers are really the same.

@@ -6,18 +6,19 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { replaceDocument } from "@/lib/session";
-import { dropPersonalData, mustReload, onErasure, type Erasure, type ErasureNotice } from "../api/erasure";
+import { dropPersonalData, mustReload, onErasure, rememberShown, type Erasure, type ErasureNotice } from "../api/erasure";
 
 const reopen = (notice?: ErasureNotice) => replaceDocument(window.location.pathname + window.location.search, notice);
 
 export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const pathname = usePathname();
+  const [shown] = useState(() => new Set<string>());
   const [staleOn, setStaleOn] = useState<string>();
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
-    if (mustReload(queryClient, erasure)) {
+    if (mustReload(queryClient, shown, erasure)) {
       reopen(notice);
       return;
     }
@@ -26,6 +27,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     if (typeof notice === "string") toast.success(notice);
     else if (notice) toast.warning(notice.warning, lastingNotice);
   });
+  useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
   useEffect(() => {
     if (leaving) reopen();
