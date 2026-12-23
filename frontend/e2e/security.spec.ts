@@ -230,9 +230,13 @@ test("leaving the page in the middle forgets the password and the key", async ({
 test("ending all sessions leads to the sign-in page with the notice", async ({ page, context }) => {
   await mockSecurity(context);
   await openPage(page);
-  await context.route("**/api/me", (route) => refuse(route, 401));
+  let ended = false;
+  await context.route("**/api/me", (route) => (ended ? refuse(route, 401) : route.fulfill({ json: { data: owner } })));
   await context.route("**/api/sessions/refresh", (route) => refuse(route, 401));
-  await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }), { times: 1 });
+  await context.route("**/api/sessions", (route) => {
+    ended = true;
+    return route.fulfill({ status: 204 });
+  });
   await button(page, "Encerrar todas as sessões").click();
   await button(page, "Encerrar todas").click();
   await expect(page).toHaveURL("/entrar?aviso=sessoes-encerradas");
