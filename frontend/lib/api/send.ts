@@ -180,6 +180,6 @@ async function sendThrough(request: Request, transport: Transport) {
   if (response.status !== 401) return response;
   const refreshed = await navigator.locks.request(sessionLock, () => refreshSession(request.url, refreshedAt));
   if (refreshed) return attempt(request);
-  if (page?.account) watch.leave({ signedOut: true });
+  if (page) watch.leave({ signedOut: true });
   return response;
 }

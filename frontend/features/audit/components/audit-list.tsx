@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { actionLabel, channelLabel, entityLabel, formatDate, hasChanges, shortId, type AuditRecord } from "./format";
+import { formatDateTime } from "@/components/shared/date-time";
+import { actionLabel, channelLabel, entityLabel, hasChanges, shortId, type AuditRecord } from "./format";
 
 export function AuditList({ records, caption }: { records: AuditRecord[]; caption: string }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -112,7 +113,7 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
 function RecordDate({ iso }: { iso: string }) {
   return (
     <time dateTime={iso} className="tabular-nums">
-      {formatDate(iso)}
+      {formatDateTime(iso)}
     </time>
   );
 }
@@ -155,7 +156,7 @@ function ChangesToggle({
       className={className}
       aria-expanded={open}
       aria-controls={panelId}
-      aria-label={`${verb} de ${actionLabel(record.action)} ${entityLabel(record.entity)} em ${formatDate(record.occurred_at)}`}
+      aria-label={`${verb} de ${actionLabel(record.action)} ${entityLabel(record.entity)} em ${formatDateTime(record.occurred_at)}`}
       onClick={onToggle}
     >
       {verb}

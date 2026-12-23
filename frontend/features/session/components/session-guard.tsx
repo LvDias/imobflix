@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
@@ -10,11 +11,15 @@ import { AccountChoice } from "./account-choice";
 import { AccountLink } from "./account-link";
 import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/lib/session";
 
+// The only pages of the app for who signed in and has no active account: they ask the API for the person alone.
+const opensWithoutAccount = /^\/configuracoes\/seguranca(\/|$)/;
+
 export function SessionGuard({ children }: { children: React.ReactNode }) {
+  const open = opensWithoutAccount.test(usePathname());
   const { data: user, error, refetch } = useCurrentUser();
   const accounts = user?.workspaces ?? [];
   const choosing = Boolean(user && !user.workspace) && accounts.length > 0;
-  const entry = useAccountEntry(Boolean(user && !user.workspace) && !choosing);
+  const entry = useAccountEntry(Boolean(user && !user.workspace) && !choosing && !open);
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
 
@@ -24,7 +29,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
     replaceDocument(signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo }));
   }, [signedOut, sessionEnded]);
 
-  const entryPath = user && !user.workspace && !choosing && !signedOut ? entry.data : undefined;
+  const entryPath = user && !user.workspace && !choosing && !open && !signedOut ? entry.data : undefined;
   useEffect(() => {
     if (entryPath) replaceDocument(entryPath);
   }, [entryPath]);
@@ -37,6 +42,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       </>
     );
   }
+  if (user && open && !signedOut) return children;
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;
   if (!signedOut && (user ? entry.error : error)) {
     return (

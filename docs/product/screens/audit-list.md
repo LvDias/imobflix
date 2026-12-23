@@ -8,6 +8,7 @@ Let the account owner see who changed what, when and through which channel. Read
 
 - Title: "Auditoria"
 - Description: "Histórico de alterações feitas na conta, por quem e por qual canal."
+- Below, for whoever can open it: "Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros antigos desse tipo continuam aqui.", with the link "Ver a sua atividade" to `security-activity.md`.
 - `<title>`: "Auditoria · {brand}"
 - Above the title, a back link "← Configurações" to `/configuracoes` (`text-sm`, 44 px target on mobile).
 

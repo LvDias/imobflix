@@ -38,7 +38,7 @@ export function SettingsList({
       label: "Segurança",
       href: "/configuracoes/seguranca",
       icon: ShieldCheck,
-      description: "Senha, verificação em duas etapas e sessões.",
+      description: "Senha, verificação em duas etapas, sessões e atividade.",
     },
     {
       label: "Plano e uso",
