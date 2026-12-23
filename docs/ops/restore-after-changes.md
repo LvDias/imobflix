@@ -69,16 +69,16 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 ## 6. Keep what cannot go back
 
 ```
-docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix < restore-keep.sql
+grep -qx 'COMMIT;' restore-keep.sql && docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix < restore-keep.sql && echo APPLIED
 ```
 
-It runs in one transaction. **It worked only if it ends with the list below and no `ERROR`.** Then close the old database to the API:
+It runs in one transaction. **It worked only if it ends with the list below, `APPLIED` and no `ERROR`.** Nothing at all means that the file was cut while being copied: copy it again. Then close the old database to the API:
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
 ```
 
-**If the restore of step 5 or step 6 fails**, nothing was lost: put the current database back, with the site still closed, and ask for help. First list the databases:
+**If the restore of step 5 or step 6 fails, or the connection is cut before `APPLIED`**, nothing was lost: put the current database back, with the site still closed, and ask for help. First list the databases:
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -l
@@ -157,7 +157,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. It applied nothing, because it is one transaction, so running step 6 again is safe. If it fails again, keep the site closed and ask for help.
+If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know: put `imobflix` aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
 **With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
