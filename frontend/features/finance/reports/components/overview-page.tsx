@@ -1,7 +1,8 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
-import { ReceiptText } from "lucide-react";
+import { Plus, ReceiptText } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "@/features/finance/shared/api/use-books";
 import { FinanceBlock, showsOnlyError } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
+import { floatingAction, underFloatingAction } from "@/features/finance/shared/components/floating-action";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
@@ -22,18 +24,28 @@ const errorText = "Não foi possível carregar o resumo.";
 
 export function OverviewPage() {
   return (
-    <FinancePage title="Resumo" period="month" actions={<NewEntryLink />} skeleton={<OverviewSkeleton />}>
+    <FinancePage title="Resumo" period="month" actions={<OverviewActions />} skeleton={<OverviewSkeleton />}>
       {({ book, period }) => <Overview book={book} period={period} />}
     </FinancePage>
   );
 }
 
-function NewEntryLink() {
+const entriesPath = "/financeiro/lancamentos";
+
+function OverviewActions() {
   const { href } = useFinanceAddress();
   return (
-    <Button asChild className="h-11 md:h-9">
-      <Link href={href("/financeiro/lancamentos", { novo: "1" })}>Novo lançamento</Link>
-    </Button>
+    <div className="flex gap-2">
+      <Button asChild variant="outline" className="h-11 max-md:w-full md:h-9">
+        <Link href={href(entriesPath, { novo: "acoes" })}>Mais ações</Link>
+      </Button>
+      <Button asChild className={floatingAction}>
+        <Link href={href(entriesPath, { novo: "1" })}>
+          <Plus aria-hidden />
+          Novo lançamento
+        </Link>
+      </Button>
+    </div>
   );
 }
 
@@ -43,7 +55,7 @@ function Overview({ book, period }: { book: Book; period: Period }) {
   const neverUsed = summary.data?.has_entries === false;
 
   return (
-    <div className="space-y-8">
+    <div className={cn("space-y-8", underFloatingAction)}>
       <FinanceBlock query={summary} errorText={errorText} skeleton={<StatementsSkeleton />}>
         {({ has_entries, shown, month, year, opening_balance }) => (
           <div className="space-y-6">
@@ -95,7 +107,9 @@ function EmptyBook() {
       description="Registre o primeiro lançamento ou importe o extrato do banco."
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <NewEntryLink />
+          <Button asChild className="h-11 md:h-9">
+            <Link href={href(entriesPath, { novo: "1" })}>Novo lançamento</Link>
+          </Button>
           <Button asChild variant="outline" className="h-11 md:h-9">
             <Link href={href("/financeiro/importar")}>Importar extrato</Link>
           </Button>

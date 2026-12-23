@@ -169,6 +169,14 @@ const openPayment = async () => {
 const submit = (sheet: HTMLElement) =>
   userEvent.click(within(sheet).getByRole("button", { name: "Registrar pagamento" }));
 
+it("leads to a new entry on the card of the invoice", async () => {
+  open(view);
+  expect(await screen.findByRole("link", { name: "Lançar no cartão" })).toHaveAttribute(
+    "href",
+    "/financeiro/lancamentos?livro=empresa&origem=cartao-azul&novo=1",
+  );
+});
+
 describe("cards", () => {
   it("shows the limit in sentences and the invoice to pay first", async () => {
     open("?livro=empresa&ano=2025&mes=3");

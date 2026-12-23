@@ -166,3 +166,25 @@ test("the months open with the keyboard on the phone", async ({ page }) => {
   await expect(july).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "Ver resumo de julho" })).toBeVisible();
 });
+
+test("on the phone the fixed button of the summary covers neither the focus nor the end of the page", async ({ page }) => {
+  await open(page, "/financeiro", 360);
+  const add = page.getByRole("link", { name: "Novo lançamento" });
+  await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
+  const fixed = await add.boundingBox();
+  const covered = () =>
+    page.evaluate((top) => (document.activeElement?.getBoundingClientRect().bottom ?? 0) > top, fixed?.y ?? 0);
+  const others = page.locator("summary", { hasText: "Outras (2)" });
+  await others.focus();
+  await expect(others).toBeFocused();
+  expect(await covered()).toBe(false);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Brindes", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const last = await page.getByRole("main").evaluate((main) =>
+    Math.max(...[...main.querySelectorAll("a, summary, td, li")].filter((item) => !item.closest(".max-md\\:fixed")).map((item) => item.getBoundingClientRect().bottom)),
+  );
+  expect(last).toBeLessThanOrEqual(fixed?.y ?? 0);
+  await add.click();
+  await expect(page).toHaveURL(/\/financeiro\/lancamentos\?livro=empresa.*novo=1/);
+});

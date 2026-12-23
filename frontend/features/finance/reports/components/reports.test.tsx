@@ -168,6 +168,13 @@ describe("OverviewPage", () => {
     expect(within(block).getByText("Categoria 10").closest("details")).not.toHaveAttribute("open");
   });
 
+  it("leads to the sheets of Lançamentos, in the same book and month", async () => {
+    open(<OverviewPage />, "?livro=empresa&ano=2026&mes=9");
+    const address = "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&novo=";
+    expect(await screen.findByRole("link", { name: "Novo lançamento" })).toHaveAttribute("href", `${address}1`);
+    expect(screen.getByRole("link", { name: "Mais ações" })).toHaveAttribute("href", `${address}acoes`);
+  });
+
   it("keeps the statement of a book without entries and offers how to start", async () => {
     summary = { ...summary, has_entries: false, month: { statement: zeros, categories: [] } };
     open(<OverviewPage />);
