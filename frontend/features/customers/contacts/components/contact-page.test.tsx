@@ -489,8 +489,11 @@ describe("deals, timeline and removal", () => {
     expect(question).toHaveAccessibleDescription(how);
   });
 
-  it("explains a refused removal, and leaves after one that worked", async () => {
-    server.use(http.delete("*/api/contacts/:id", () => refuse(409, "Recusado", null, "refused"), { once: true }));
+  it.each([
+    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
+  ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
+    server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));
     open();
     await section("Dados e privacidade");
     const remove = async () => {
@@ -499,9 +502,7 @@ describe("deals, timeline and removal", () => {
       await press("Remover");
     };
     await remove();
-    expect(
-      await screen.findByText("Este cliente tem negócios ou arquivos e não pode ser removido."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
     await remove();

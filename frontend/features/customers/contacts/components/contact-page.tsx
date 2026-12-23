@@ -212,11 +212,7 @@ function Privacy({
     <RecordSection {...section} headingRef={headingRef}>
       {failure && (
         <div ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>
-            {failure instanceof ApiError && failure.status === 409
-              ? "Este cliente tem negócios ou arquivos e não pode ser removido."
-              : failureText(failure)}
-          </FormAlert>
+          <FormAlert>{failureText(failure)}</FormAlert>
         </div>
       )}
       {children}
