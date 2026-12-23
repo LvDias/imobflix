@@ -558,6 +558,8 @@ describe("who left while it was being sent", () => {
     release();
     expect(await screen.findByText(/^Não deu para confirmar se foi feito\./)).toBeInTheDocument();
     expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
   });
 });
 

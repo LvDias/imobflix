@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { replaceDocument } from "@/lib/session";
 import { dropPersonalData, mustReload, onErasure, type Erasure, type ErasureNotice } from "../api/erasure";
 
@@ -23,7 +24,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     dropPersonalData(queryClient, erasure.reason);
     setStaleOn(pathname);
     if (typeof notice === "string") toast.success(notice);
-    else if (notice) toast.warning(notice.warning);
+    else if (notice) toast.warning(notice.warning, lastingNotice);
   });
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
   useEffect(() => {

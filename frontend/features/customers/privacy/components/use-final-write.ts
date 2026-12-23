@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { replaceDocument } from "@/lib/session";
 import { announceErasure, forgetHere, type Erasure } from "../api/erasure";
@@ -13,13 +14,17 @@ const goneText = "Não encontramos este cliente. Ele pode ter sido removido ou u
 function sayLate(action: string, failure: string | Error) {
   if (failure instanceof Error && !(failure instanceof ApiError && failure.status < 500)) {
     toast.error("Não deu para confirmar se foi feito. Confira em Clientes.", {
+      ...lastingNotice,
       description: `“${action}” ficou sem resposta depois que você saiu da página.`,
     });
     return;
   }
   const isConflict = failure instanceof ApiError && failure.status === 409;
   const reason = typeof failure === "string" ? failure : (isConflict && failure.detail?.message) || failureText(failure);
-  toast.error(reason, { description: `“${action}” não foi feito. A resposta chegou depois que você saiu da página.` });
+  toast.error(reason, {
+    ...lastingNotice,
+    description: `“${action}” não foi feito. A resposta chegou depois que você saiu da página.`,
+  });
 }
 
 export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>) {
