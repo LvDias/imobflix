@@ -35,6 +35,9 @@ pub async fn call(
             StatusCode::UNAUTHORIZED => UseCaseError::Unauthorized,
             StatusCode::FORBIDDEN => UseCaseError::Forbidden,
             StatusCode::NOT_FOUND => UseCaseError::NotFound("record"),
+            StatusCode::UNPROCESSABLE_ENTITY => {
+                UseCaseError::validation("input", "Valor inválido.")
+            }
             status => internal(format!("{} answered {status}", tool.name)),
         });
     }

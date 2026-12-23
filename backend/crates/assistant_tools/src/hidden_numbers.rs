@@ -50,7 +50,7 @@ fn runs(text: &str) -> Vec<Vec<Sign>> {
                 });
             }
             (is_joined, after_space) = (true, false);
-        } else if is_separator(value) {
+        } else if is_separator(value) || (value == '(' && is_joined) {
             is_joined = false;
             after_space |= value.is_whitespace();
         } else {
@@ -75,7 +75,20 @@ fn is_separator(value: char) -> bool {
     value.is_whitespace()
         || matches!(
             value,
-            '.' | '/' | '\\' | '*' | '_' | '~' | '`' | '|' | '#' | '·' | '•' | '−'
+            '.' | ','
+                | '/'
+                | '．'
+                | '／'
+                | '\\'
+                | '*'
+                | '_'
+                | '~'
+                | '`'
+                | '|'
+                | '#'
+                | '·'
+                | '•'
+                | '−'
         )
         || matches!(
             value.general_category_group(),
@@ -141,6 +154,9 @@ mod tests {
             "529\u{200b}982\u{00ad}247\u{2060}25",
             "529–982–247—25",
             "529982247\u{ff12}\u{ff15}",
+            "529．982．247－25",
+            "529,982,247-25",
+            "529.982.247(25",
             "_529_982_247_25_",
         ] {
             let hidden = hide_numbers(&format!("CPF {written}, confira"));
@@ -187,6 +203,7 @@ mod tests {
             "Rua das Flores 10, apartamento 45",
             "visita na casa 12 com a Ana às 9h",
             "olá 👋 mundo",
+            "Ligar no (52) 99822-4725",
         ] {
             assert_eq!(hide_numbers(text), text);
         }

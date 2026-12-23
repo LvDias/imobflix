@@ -1,10 +1,23 @@
 use serde_json::{Map, Value, json};
 
-use crate::answer::{names, not_in_the_chat, page, pick, rows};
+use crate::answer::{keeping, names, not_in_the_chat, page, pick, rows};
 use crate::tool::{Field, PER_PAGE, Tool};
 
 const LIST: &[(&str, &str)] = &[("per_page", PER_PAGE)];
 const CONTACT: &str = "Identificador do cliente, vindo de outra ferramenta.";
+const CHANGES: [&str; 11] = [
+    "deal_created",
+    "stage_changed",
+    "value_changed",
+    "assignee_added",
+    "assignee_removed",
+    "party_added",
+    "party_removed",
+    "party_role_changed",
+    "deal_closed",
+    "deal_lost",
+    "deal_reopened",
+];
 const DEAL: &str = "Identificador do negócio, vindo de outra ferramenta.";
 
 pub fn tools() -> Vec<Tool> {
@@ -54,7 +67,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_follow_ups",
-            "Follow-ups em aberto, do mais antigo para o mais novo. Os que estão sem responsável não aparecem no chat.",
+            "Follow-ups em aberto, do mais antigo para o mais novo. Os que estão sem responsável não aparecem no chat, então uma página pode vir com menos de 20 itens.",
             "/api/follow-ups",
             LIST,
             &[
@@ -195,7 +208,11 @@ fn contact(body: &Value) -> Value {
 
 fn timeline(body: &Value) -> Value {
     let mut listed = page(body);
-    listed["timeline"] = rows(body, |entry| {
+    let known = keeping(body, |entry| {
+        let change = &entry["change"];
+        change.is_null() || CHANGES.iter().any(|kind| change["kind"] == *kind)
+    });
+    listed["timeline"] = rows(&known, |entry| {
         let mut cut = pick(
             entry,
             &[
@@ -205,10 +222,14 @@ fn timeline(body: &Value) -> Value {
                 "kind",
                 "text",
                 "amount_cents",
-                "change",
                 "form_name",
             ],
         );
+        if !entry["change"].is_null() {
+            let fields = ["kind", "from", "to", "name", "role", "reason", "text"];
+            let change = pick(&entry["change"], &fields);
+            cut.insert("change".into(), Value::Object(change));
+        }
         insert_deal(&mut cut, &entry["deal"]);
         cut
     });
@@ -227,10 +248,7 @@ fn follow_ups(body: &Value) -> Value {
     if let Some(listed) = listed.as_object_mut() {
         listed.remove("total");
     }
-    let mut assigned = body.clone();
-    if let Some(rows) = assigned["data"].as_array_mut() {
-        rows.retain(|follow_up| !follow_up["assignee"].is_null());
-    }
+    let assigned = keeping(body, |follow_up| !follow_up["assignee"].is_null());
     listed["follow_ups"] = rows(&assigned, |follow_up| {
         let mut cut = pick(follow_up, &["action", "due_on", "due_time"]);
         cut.insert("assignee".into(), follow_up["assignee"]["name"].clone());
@@ -267,10 +285,6 @@ fn deals(body: &Value) -> Value {
         );
         let customer = pick(&deal["customer"], &["contact_id", "name"]);
         cut.insert("customer".into(), Value::Object(customer));
-        if !deal["next_action"].is_null() {
-            let next = pick(&deal["next_action"], &["action", "due_on", "due_time"]);
-            cut.insert("next_action".into(), Value::Object(next));
-        }
         cut.insert("assignees".into(), names(&deal["assignees"]));
         cut.insert("labels".into(), names(&deal["labels"]));
         cut.insert("link".into(), link("negocios", deal));
@@ -410,6 +424,29 @@ mod tests {
     }
 
     #[test]
+    fn a_deal_does_not_show_a_next_action_that_may_be_nobodys() {
+        let next = json!({ "id": "f1", "action": "Visitar", "due_on": "2026-01-10" });
+        let deal = json!({ "id": "d1", "next_action": next });
+        let answer = tool("list_deals").answer(&json!({ "data": [deal] }));
+        assert_eq!(answer["deals"][0]["id"], "d1");
+        assert!(!answer.to_string().contains("Visitar"));
+    }
+
+    #[test]
+    fn a_change_shows_only_the_kinds_and_fields_that_are_named() {
+        let entry = |change: Value| json!({ "type": "history", "author": "Ana", "change": change });
+        let lost = json!({ "kind": "deal_lost", "reason": "price", "text": "Caro", "invented": 1 });
+        let edited = json!({ "kind": "deal_edited", "fields": ["fee"] });
+        let body = json!({ "data": [entry(lost), entry(edited)] });
+        let answer = tool("read_contact_timeline").answer(&body);
+        let shown = json!({ "kind": "deal_lost", "reason": "price", "text": "Caro" });
+        assert_eq!(
+            answer["timeline"],
+            json!([{ "type": "history", "author": "Ana", "change": shown }])
+        );
+    }
+
+    #[test]
     fn numbers_in_free_text_are_hidden_and_contact_data_stays() {
         let body = json!({ "data": { "id": "c1", "notes": "CPF dele: 529.982.247-25",
             "whatsapp": "52998224725", "document": { "type": "cpf", "ending": "25", "number": "52998224725" } } });
@@ -429,6 +466,7 @@ mod tests {
             json!({ "text": "529.982.247-25" }),
             json!({ "text": "11222333000181" }),
             json!({ "text": "a".repeat(201) }),
+            json!({ "text": "Ana\u{0}" }),
             json!({ "workspace_id": "x" }),
             json!({ "per_page": 100 }),
             json!({ "page": 0 }),
