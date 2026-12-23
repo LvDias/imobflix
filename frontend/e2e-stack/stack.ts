@@ -5,6 +5,7 @@ import { expect } from "@playwright/test";
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
 export const bucketUrl = `http://localhost:${process.env.RUSTFS_PORT ?? port + 3}`;
+export const agencyApiUrl = `http://localhost:${process.env.AGENCY_API_PORT ?? port + 6}/api`;
 const project = process.env.E2E_PROJECT ?? "imobflix-e2e";
 const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api/v1`;
 
@@ -62,6 +63,15 @@ export function newCpf() {
   for (const length of [9, 10]) {
     const sum = digits.slice(0, length).reduce((total, digit, index) => total + digit * (length + 1 - index), 0);
     digits.push(((sum * 10) % 11) % 10);
+  }
+  return digits.join("");
+}
+
+export function newCnpj() {
+  const digits = [...Array.from({ length: 8 }, () => randomInt(10)), 0, 0, 0, 1];
+  for (const length of [12, 13]) {
+    const sum = digits.slice(0, length).reduce((total, digit, index) => total + digit * (((length - 1 - index) % 8) + 2), 0);
+    digits.push(sum % 11 < 2 ? 0 : 11 - (sum % 11));
   }
   return digits.join("");
 }

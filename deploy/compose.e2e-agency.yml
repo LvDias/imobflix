@@ -1,0 +1,16 @@
+# Apart from compose.e2e.yml because the workflow builds the images from that one with bake, which cannot follow `extends` here.
+services:
+  # The same API with agencies on, which stay off for the web. Only `signUpAgency` calls it, to create one.
+  api-agency:
+    extends:
+      file: compose.dev.yml
+      service: api
+    container_name: !reset null
+    image: imobflix-api:e2e
+    networks: !override
+      default: {}
+    environment:
+      TRUSTED_PROXIES: 10.231.78.10/32
+      AGENCY_CREATION_ENABLED: "true"
+    ports: !override
+      - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"
