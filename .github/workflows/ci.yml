@@ -56,9 +56,9 @@ jobs:
         with:
           manifest-path: backend/Cargo.toml
 
-  frontend:
+  frontend-checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -82,6 +82,32 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm audit --prod
+
+  # Another part is one more number here: the total comes from the matrix.
+  frontend-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
           E2E_FIXTURES: "1"
@@ -94,5 +120,21 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install --with-deps chromium
       - name: E2E against the production build
-        run: make -C .. e2e-run
-      - run: pnpm audit --prod
+        run: make -C .. e2e-run E2E_ARGS="--shard=$PART/$PARTS"
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+
+  # The merge waits for this name. always(): a skipped job would count as green.
+  frontend:
+    if: always()
+    needs: [frontend-checks, frontend-e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part of the frontend passed
+        run: test "$CHECKS $E2E" = "success success"
+        env:
+          CHECKS: ${{ needs.frontend-checks.result }}
+          E2E: ${{ needs.frontend-e2e.result }}

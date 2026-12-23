@@ -53,7 +53,7 @@ e2e-run:
 	tries=0; until curl -fs -o /dev/null http://localhost:$(E2E_PORT)/; do \
 		kill -0 $$pid; tries=$$((tries + 1)); [ $$tries -lt 60 ]; sleep 0.5; \
 	done; \
-	env -u CI E2E_PORT=$(E2E_PORT) pnpm test:e2e --reporter=line
+	env -u CI E2E_PORT=$(E2E_PORT) pnpm test:e2e --reporter=line $(E2E_ARGS)
 
 # Seven ports from E2E_STACK_PORT on. Own project, volumes and network: it never touches `make dev`.
 e2e-stack-%: export WEB_PORT := $(E2E_STACK_PORT)

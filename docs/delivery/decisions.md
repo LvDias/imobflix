@@ -310,6 +310,11 @@ Taken by the developer of the task; all reversible.
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
 
+## 2026-12-23 — Simulated E2E in three parts in CI
+
+- **The simulated E2E runs in three parallel parts on PRs, each with its own build.** Maestro. One job reached its 20-minute limit with every test green. The build takes about 30 s, less trouble than handing it over between jobs. Lint, types, unit tests and audit are in `frontend-checks`.
+- **The job `frontend` only sums up:** it is green when `frontend-checks` and every part are green. It is the name to look at before a merge.
+
 ## 2026-12-22 — Phase 2, board (W2)
 
 Taken by the developer of the task; all reversible.
