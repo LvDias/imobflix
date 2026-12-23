@@ -100,7 +100,7 @@ const answers: Record<string, unknown> = {
       without_budget: [],
     },
   },
-  reserve: { data: null },
+  reserve: { data: { months: 6, saved: 0, version: 1, target: null } } satisfies Schemas["ReserveResponse"],
   charges: {
     data: [charge],
     totals: { late: nothing, late_deactivated: nothing },
