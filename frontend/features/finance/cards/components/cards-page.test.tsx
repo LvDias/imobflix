@@ -401,6 +401,7 @@ describe("an address without the date of the invoice", () => {
     expect(await title("janeiro de 2026")).not.toHaveFocus();
     const sheet = await openPayment();
     await submit(sheet);
+    await delay(500);
     return sheet;
   };
 
