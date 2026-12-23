@@ -4,9 +4,9 @@ import { CalendarClock } from "lucide-react";
 import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useErasures } from "@/features/customers/shared/api/use-erasures";
-import { erasedItem } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
-import { ErasureActions, ErasureDetails, erasureHeadingId } from "./erasure-request";
+import { ErasureActions, ErasureDetails } from "./erasure-request";
 import { ErasureSheet, useErasureSheet } from "./erasure-sheets";
 
 // At the top of the record: a term may be running, so a failure is not silent either.

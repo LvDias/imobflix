@@ -48,6 +48,14 @@ export function useErasuresToAnswer() {
   });
 }
 
+export function useAnonymizationPreview(id: string) {
+  return useQuery({
+    queryKey: ["customers", "anonymization-preview", id],
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/anonymize", { params: { path: { id } }, signal })),
+    gcTime: 0,
+  });
+}
+
 function toForm(values: Record<string, string | File | undefined>) {
   const form = new FormData();
   for (const [name, value] of Object.entries(values)) if (value !== undefined) form.set(name, value);
@@ -77,7 +85,7 @@ export function useErasureWrites() {
       onProgress: OnProgress,
     ) {
       try {
-        const { closed_on, allowed_on } = await answer(
+        const { id, closed_on, allowed_on } = await answer(
           api.POST("/api/contacts/{id}/erasure-requests", {
             params: { path: { id: contactId } },
             body: { reason, current_password: password },
@@ -85,7 +93,7 @@ export function useErasureWrites() {
             fetch: sendWithProgress(onProgress),
           }),
         );
-        return closed_on && allowed_on ? { retained: { closed_on, allowed_on } } : {};
+        return closed_on && allowed_on ? { retained: { closed_on, allowed_on } } : { id };
       } finally {
         await readAgain();
       }

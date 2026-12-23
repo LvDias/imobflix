@@ -2,12 +2,16 @@
 
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useErasures } from "@/features/customers/shared/api/use-erasures";
+import { useCurrentMember } from "@/features/customers/shared/api/use-members";
+import { AskErasureSheet } from "@/features/customers/shared/components/ask-erasure-sheet";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { MergeSheet } from "./merge-sheet";
+import { WhatIsErased } from "./what-is-erased";
 
 const buttonClass = "h-11 md:h-9";
 
@@ -17,13 +21,25 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
   const merging = useSheet(mergeRef);
   const exporting = useSheet(exportRef);
   const anonymizing = useSheet(exportRef);
+  const asking = useSheet(exportRef);
   const canManage = useCanManagePrivacy();
   const canExport = useCanSeeDocuments() && canManage;
+  const brokerId = contact.origin?.owner_id;
+  const reader = useCurrentMember(canManage && Boolean(brokerId));
+  const ofSomeoneElse = Boolean(brokerId) && brokerId !== reader.id;
+  const { data: openRequests } = useErasures({ contact_id: contact.id, status: "open" });
+  const isAsked = openRequests?.data.some(({ block, document_id }) => !block && !document_id);
 
   function exportInstead() {
     anonymizing.landOn(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
     anonymizing.sheet.onOpenChange(false);
     if (exportRef.current) exporting.show(exportRef.current);
+  }
+
+  function askInstead() {
+    anonymizing.landOn(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+    anonymizing.sheet.onOpenChange(false);
+    if (exportRef.current) asking.show(exportRef.current);
   }
 
   return (
@@ -46,7 +62,16 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           Exportar dados
         </Button>
       )}
-      {canManage && (
+      {canManage && ofSomeoneElse && !reader.isPending && !isAsked && (
+        <Button
+          variant="outline"
+          className={`${buttonClass} text-destructive`}
+          onClick={(event) => asking.show(event.currentTarget)}
+        >
+          Pedir para apagar
+        </Button>
+      )}
+      {canManage && !ofSomeoneElse && (
         <Button
           variant="outline"
           className={`${buttonClass} text-destructive`}
@@ -71,7 +96,12 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
       />
       {canExport && <ExportSheet contact={contact} sheet={exporting.sheet} />}
       {canManage && (
-        <AnonymizeSheet contact={contact} sheet={anonymizing.sheet} onExport={canExport ? exportInstead : undefined} />
+        <AnonymizeSheet contact={contact} sheet={anonymizing.sheet} onExport={canExport ? exportInstead : undefined} onAsk={contact.origin ? askInstead : undefined} />
+      )}
+      {canManage && contact.origin && (
+        <AskErasureSheet contact={contact} brokerId={brokerId ?? undefined} control={asking}>
+          {(id, deals) => <WhatIsErased id={id} deals={deals} />}
+        </AskErasureSheet>
       )}
     </div>
   );

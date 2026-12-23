@@ -15,13 +15,13 @@ import { Card } from "@/components/ui/card";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { erasuresPerPage, useErasures, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { useReadsInAgency } from "@/features/customers/shared/api/use-ownership";
-import { erasedItem } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { ApiError } from "@/lib/api/client";
-import { ErasureActions, ErasureDetails, erasureHeadingId, erasureIcons, type ActOnErasure } from "./erasure-request";
+import { ErasureActions, ErasureDetails, erasureIcons, type ActOnErasure } from "./erasure-request";
 import { ErasureSheet, useErasureSheet } from "./erasure-sheets";
 import { BackToCustomers, RequestsAndNotices } from "./requests-and-notices";
 

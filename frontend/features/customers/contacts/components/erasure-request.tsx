@@ -61,8 +61,6 @@ export function ErasureDetails({ request }: Props) {
   );
 }
 
-export const erasureHeadingId = (id: string) => `pedido-${id}`;
-
 export function ErasureActions({ request, onAct }: Props & { onAct: ActOnErasure }) {
   const act = (action: ErasureAction) => (event: React.MouseEvent<HTMLButtonElement>) =>
     onAct(action, request, event.currentTarget);

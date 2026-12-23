@@ -13,6 +13,8 @@ const items: Record<NonNullable<ErasureRequest["block"]>, string> = {
   profession: "profissão",
 };
 
+export const erasureHeadingId = (id: string) => `pedido-${id}`;
+
 export function erasedItem({
   block,
   document_id,

@@ -1,4 +1,3 @@
-import { File as NodeFile } from "node:buffer";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -6,7 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
-import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { ErasuresPage } from "./erasures-page";
 import { list, refuse } from "./test-support";
@@ -259,16 +258,7 @@ describe("attaching", () => {
   let answer: () => Response;
 
   beforeEach(async () => {
-    // Vitest cannot send the bytes of a file of jsdom.
-    const Native = (await new Response(new URLSearchParams("a=b")).formData()).constructor as typeof FormData;
-    vi.stubGlobal(
-      "FormData",
-      class extends Native {
-        set(name: string, value: string | Blob) {
-          super.set(name, typeof value === "string" ? value : (new NodeFile(["%PDF"], "pedido.pdf") as unknown as File));
-        }
-      },
-    );
+    await sendFilesNatively();
     sent = [];
     answer = () => new HttpResponse(null, { status: 204 });
     server.use(
@@ -278,8 +268,6 @@ describe("attaching", () => {
       }),
     );
   });
-
-  afterEach(() => vi.unstubAllGlobals());
 
   it("asks for the file, and not for the password while the term to contest runs", async () => {
     rows = [row("1", { can_attach: true })];

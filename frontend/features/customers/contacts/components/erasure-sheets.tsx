@@ -17,12 +17,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { erasedItem } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
 import { FileField } from "@/features/customers/shared/components/file-field";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
-import { erasureHeadingId, type ActOnErasure, type ErasureAction } from "./erasure-request";
+import { type ActOnErasure, type ErasureAction } from "./erasure-request";
 
 const heading = () => document.querySelector("h1");
 const headingRef = {
