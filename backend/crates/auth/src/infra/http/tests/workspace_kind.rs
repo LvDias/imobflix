@@ -294,6 +294,9 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
     assert_eq!(created.status, StatusCode::CREATED);
     assert_eq!(repeated.body, created.body);
     assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 1);
+    let audited = "SELECT count(*) FROM kernel.outbox WHERE payload->>'entity' = 'workspace' \
+         AND payload->'changes'->>'hold_days' = '90'";
+    assert_eq!(api.count(audited).await, 1);
     let invited = api.invite(ana, "nova@example.com", "broker").await;
     assert_eq!(invited.status, StatusCode::CREATED);
     let (token, _) = api.open_last_invitation(None).await;

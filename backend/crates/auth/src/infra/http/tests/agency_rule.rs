@@ -225,7 +225,8 @@ async fn a_new_deadline_reaches_a_member_only_after_they_accept_it(pool: PgPool)
         assert_eq!(accepted.body["data"]["accepted"]["hold_days"], 1);
     }
     let audited = "SELECT count(*) FROM kernel.outbox WHERE payload->>'entity' = 'member' \
-         AND payload->'changes'->'hold_days' = '[90, 1]'";
+         AND payload->'changes'->'hold_days' = '[90, 1]' \
+         AND payload->'changes'->'rule_text_version' = '[1, 1]'";
     assert_eq!(api.count(audited).await, 1);
 
     sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
