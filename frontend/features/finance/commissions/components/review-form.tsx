@@ -6,7 +6,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
-import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
@@ -16,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { BookPicker } from "../../shared/components/book-picker";
+import { CategoriesFailure } from "../../shared/components/categories-failure";
 import { CategoryChoices } from "../../shared/components/choices";
 import { BlockSkeleton } from "../../shared/components/finance-block";
 import { NoCategories } from "../../shared/components/no-categories";
@@ -65,6 +65,7 @@ export function ReviewForm({
   });
   const [knownBooks] = useState(books);
   const book = knownBooks.find(({ id }) => id === bookId) ?? knownBooks[0];
+  const { isPending: categoriesArriving } = useCatalog(book.id);
   const edited = useRef({ amounts: false, dates: false });
   const divided = useRef(commission.fee);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -135,6 +136,7 @@ export function ReviewForm({
           return { label: "Ver lançamentos", onClick: () => router.push(address) };
         }}
         saveLabel="Confirmar comissão"
+        arriving={categoriesArriving ? ["category"] : []}
         headingRef={headingRef}
         onClose={onClose}
       >
@@ -243,13 +245,7 @@ function CategoryOfBook({ bookId, form }: { bookId: string; form: ReviewFormRetu
       </BlockSkeleton>
     );
   }
-  return (
-    <ErrorState
-      description="Não foi possível carregar as categorias deste livro."
-      retrying={query.isFetching}
-      onRetry={() => void query.refetch()}
-    />
-  );
+  return <CategoriesFailure control={form.control} query={query} />;
 }
 
 function CategoryField({ form, catalog: { categories } }: { form: ReviewFormReturn; catalog: Catalog }) {

@@ -176,9 +176,9 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         {customer.isError && !customer.isFetching && (
           <LoadFailure onRetry={() => void customer.refetch()}>Não foi possível carregar o cliente.</LoadFailure>
         )}
-        {!customer.isLoading && (
+        {/* Reading the customer again keeps the form, with what was typed. */}
+        {(!customer.isLoading || customer.errorUpdateCount > 0) && (
           <NewDealForm
-            key={customer.data?.id}
             customer={customer.data ?? null}
             onCreated={async () => {
               await refresh();

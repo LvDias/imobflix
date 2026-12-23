@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { server } from "@/test/server";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { FollowUpItem } from "./follow-up-item";
 import { FollowUpProvider, NewFollowUpButton, type FollowUp, type FollowUpSource } from "./follow-ups";
-import { ana, bia, refusal, renderSignedIn, serveMembers } from "./test-support";
+import { ana, bia, member, refusal, renderSignedIn, serveMembers } from "./test-support";
 
 const late: FollowUp = {
   id: "ligar",
@@ -157,6 +159,105 @@ describe("follow-ups", () => {
       deal_id: "outro",
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Novo follow-up" })).toHaveFocus());
+  });
+
+  describe("saved before the members arrive", () => {
+    const self = member("membro-ana", "Ana Exemplo", true);
+    const caio = member("membro-caio", "Caio Teste");
+    const answer = (...members: (typeof self)[]) =>
+      HttpResponse.json({ data: members, meta: { page: 1, per_page: 100, total: members.length } });
+    const fill = async (respond: () => Response) => {
+      const { held, release } = heldRequest();
+      server.use(http.get("*/api/members", () => held.then(respond)));
+      const create = vi.fn(async () => {});
+      renderSignedIn(<Example change={{ create }} fixed={{ contact: bia }} />);
+      await press("Novo follow-up");
+      await userEvent.type(await screen.findByLabelText("O que fazer?"), "Marcar visita");
+      await press("Amanhã");
+      return { create, release };
+    };
+
+    it("waits for them and saves for the person themself, in one click", async () => {
+      const { create, release } = await fill(() => answer(caio, self));
+      await press("Salvar");
+      expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+      expect(screen.queryByText("Escolha o responsável.")).not.toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+      release();
+      await closed();
+      expect(create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ action: "Marcar visita", assignee_id: "membro-ana", contact_id: "bia" }),
+      );
+    });
+
+    it("says at once what else is missing, and keeps saying it", async () => {
+      const { create, release } = await fill(() => answer(caio, self));
+      await userEvent.clear(screen.getByLabelText("O que fazer?"));
+      await press("Salvar");
+      expect(await screen.findByText("Escreva o que precisa ser feito.")).toBeInTheDocument();
+      release();
+      expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+      expect(screen.getByText("Escreva o que precisa ser feito.")).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("says what is missing when they cannot be read, and keeps what was typed", async () => {
+      const { create, release } = await fill(() => HttpResponse.json({}, { status: 500 }));
+      await press("Salvar");
+      release();
+      expect(await screen.findByText("Escolha o responsável.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+      expect(screen.getByLabelText("O que fazer?")).toHaveValue("Marcar visita");
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("gives up when the person goes on typing, and loses nothing", async () => {
+      const { create, release } = await fill(() => answer(caio, self));
+      await press("Salvar");
+      await screen.findByRole("button", { name: "Salvando…" });
+      await userEvent.type(screen.getByLabelText("O que fazer?"), " no sábado");
+      expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+      release();
+      expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+      expect(create).not.toHaveBeenCalled();
+      await press("Salvar");
+      await closed();
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: "Marcar visita no sábado" }));
+    });
+
+    it("sends nothing while it asks whether to discard, nor after going back to edit", async () => {
+      const { create, release } = await fill(() => answer(self));
+      await press("Salvar");
+      await screen.findByRole("button", { name: "Salvando…" });
+      await userEvent.keyboard("{Escape}");
+      await screen.findByRole("alertdialog");
+      release();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await press("Continuar editando");
+      expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+      expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("still asks for someone when the person cannot be in charge", async () => {
+      const { create, release } = await fill(() => answer(caio));
+      await press("Salvar");
+      release();
+      expect(await screen.findByRole("radio", { name: "Caio Teste" })).not.toBeChecked();
+      expect(await screen.findByText("Escolha o responsável.")).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("saves nothing when it was discarded while waiting", async () => {
+      const { create, release } = await fill(() => answer(self));
+      await press("Salvar");
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+      release();
+      await closed();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(create).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps the customer and the deal fixed when it starts from them, and accepts a past date", async () => {

@@ -14,6 +14,7 @@ import {
   receiverGroups,
   senderGroups,
   SideFields,
+  useCategoriesArriving,
   type TransferFormReturn,
 } from "../../shared/components/side-fields";
 import { TextField } from "../../shared/components/text-field";
@@ -64,6 +65,7 @@ export function MissingSideForm({
   });
   const categoryId = useWatch({ control: form.control, name: `${part}_category` });
   const { data: catalog } = useCatalog(personal.id);
+  const arriving = useCategoriesArriving({ [part]: personal.id });
   const chosen = catalog?.categories.find(({ id }) => id === categoryId)?.group;
 
   return (
@@ -79,6 +81,7 @@ export function MissingSideForm({
       }}
       done="Lançamento criado e pareado."
       fieldNames={transferFieldNames}
+      arriving={arriving}
       saveLabel="Criar e parear"
       headingRef={headingRef}
       onClose={onClose}

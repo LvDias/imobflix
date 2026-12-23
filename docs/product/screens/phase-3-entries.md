@@ -90,7 +90,7 @@ Title "Transferência entre livros". Text: "Registra a saída em um livro e a en
 |---|---|
 | "De" / "Para" | selects with the person's books; "De" starts on the open book. The same book twice: "Escolha dois livros diferentes." Button "Inverter" between them |
 | "Valor", "Data", "Descrição" | description starts as "Retirada para {livro}" or "Aporte de {livro}" |
-| "Categoria em {livro de saída}", "Categoria em {livro de entrada}" | prefilled: PJ → PF, "Retiradas dos sócios" and "Outras receitas"; PF → PJ, "Empresa" and "Aportes dos sócios". The side that sends offers Retirada and Gasto categories; the side that receives, Aporte and Receita. Under the first one, PJ → PF: "É pró-labore? Escolha Pessoas aqui e Trabalho no livro pessoal." A suggested category that no longer exists leaves the field empty |
+| "Categoria em {livro de saída}", "Categoria em {livro de entrada}" | prefilled: PJ → PF, "Retiradas dos sócios" and "Outras receitas"; PF → PJ, "Empresa" and "Aportes dos sócios". The side that sends offers Retirada and Gasto categories; the side that receives, Aporte and Receita. Under the first one, PJ → PF: "É pró-labore? Escolha Pessoas aqui e Trabalho no livro pessoal." A suggested category that no longer exists leaves the field empty. "Salvar" before the categories arrive waits for them with "Salvando…"; changing something meanwhile gives it up |
 | "Conta bancária em {livro}", twice, optional | the accounts of each book |
 | "Situação" | one for both sides |
 

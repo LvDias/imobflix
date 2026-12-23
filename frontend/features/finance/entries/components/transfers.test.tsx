@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
+import { heldRequest } from "@/test/late-failure";
 import type { components } from "@/lib/api/schema";
 import {
   account,
@@ -280,6 +281,93 @@ describe("saved transfer", () => {
   });
 });
 
+describe("saved before the categories of the other book arrive", () => {
+  const fill = async () => {
+    const { held, release } = heldRequest();
+    scene.heldCatalog = held;
+    await openTransfer();
+    await type("Valor em reais", "5000");
+    return release;
+  };
+
+  it("waits for the suggestion and saves in one click", async () => {
+    const release = await fill();
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+    expect(scene.sent).toEqual([]);
+    release();
+    expect(await screen.findByText("Transferência registrada.")).toBeInTheDocument();
+    expect(scene.sent).toHaveLength(1);
+    expect(scene.sent[0].body).toMatchObject({ amount: 500_000, receiver: { book: "pessoal", category: otherIncome } });
+  });
+
+  it("asks for the category when none is suggested", async () => {
+    scene.catalogs.pessoal.categories = scene.catalogs.pessoal.categories.filter(({ id }) => id !== otherIncome);
+    const release = await fill();
+    await press("Salvar");
+    release();
+    expect(await screen.findByText("Escolha uma categoria.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Categoria em Pessoal Exemplo")).toHaveFocus();
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("does not send an amount that is still being typed", async () => {
+    const release = await fill();
+    await press("Salvar");
+    await userEvent.type(screen.getByLabelText("Valor em reais"), "0");
+    release();
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(otherIncome);
+    expect(await screen.findByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("does not send when the books are inverted while waiting", async () => {
+    const release = await fill();
+    await press("Salvar");
+    await screen.findByRole("button", { name: "Salvando…" });
+    await press("Inverter");
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    release();
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(company);
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("sends nothing while it asks whether to discard", async () => {
+    const release = await fill();
+    await press("Salvar");
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog");
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await press("Continuar editando");
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(otherIncome);
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("sends nothing when it was discarded while waiting", async () => {
+    const release = await fill();
+    await press("Salvar");
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    release();
+    await sheetCloses();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(scene.sent).toEqual([]);
+  });
+
+  it("takes the person to the categories that could not be read", async () => {
+    delete scene.catalogs.pessoal;
+    const release = await fill();
+    await press("Salvar");
+    release();
+    const problem = "Não foi possível carregar as categorias deste livro.";
+    await screen.findByText(problem, {}, { timeout: 15_000 });
+    await waitFor(() => expect(document.activeElement).toContainElement(screen.getByText(problem)));
+    expect(document.activeElement).toHaveAttribute("role", "alert");
+    expect(scene.sent).toEqual([]);
+  });
+});
+
 describe("expense paid with personal money", () => {
   const fill = async () => {
     await type("Valor em reais", "187,45");
@@ -328,6 +416,19 @@ describe("expense paid with personal money", () => {
         sender: { book: "pessoal", category: company, subcategory: null, account: null },
       }),
     );
+  });
+
+  it("waits for the categories of the personal book", async () => {
+    const { held, release } = heldRequest();
+    scene.heldCatalog = held;
+    await openPersonal();
+    await fill();
+    await choose("Livro pessoal de onde saiu (opcional)", "Pessoal Exemplo");
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(scene.sent[0]?.body).toMatchObject({ sender: { book: "pessoal", category: company } }));
+    expect(scene.sent).toHaveLength(1);
   });
 
   it("asks for the contribution category when the suggested one is gone", async () => {

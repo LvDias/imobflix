@@ -58,6 +58,7 @@ let unpaired: Row[];
 let paired: Row[];
 let total: number | undefined;
 let readStatus: number;
+let catalogHeld: Promise<void> | undefined;
 let refusal: Refusal | undefined;
 let held: Promise<unknown> | undefined;
 let readHeld: Promise<unknown> | undefined;
@@ -76,6 +77,7 @@ beforeEach(() => {
   paired = [];
   total = undefined;
   readStatus = 200;
+  catalogHeld = undefined;
   refusal = undefined;
   held = undefined;
   readHeld = undefined;
@@ -141,8 +143,9 @@ function open(search = "?livro=empresa&ano=2026&mes=12") {
       HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions } } }),
     ),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
-    http.get("*/api/finance/books/pessoal/catalog", () =>
-      HttpResponse.json({
+    http.get("*/api/finance/books/pessoal/catalog", async () => {
+      await catalogHeld;
+      return HttpResponse.json({
         data: {
           accounts: [{ id: account, name: "Banco Pessoal", version: 1 }],
           cards: [],
@@ -156,8 +159,8 @@ function open(search = "?livro=empresa&ano=2026&mes=12") {
           subcategories: [],
           ids_with_entries: [],
         } satisfies Schemas["CatalogDto"],
-      }),
-    ),
+      });
+    }),
     http.get("*/api/finance/reconciliation", async ({ request }) => {
       const params = Object.fromEntries(new URL(request.url).searchParams);
       reads.push(params);
@@ -524,6 +527,20 @@ describe("what changes behind the person", () => {
 });
 
 describe("the missing side", () => {
+  it("waits for the categories when it is saved before they arrive", async () => {
+    const { promise, release } = hold();
+    catalogHeld = promise;
+    open();
+    await createFor("b");
+    await press("Criar e parear");
+    await button("Salvando…");
+    expect(sent).toEqual([]);
+    release();
+    expect(await screen.findByText("Lançamento criado e pareado.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toMatchObject({ side: { book: "pessoal", category: income } });
+  });
+
   it("comes filled in, takes only the groups that fit and creates the income", async () => {
     open();
     await createFor("b");

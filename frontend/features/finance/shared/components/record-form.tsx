@@ -2,12 +2,13 @@
 
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
+import { useFormState, type FieldErrors, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { useLateSubmit } from "@/components/shared/late-submit";
 import { staleVersion, submitFailed } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   doneAction,
   fieldNames,
   saveLabel,
+  arriving = [],
   removal,
   headingRef,
   onClose,
@@ -56,6 +58,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   doneAction?: (saved: Saved) => { label: string; onClick: () => void } | undefined;
   fieldNames?: FieldNames;
   saveLabel?: string;
+  // Fields whose list still loads: "Salvar" waits for them.
+  arriving?: FieldPath<Input>[];
   removal?: Removal<Removed>;
   headingRef: HeadingRef;
   onClose: () => void;
@@ -65,6 +69,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const client = useQueryClient();
   const element = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
+  const { waiting, wait, giveUpProps } = useLateSubmit(element, arriving.length > 0);
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const save = useMutation({ mutationFn: onSave, onSuccess: reload });
@@ -116,8 +121,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     if (!isClosed()) onClose();
   };
 
+  const waitForLists = (errors: FieldErrors<Input>) => {
+    if (Object.keys(errors).every((name) => arriving.some((late) => late === name))) wait();
+  };
+
   return (
-    <form ref={element} noValidate method="post" onSubmit={(event) => void form.handleSubmit(send)(event)} className="space-y-6">
+    <form ref={element} noValidate method="post" onSubmit={(event) => void form.handleSubmit(send, waitForLists)(event)} className="space-y-6" {...giveUpProps}>
       {error && (
         <WriteFailure
           error={error}
@@ -146,7 +155,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
           </ConfirmDialog>
         </div>
       )}
-      <FormSheetFooter dirty={isDirty} pending={saving || removing} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>
+      <FormSheetFooter dirty={isDirty} pending={saving || removing || waiting} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>
         {saveLabel}
       </FormSheetFooter>
     </form>

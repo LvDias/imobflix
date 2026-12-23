@@ -326,6 +326,25 @@ describe("DealsPage", () => {
     await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
   });
 
+  it("keeps what was typed when the customer of the address arrives late", async () => {
+    let found = false;
+    const id = "0193e0a0-0000-7000-8000-0000000000b1";
+    server.use(
+      http.get("*/api/contacts/:id", () =>
+        found ? HttpResponse.json({ data: { id, name: "Bia Inventada" } }) : error({ status: 404, code: "not_found", message: "x" }),
+      ),
+    );
+    open(`?novo=1&cliente=${id}`);
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await userEvent.type(await sheet.findByLabelText("Valor em reais (opcional)"), "350.000");
+    await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
+    found = true;
+    await userEvent.click(sheet.getByRole("button", { name: "Tentar de novo" }));
+    expect(await sheet.findByText("Bia Inventada")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais (opcional)")).toHaveValue("350.000,00");
+    expect(sheet.getByRole("radio", { name: "Vender" })).toBeChecked();
+  });
+
   it("says that a new deal failed after being discarded", async () => {
     const { release, fail } = heldRequest();
     server.use(
