@@ -3,11 +3,13 @@ use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
 use crate::enterprise::entities::Member;
+use crate::enterprise::value_objects::WorkspaceKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Membership {
     pub member: Member,
     pub workspace_name: String,
+    pub workspace_kind: WorkspaceKind,
 }
 
 #[async_trait]
@@ -18,13 +20,12 @@ pub trait MembershipRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         user_id: Uuid,
-    ) -> Result<Option<Member>, UseCaseError> {
+    ) -> Result<Option<Membership>, UseCaseError> {
         Ok(self
             .list(user_id)
             .await?
             .into_iter()
-            .map(|membership| membership.member)
-            .find(|member| member.workspace_id() == workspace_id))
+            .find(|membership| membership.member.workspace_id() == workspace_id))
     }
 
     async fn find_only(&self, user_id: Uuid) -> Result<Option<Member>, UseCaseError> {

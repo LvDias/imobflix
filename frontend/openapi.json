@@ -12847,7 +12847,7 @@
             }
           },
           "409": {
-            "description": "Changed by someone else meanwhile",
+            "description": "Changed by someone else meanwhile, or a member of an agency, who cannot be removed yet (refused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -15502,7 +15502,7 @@
         },
         "responses": {
           "201": {
-            "description": "The workspace of the caller; repeating the request returns the one already created",
+            "description": "The workspace of the caller; repeating the same kind and document returns the one already created. Without kind, individual",
             "content": {
               "application/json": {
                 "schema": {
@@ -15521,8 +15521,18 @@
               }
             }
           },
+          "403": {
+            "description": "Agencies cannot be created yet (agency_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The caller is a member of someone else's workspace",
+            "description": "The caller is already a member of a workspace, whatever the document",
             "content": {
               "application/json": {
                 "schema": {
@@ -15532,7 +15542,7 @@
             }
           },
           "422": {
-            "description": "Invalid name, document_type or document, or a document that cannot be used",
+            "description": "Invalid kind, name, document_type or document, an agency without a CNPJ, or a document that cannot be used",
             "content": {
               "application/json": {
                 "schema": {
@@ -18747,6 +18757,16 @@
           },
           "document_type": {
             "$ref": "#/components/schemas/DocumentTypeDto"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "type": "string"
@@ -22052,6 +22072,7 @@
         "type": "object",
         "required": [
           "workspace_name",
+          "workspace_kind",
           "role",
           "viewer"
         ],
@@ -22061,6 +22082,9 @@
           },
           "viewer": {
             "$ref": "#/components/schemas/InvitationViewerDto"
+          },
+          "workspace_kind": {
+            "$ref": "#/components/schemas/WorkspaceKindDto"
           },
           "workspace_name": {
             "type": "string"
@@ -22142,15 +22166,23 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "kind",
+          "role"
         ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "kind": {
+            "$ref": "#/components/schemas/WorkspaceKindDto"
+          },
           "name": {
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
           }
         }
       },
@@ -26698,6 +26730,13 @@
             "type": "string"
           }
         }
+      },
+      "WorkspaceKindDto": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "agency"
+        ]
       },
       "WorkspaceResponse": {
         "type": "object",

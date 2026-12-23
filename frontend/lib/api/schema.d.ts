@@ -3213,6 +3213,7 @@ export interface components {
         CreateWorkspaceBody: {
             document?: string;
             document_type?: components["schemas"]["DocumentTypeDto"];
+            kind?: components["schemas"]["WorkspaceKindDto"] | null;
             name?: string;
         };
         CreciBody: {
@@ -4091,6 +4092,7 @@ export interface components {
         OpenedInvitationDto: {
             role: components["schemas"]["RoleDto"];
             viewer: components["schemas"]["InvitationViewerDto"];
+            workspace_kind: components["schemas"]["WorkspaceKindDto"];
             workspace_name: string;
         };
         OpenedInvitationResponse: {
@@ -4115,7 +4117,9 @@ export interface components {
         OwnWorkspaceDto: {
             /** Format: uuid */
             id: string;
+            kind: components["schemas"]["WorkspaceKindDto"];
             name: string;
+            role: components["schemas"]["RoleDto"];
         };
         PageMeta: {
             /** Format: int32 */
@@ -5270,6 +5274,8 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @enum {string} */
+        WorkspaceKindDto: "individual" | "agency";
         WorkspaceResponse: {
             data: components["schemas"]["WorkspaceDto"];
         };
@@ -14834,7 +14840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Changed by someone else meanwhile */
+            /** @description Changed by someone else meanwhile, or a member of an agency, who cannot be removed yet (refused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17152,7 +17158,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The workspace of the caller; repeating the request returns the one already created */
+            /** @description The workspace of the caller; repeating the same kind and document returns the one already created. Without kind, individual */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -17170,7 +17176,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller is a member of someone else's workspace */
+            /** @description Agencies cannot be created yet (agency_unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller is already a member of a workspace, whatever the document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17179,7 +17194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid name, document_type or document, or a document that cannot be used */
+            /** @description Invalid kind, name, document_type or document, an agency without a CNPJ, or a document that cannot be used */
             422: {
                 headers: {
                     [name: string]: unknown;

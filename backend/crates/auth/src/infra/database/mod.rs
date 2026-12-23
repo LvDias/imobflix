@@ -59,8 +59,8 @@ async fn insert_member(
     lock_person(conn, member.user_id()).await?;
     let inserted = unless_duplicate(
         sqlx::query(
-            "INSERT INTO auth.members (id, workspace_id, user_id, role, finance_granted, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, now(), now())",
+            "INSERT INTO auth.members (id, workspace_id, kind, user_id, role, finance_granted, created_at, updated_at) \
+             VALUES ($1, $2, (SELECT kind FROM auth.workspaces WHERE id = $2), $3, $4, $5, now(), now())",
         )
         .bind(member.id())
         .bind(member.workspace_id())

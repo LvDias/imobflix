@@ -3,7 +3,7 @@ use time::OffsetDateTime;
 use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::Document;
+use crate::enterprise::value_objects::{Document, WorkspaceKind};
 
 const MAX_NAME_LENGTH: usize = 80;
 
@@ -11,6 +11,7 @@ const MAX_NAME_LENGTH: usize = 80;
 pub struct Workspace {
     id: Uuid,
     name: String,
+    kind: WorkspaceKind,
     holder_document: Document,
     created_at: OffsetDateTime,
 }
@@ -18,9 +19,11 @@ pub struct Workspace {
 impl Workspace {
     pub fn new(
         name: &str,
+        kind: WorkspaceKind,
         holder_document: Document,
         created_at: OffsetDateTime,
     ) -> Result<Self, UseCaseError> {
+        kind.ensure_accepts_holder(holder_document.document_type())?;
         let name = name.trim();
         let refuse = |message| Err(UseCaseError::validation("name", message));
         if name.is_empty() {
@@ -39,6 +42,7 @@ impl Workspace {
         Ok(Self {
             id: Uuid::now_v7(),
             name: name.to_string(),
+            kind,
             holder_document,
             created_at,
         })
@@ -47,12 +51,14 @@ impl Workspace {
     pub fn restore(
         id: Uuid,
         name: String,
+        kind: WorkspaceKind,
         holder_document: Document,
         created_at: OffsetDateTime,
     ) -> Self {
         Self {
             id,
             name,
+            kind,
             holder_document,
             created_at,
         }
@@ -64,6 +70,10 @@ impl Workspace {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn kind(&self) -> WorkspaceKind {
+        self.kind
     }
 
     pub fn holder_document(&self) -> &Document {
@@ -93,7 +103,10 @@ mod tests {
     #[test]
     fn the_name_is_trimmed_and_wrong_names_return_422_on_name() {
         let document = Document::parse(DocumentType::Cpf, "52998224725").unwrap();
-        let new = |name: &str| Workspace::new(name, document.clone(), clock::now());
+        let new = |name: &str| {
+            let kind = WorkspaceKind::Individual;
+            Workspace::new(name, kind, document.clone(), clock::now())
+        };
 
         assert_eq!(new("  Ana Imóveis ").unwrap().name(), "Ana Imóveis");
         assert!(new(&"á".repeat(80)).is_ok());

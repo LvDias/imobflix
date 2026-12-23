@@ -38,7 +38,9 @@ use crate::infra::database::{
 };
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
+use crate::infra::http::member::RoleDto;
 use crate::infra::http::session_cookies::{REFRESH_COOKIE, clear_session_cookies, session_cookies};
+use crate::infra::http::workspace::WorkspaceKindDto;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -165,6 +167,8 @@ impl From<Member> for CurrentUserWorkspaceDto {
 struct OwnWorkspaceDto {
     id: Uuid,
     name: String,
+    kind: WorkspaceKindDto,
+    role: RoleDto,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -193,6 +197,8 @@ impl From<GetCurrentUserResponse> for CurrentUserDto {
                 .map(|membership| OwnWorkspaceDto {
                     id: membership.member.workspace_id(),
                     name: membership.workspace_name,
+                    kind: membership.workspace_kind.into(),
+                    role: membership.member.role().into(),
                 })
                 .collect(),
         }

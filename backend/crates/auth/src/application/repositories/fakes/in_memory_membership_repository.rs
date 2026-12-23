@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Membership, MembershipRepository};
 use crate::enterprise::entities::Member;
+use crate::enterprise::value_objects::WorkspaceKind;
 
 pub struct InMemoryMembershipRepository {
     pub members: Vec<Member>,
@@ -19,6 +20,7 @@ impl MembershipRepository for InMemoryMembershipRepository {
             .map(|member| Membership {
                 member: member.clone(),
                 workspace_name: "Conta Inventada".into(),
+                workspace_kind: WorkspaceKind::Individual,
             })
             .collect())
     }
