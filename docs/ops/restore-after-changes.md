@@ -78,7 +78,7 @@ It runs in one transaction. **It worked only if it ends with the list below, `AP
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
 ```
 
-**If the restore of step 5 or step 6 fails, or the connection is cut before `APPLIED`**, nothing was lost: put the current database back, with the site still closed, and ask for help. If the connection was cut, the script may still be writing: wait until the query of step 5 shows no connection to `imobflix`. Then list the databases:
+**If the restore of step 5 or step 6 fails, or the connection is cut before `APPLIED`**, nothing was lost: put the current database back, with the site still closed, and ask for help. If the connection was cut, the script may still be writing: wait until the query of step 5 shows no connection to `imobflix`. If one stays `idle in transaction` for 5 minutes, nothing else is coming: end it with `SELECT pg_terminate_backend(<pid>)`, which undoes what it had not committed. Then list the databases:
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -l
