@@ -5,6 +5,7 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
+use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals};
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -12,20 +13,13 @@ use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, data_facts, deals, hold_facts, leads, ownership_requests};
+use super::{contacts, data_facts, deals, leads, ownership_requests};
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
-    SharedDeal,
+    AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::retention;
-
-const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
-     JOIN customers.contacts c ON c.workspace_id = o.workspace_id AND c.id = o.contact_id \
-     WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
-     AND c.anonymized_at IS NULL)";
 
 const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
@@ -91,23 +85,6 @@ async fn lock_unchanged(
     }
 }
 
-async fn lock_deals(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    contact_id: Uuid,
-) -> Result<Vec<Uuid>, UseCaseError> {
-    Ok(sqlx::query_scalar(
-        "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
-         AND EXISTS (SELECT 1 FROM customers.deal_parties p \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
-         ORDER BY d.id FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .fetch_all(conn)
-    .await?)
-}
-
 async fn move_to(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -146,83 +123,6 @@ async fn move_to(
             .await?;
     }
     Ok(())
-}
-
-async fn erase_contact(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
-    now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
-    for sql in [
-        "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
-         document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \
-         marital_status = NULL, profession = NULL, zip_code = NULL, street = NULL, \
-         street_number = NULL, complement = NULL, district = NULL, city = NULL, state = NULL, \
-         profiles = '{}', notes = NULL, external_reference = NULL, anonymized_at = $3, \
-         deleted_at = coalesce(deleted_at, $3), updated_at = $3, version = version + 1 \
-         WHERE workspace_id = $1 AND (id = $2 OR merged_into_id = $2)",
-        "UPDATE customers.leads SET campaign = NULL, utm_source = NULL, utm_medium = NULL, \
-         utm_campaign = NULL, utm_term = NULL, utm_content = NULL, property_of_interest = NULL, \
-         down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
-         external_reference = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
-         deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
-         WHERE workspace_id = $1 AND contact_id = $2",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(id)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-    }
-    for sql in [
-        "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \
-         WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
-        "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
-        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
-         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
-         AND (c.id = $2 OR c.merged_into_id = $2)",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(id)
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(())
-}
-
-async fn erase_deals(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    ids: &[Uuid],
-    now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
-    for sql in [
-        "UPDATE customers.deals SET description = NULL, contract_url = NULL, \
-         external_reference = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND id = ANY ($2)",
-        "UPDATE customers.deal_checklist_items SET text = '', version = version + 1, \
-         deleted_at = coalesce(deleted_at, $3), updated_at = $3 \
-         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(ids)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-    }
-    hold_facts::end_all(conn, workspace_id, ids, None, now).await
 }
 
 #[async_trait]
@@ -622,24 +522,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .ok_or(UseCaseError::NotFound("contact"))?;
 
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on: Option<Date> = sqlx::query_scalar(
-            "SELECT max(day) FROM ( \
-             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
-             FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed')) AS day \
-             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
-             UNION ALL \
-             SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
-             JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
-             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
-             AND closed.occurred_at <= gone.occurred_at \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
-        )
-        .bind(workspace_id)
-        .bind(&deal_ids)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids).await?;
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {
@@ -648,38 +531,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         if !same_name {
             return Ok(AnonymizeResult::OtherName);
         }
-
-        let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id FROM customers.deals d \
-             WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND (d.deleted_at IS NOT NULL OR {ONLY_PERSON}) \
-             ORDER BY d.id"
-        )))
-        .bind(workspace_id)
-        .bind(id)
-        .bind(&deal_ids)
-        .fetch_all(&mut *tx)
-        .await?;
-        erase_contact(&mut tx, workspace_id, id, now).await?;
-        erase_deals(&mut tx, workspace_id, &erased_deals, now).await?;
-        let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
-            "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
-             WHERE workspace_id = $1 AND deleted_at IS NULL \
-             AND (contact_id = $2 OR (contact_id IS NULL AND deal_id = ANY ($3))) \
-             RETURNING id, storage_key",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .bind(&erased_deals)
-        .bind(now)
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .unzip();
-        let erased = Erased {
-            deal_ids: erased_deals,
-            contact_document_ids,
-            storage_keys,
-        };
+        let erased = erase(&mut tx, workspace_id, id, &deal_ids, now).await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

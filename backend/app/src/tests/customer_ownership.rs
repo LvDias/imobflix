@@ -516,7 +516,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 13] = [
+const SEARCHES: [(&str, &str, &str); 14] = [
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
     ("GET", "/api/owner-notices", "/api/owner-notices"),
     ("GET", "/api/ownership-requests", "/api/ownership-requests"),

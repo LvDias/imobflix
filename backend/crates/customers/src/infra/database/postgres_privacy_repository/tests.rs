@@ -4,8 +4,10 @@ use shared_kernel::AuditAction;
 use time::Duration;
 use time::macros::{date, datetime};
 
+use super::super::erasure::erase_contact;
 use super::*;
 use crate::application::audit::{contact_anonymized, contact_merged, contact_revealed, deal_event};
+use crate::application::repositories::traits::Erased;
 use crate::application::repositories::traits::{
     ActivityRepository, ChecklistRepository, ContactDocumentRepository, LeadRepository,
 };
