@@ -27,6 +27,7 @@ import { useContact, useContactWrites, type Contact } from "../api/use-contacts"
 import { useContactTimeline } from "../api/use-record";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
+import { ErasureNotices } from "./erasure-notices";
 import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
@@ -142,6 +143,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
 
   return (
     <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+      <ErasureNotices contactId={contactId} />
       <RepeatedNotice
         contact={contact}
         onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
