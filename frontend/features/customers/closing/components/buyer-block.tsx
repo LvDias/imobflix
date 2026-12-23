@@ -20,7 +20,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
-import { buyerSchema } from "../schemas/closing";
+import { buyerSchema, type BuyerValues } from "../schemas/closing";
 import { inClosedSheet, lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
@@ -140,8 +140,16 @@ function BuyerForm({
   const asks = (field: Field) => fields.includes(field);
   const parts = asks("address") ? addressParts.filter((part) => !start[part]) : [];
   const shownParts = parts.includes("number") && !start.complement ? [...parts, "complement" as const] : parts;
-  const form = useForm({
-    resolver: zodResolver(buyerSchema(type, [...parts, ...fields])),
+  const shown: string[] = [...shownParts, ...fields, ...(asks("rg") ? ["rg_issuer"] : [])];
+  const validate = zodResolver(buyerSchema(type, [...parts, ...fields]));
+  const form = useForm<BuyerValues>({
+    resolver: (values, ...rest) => {
+      const visible = { ...values };
+      for (const name of Object.keys(visible) as (keyof typeof visible)[]) {
+        if (!shown.includes(name)) visible[name] = "";
+      }
+      return validate(visible, ...rest);
+    },
     defaultValues: {
       document: "",
       rg: "",

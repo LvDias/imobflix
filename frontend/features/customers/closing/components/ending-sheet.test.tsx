@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
@@ -9,6 +10,7 @@ import { renderSignedIn } from "@/features/customers/shared/components/test-supp
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { EndingSheet } from "./ending-sheet";
+import { useEnding } from "./use-ending";
 
 type Schemas = components["schemas"];
 
@@ -353,6 +355,7 @@ describe("closing", () => {
     open("close");
     await waitFor(() => expect(screen.getAllByRole("button", { name: /^Salvar dados/ })).toHaveLength(2));
     await fill("CPF", cpf);
+    await fill("CEP", "74");
     server.use(
       http.patch("*/api/contacts/caio", () => {
         deal = { ...deal, missing: { deal: [], contacts: [lacks("document")] } };
@@ -364,6 +367,9 @@ describe("closing", () => {
     expect(await screen.findByText(`${caio.name}: dados completos`)).toBeInTheDocument();
     expect(screen.queryByLabelText("Rua")).not.toBeInTheDocument();
     expect(screen.getByLabelText("CPF")).toHaveValue(cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    expect(await screen.findByText(`${bia.name}: dados completos`)).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "contacts/bia", body: { version: 7, document: { type: "cpf", value: cpf } } }]);
   });
 
   it("offers to check again when the check fails", async () => {
@@ -381,6 +387,25 @@ describe("closing", () => {
     expect(await screen.findByText("Peça a quem tem acesso aos documentos.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Salvar dados/ })).not.toBeInTheDocument();
   });
+});
+
+it("sends nothing more once it has finished", async () => {
+  let ending!: ReturnType<typeof useEnding>;
+  const rootRef = { current: null };
+  const onFinished = vi.fn();
+  function Probe() {
+    const current = useEnding({ dealId: "negocio", rootRef, onFinished });
+    useEffect(() => {
+      ending = current;
+    });
+    return null;
+  }
+  renderSignedIn(<Probe />);
+  await act(() => ending.finish("Pronto."));
+  const request = vi.fn(() => Promise.resolve({}));
+  await act(() => ending.attempt(request));
+  expect(request).not.toHaveBeenCalled();
+  expect(onFinished).toHaveBeenCalledOnce();
 });
 
 describe("losing and reopening", () => {

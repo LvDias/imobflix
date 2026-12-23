@@ -70,3 +70,5 @@ export const buyerSchema = (documentType: DocumentType, required: string[]) =>
         }
       }
     });
+
+export type BuyerValues = z.input<ReturnType<typeof buyerSchema>>;
