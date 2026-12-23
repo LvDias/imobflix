@@ -33,12 +33,9 @@ function EntryButton({ entry, ...props }: { entry: Entry } & React.ComponentProp
     <Button
       {...props}
       variant="link"
-      className={cn(
-        "h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 py-1 text-left text-base wrap-anywhere whitespace-normal md:min-h-9 md:text-sm",
-        entry.status === "cancelled" && "line-through",
-      )}
+      className="h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 py-1 text-left text-base wrap-anywhere whitespace-normal md:min-h-9 md:text-sm"
     >
-      {entry.description}
+      <span className={cn(entry.status === "cancelled" && "line-through")}>{entry.description}</span>
     </Button>
   );
 }

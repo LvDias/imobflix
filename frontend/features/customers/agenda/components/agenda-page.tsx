@@ -151,7 +151,7 @@ function ViewLink({ active, ...props }: React.ComponentProps<typeof Link> & { ac
       scroll={false}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-11 items-center px-3 text-sm whitespace-nowrap hover:text-primary",
+        "relative flex h-11 items-center px-3 text-sm whitespace-nowrap rounded-t-md hover:bg-accent hover:text-accent-foreground",
         active &&
           "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-primary",
       )}

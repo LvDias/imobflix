@@ -197,7 +197,10 @@ function ViewLink({ active, ...props }: React.ComponentProps<typeof Link> & { ac
     <Button
       asChild
       variant={active ? "secondary" : "outline"}
-      className="h-11 flex-1 first:rounded-r-none last:rounded-l-none md:h-9 lg:flex-none"
+      className={cn(
+        "h-11 flex-1 first:rounded-r-none last:rounded-l-none md:h-9 lg:flex-none",
+        active && "border border-primary bg-accent text-accent-foreground hover:bg-accent",
+      )}
     >
       <Link {...props} scroll={false} aria-current={active ? "true" : undefined} />
     </Button>

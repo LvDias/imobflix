@@ -4,8 +4,11 @@ Base for every screen. Built on shadcn/ui and Tailwind v4 CSS variables. Screen 
 
 ## Direction
 
-- Imobflix's own look: cool slate neutrals with one deep teal ("petróleo") as the only brand color. No brokerage or agency brand, no photos of houses as decoration.
-- Calm and professional: flat surfaces, thin borders, no gradients or heavy shadows. Color means state (primary action, success, warning, error), never decoration.
+- Imobflix's own look: black, white and gold, with pure gray neutrals. No brokerage or agency brand, no photos of houses as decoration.
+- **Light:** white page, black text, black primary actions. Gold is only a fill, always with near-black text on it: strong gold (`sidebar-accent`) on the active or hovered sidebar item and behind the icon of the active bottom bar item, pale gold (`accent`) on hover and selected rows. Gold does not reach 3:1 on white, so in light it is never text, icon, border or focus ring.
+- **Dark:** near-black page, off-white text. Gold is the highlight: primary buttons (dark text on them), links, active marks and focus ring.
+- Warning is burnt orange, away from the gold, and never uses it. Warning, error and success look alike to some people with color blindness, so the icon and the text are mandatory.
+- Calm and professional: flat surfaces, thin borders, no gradients or heavy shadows. Color means state (primary action, selected item, success, warning, error), never decoration.
 - Dense where it pays: tables use 40 px rows and 14 px text on desktop. Friendly on the phone: 44 px touch targets, one column, primary actions within thumb reach.
 
 ## Tokens
@@ -16,82 +19,82 @@ Paste into `app/globals.css` after `@import "tailwindcss";`. `shadcn init` (styl
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.99 0.003 240);
-  --foreground: oklch(0.21 0.02 250);
+  --radius: 0.75rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.17 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 250);
+  --card-foreground: oklch(0.17 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 250);
-  --primary: oklch(0.47 0.08 195);
-  --primary-foreground: oklch(0.99 0.003 240);
-  --secondary: oklch(0.95 0.01 195);
-  --secondary-foreground: oklch(0.27 0.04 200);
-  --muted: oklch(0.96 0.006 240);
-  --muted-foreground: oklch(0.48 0.02 250);
-  --accent: oklch(0.94 0.02 195);
-  --accent-foreground: oklch(0.27 0.04 200);
-  --destructive: oklch(0.53 0.2 27);
-  --destructive-foreground: oklch(0.99 0.003 240);
+  --popover-foreground: oklch(0.17 0 0);
+  --primary: oklch(0.17 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.945 0 0);
+  --secondary-foreground: oklch(0.25 0 0);
+  --muted: oklch(0.965 0 0);
+  --muted-foreground: oklch(0.47 0 0);
+  --accent: oklch(0.95 0.045 90);
+  --accent-foreground: oklch(0.22 0.02 88);
+  --destructive: oklch(0.49 0.19 22);
+  --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.5 0.12 150);
-  --success-foreground: oklch(0.99 0.003 240);
-  --warning: oklch(0.52 0.11 65);
-  --warning-foreground: oklch(0.99 0.003 240);
-  --border: oklch(0.89 0.008 240);
-  --input: oklch(0.64 0.015 240);
-  --ring: oklch(0.47 0.08 195);
-  --chart-1: oklch(0.47 0.08 195);
-  --chart-2: oklch(0.58 0.13 40);
-  --chart-3: oklch(0.5 0.1 265);
-  --chart-4: oklch(0.62 0.12 140);
-  --chart-5: oklch(0.56 0.14 330);
-  --sidebar: oklch(0.97 0.005 240);
-  --sidebar-foreground: oklch(0.21 0.02 250);
-  --sidebar-primary: oklch(0.47 0.08 195);
-  --sidebar-primary-foreground: oklch(0.99 0.003 240);
-  --sidebar-accent: oklch(0.94 0.02 195);
-  --sidebar-accent-foreground: oklch(0.27 0.04 200);
-  --sidebar-border: oklch(0.89 0.008 240);
-  --sidebar-ring: oklch(0.47 0.08 195);
+  --success-foreground: oklch(0.985 0 0);
+  --warning: oklch(0.54 0.135 52);
+  --warning-foreground: oklch(0.985 0 0);
+  --border: oklch(0.89 0 0);
+  --input: oklch(0.63 0 0);
+  --ring: oklch(0.17 0 0);
+  --chart-1: oklch(0.25 0 0);
+  --chart-2: oklch(0.64 0.128 82);
+  --chart-3: oklch(0.5 0.14 262);
+  --chart-4: oklch(0.6 0.11 165);
+  --chart-5: oklch(0.52 0.16 335);
+  --sidebar: oklch(0.975 0 0);
+  --sidebar-foreground: oklch(0.17 0 0);
+  --sidebar-primary: oklch(0.17 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.82 0.135 88);
+  --sidebar-accent-foreground: oklch(0.17 0 0);
+  --sidebar-border: oklch(0.89 0 0);
+  --sidebar-ring: oklch(0.17 0 0);
 }
 
 .dark {
-  --background: oklch(0.17 0.012 250);
-  --foreground: oklch(0.96 0.005 240);
-  --card: oklch(0.21 0.014 250);
-  --card-foreground: oklch(0.96 0.005 240);
-  --popover: oklch(0.21 0.014 250);
-  --popover-foreground: oklch(0.96 0.005 240);
-  --primary: oklch(0.76 0.11 190);
-  --primary-foreground: oklch(0.19 0.03 200);
-  --secondary: oklch(0.27 0.02 200);
-  --secondary-foreground: oklch(0.95 0.005 240);
-  --muted: oklch(0.25 0.014 250);
-  --muted-foreground: oklch(0.72 0.015 245);
-  --accent: oklch(0.29 0.03 195);
-  --accent-foreground: oklch(0.95 0.005 240);
-  --destructive: oklch(0.7 0.17 25);
-  --destructive-foreground: oklch(0.19 0.03 200);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.965 0 0);
+  --card: oklch(0.2 0 0);
+  --card-foreground: oklch(0.965 0 0);
+  --popover: oklch(0.2 0 0);
+  --popover-foreground: oklch(0.965 0 0);
+  --primary: oklch(0.83 0.13 88);
+  --primary-foreground: oklch(0.18 0.02 88);
+  --secondary: oklch(0.28 0 0);
+  --secondary-foreground: oklch(0.95 0 0);
+  --muted: oklch(0.245 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.3 0.035 88);
+  --accent-foreground: oklch(0.965 0 0);
+  --destructive: oklch(0.71 0.17 20);
+  --destructive-foreground: oklch(0.18 0.02 88);
   --success: oklch(0.74 0.14 150);
-  --success-foreground: oklch(0.19 0.03 200);
-  --warning: oklch(0.8 0.13 75);
-  --warning-foreground: oklch(0.19 0.03 200);
-  --border: oklch(0.3 0.012 250);
-  --input: oklch(0.5 0.015 250);
-  --ring: oklch(0.76 0.11 190);
-  --chart-1: oklch(0.76 0.11 190);
-  --chart-2: oklch(0.75 0.13 50);
-  --chart-3: oklch(0.72 0.11 265);
-  --chart-4: oklch(0.78 0.13 140);
-  --chart-5: oklch(0.74 0.13 330);
-  --sidebar: oklch(0.19 0.013 250);
-  --sidebar-foreground: oklch(0.96 0.005 240);
-  --sidebar-primary: oklch(0.76 0.11 190);
-  --sidebar-primary-foreground: oklch(0.19 0.03 200);
-  --sidebar-accent: oklch(0.29 0.03 195);
-  --sidebar-accent-foreground: oklch(0.95 0.005 240);
-  --sidebar-border: oklch(0.3 0.012 250);
-  --sidebar-ring: oklch(0.76 0.11 190);
+  --success-foreground: oklch(0.18 0.02 88);
+  --warning: oklch(0.73 0.16 50);
+  --warning-foreground: oklch(0.18 0.02 88);
+  --border: oklch(0.3 0 0);
+  --input: oklch(0.535 0 0);
+  --ring: oklch(0.83 0.13 88);
+  --chart-1: oklch(0.93 0 0);
+  --chart-2: oklch(0.82 0.13 88);
+  --chart-3: oklch(0.64 0.14 262);
+  --chart-4: oklch(0.7 0.12 165);
+  --chart-5: oklch(0.66 0.17 335);
+  --sidebar: oklch(0.17 0 0);
+  --sidebar-foreground: oklch(0.965 0 0);
+  --sidebar-primary: oklch(0.83 0.13 88);
+  --sidebar-primary-foreground: oklch(0.18 0.02 88);
+  --sidebar-accent: oklch(0.32 0.045 88);
+  --sidebar-accent-foreground: oklch(0.965 0 0);
+  --sidebar-border: oklch(0.3 0 0);
+  --sidebar-ring: oklch(0.83 0.13 88);
 }
 
 @theme inline {
@@ -110,32 +113,39 @@ All values are inside the sRGB gamut (checked by converting OKLCH to sRGB).
 
 ### Contrast (WCAG 2.2 AA)
 
-Text needs 4.5:1, UI parts and focus indicators 3:1. Ratios computed from the values above.
+Text needs 4.5:1, UI parts and focus indicators 3:1. Ratios computed from the values above, rounded down.
 
 | Pair | Light | Dark |
 |---|---|---|
-| foreground / background | 17.2 | 17.0 |
-| foreground / card | 17.7 | 15.8 |
-| foreground / muted | 15.8 | 14.2 |
-| foreground / sidebar | 16.2 | 16.4 |
-| muted-foreground / background | 6.3 | 7.7 |
-| muted-foreground / muted | 5.8 | 6.5 |
-| muted-foreground / card | 6.5 | 7.2 |
-| primary-foreground / primary | 6.4 | 9.0 |
-| primary (text link) / background | 6.4 | 9.3 |
-| secondary-foreground / secondary | 12.9 | 12.9 |
-| accent-foreground / accent (also sidebar-accent) | 12.6 | 12.1 |
-| destructive (text) / background | 5.7 | 6.6 |
-| destructive-foreground / destructive | 5.7 | 6.4 |
-| success (text) / card | 5.7 | 8.1 |
-| warning (text) / card | 5.7 | 9.3 |
-| success-foreground / success | 5.5 | 8.4 |
-| warning-foreground / warning | 5.5 | 9.7 |
-| input border / background (UI, 3:1) | 3.3 | 3.2 |
-| ring / background (UI, 3:1) | 6.4 | 9.3 |
-| chart-1..5 / card (UI, 3:1) | 6.6, 4.5, 6.1, 3.5, 5.0 | 8.6, 7.7, 7.1, 9.2, 7.2 |
+| foreground / background | 19.1 | 17.8 |
+| foreground / card | 19.1 | 16.3 |
+| foreground / muted | 17.2 | 14.6 |
+| foreground / sidebar | 17.8 | 17.2 |
+| muted-foreground / background | 6.7 | 7.9 |
+| muted-foreground / muted | 6.1 | 6.5 |
+| muted-foreground / card | 6.7 | 7.2 |
+| primary-foreground / primary | 18.3 | 11.0 |
+| primary (text link) / background | 19.1 | 11.6 |
+| secondary-foreground / secondary | 13.5 | 12.5 |
+| accent-foreground / accent | 15.0 | 12.2 |
+| sidebar-accent-foreground / sidebar-accent | 10.9 | 11.5 |
+| destructive (text) / background | 6.9 | 7.1 |
+| destructive (text) / accent | 6.0 | 4.9 |
+| destructive (text) / outline button on card (`input/30` in dark) | 6.9 | 4.7 |
+| white / destructive button (`destructive/60` on card in dark, also on hover) | 6.9 | 5.8 |
+| destructive-foreground / destructive | 6.6 | 6.7 |
+| success (text) / card | 5.6 | 8.2 |
+| warning (text) / card | 5.3 | 7.1 |
+| warning (text) / secondary | 4.5 | 5.7 |
+| success-foreground / success | 5.4 | 8.6 |
+| warning-foreground / warning | 5.0 | 7.4 |
+| input border / background (UI, 3:1) | 3.4 | 3.8 |
+| input border / muted (UI, 3:1) | 3.1 | 3.1 |
+| ring / background (UI, 3:1) | 19.1 | 11.6 |
+| primary icon / sidebar-accent (UI, 3:1) | 10.9 | 7.5 |
+| chart-1..5 / card (UI, 3:1) | 15.9, 3.4, 6.1, 3.7, 6.0 | 14.7, 10.3, 5.3, 7.1, 5.3 |
 
-`--border` is decorative (card and table dividers) and is exempt; anything a user must see to operate (inputs, checkboxes, selects) uses `--input`. Never put text on `--chart-*` or use `--border` as the only cue.
+`--border` is decorative (card and table dividers) and is exempt; anything a user must see to operate (inputs, checkboxes, selects) uses `--input`. In charts, income is `chart-1` (black, off-white in dark) and expense is `chart-2` (gold). Never put text on `--chart-*` or use `--border` as the only cue.
 
 ## Typography
 
@@ -157,6 +167,10 @@ Numbers, dates and money: `tabular-nums`. Weights: 400 and 600 only.
 - Content max width `max-w-6xl`.
 - Breakpoints: Tailwind defaults, mobile first. Design and test at 360, 768, 1280. Minimum supported width 360 px with no horizontal page scroll (tables scroll inside their own container only).
 - Touch targets: 44 × 44 px on mobile (`h-11`), 36 px allowed on desktop (`md:h-9`). WCAG 2.2 minimum is 24 px; we go higher.
+
+## Links
+
+A text link uses `text-primary` and is always underlined, not only on hover: in light it has the color of the text. The exceptions are navigation (sidebar, bottom bar, tabs, whole rows of a list) and the numbers of the finance statements (`screens/phase-3-overview.md`).
 
 ## Focus
 
@@ -237,7 +251,7 @@ None. Dates use the native `input type="date"`, menus are sheets, upload progres
 Eight fixed colors, the same in light and dark, always with the text in `--label-foreground`. Add them to `:root` and, as `--color-label-*`, to `@theme inline`. People choose a color, never type one.
 
 ```css
---label-foreground: oklch(0.99 0.003 240);
+--label-foreground: oklch(0.985 0 0);
 --label-gray: oklch(0.52 0.02 250);
 --label-red: oklch(0.53 0.19 27);
 --label-orange: oklch(0.55 0.13 48);
@@ -252,14 +266,14 @@ Computed as in the table above. Text needs 4.5:1; the swatch on the card needs 3
 
 | Color | Name on screen | Text on it | Swatch on light card | Swatch on dark card |
 |---|---|---|---|---|
-| gray | Cinza | 5.3 | 5.5 | 3.2 |
-| red | Vermelho | 5.7 | 5.8 | 3.0 |
-| orange | Laranja | 5.0 | 5.1 | 3.5 |
-| mustard | Mostarda | 5.2 | 5.3 | 3.3 |
-| green | Verde | 5.5 | 5.7 | 3.1 |
-| blue | Azul | 5.7 | 5.8 | 3.0 |
-| purple | Roxo | 5.5 | 5.7 | 3.1 |
-| pink | Rosa | 5.4 | 5.6 | 3.2 |
+| gray | Cinza | 5.2 | 5.5 | 3.2 |
+| red | Vermelho | 5.5 | 5.7 | 3.1 |
+| orange | Laranja | 4.8 | 5.0 | 3.5 |
+| mustard | Mostarda | 5.1 | 5.3 | 3.3 |
+| green | Verde | 5.4 | 5.6 | 3.2 |
+| blue | Azul | 5.6 | 5.8 | 3.0 |
+| purple | Roxo | 5.4 | 5.7 | 3.1 |
+| pink | Rosa | 5.3 | 5.5 | 3.2 |
 
 ## shadcn components for Phase 3
 
@@ -291,7 +305,7 @@ The behavior of all of them is in `screens/phase-3-shared.md`, except where note
 
 **Error state with retry** — same layout as empty. Icon `CircleAlert` in `text-destructive`. Title "Não foi possível carregar", sentence from the screen spec, button "Tentar novamente" (`variant="outline"`) that calls the query's `refetch`. Container has `role="alert"`. While retrying, the button shows "Tentando…" and is disabled. Never show stack traces or raw codes.
 
-**Loading skeleton** — `Skeleton` blocks shaped like the final content (same row count as `per_page`, max 10 visible). Container `aria-busy="true"` and a visually hidden "Carregando…". No spinner for page loads; show the skeleton only after 200 ms to avoid flicker.
+**Loading skeleton** — `Skeleton` blocks in `bg-muted` (gray, never gold) shaped like the final content (same row count as `per_page`, max 10 visible). Container `aria-busy="true"` and a visually hidden "Carregando…". No spinner for page loads; show the skeleton only after 200 ms to avoid flicker.
 
 **Pagination** — below the list: "Página 2 de 7 · 134 registros" (`text-sm text-muted-foreground`, `aria-live="polite"`) and two buttons "Anterior" / "Próxima" (`variant="outline"`, icon + text, `rel` not needed). Disabled (not hidden) at the ends. Page lives in the URL as `?pagina=N` (nuqs, `parseAsInteger.withDefault(1)`, `history: "push"`). After a page change, focus moves to the list heading. Hidden when `total` fits in one page.
 

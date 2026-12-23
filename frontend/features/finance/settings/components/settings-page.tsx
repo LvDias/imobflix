@@ -77,7 +77,7 @@ export function SettingsPage() {
             <div>
               <Link
                 href={href(path)}
-                className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary hover:underline lg:hidden"
+                className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline lg:hidden"
               >
                 <ArrowLeft className="size-4" aria-hidden />
                 Ajustes

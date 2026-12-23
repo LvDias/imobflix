@@ -80,7 +80,7 @@ function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean
       className={cn(
         "relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-150 ease-out hover:bg-sidebar-accent",
         active &&
-          "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
+          "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
       )}
     >
       <Icon className="size-5" aria-hidden />
@@ -97,6 +97,14 @@ const bottomItemClass =
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
+function BottomIcon({ icon: Icon, active }: { icon: NavItem["icon"]; active: boolean }) {
+  return (
+    <span className={cn("rounded-full px-4 py-1 transition-colors duration-150 ease-out", active && "bg-sidebar-accent")}>
+      <Icon className="size-5" aria-hidden />
+    </span>
+  );
+}
+
 function BottomBar({ pathname, items, allowed, counters }: NavProps) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
@@ -110,7 +118,6 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
         {items.map((item) => {
           if (!allowed(item)) return <li key={item.href} aria-hidden className="flex-1" />;
           const active = isActive(pathname, item.href);
-          const Icon = item.icon;
           return (
             <li key={item.href} className="flex flex-1">
               <Link
@@ -118,7 +125,7 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
                 aria-current={active ? "page" : undefined}
                 className={cn(bottomItemClass, active && bottomActiveClass)}
               >
-                <Icon className="size-5" aria-hidden />
+                <BottomIcon icon={item.icon} active={active} />
                 {item.label}
               </Link>
             </li>
@@ -127,7 +134,7 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
         <li className="flex flex-1">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger className={cn(bottomItemClass, moreActive && bottomActiveClass)}>
-              <Ellipsis className="size-5" aria-hidden />
+              <BottomIcon icon={Ellipsis} active={moreActive} />
               Mais
             </SheetTrigger>
             <SheetContent
