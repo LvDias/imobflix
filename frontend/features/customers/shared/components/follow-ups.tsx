@@ -5,6 +5,7 @@ import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
@@ -80,8 +81,13 @@ export function FollowUpProvider({
     setOpen(false);
   }
 
-  async function reportGone() {
-    toast.error("Este follow-up já foi concluído ou removido.");
+  async function reportGone(error: unknown) {
+    const changed = error instanceof ApiError && error.status === 409;
+    toast.error(
+      changed
+        ? "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."
+        : "Este follow-up já foi concluído ou removido.",
+    );
     await source.reload().catch(() => {});
   }
 
@@ -91,7 +97,7 @@ export function FollowUpProvider({
       toast.success("Follow-up removido.");
     } catch (error) {
       if (!isGone(error)) throw error;
-      await reportGone();
+      await reportGone(error);
     }
   }
 
@@ -130,8 +136,8 @@ export function FollowUpProvider({
               toast.success(`Follow-up passado para ${name}.`);
               finish(step, close);
             }}
-            onGone={async () => {
-              await reportGone();
+            onGone={async (error) => {
+              await reportGone(error);
               finish(step, close);
             }}
           />
@@ -147,8 +153,8 @@ export function FollowUpProvider({
                 else close();
               });
             }}
-            onGone={async () => {
-              await reportGone();
+            onGone={async (error) => {
+              await reportGone(error);
               finish(step, close);
             }}
           />
@@ -166,8 +172,8 @@ export function FollowUpProvider({
             }}
             onGone={
               step.kind === "edit"
-                ? async () => {
-                    await reportGone();
+                ? async (error) => {
+                    await reportGone(error);
                     finish(step, close);
                   }
                 : undefined

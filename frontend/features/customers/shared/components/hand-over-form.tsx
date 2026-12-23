@@ -22,7 +22,7 @@ export function HandOverForm({
   followUp: FollowUp;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: (name: string) => void;
-  onGone: () => Promise<void>;
+  onGone: (error: unknown) => Promise<void>;
 }) {
   const { data: members = [] } = useAllMembers();
   const inAgency = useIsInAgency();
@@ -49,7 +49,7 @@ export function HandOverForm({
         deal_id: deal?.id ?? null,
       });
     } catch (error) {
-      if (isGone(error)) await onGone();
+      if (isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
