@@ -7,6 +7,7 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 **Assumed by the Maestro; Luan may revisit:**
 
 - **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **Both conditions of Luan are met** (2026-12-23, relayed by the Maestro): he published `9bbec372`, whose backend is the one of `158c66e7`, the version of the live switch tests; and he said yes to a person taking part in more than one account, already with agencies turned off.
 - **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
 - **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
 - **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
