@@ -41,6 +41,7 @@ Spec: `docs/product/accounts-and-team.md`.
 **Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
 
 - **Deals held at a departure** (1, 2): only those in which the broker recorded a proposal or reached Documentação, for 90 days, a number the owner can set from 1 to 180.
+- **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
 - **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
 - **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
 - **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
