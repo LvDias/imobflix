@@ -60,7 +60,7 @@ it("tells the people apart, without a link to a record that no longer opens", as
   expect(first).toHaveTextContent("Bia InventadaWhatsApp com final 123423/12/2026");
   expect(second).toHaveTextContent("Caio ExemploNão informado23/12/2026");
   expect(screen.getByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Exportar dados de Caio Exemplo" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exportar dados de Caio Exemplo, removido em 23/12/2026" })).toBeInTheDocument();
   expect(within(screen.getByRole("table")).queryByRole("link")).not.toBeInTheDocument();
   expect(asked).toEqual(["?page=1&per_page=20"]);
 });
@@ -82,7 +82,7 @@ it("does not send a CPF, and searches the whole WhatsApp", async () => {
   open();
   await screen.findByRole("table");
   await userEvent.type(screen.getByRole("searchbox"), "529.982.247-25");
-  expect(await screen.findByText(/não dá para buscar por CPF ou CNPJ/)).toBeInTheDocument();
+  expect(await screen.findByText(/não dá para buscar por CPF, CNPJ ou só uma parte do telefone/)).toBeInTheDocument();
   expect(asked).toHaveLength(1);
   await userEvent.clear(screen.getByRole("searchbox"));
   await userEvent.type(screen.getByRole("searchbox"), "(62) 99999-1234");

@@ -50,7 +50,7 @@ export function RemovedPage() {
   const openerRef = useRef<HTMLElement>(null);
   const exporting = useSheet(headingRef);
   const anonymizing = useSheet(headingRef);
-  // A CPF or CNPJ would go in the address of the request.
+  // Half a CPF looks like the end of a phone, and would go in the address of the request.
   const refused = staysOutOfAddress(search);
   const page = Math.max(1, pagina);
   const query = useRemovedContacts(search, page, canManage && !refused);
@@ -117,7 +117,8 @@ export function RemovedPage() {
               }}
             />
             <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-              {refused && "Aqui não dá para buscar por CPF ou CNPJ. Para telefone, comece com o DDD entre parênteses."}
+              {refused &&
+                "Aqui não dá para buscar por CPF, CNPJ ou só uma parte do telefone. Digite o telefone inteiro, com o DDD entre parênteses."}
             </p>
           </div>
           <ResultMessage
@@ -240,7 +241,7 @@ function useRow<Element extends HTMLElement>() {
 
 function Actions({ person, onExport, onAnonymize, className }: RowProps & { className: string }) {
   const { name, whatsapp_last_digits } = person;
-  const who = whatsapp_last_digits ? `${name}, WhatsApp final ${whatsapp_last_digits}` : name;
+  const who = `${name}, ${whatsapp_last_digits ? `WhatsApp final ${whatsapp_last_digits}` : `removido em ${removedDay(person)}`}`;
   return (
     <>
       {onExport && (
