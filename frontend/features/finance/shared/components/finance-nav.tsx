@@ -46,7 +46,7 @@ const places: FinancePlace[] = [
   { label: "Ajustes", path: "/financeiro/ajustes", icon: Settings2 },
 ];
 
-const rowItemClass = "relative flex h-11 items-center px-0.5 text-sm min-[360px]:px-1.5 whitespace-nowrap hover:text-primary md:px-3";
+const rowItemClass = "relative flex h-11 items-center px-0.5 text-sm min-[360px]:px-1.5 whitespace-nowrap rounded-t-md hover:bg-accent hover:text-accent-foreground md:px-3";
 const rowActiveClass =
   "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-primary";
 

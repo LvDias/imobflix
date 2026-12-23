@@ -80,7 +80,7 @@ function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean
       className={cn(
         "relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-150 ease-out hover:bg-sidebar-accent",
         active &&
-          "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
+          "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
       )}
     >
       <Icon className="size-5" aria-hidden />
