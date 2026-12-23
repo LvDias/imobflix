@@ -5,7 +5,10 @@ BEGIN;
 
 CREATE EXTENSION postgres_fdw;
 CREATE SERVER was FOREIGN DATA WRAPPER postgres_fdw OPTIONS (dbname 'imobflix_before');
-CREATE USER MAPPING FOR CURRENT_USER SERVER was;
+-- Without a user, postgres_fdw connects as the one of the operating system, which may not exist here.
+DO $$ BEGIN
+    EXECUTE format('CREATE USER MAPPING FOR CURRENT_USER SERVER was OPTIONS (user %L)', current_user);
+END $$;
 CREATE SCHEMA was_auth;
 CREATE SCHEMA was_audit;
 CREATE SCHEMA was_customers;

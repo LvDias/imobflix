@@ -32,13 +32,15 @@ Yes: continue. No: go to "When the current database cannot be read".
 
 ## 4. Copy the current database
 
-Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. In an empty folder, write today's date in the name:
+Work from one empty folder on the server until the end of step 6. Copy into it `docs/ops/restore-keep.sql` **of the new version**, the one being left: the previous version may not have the file.
+
+Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. Write today's date in the name:
 
 ```
 docker exec <postgres> pg_dump -U imobflix -Fc imobflix > current-<date>.dump
 ```
 
-It holds personal data: encrypt it, keep it off the repository and write down the day it will be deleted, **at most 30 days ahead** [confirm with legal]. The same day applies to `imobflix_before`, created in step 5.
+It holds personal data: encrypt it, keep it off the repository and write down the day it will be deleted, **at most 30 days ahead** [confirm with legal]. The same day applies to every database this guide puts aside: `imobflix_before`, `imobflix_failed_…` and `imobflix_broken`.
 
 ## 5. Restore next to the current one
 
@@ -52,7 +54,11 @@ Copy the backup to the same folder as `old.dump` and check, in `Archive created 
 docker exec -i <postgres> pg_restore -l < old.dump | head -5
 ```
 
-Then, one at a time. If the first one fails, nothing changed: some connection is still open. Close it and repeat; do not go on.
+Then, one at a time. If the first one fails, nothing changed: some connection is still open. See whose it is, close that program and repeat; do not go on.
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c "SELECT pid, usename, application_name, client_addr, state FROM pg_stat_activity WHERE datname = 'imobflix'"
+```
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_before'
@@ -62,7 +68,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 ## 6. Keep what cannot go back
 
 ```
-docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix < docs/ops/restore-keep.sql
+docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix < restore-keep.sql
 ```
 
 It runs in one transaction. **It worked only if it ends with the list below and no `ERROR`.** Then close the old database to the API:
@@ -79,12 +85,19 @@ docker exec <postgres> psql -U imobflix -d postgres -l
 
 **Only if `imobflix_before` is on the list.** If it is not, `imobflix` still is the current database: run nothing. Nothing here deletes a database.
 
+Write the day and time in the first name, as in `imobflix_failed_2412_1530`, so that a second attempt does not find the name taken:
+
 ```
-docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_failed'
-docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix_before RENAME TO imobflix' -c 'GRANT CONNECT ON DATABASE imobflix TO PUBLIC'
+docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix RENAME TO imobflix_failed_<day>_<time>' -c 'REVOKE CONNECT ON DATABASE imobflix_failed_<day>_<time> FROM PUBLIC, imobflix_app'
 ```
 
-The first command may say that `imobflix` does not exist, when the restore did not even create it: go on with the second. Delete `imobflix_failed` only after the site is open and checked.
+Go on only if it worked, or if it said that `imobflix` **does not exist**, because the restore did not even create it. With any other error, stop: the half-restored database still has the name of the site. Close the connection it names, or choose another name, and repeat.
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix_before RENAME TO imobflix' -c 'GRANT CONNECT ON DATABASE imobflix TO imobflix_app'
+```
+
+Then list the databases again: `imobflix` must be there and `imobflix_before` must not. The failed one waits for step 7.
 
 What the script copies from the current database:
 
@@ -119,7 +132,7 @@ It ends with a list of what needs a person:
 1. Deploy the previous version. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, delete the copy of step 4 and the old database. Check in the list of databases that the site uses `imobflix`, then `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'`.
+4. On the day written down, and never before the site was checked, Luan deletes by hand the copy of step 4 and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
 ## When the current database cannot be read
 
@@ -128,8 +141,10 @@ Someone may have changed a stolen password or address after the backup, so the b
 Put the broken one aside first, whatever comes next. It must never be `imobflix_before`, which step 6 reads:
 
 ```
-docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_broken'
+docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix RENAME TO imobflix_broken' -c 'REVOKE CONNECT ON DATABASE imobflix_broken FROM PUBLIC, imobflix_app'
 ```
+
+It holds personal data too: it is deleted on the day of step 4. Without a step 4, write that day down now, at most 30 days ahead.
 
 **With a newer backup that can be read**, use it as the current one: `newest.dump` is the newest, `old.dump` the one to go back to. Check both dates as in step 5.
 
@@ -141,9 +156,10 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this in `imobflix` before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+**With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
-```sql
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
 BEGIN;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
 DELETE FROM auth.password_recoveries;
@@ -156,6 +172,7 @@ UPDATE auth.users
        password_hash = '$argon2id$v=19$m=19456,t=2,p=1$' || translate(encode(uuid_send(gen_random_uuid()), 'base64'), '=', '')
                        || '$' || translate(encode(sha256(uuid_send(gen_random_uuid())), 'base64'), '=', '');
 COMMIT;
+SQL
 ```
 
 Before giving anyone access back, ask the owner of each account [confirm with legal]:
