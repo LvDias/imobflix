@@ -18,7 +18,9 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
-    if (mustReload(queryClient, shown, erasure)) {
+    // After a merge, a hidden page may show who is erased now under the id of the discarded record.
+    const hasForgotten = staleOn !== undefined && erasure.reason === "anonymized";
+    if (hasForgotten || mustReload(queryClient, shown, erasure)) {
       reopen(notice);
       return;
     }

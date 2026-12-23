@@ -26,8 +26,8 @@ export function forgetHere(erasure: Erasure, notice: ErasureNotice) {
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
-// Commissions show the name of the buyer, but not the id.
-const someBuyer = "commissions";
+// Commissions show the buyer, and the history who joined or left a deal, by name but without the id.
+const someoneWithoutId = "someone";
 
 // Next keeps earlier pages hidden in the document, also after their data left the cache or was read again without the
 // person. So the tab remembers whom it has shown: only ids, never a name.
@@ -36,15 +36,17 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
     if (event.type !== "updated" || event.action.type !== "success") return;
     const { queryKey, state } = event.query;
     if (queryKey[0] === "customers") {
-      for (const id of JSON.stringify([queryKey, state.data]).match(uuids) ?? []) shown.add(id);
+      const text = JSON.stringify([queryKey, state.data]);
+      for (const id of text.match(uuids) ?? []) shown.add(id);
+      if (text.includes('"kind":"party_')) shown.add(someoneWithoutId);
     }
-    if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someBuyer);
+    if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });
 }
 
 export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, reason }: Erasure) {
   if (reason === "merged") return window.location.pathname === `/clientes/${id}`;
-  if (shown.has(id) || shown.has(someBuyer)) return true;
+  if (shown.has(id) || shown.has(someoneWithoutId)) return true;
   // A page that is still reading the person.
   return queryClient
     .getQueryCache()

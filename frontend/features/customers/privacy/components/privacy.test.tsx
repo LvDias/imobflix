@@ -709,6 +709,26 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
+  it.each(["party_added", "party_removed", "party_role_changed"])(
+    "reloads when an earlier page showed a history with %s, which has a name but not the id",
+    async (kind) => {
+      const { client } = open();
+      client.setQueryData(["customers", "timeline", "deal", deal.id], [{ change: { kind, name: bia.name } }]);
+      otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+    },
+  );
+
+  it("reloads when the person was merged into who is erased later, whom this tab never showed", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "contact", beatriz.id], beatriz);
+    otherTab.postMessage({ id: beatriz.id, reason: "merged" });
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", beatriz.id])).toBeUndefined());
+    expect(replaceDocument).not.toHaveBeenCalled();
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
   it("only forgets what is kept when this tab never showed the person", async () => {
     const { client } = open();
     client.setQueryData(["customers", "contact", beatriz.id], beatriz);
