@@ -33,6 +33,14 @@ pub struct ContactOrigin {
     pub owner_member_id: Option<Uuid>,
     pub assignee_member_id: Option<Uuid>,
     pub changed_by_others: Vec<(DataBlock, OffsetDateTime)>,
+    pub repeated: Option<Vec<RepeatedContact>>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct RepeatedContact {
+    pub id: Uuid,
+    pub name: String,
+    pub owner_member_id: Option<Uuid>,
 }
 
 impl From<Origin> for ContactOrigin {
@@ -42,6 +50,7 @@ impl From<Origin> for ContactOrigin {
             owner_member_id: origin.owner_member_id(),
             assignee_member_id: origin.registered_by(),
             changed_by_others: Vec::new(),
+            repeated: None,
         }
     }
 }

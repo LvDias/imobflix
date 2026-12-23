@@ -9,6 +9,7 @@ mod label;
 mod lead;
 mod lead_form;
 mod options;
+mod ownership;
 mod privacy;
 mod stage;
 
@@ -33,6 +34,7 @@ impl OpenApi for ApiDoc {
             .merge_from(closing::ApiDoc::openapi())
             .merge_from(lead_form::ApiDoc::openapi())
             .merge_from(privacy::ApiDoc::openapi())
+            .merge_from(ownership::ApiDoc::openapi())
     }
 }
 
@@ -50,4 +52,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(closing::router(context))
         .merge(lead_form::router(context))
         .merge(privacy::router(context))
+        .merge(ownership::router(context))
 }

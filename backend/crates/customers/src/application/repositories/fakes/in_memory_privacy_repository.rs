@@ -61,7 +61,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         let mut contacts = self.contacts.lock().unwrap();
         contacts.retain(|contact| ![merge.before.id(), merge.removed.id()].contains(&contact.id()));
         contacts.push(merge.after.clone());
-        self.events.lock().unwrap().extend_from_slice(merge.events);
+        self.events.lock().unwrap().extend((merge.audit)(None)?);
         Ok(MergeResult::Merged)
     }
 

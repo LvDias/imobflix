@@ -1,6 +1,6 @@
 # Who brought the customer, and who sees it
 
-Built by T3a. Only in an agency (`Workspace` of kind `agency`). In an individual account no column below is written, no field below is answered, and everybody with `customer:read` sees every customer, as always.
+Built by T3. Only in an agency (`Workspace` of kind `agency`). In an individual account no column below is written, no field below is answered, and everybody with `customer:read` sees every customer, as always.
 
 ## The rule
 
@@ -20,10 +20,18 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 - Correcting what the broker who brought the customer filled keeps their last value, encrypted, in `kept_value`, for 30 days. The 6-hour cleanup erases the value; the fact and its date stay.
 - Emptying it is 409 `refused` for anybody else.
 - A merge between contacts of different origins is 409, and so is one that would drop the broker's value. A broker merges only two customers they brought.
-- After a merge, a block has only the facts of the contact its value came from. When a deal the person does not see puts the two on opposite sides, the refusal is 409 without the deal. The contact that stays takes the person in charge of the other when it has none.
+- After a merge, a block has only the facts of the contact its value came from. When a deal the person does not see puts the two on opposite sides, the refusal is 409 without the deal. The contact that stays takes the person in charge of the other when it has none, and the audit says who. When both have one, the person in charge of the contact that goes loses the access, and the merge screen has to say so before it is confirmed.
 - `contact_documents.sender_member_id` says who sent a file; the file sent by who brought the customer is removed only by them (409).
 - The export brings `kept_values`; anonymizing deletes the facts.
 - A customer from a site form belongs to the agency and has nobody in charge.
+
+## What owner and admin do, and the broker
+
+- `PUT /contacts/{id}/assignee`: only owner and admin. The one before loses the access they had only by this, and their follow-ups without a deal go to "Sem responsável". Who brought the customer does not change. A person who already attends the same document is 409 `refused`.
+- `POST /contacts/{id}/restore-data`: who brought the customer goes back to the value kept for one block. Neither the answer nor the audit says the value.
+- `GET /contacts/ownership-reviews`: contacts registered with "Eu trouxe". `is_repeated` is worked out in each query, against older contacts of the agency with the same document or WhatsApp. A reviewed contact comes back if it becomes repeated later (`POST /contacts/{id}/ownership-review` keeps what the person saw).
+- `origin.repeated` in `getContact`: other contacts with the same document. It never goes to a broker, not even empty.
+- Exports: 10 per person per hour and, in an agency, 50 per day.
 
 ## One CPF per person
 

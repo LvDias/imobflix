@@ -232,7 +232,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             after,
             removed,
             author_id,
-            events,
+            audit,
             deal_audit,
         } = merge;
         let (workspace_id, kept_id, removed_id) =
@@ -278,21 +278,22 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .execute(&mut *tx)
         .await?;
         contacts::update_row(&mut tx, &self.encryption, before, after).await?;
-        sqlx::query(
+        let new_assignee: Option<Uuid> = sqlx::query_scalar(
             "UPDATE customers.contacts kept SET assignee_member_id = removed.assignee_member_id \
              FROM customers.contacts removed WHERE kept.workspace_id = $1 AND kept.id = $2 \
              AND removed.workspace_id = $1 AND removed.id = $3 AND kept.ownership IS NOT NULL \
-             AND kept.assignee_member_id IS NULL AND removed.assignee_member_id IS NOT NULL",
+             AND kept.assignee_member_id IS NULL AND removed.assignee_member_id IS NOT NULL \
+             RETURNING kept.assignee_member_id",
         )
         .bind(workspace_id)
         .bind(kept_id)
         .bind(removed_id)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
-        for event in events {
-            outbox::publish(&mut tx, event).await?;
+        for event in audit(new_assignee)? {
+            outbox::publish(&mut tx, &event).await?;
         }
         tx.commit().await?;
         Ok(MergeResult::Merged)

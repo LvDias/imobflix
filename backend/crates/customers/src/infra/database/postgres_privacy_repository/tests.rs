@@ -275,7 +275,7 @@ async fn merge(
             after: &after,
             removed,
             author_id: author.user_id(),
-            events: &contact_merged(&author, before, &after, removed)?,
+            audit: &|member| contact_merged(&author, before, &after, removed, member),
             deal_audit: &|before, after| {
                 deal_event(&author, AuditAction::Updated, Some(before), after)
             },

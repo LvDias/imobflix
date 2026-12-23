@@ -54,7 +54,7 @@ impl MergeContactsUseCase {
             .find(actor, request.other_id, request.other_version)
             .await?;
         let after = before.merged_with(&removed)?;
-        let events = contact_merged(actor, &before, &after, &removed)?;
+        let audit = |new_assignee| contact_merged(actor, &before, &after, &removed, new_assignee);
         let deal_audit = |before: &Deal, after: &Deal| {
             deal_event(actor, AuditAction::Updated, Some(before), after)
         };
@@ -64,7 +64,7 @@ impl MergeContactsUseCase {
             after: &after,
             removed: &removed,
             author_id: actor.user_id(),
-            events: &events,
+            audit: &audit,
             deal_audit: &deal_audit,
         };
         let data = match self.privacy_repository.merge(merge).await? {
