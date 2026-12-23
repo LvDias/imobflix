@@ -19,14 +19,21 @@ function useUnsavedText() {
       const field = fieldOf(event);
       if (field && !before.has(field)) before.set(field, field.value);
     };
+    // The first typing knows better: a field focused as it opens may still be empty in the focus event.
+    const start = (event: Event) => {
+      const field = fieldOf(event);
+      if (field && !typed.current.has(field)) before.set(field, field.value);
+    };
     const type = (event: Event) => {
       const field = fieldOf(event);
       if (field) typed.current.set(field, before.get(field) ?? "");
     };
     document.addEventListener("focusin", enter);
+    document.addEventListener("beforeinput", start);
     document.addEventListener("input", type);
     return () => {
       document.removeEventListener("focusin", enter);
+      document.removeEventListener("beforeinput", start);
       document.removeEventListener("input", type);
     };
   }, []);
@@ -65,7 +72,7 @@ export function AccountSwitcher({
     );
   }
   return (
-    <Sheet open={open} onOpenChange={(next) => (next || !switching.pendingId) && setOpen(next)}>
+    <Sheet open={open} onOpenChange={(next) => (next || !(switching.pendingId || asking)) && setOpen(next)}>
       <SheetTrigger
         aria-label={`Conta ativa: ${name}. Trocar de conta`}
         className={cn(

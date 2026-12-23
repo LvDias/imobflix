@@ -239,9 +239,13 @@ test("the profile asks once, before switching", async ({ page, context }) => {
   await switcher(page).press("Enter");
   await account(page, third.name).press("Enter");
   const question = page.getByRole("alertdialog", { name: "Descartar o que você digitou?" });
-  await expect(question).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(question).toHaveCount(0);
+  await expect(question.getByRole("button", { name: "Continuar editando" })).toBeFocused();
+  // For a few milliseconds after the question opens, Radix still gives Escape to the list behind it.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await expect(account(page, third.name)).toBeFocused();
   expect(session.active).toBe(first.id);
   await account(page, third.name).press("Enter");
   await question.getByRole("button", { name: "Descartar e trocar" }).click();
@@ -249,6 +253,46 @@ test("the profile asks once, before switching", async ({ page, context }) => {
   expect(session.active).toBe(third.id);
   expect(native).toBe(0);
 });
+
+for (const [width, height] of [[320, 256], [640, 360]] as const) {
+  for (const place of ["page", "sheet"]) {
+    test(`Tab never leaves a field behind the notice or the top at ${width}x${height}, in the ${place}`, async ({ page, context }) => {
+      const session = await serve(context);
+      await missNotices(page);
+      await open(page, place === "page" ? "/configuracoes/perfil" : "/clientes", width);
+      await page.setViewportSize({ width, height });
+      if (place === "sheet") {
+        await typeCustomer(page);
+        await page.getByRole("button", { name: "Mais dados" }).click();
+      } else await expect(page.getByRole("textbox", { name: "Nome profissional" })).toBeVisible();
+      session.active = second.id;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(stopped(page)).toBeVisible();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/faixa-${place}-${width}x${height}.png` });
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const seen: string[] = [];
+      for (let step = 0; step < 40; step++) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate(() => {
+          const field = document.activeElement!;
+          if (!field.matches("input, textarea, select")) return { name: field.textContent, field: false, hidden: "" };
+          const { x, y, width, height } = field.getBoundingClientRect();
+          // The browser may leave the inner space below the last line of a tall field out of view.
+          const covered = [y + 2, y + height - (field.matches("textarea") ? 9 : 2)].filter((edge) => {
+            const top = document.elementFromPoint(x + width / 2, edge);
+            return !top || !(field.contains(top) || top.contains(field) || field.closest("label, div")!.contains(top));
+          });
+          return { name: field.id, field: true, hidden: covered.length > 0 ? `${field.id} ${y}..${y + height}` : "" };
+        });
+        expect(at.hidden).toBe("");
+        if (at.field) seen.push(at.name ?? "");
+        if (at.name === "Recarregar") break;
+      }
+      expect(seen.length).toBeGreaterThan(place === "page" ? 1 : 4);
+      await expect(page.getByRole("button", { name: "Recarregar" })).toBeInViewport({ ratio: 1 });
+    });
+  }
+}
 
 for (const width of [360, 1280]) {
   test(`stopped behind the question, the sheet still takes the mouse and scrolls at ${width}px`, async ({ page, context }) => {

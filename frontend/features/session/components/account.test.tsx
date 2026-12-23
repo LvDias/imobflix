@@ -2,6 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountSwitcher } from "@/components/shared/account-switcher";
 import { createQueryClient } from "@/components/shared/providers";
@@ -102,6 +104,36 @@ describe("switcher", () => {
     await press("Conta B");
     await press("Descartar e trocar");
     await waitFor(() => expect(switched).toHaveLength(1));
+  });
+
+  it("knows the saved text of a field filled by the form after its focus", async () => {
+    function Page() {
+      const { register } = useForm({ defaultValues: { note: "Salva" } });
+      return (
+        <main>
+          <form>
+            <textarea aria-label="Descrição" autoFocus {...register("note")} />
+          </form>
+        </main>
+      );
+    }
+    function Opening() {
+      const [open, setOpen] = useState(false);
+      return open ? <Page /> : <button onClick={() => setOpen(true)}>Editar</button>;
+    }
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <Opening />
+      </>,
+    );
+    await press("Editar");
+    expect(screen.getByLabelText("Descrição")).toHaveFocus();
+    await userEvent.clear(screen.getByLabelText("Descrição"));
+    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta B");
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(switched).toEqual([]);
   });
 
   it("asks when saved text was erased, and not when the typing was undone", async () => {

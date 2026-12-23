@@ -80,7 +80,12 @@ function AccountQuestion({
   const pending = switching.pendingId !== undefined;
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onStay()}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById("conteudo")?.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">Abrir a conta {account.name}?</AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
