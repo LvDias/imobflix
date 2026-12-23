@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { DateField } from "@/components/shared/date-field";
@@ -37,14 +37,27 @@ export function ActivitySheet({
   onReload?: () => Promise<unknown>;
 }) {
   const { saved, onSave, onReload, ...props } = sheet;
+  const changes = useRef(0);
+  const change = (next: boolean) => {
+    changes.current += 1;
+    onOpenChange(next);
+  };
   return (
     <FormSheet
       {...props}
       title={saved ? "Editar registro" : "Registrar contato"}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={change}
     >
-      <ActivityForm saved={saved} onSave={onSave} onReload={onReload} onSaved={() => onOpenChange(false)} />
+      <ActivityForm
+        saved={saved}
+        onSave={async (activity) => {
+          const asked = changes.current;
+          await onSave(activity);
+          return () => changes.current === asked && change(false);
+        }}
+        onReload={onReload}
+      />
     </FormSheet>
   );
 }
@@ -53,12 +66,10 @@ function ActivityForm({
   saved,
   onSave,
   onReload,
-  onSaved,
 }: {
   saved?: ActivityRecord;
-  onSave: SaveActivity;
+  onSave: (...activity: Parameters<SaveActivity>) => Promise<() => void>;
   onReload?: () => Promise<unknown>;
-  onSaved: () => void;
 }) {
   const [start] = useState(() => localDateTime(saved?.occurred_at));
   const [failure, setFailure] = useState<Error>();
@@ -78,8 +89,9 @@ function ActivityForm({
   const submit = form.handleSubmit(async ({ kind, date, time, amount, text }) => {
     setFailure(undefined);
     const sameMoment = saved && date === start.date && time === start.time;
+    let close;
     try {
-      await onSave({
+      close = await onSave({
         kind,
         occurred_at: sameMoment ? saved.occurred_at : toInstant(date, time),
         amount_cents: kind === "proposal" ? (parseMoney(amount) ?? null) : null,
@@ -90,7 +102,7 @@ function ActivityForm({
       return;
     }
     toast.success("Registro salvo.");
-    onSaved();
+    close();
   });
 
   return (

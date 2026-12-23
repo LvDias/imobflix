@@ -49,3 +49,8 @@ An id inside a body that is not in this workspace is always 422 on its field, ne
 - `targets::hold` locks the contact and then the deal, and gives the 422 above.
 - The audit keeps ids, kind, dates and amount, and only says that `text` or `action` changed. C8 erases `activities.body` and `follow_ups.action`.
 - A completed follow-up with no result leaves no entry in the timeline, but counts as movement of the deal (`completed_at`).
+
+## Known limits
+
+- When the timeline itself answers 404 (contact removed meanwhile), "Recarregar" in the sheet says "Não foi possível recarregar. Tente de novo." instead of that the contact was removed. Nothing is written.
+- In a deal with "Mostrar" on, a record that leaves the filter would be called no longer editable by "Recarregar".
