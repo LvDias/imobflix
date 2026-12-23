@@ -66,6 +66,25 @@ describe("FormSheet", () => {
     expect(await screen.findByLabelText("Nome")).toHaveValue("");
   });
 
+  it("asks when Esc comes right after typing, before effects run", async () => {
+    await openSheet();
+    const input = screen.getByLabelText<HTMLInputElement>("Nome");
+    const react = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const actEnvironment = react.IS_REACT_ACT_ENVIRONMENT;
+    react.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "A");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+      expect(input).toHaveValue("A");
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
+      expect(input).toHaveValue("A");
+    } finally {
+      react.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    }
+  });
+
   it("closes without asking after a save", async () => {
     await openSheet();
     await userEvent.type(screen.getByLabelText("Nome"), "Ana");
