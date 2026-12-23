@@ -91,7 +91,7 @@ test("Configurações shows every row to the owner and a full-width Sair at 360p
   });
   await open(page, "/configuracoes", 360);
   const main = page.getByRole("main");
-  await expect(main.getByRole("link")).toHaveCount(5);
+  await expect(main.getByRole("link")).toHaveCount(7);
   const box = await main.getByRole("button", { name: "Sair" }).boundingBox();
   expect(box).toMatchObject({ height: 44, width: 328 });
   await main.getByRole("button", { name: "Sair" }).click();
