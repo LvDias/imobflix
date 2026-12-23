@@ -64,8 +64,9 @@ async function handOver(member: Member, id: string, to: Member | null) {
 const schedule = ({ context, id }: Member, contactId: string, action: string) =>
   send<{ id: string }>(context, "POST", "/follow-ups", { action, due_on: today, assignee_id: id, contact_id: contactId });
 
-async function sendFile({ context }: Member, contactId: string) {
-  const response = await context.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${contactId}`, {
+async function sendFile({ context }: Member, target: { contact_id: string } | { deal_id: string }) {
+  const query = new URLSearchParams({ kind: "contract", ...target });
+  const response = await context.request.post(`${webUrl}/api/contact-documents?${query}`, {
     headers: {
       Origin: webUrl,
       "X-File-Name": "contrato.pdf",
@@ -116,7 +117,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
       activity: (await send<{ id: string }>(member.context, "POST", "/activities", note)).id,
       item: (await send<{ id: string }>(member.context, "POST", `${at}/checklist`, { text: `Item de ${name}` })).id,
       lead: (await get<Deal>(member.context, at)).leads[0].id,
-      file: await sendFile(member, contact.id),
+      file: await sendFile(member, { contact_id: contact.id }),
     };
   };
   const [document, whatsapp, email] = [newCpf(), newPhone(), "hidden@example.com"];
@@ -170,6 +171,8 @@ test("each broker sees only their own customers, in lists, counts, searches and 
       return [
         [404, "GET", contact],
         [404, "GET", `${contact}/timeline`],
+        [404, "GET", `${contact}/consents`],
+        [403, "PUT", `${contact}/assignee`, { version: 1, assignee_id: caio.id }],
         [200, "GET", `/contact-documents?contact_id=${ids.contact}`],
         [200, "GET", `/deals?contact_id=${ids.contact}`],
         [200, "GET", `/follow-ups?contact_id=${ids.contact}`],
@@ -309,7 +312,7 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   const [document, whatsapp, email] = [newCpf(), newPhone(), "bia@example.com"];
   const birth_date = `1984${today.slice(4)}`;
   const contact = await register(bruno, "Bia Inventada", { ...cpf(document), whatsapp, email, birth_date, ...address });
-  const file = await sendFile(bruno, contact.id);
+  const file = await sendFile(bruno, { contact_id: contact.id });
   const { id } = await send<{ id: string }>(bruno.context, "POST", "/deals", {
     contact_id: contact.id,
     intent: "buy",
@@ -337,7 +340,6 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
     ["POST", "/contacts/searches", { document_or_whatsapp: whatsapp }],
     ["POST", "/contacts/matches", { name: "Bia Inventada", whatsapp, email }],
     ["GET", `/contact-documents?contact_id=${contact.id}`],
-    ["GET", `/contact-documents?deal_id=${id}`],
   ] as const) {
     const found = async ({ context }: Member) => (await call<{ data: object[] }>(context, method, path, body)).body.data;
     expect(await found(caio), `${method} ${path}`).toEqual([]);
@@ -353,6 +355,12 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
     expect((await call(caio.context, method, `/contacts/${contact.id}${path}`, body)).status, `${method} ${path}`).toBe(404);
   }
   expect((await call(caio.context, "POST", `/contact-documents/${file}/reveals`)).status).toBe(404);
+  const ofDeal = await sendFile(bruno, { deal_id: id });
+  for (const { context, name } of [bruno, caio]) {
+    const files = await get<Schemas["ContactDocumentDto"][]>(context, `/contact-documents?deal_id=${id}`);
+    expect(files.map(({ id }) => id), name).toEqual([ofDeal]);
+    expect((await call(context, "POST", `/contact-documents/${ofDeal}/reveals`)).status, name).toBe(200);
+  }
 
   const page = await caio.context.newPage();
   await page.goto(`/negocios/${id}`);
@@ -612,7 +620,7 @@ test("nobody empties what the broker brought just before a departure, nor gives 
   const document = newCpf();
   const { id } = await register(bruno, "Bia Inventada", { ...cpf(document), rg: "1234567", profession: "Arquiteta", ...address });
   expect((await handOver(ana, id, caio)).status).toBe(200);
-  const file = await sendFile(bruno, id);
+  const file = await sendFile(bruno, { contact_id: id });
   const noAddress = Object.fromEntries(Object.keys(address).map((key) => [key, null]));
   const page = await ana.context.newPage();
   const protectedData = "Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.";
