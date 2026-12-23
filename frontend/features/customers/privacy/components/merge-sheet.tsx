@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
+import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -153,6 +154,7 @@ function ResultStep({
 }) {
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
+  const lostAccess = useLostAccess();
   const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
   const landingRef = useRef<HTMLElement>(null);
   const [failure, setFailure] = useState<Failure>();
@@ -266,6 +268,7 @@ function ResultStep({
             </p>
             <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact)} />
             <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+            {lostAccess(choice) && <p className="font-semibold wrap-anywhere">{lostAccess(choice)}</p>}
           </section>
         </>
       ) : query.isError ? (
@@ -302,7 +305,8 @@ function ResultStep({
                     : `Unir ${asked.kept.contact.name} e ${asked.discarded.contact.name}?`}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="wrap-anywhere">
-                  <Verdict {...asked} detailed /> deixa de existir como cadastro separado. Não dá para desfazer.
+                  <Verdict {...asked} detailed /> deixa de existir como cadastro separado.{" "}
+                  {[lostAccess(asked), "Não dá para desfazer."].filter(Boolean).join(" ")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -321,6 +325,20 @@ function ResultStep({
       </AlertDialog>
     </form>
   );
+}
+
+// Only an agency answers `origin`. The record that stays keeps its own person in charge, if it has one.
+function useLostAccess() {
+  const { data: members } = useAllMembers();
+  return ({ kept, discarded }: Choice) => {
+    const stays = kept.contact.origin;
+    const loser = discarded.contact.origin?.assignee_id;
+    if (!stays?.assignee_id || !loser || loser === stays.assignee_id || loser === stays.owner_id) return undefined;
+    const member = members?.find(({ id }) => id === loser);
+    if (members && (!member || member.role === "owner" || member.role === "admin")) return undefined;
+    const subject = member ? `${member.name}, responsável pelo cadastro descartado,` : "A pessoa responsável pelo cadastro descartado";
+    return `${subject} ${member ? "deixa" : "pode deixar"} de ver este cliente. Continua vendo os negócios de que cuida, mas os follow-ups sem negócio ficam sem responsável.`;
+  };
 }
 
 function Verdict({ kept, discarded, keepsCurrent, detailed = false }: Choice & { detailed?: boolean }) {
