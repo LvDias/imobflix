@@ -25,6 +25,7 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         assignees: Vec::new(),
         checklist_done: 0,
         checklist_total: 0,
+        possible_duplicate: false,
         last_movement_at,
         updated_at: last_movement_at,
     }

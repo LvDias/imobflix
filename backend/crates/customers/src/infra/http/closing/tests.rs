@@ -61,6 +61,7 @@ async fn scene(pool: PgPool) -> Scene {
     let bia = member("Bia Inventada", true);
     let member_id = bia.id;
     let app = crate::infra::http::router(&CustomersContext {
+        site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default().with(workspace_id, bia)),

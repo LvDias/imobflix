@@ -5,7 +5,9 @@ mod in_memory_contact_repository;
 mod in_memory_deal_repository;
 mod in_memory_follow_up_repository;
 mod in_memory_label_repository;
+mod in_memory_lead_form_repository;
 mod in_memory_lead_repository;
+mod in_memory_site_lead_repository;
 mod in_memory_stage_repository;
 
 pub use in_memory_activity_repository::InMemoryActivityRepository;
@@ -15,5 +17,7 @@ pub use in_memory_contact_repository::InMemoryContactRepository;
 pub use in_memory_deal_repository::InMemoryDealRepository;
 pub use in_memory_follow_up_repository::InMemoryFollowUpRepository;
 pub use in_memory_label_repository::InMemoryLabelRepository;
+pub use in_memory_lead_form_repository::InMemoryLeadFormRepository;
 pub use in_memory_lead_repository::InMemoryLeadRepository;
+pub use in_memory_site_lead_repository::InMemorySiteLeadRepository;
 pub use in_memory_stage_repository::InMemoryStageRepository;

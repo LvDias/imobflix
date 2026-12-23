@@ -11,7 +11,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
-use customers::{CustomersContext, Member, MemberDirectory};
+use customers::{CustomersContext, Member, MemberDirectory, SiteFormLimits};
 use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
@@ -31,6 +31,7 @@ use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod customer_labels;
+mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
@@ -137,6 +138,7 @@ fn router_with(
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
+        site_form_limits: SiteFormLimits::default(),
     };
     http::router(pool, auth, customers)
 }
@@ -343,6 +345,12 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/checklist/{item_id}",
         "/api/labels",
         "/api/labels/{id}",
+        "/api/lead-forms",
+        "/api/lead-forms/{id}",
+        "/api/lead-forms/{id}/key",
+        "/api/public/lead-forms/{key}/leads",
+        "/api/deals/{id}/possible-duplicate",
+        "/api/contacts/{id}/consents",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

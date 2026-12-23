@@ -72,4 +72,4 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 
 ## To confirm when the routes exist
 
-The values of `documentKindLabels` (C4), `reasons` of a match (C1), `form_name` and the `site_form` entry (C7), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`; `kind`, `occurred_at`, `amount_cents`, `text`.
+The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`; `kind`, `occurred_at`, `amount_cents`, `text`.

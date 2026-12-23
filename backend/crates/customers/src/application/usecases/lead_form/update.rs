@@ -1,0 +1,133 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, AuditAction, UseCaseError};
+use uuid::Uuid;
+
+use super::site_addresses;
+use crate::application::audit::lead_form_event;
+use crate::application::repositories::traits::LeadFormRepository;
+use crate::enterprise::entities::{LeadForm, LeadFormData};
+use crate::enterprise::value_objects::LeadIntent;
+
+#[derive(Default)]
+pub struct LeadFormChanges {
+    pub name: Option<String>,
+    pub intent: Option<LeadIntent>,
+    pub sites: Option<Vec<String>>,
+    pub consent_text: Option<String>,
+    pub is_active: Option<bool>,
+}
+
+pub struct UpdateLeadFormRequest {
+    pub id: Uuid,
+    pub version: i64,
+    pub changes: LeadFormChanges,
+}
+
+pub struct UpdateLeadFormResponse {
+    pub data: LeadForm,
+}
+
+pub struct UpdateLeadFormUseCase {
+    lead_form_repository: Arc<dyn LeadFormRepository>,
+}
+
+impl UpdateLeadFormUseCase {
+    pub fn new(lead_form_repository: Arc<dyn LeadFormRepository>) -> Self {
+        Self {
+            lead_form_repository,
+        }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: UpdateLeadFormRequest,
+    ) -> Result<UpdateLeadFormResponse, UseCaseError> {
+        actor.require("workspace:write")?;
+
+        let before = self
+            .lead_form_repository
+            .find_by_id(actor.workspace_id(), request.id)
+            .await?
+            .ok_or(UseCaseError::NotFound("lead_form"))?;
+        if before.version() != request.version {
+            return Err(UseCaseError::Conflict("lead_form".into()));
+        }
+        let old = before.data().clone();
+        let changes = request.changes;
+        let after = before.updated(LeadFormData {
+            name: changes.name.unwrap_or(old.name),
+            intent: changes.intent.unwrap_or(old.intent),
+            sites: match changes.sites {
+                Some(sites) => site_addresses(&sites)?,
+                None => old.sites,
+            },
+            consent_text: changes.consent_text.unwrap_or(old.consent_text),
+            is_active: changes.is_active.unwrap_or(old.is_active),
+        })?;
+        if before.data() == after.data() {
+            return Ok(UpdateLeadFormResponse { data: before });
+        }
+        let event = lead_form_event(actor, AuditAction::Updated, Some(&before), &after)?;
+        self.lead_form_repository
+            .update(&before, &after, &event)
+            .await?;
+
+        Ok(UpdateLeadFormResponse { data: after })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::application::repositories::fakes::InMemoryLeadFormRepository;
+    use crate::test_support::{actor, lead_form_data};
+
+    #[tokio::test]
+    async fn an_update_keeps_what_was_omitted_and_refuses_stale_foreign_and_forbidden() {
+        let workspace_id = Uuid::now_v7();
+        let form = LeadForm::new(workspace_id, lead_form_data()).unwrap();
+        let repository = Arc::new(InMemoryLeadFormRepository::default().with(form.clone()));
+        let use_case = UpdateLeadFormUseCase::new(repository.clone());
+        let update = async |workspace_id, permission, version, changes| {
+            let request = UpdateLeadFormRequest {
+                id: form.id(),
+                version,
+                changes,
+            };
+            use_case
+                .handle(&actor(workspace_id, &[permission]), request)
+                .await
+                .map(|response| response.data)
+        };
+        let off = || LeadFormChanges {
+            is_active: Some(false),
+            consent_text: Some("Outro texto".into()),
+            ..LeadFormChanges::default()
+        };
+        let write = "workspace:write";
+
+        let same = update(workspace_id, write, 1, LeadFormChanges::default()).await;
+        assert_eq!(same.unwrap(), form);
+        assert!(repository.events().is_empty());
+
+        let after = update(workspace_id, write, 1, off()).await.unwrap();
+        assert_eq!((after.version(), after.consent_version()), (2, 2));
+        assert_eq!(after.data().name, form.data().name);
+        assert_eq!(after.key(), form.key());
+        assert_eq!(
+            repository.events()[0].payload["changes"],
+            json!({ "is_active": false, "consent_version": 2 })
+        );
+
+        let stale = update(workspace_id, write, 1, off()).await.unwrap_err();
+        assert_eq!(stale.status().as_u16(), 409);
+        let foreign = update(Uuid::now_v7(), write, 2, off()).await.unwrap_err();
+        assert_eq!(foreign.status().as_u16(), 404);
+        let broker = update(workspace_id, "customer:write", 2, off()).await;
+        assert_eq!(broker.unwrap_err().status().as_u16(), 403);
+    }
+}

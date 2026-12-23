@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::application::ports::Member;
 use crate::enterprise::entities::{
-    Activity, Address, Contact, ContactData, Deal, DealData, DealParty, Property,
+    Activity, Address, Contact, ContactData, Deal, DealData, DealParty, LeadFormData, Property,
 };
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, PartyRole, Rg,
-    WhatsApp,
+    ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
+    PartyRole, Rg, SiteAddress, WhatsApp,
 };
 use crate::infra::database::{activities, contacts, deals, stages};
 
@@ -77,6 +77,16 @@ pub fn deal_data(stage_id: Uuid, buyers: &[&Contact]) -> DealData {
             })
             .collect(),
         external_reference: None,
+    }
+}
+
+pub fn lead_form_data() -> LeadFormData {
+    LeadFormData {
+        name: "Página de lançamentos".into(),
+        intent: LeadIntent::Buy,
+        sites: vec![SiteAddress::parse("https://www.exemplo.com.br").unwrap()],
+        consent_text: "Autorizo o contato.".into(),
+        is_active: true,
     }
 }
 

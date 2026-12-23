@@ -62,6 +62,7 @@ export const openDeal: Schemas["DealDto"] = {
   days_to_close: null,
   external_reference: null,
   created_at: "2026-12-01T15:00:00Z",
+  possible_duplicate: false,
   updated_at: "2026-12-01T15:00:00Z",
 };
 

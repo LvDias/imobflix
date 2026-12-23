@@ -22,6 +22,23 @@ Taken by the developer of the task; all reversible.
 - **A repeated closing answers 409,** without a second event: the page reloads and shows the closed deal.
 - **Days to close count from the first contact of the main customer.**
 
+## 2026-12-22 — Phase 2, site forms (C7)
+
+Taken by the developer of the task; all reversible.
+
+- **A submission does not count as movement of the deal.** There is no notice of a new lead (A12); counting it would take a stopped card out of "parados" with nobody having answered.
+- **Every submission leaves an entry in the timeline,** also the one that made the card, with the name the form had on the day.
+- **"Same intent" is the role in the deal:** buyer or co-buyer, or seller. Among several open deals, the last changed.
+- **Who already is a contact is never changed by the site,** not even an empty e-mail: anyone can type someone else's WhatsApp.
+- **The same answer for new, known, repeated, trapped and over the WhatsApp limit,** so that nobody uses the form to find out who is a customer.
+- **Accepted risk: response time.** A known person with an open deal takes fewer writes than a new one, so a patient script could guess who is a customer. The limits make it slow; storing after the answer would close it, at the cost of losing a lead on a failure nobody sees. Raised by security-qa, not blocking.
+- **Campaign and UTM are cut at 120 characters** instead of refused: the visitor cannot fix them.
+- **The page keeps only its address,** without what comes after `?` or `#`, which may carry personal data.
+- **Sites need https,** and `www` and no `www` are registered separately.
+- **A form is turned off, never removed:** its consent texts are the proof of what each person accepted. Old versions of the text stay valid, because the broker may take time to update the site.
+- **Only owner and admin see and manage forms** (`workspace:write`). Dismissing "Pode ser repetido" needs only `customer:write`, and is audited.
+- **The proxy needed no change:** the 16 KB limit and CORS are in the API, where the sites of each form are known.
+
 ## 2026-12-22 — Phase 2, board (C2)
 
 Taken by the developer of the task; all reversible.

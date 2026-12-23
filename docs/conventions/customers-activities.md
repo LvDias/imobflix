@@ -1,6 +1,6 @@
 # Activities, follow-ups and timeline
 
-Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/api/schema.d.ts`. Used by W1, W3 and W5; C7 adds the site form to the timeline and C8 reads both tables.
+Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/api/schema.d.ts`. Used by W1, W3 and W5; C7 writes the site form entries and C8 reads both tables.
 
 ## Routes
 
@@ -18,9 +18,10 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 Each entry has the shape of `TimelineEntry` in `features/customers/shared`: `id`, `type`, `author` (null is the system), `deal` (`id`, `property_title`), `occurred_at`, and then:
 
 - `type: "record"`: `kind`, `text`, `amount_cents`, `can_edit`;
-- `type: "history"`: `change`, with its `kind` and the names already written in.
+- `type: "history"`: `change`, with its `kind` and the names already written in;
+- `type: "site_form"` (C7): `form_name`, as it was on the day, and `text`, the message of the visitor or null. `author` is always null and `deal` is always there. One for every submission, also when it made the card. The filter `type=history` brings it; `type=record` does not.
 
-Newest first; ties by `id`. The timeline of a contact has what is about it and everything of the deals it takes part in now, including the changes of the other people there. A change that added or removed it stays, also after it left the deal. `type: "site_form"` arrives with C7.
+Newest first; ties by `id`. The timeline of a contact has what is about it and everything of the deals it takes part in now, including the changes of the other people there. A change that added or removed it stays, also after it left the deal.
 
 ## Agenda
 

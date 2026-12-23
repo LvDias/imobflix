@@ -1,0 +1,273 @@
+use async_trait::async_trait;
+use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::{activities, contacts, deals, leads, places, stages};
+use crate::application::repositories::traits::{
+    Arrival, ContactConsent, SiteLead, SiteLeadRepository,
+};
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, HistoryChange};
+use crate::enterprise::value_objects::{LeadIntent, Placement, StageKind, WhatsApp};
+
+pub struct PostgresSiteLeadRepository {
+    pool: PgPool,
+    encryption: Encryption,
+}
+
+impl PostgresSiteLeadRepository {
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
+    }
+}
+
+async fn hold_same_whatsapp(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    whatsapp: &WhatsApp,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM customers.contacts \
+         WHERE workspace_id = $1 AND whatsapp = $2 AND deleted_at IS NULL ORDER BY id FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(whatsapp.as_e164())
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn hold_open_deal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    intent: LeadIntent,
+) -> Result<Option<Uuid>, UseCaseError> {
+    let roles: &[&str] = match intent {
+        LeadIntent::Buy => &["buyer", "co_buyer"],
+        LeadIntent::Sell => &["seller"],
+    };
+    let open: Vec<&str> = StageKind::ALL
+        .iter()
+        .filter(|kind| kind.is_open())
+        .map(|kind| kind.as_str())
+        .collect();
+    Ok(sqlx::query_scalar(
+        "SELECT d.id FROM customers.deals d \
+         JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
+         JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND p.contact_id = $2 \
+         AND p.role = ANY ($3) AND s.kind = ANY ($4) \
+         ORDER BY d.updated_at DESC, d.id DESC LIMIT 1 FOR SHARE OF d",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(roles)
+    .bind(open)
+    .fetch_optional(conn)
+    .await?)
+}
+
+async fn is_stored(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    form_id: Uuid,
+    submission_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM customers.lead_submissions \
+         WHERE workspace_id = $1 AND form_id = $2 AND submission_id = $3)",
+    )
+    .bind(workspace_id)
+    .bind(form_id)
+    .bind(submission_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+async fn insert_card(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    arrival: &Arrival,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let Arrival::NewCard {
+        card,
+        possible_duplicate,
+    } = arrival
+    else {
+        return Ok(());
+    };
+    if let Some(contact) = &card.contact {
+        contacts::insert(conn, encryption, contact).await?;
+    }
+    let deal = &card.deal;
+    let stage_id = deal.data().stage_id;
+    let workspace_id = deal.workspace_id();
+    let position =
+        places::choose(conn, workspace_id, stage_id, deal.id(), Placement::First).await?;
+    deals::insert(conn, &deal.at(position), None, now).await?;
+    if *possible_duplicate {
+        sqlx::query(
+            "UPDATE customers.deals SET possible_duplicate = true WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(deal.id())
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
+}
+
+#[async_trait]
+impl SiteLeadRepository for PostgresSiteLeadRepository {
+    async fn is_stored(
+        &self,
+        workspace_id: Uuid,
+        form_id: Uuid,
+        submission_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        is_stored(&mut conn, workspace_id, form_id, submission_id).await
+    }
+
+    async fn receive(&self, sent: &SiteLead) -> Result<(), UseCaseError> {
+        let (workspace_id, submission) = (sent.contact.workspace_id(), &sent.submission);
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('customers.site_leads:' || $1, 0))",
+        )
+        .bind(workspace_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        if is_stored(&mut tx, workspace_id, submission.form_id, submission.id).await? {
+            return Ok(());
+        }
+        let whatsapp = &sent.contact.data().whatsapp;
+        let same_whatsapp = hold_same_whatsapp(&mut tx, workspace_id, whatsapp).await?;
+        let open_deal = match same_whatsapp.as_slice() {
+            [id] => hold_open_deal(&mut tx, workspace_id, *id, sent.lead.data().intent).await?,
+            _ => None,
+        };
+        let stage_id = stages::list(&mut tx, workspace_id)
+            .await?
+            .iter()
+            .find(|stage| stage.kind() == StageKind::New)
+            .map(|stage| stage.id())
+            .ok_or_else(|| UseCaseError::Internal("workspace without its first stage".into()))?;
+        let arrival = sent.arrive(stage_id, &same_whatsapp, open_deal)?;
+        let now = clock::now();
+        insert_card(&mut tx, &self.encryption, &arrival, now).await?;
+        let lead = arrival.lead();
+        leads::insert(&mut tx, lead).await?;
+        sqlx::query(
+            "INSERT INTO customers.lead_submissions (lead_id, workspace_id, form_id, submission_id, \
+             consent_version, page_url, accepted_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(lead.id())
+        .bind(workspace_id)
+        .bind(submission.form_id)
+        .bind(submission.id)
+        .bind(submission.consent_version)
+        .bind(&submission.page_url)
+        .bind(lead.data().received_at)
+        .execute(&mut *tx)
+        .await?;
+        let entry = ActivityData {
+            author_id: None,
+            occurred_at: now,
+            content: ActivityContent::History {
+                deal_id: lead.data().deal_id,
+                change: HistoryChange::SiteForm {
+                    contact_id: lead.data().contact_id,
+                    form_name: submission.form_name.clone(),
+                    message: lead.data().message.clone(),
+                },
+            },
+        };
+        activities::insert(&mut tx, &Activity::new(workspace_id, entry, now)?).await?;
+        for event in arrival.events(&sent.owner)? {
+            outbox::publish(&mut tx, &event).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn dismiss_duplicate(
+        &self,
+        workspace_id: Uuid,
+        deal_id: Uuid,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let was_marked: bool = sqlx::query_scalar(
+            "SELECT possible_duplicate FROM customers.deals \
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+        )
+        .bind(workspace_id)
+        .bind(deal_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("deal"))?;
+        if was_marked {
+            sqlx::query(
+                "UPDATE customers.deals SET possible_duplicate = false WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(deal_id)
+            .execute(&mut *tx)
+            .await?;
+            outbox::publish(&mut tx, event).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
+    async fn list_consents(
+        &self,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<ContactConsent>, u64), UseCaseError> {
+        let total: Option<i64> = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM customers.lead_submissions s \
+             JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
+             WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id) \
+             FROM customers.contacts c \
+             WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let total = total.ok_or(UseCaseError::NotFound("contact"))?;
+        let rows: Vec<(OffsetDateTime, Option<String>, String, String)> = sqlx::query_as(
+            "SELECT s.accepted_at, s.page_url, f.name, t.text FROM customers.lead_submissions s \
+             JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
+             JOIN customers.lead_forms f ON f.workspace_id = s.workspace_id AND f.id = s.form_id \
+             JOIN customers.lead_form_consents t ON t.workspace_id = s.workspace_id \
+             AND t.form_id = s.form_id AND t.version = s.consent_version \
+             WHERE s.workspace_id = $1 AND l.contact_id = $2 \
+             ORDER BY s.accepted_at DESC, s.lead_id DESC LIMIT $3 OFFSET $4",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&self.pool)
+        .await?;
+        let consents = rows
+            .into_iter()
+            .map(|(accepted_at, page_url, form_name, text)| ContactConsent {
+                accepted_at,
+                page_url,
+                form_name,
+                text,
+            })
+            .collect();
+        Ok((consents, total.unsigned_abs()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

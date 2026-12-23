@@ -47,6 +47,11 @@ pub enum HistoryChange {
     DealReopened {
         reason: Option<String>,
     },
+    SiteForm {
+        contact_id: Uuid,
+        form_name: String,
+        message: Option<String>,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -63,6 +68,7 @@ impl fmt::Debug for HistoryChange {
             Self::DealClosed { .. } => "DealClosed",
             Self::DealLost { .. } => "DealLost",
             Self::DealReopened { .. } => "DealReopened",
+            Self::SiteForm { .. } => "SiteForm",
         })
     }
 }

@@ -58,6 +58,7 @@ const openDeal: Schemas["DealDto"] = {
   is_late: true,
   stopped_days: 9,
   created_at: "2026-12-01T15:00:00Z",
+  possible_duplicate: false,
   updated_at: "2026-12-01T15:00:00Z",
 };
 const history = {

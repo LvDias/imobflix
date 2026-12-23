@@ -7,6 +7,7 @@ mod deal;
 mod follow_up;
 mod label;
 mod lead;
+mod lead_form;
 mod stage;
 
 pub use activity::{Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange};
@@ -18,4 +19,5 @@ pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
 pub use label::{Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label};
 pub use lead::{Lead, LeadData, Utm};
+pub use lead_form::{LeadForm, LeadFormData};
 pub use stage::{Funnel, Stage};

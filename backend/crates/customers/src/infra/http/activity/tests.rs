@@ -42,6 +42,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         members = members.with(person.workspace_id(), member);
     }
     super::router(&CustomersContext {
+        site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(members),
