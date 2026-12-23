@@ -12,7 +12,7 @@ For Luan, with help. Use it when a deploy has to be undone and people changed th
 docker stop <caddy> <api>
 ```
 
-Keep it closed until step 7. A check made with the site open is only true for the moment it ran.
+Keep it closed until step 7. The API applies the requests to erase a person every hour: started before step 6, it would erase a customer whose request was contested or cancelled after the backup. A check made with the site open is only true for the moment it ran.
 
 ## 2. Is a restore needed?
 
@@ -168,9 +168,22 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
+               cancelled_by_member_id = requested_by_member_id WHERE status = 'open';
+    END IF;
+END $$;
+SQL
+```
+
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
-**With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+**With none**, only if Luan decides to open. Restore `old.dump` with the last command above, cancel the open requests to erase a person with the command above, and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'

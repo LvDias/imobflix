@@ -1,13 +1,14 @@
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use shared_kernel::UseCaseError;
-use time::Date;
-use utoipa::ToSchema;
+use shared_kernel::{PageMeta, UseCaseError};
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
-use crate::infra::http::options::{DataBlockDto, iso_date};
+use crate::infra::http::options::{DataBlockDto, ErasureStatusDto, iso_date};
 
 #[derive(ToSchema)]
 #[schema(
@@ -105,5 +106,119 @@ impl RequestErasureResponseDto {
             allowed_on,
         };
         (status, Self { data })
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListErasuresQuery {
+    #[param(inline)]
+    pub status: Option<ErasureStatusDto>,
+    pub contact_id: Option<Uuid>,
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErasureListResponse {
+    data: Vec<ErasureDto>,
+    meta: PageMeta,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "The ids of people are of members. Without block and document_id, the whole customer. contact_name and both reasons are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day"
+)]
+struct ErasureDto {
+    id: Uuid,
+    contact_id: Uuid,
+    contact_name: Option<String>,
+    block: Option<DataBlockDto>,
+    document_id: Option<Uuid>,
+    status: ErasureStatusDto,
+    broker_id: Uuid,
+    requested_by_id: Uuid,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    contest_until: Date,
+    #[serde(with = "time::serde::rfc3339::option")]
+    contested_at: Option<OffsetDateTime>,
+    contest_reason: Option<String>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    attach_until: Option<Date>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    attached_at: Option<OffsetDateTime>,
+    attached_by_id: Option<Uuid>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    retained_until: Option<Date>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    closed_at: Option<OffsetDateTime>,
+    can_contest: bool,
+    can_attach: bool,
+    can_cancel: bool,
+    can_open_document: bool,
+}
+
+impl ErasureListResponse {
+    pub fn new(erasures: Vec<ErasureView>, meta: PageMeta) -> Self {
+        let data = erasures
+            .into_iter()
+            .map(|view| {
+                let listed = view.listed;
+                let (block, document_id) = match listed.target {
+                    ErasureTarget::Contact => (None, None),
+                    ErasureTarget::Block(block) => (Some(block.into()), None),
+                    ErasureTarget::File(id) => (None, Some(id)),
+                };
+                ErasureDto {
+                    id: listed.id,
+                    contact_id: listed.contact_id,
+                    contact_name: listed.contact_name,
+                    block,
+                    document_id,
+                    status: listed.status.into(),
+                    broker_id: listed.broker_member_id,
+                    requested_by_id: listed.requested_by,
+                    reason: listed.reason,
+                    created_at: listed.created_at,
+                    contest_until: listed.terms.contest_until,
+                    contested_at: listed.contested_at,
+                    contest_reason: listed.contest_reason,
+                    attach_until: listed.terms.attach_until,
+                    attached_at: listed.attached_at,
+                    attached_by_id: listed.attached_by,
+                    retained_until: listed.retained_until,
+                    closed_at: listed.closed_at,
+                    can_contest: view.can_contest,
+                    can_attach: view.can_attach,
+                    can_cancel: view.can_cancel,
+                    can_open_document: view.can_open_document,
+                }
+            })
+            .collect();
+        Self { data, meta }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErasureDocumentResponse {
+    data: ErasureDocumentDto,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ErasureDocumentDto {
+    url: String,
+}
+
+impl ErasureDocumentResponse {
+    pub fn new(url: String) -> Self {
+        Self {
+            data: ErasureDocumentDto { url },
+        }
     }
 }

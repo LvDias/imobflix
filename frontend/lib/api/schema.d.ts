@@ -388,6 +388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/erasure-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestErasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/exports": {
         parameters: {
             query?: never;
@@ -704,6 +720,86 @@ export interface paths {
         get: operations["listDealTimeline"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listErasures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests/{id}/attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["attachErasureDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests/{id}/attachment/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["openErasureDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelErasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests/{id}/contest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["contestErasure"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3415,6 +3511,7 @@ export interface components {
             consents: components["schemas"]["ContactConsentDto"][];
             contact: components["schemas"]["ExportedContactDto"];
             deals: components["schemas"]["ExportedDto_ExportedDealDto"][];
+            erasure_requests?: components["schemas"]["ExportedErasureRequestDto"][];
             files: components["schemas"]["ExportedDto_ContactDocumentDto"][];
             /** @description How many of files are still stored with a removed deal: they cannot be opened. */
             files_of_removed_deals: number;
@@ -3496,6 +3593,9 @@ export interface components {
         };
         ContactsResponse: {
             data: components["schemas"]["ContactsDto"];
+        };
+        ContestErasureBody: {
+            reason: string;
         };
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
         CreateDealBody: {
@@ -3814,6 +3914,65 @@ export interface components {
             /** Format: int64 */
             withdrawal: number;
         };
+        /** @description id when it was asked; the two dates when a closed deal keeps the data */
+        ErasureAttemptDto: {
+            /** Format: date */
+            allowed_on?: string | null;
+            /** Format: date */
+            closed_on?: string | null;
+            /** Format: uuid */
+            id?: string | null;
+        };
+        ErasureDocumentDto: {
+            url: string;
+        };
+        ErasureDocumentResponse: {
+            data: components["schemas"]["ErasureDocumentDto"];
+        };
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. contact_name and both reasons are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day */
+        ErasureDto: {
+            /** Format: date */
+            attach_until?: string | null;
+            /** Format: date-time */
+            attached_at?: string | null;
+            /** Format: uuid */
+            attached_by_id?: string | null;
+            block?: components["schemas"]["DataBlockDto"] | null;
+            /** Format: uuid */
+            broker_id: string;
+            can_attach: boolean;
+            can_cancel: boolean;
+            can_contest: boolean;
+            can_open_document: boolean;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            contact_name?: string | null;
+            contest_reason?: string | null;
+            /** Format: date */
+            contest_until: string;
+            /** Format: date-time */
+            contested_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            reason?: string | null;
+            /** Format: uuid */
+            requested_by_id: string;
+            /** Format: date */
+            retained_until?: string | null;
+            status: components["schemas"]["ErasureStatusDto"];
+        };
+        ErasureListResponse: {
+            data: components["schemas"]["ErasureDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @enum {string} */
+        ErasureStatusDto: "open" | "applied" | "cancelled" | "fallen";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -3966,6 +4125,16 @@ export interface components {
             version: number;
         } & {
             is_removed: boolean;
+        };
+        /** @description A request to erase data of this person */
+        ExportedErasureRequestDto: {
+            block?: components["schemas"]["DataBlockDto"] | null;
+            contest_reason?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            reason?: string | null;
+            status: components["schemas"]["ErasureStatusDto"];
+            target: string;
         };
         /** @description A request to change who brought the contact, without who asked */
         ExportedOwnershipRequestDto: {
@@ -4527,7 +4696,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -5061,6 +5230,19 @@ export interface components {
         ReplaceLeadFormKeyBody: {
             /** Format: int64 */
             version: number;
+        };
+        /** @description Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
+        RequestErasureBody: {
+            block?: components["schemas"]["DataBlockDto"] | null;
+            current_password: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: binary */
+            file?: string | null;
+            reason: string;
+        };
+        RequestErasureResponseDto: {
+            data: components["schemas"]["ErasureAttemptDto"];
         };
         RequestOwnershipBody: {
             reason?: string | null;
@@ -7678,6 +7860,104 @@ export interface operations {
             };
         };
     };
+    requestErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestErasureBody"];
+            };
+        };
+        responses: {
+            /** @description Nothing was asked: a closed deal keeps the data until allowed_on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestErasureResponseDto"];
+                };
+            };
+            /** @description Asked. Nothing is erased before the broker had the days to contest */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestErasureResponseDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, not an agency, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: it needs no request, one is already open, or the one before fell and this one needs the file */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason, target, file or current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     exportContact: {
         parameters: {
             query?: never;
@@ -9224,6 +9504,329 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listErasures: {
+        parameters: {
+            query?: {
+                status?: "open" | "applied" | "cancelled" | "fallen";
+                contact_id?: string;
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. Owner and admin read all of them; a broker, only the ones about what they brought */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    attachErasureDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of the written request: PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Attached. The days to contest still run */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, the broker of the request, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: late, already attached, or no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    openErasureDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureDocumentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, without a document, or the reader is the broker of the request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled; nothing is erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, the broker of the request, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    contestErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContestErasureBody"];
+            };
+        };
+        responses: {
+            /** @description Contested: without the written request of the person, it falls */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the broker of the request, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or of another broker */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: late, already contested, or no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason */
             422: {
                 headers: {
                     [name: string]: unknown;

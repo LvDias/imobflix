@@ -65,6 +65,10 @@ impl OwnerNoticeMailer for Mailer {
         self.sent.lock().unwrap().push(email.clone());
         Ok(())
     }
+
+    async fn send_erasure(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError> {
+        self.send(email).await
+    }
 }
 
 #[tokio::test]

@@ -25,8 +25,9 @@ pub use contact_repository::{
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard};
 pub use erasure_request_repository::{
-    ErasureAnswer, ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestRepository,
-    NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    ErasureAnswer, ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,

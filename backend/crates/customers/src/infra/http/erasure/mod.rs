@@ -4,21 +4,27 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::multipart::{MultipartError, MultipartRejection};
-use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection};
-use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
+use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::StatusCode;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ClientIp, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, ClientIp, ErrorBody, PageRequest, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use self::dto::{ContestErasureBody, ErasureForm, RequestErasureBody, RequestErasureResponseDto};
+use self::dto::{
+    ContestErasureBody, ErasureDocumentResponse, ErasureForm, ErasureListResponse,
+    ListErasuresQuery, RequestErasureBody, RequestErasureResponseDto,
+};
 use super::contact::contact_id;
 use super::contact_document::unreadable_file;
+use crate::application::repositories::traits::ErasureRequestFilter;
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
 };
+use crate::application::usecases::erasure::list::ListErasuresUseCase;
+use crate::application::usecases::erasure::open_document::OpenErasureDocumentUseCase;
 use crate::application::usecases::erasure::request::{
     RequestErasureRequest, RequestErasureUseCase,
 };
@@ -29,13 +35,22 @@ use crate::infra::database::PostgresErasureRequestRepository;
 const MAX_TEXT_BYTES: usize = 16 * 1024;
 
 #[derive(OpenApi)]
-#[openapi(paths(request_erasure, contest_erasure, attach_erasure, cancel_erasure))]
+#[openapi(paths(
+    list_erasures,
+    open_erasure_document,
+    request_erasure,
+    contest_erasure,
+    attach_erasure,
+    cancel_erasure
+))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
 struct ErasureState {
     request: Arc<RequestErasureUseCase>,
     answer: Arc<AnswerErasureUseCase>,
+    list: Arc<ListErasuresUseCase>,
+    open_document: Arc<OpenErasureDocumentUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -46,6 +61,14 @@ pub fn router(context: &CustomersContext) -> Router {
             passwords: context.passwords.clone(),
             storage: context.storage.clone(),
         }),
+        list: Arc::new(ListErasuresUseCase {
+            requests: requests.clone(),
+        }),
+        open_document: Arc::new(OpenErasureDocumentUseCase {
+            requests: requests.clone(),
+            storage: context.storage.clone(),
+            limits: context.limits.clone(),
+        }),
         answer: Arc::new(AnswerErasureUseCase {
             requests,
             storage: context.storage.clone(),
@@ -55,6 +78,11 @@ pub fn router(context: &CustomersContext) -> Router {
         .route(
             "/contacts/{id}/erasure-requests",
             post(request_erasure).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + MAX_TEXT_BYTES)),
+        )
+        .route("/erasure-requests", get(list_erasures))
+        .route(
+            "/erasure-requests/{id}/attachment/reveals",
+            post(open_erasure_document),
         )
         .route("/erasure-requests/{id}/contest", post(contest_erasure))
         .route(
@@ -222,4 +250,56 @@ async fn cancel_erasure(
 ) -> Result<StatusCode, UseCaseError> {
     let id = request_id(id)?;
     answer(state, actor, id, ErasureReply::Cancel).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/erasure-requests",
+    tag = "contact",
+    operation_id = "listErasures",
+    params(ListErasuresQuery),
+    responses(
+        (status = 200, description = "Newest first. Owner and admin read all of them; a broker, only the ones about what they brought", body = ErasureListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:read, or not an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_erasures(
+    State(state): State<ErasureState>,
+    actor: Actor,
+    query: Result<Query<ListErasuresQuery>, QueryRejection>,
+) -> Result<Json<ErasureListResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let page = PageRequest::new(query.page, query.per_page)?;
+    let filter = ErasureRequestFilter {
+        status: query.status.map(Into::into),
+        contact_id: query.contact_id,
+    };
+    let response = state.list.handle(&actor, filter, page).await?;
+    Ok(Json(ErasureListResponse::new(response.data, response.meta)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/erasure-requests/{id}/attachment/reveals",
+    tag = "contact",
+    operation_id = "openErasureDocument",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Signed URL valid for 2 minutes; writes an audit record", body = ErasureDocumentResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not owner or admin, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found, without a document, or the reader is the broker of the request", body = ErrorBody),
+        (status = 429, description = "More than 60 openings in an hour, with Retry-After", body = ErrorBody),
+        (status = 502, description = "Storage unavailable", body = ErrorBody),
+    )
+)]
+async fn open_erasure_document(
+    State(state): State<ErasureState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<ErasureDocumentResponse>, UseCaseError> {
+    let url = state.open_document.handle(&actor, request_id(id)?).await?;
+    Ok(Json(ErasureDocumentResponse::new(url)))
 }

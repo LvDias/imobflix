@@ -76,6 +76,27 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 - Locks: the contact first, then the request.
 - A customer that goes to a broker by request counts as reviewed, also as repeated: both sides agreed, so it never enters the review list.
 
+## Asking to erase the customer of a broker
+
+`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there. Who brought the customer, and an individual account, still erase at once.
+
+| Step | Who | What |
+|---|---|---|
+| Ask (`reason`, current password, optional file) | owner or admin, never the broker of the request | the whole customer, a block of data or a file |
+| Contest | the broker of the request, up to `contest_until` | without the written request of the person by `attach_until`, it falls |
+| Attach the written request | owner or admin | ends nothing by itself: the days to contest still run |
+| Cancel | owner or admin | nothing is erased |
+
+- The two numbers are `DAYS_TO_CONTEST` and `DAYS_TO_ATTACH` in `entities/erasure_request.rs`, **provisional** until the legal review and Luan. The last day of each term counts whole.
+- `infra/jobs.rs` runs every hour in every API. `settle` locks the contact and the request, checks everything again and applies once. One that fails does not stop the others.
+- One place erases, `infra/database/erasure.rs`, for the button and for the routine.
+- After a request falls, a new one for the same target needs the file from the start.
+- A deal closed in the last 5 years keeps the data: nothing is opened (200 with the two dates), and a deal closed meanwhile makes the request wait (`retained_until`).
+- While one is open, merging and removing the customer are refused, also for the broker.
+- A wrong current password counts as a failed sign-in.
+- The broker never opens the file, only learns that it was attached and by whom. Opening it is in the audit and shares the limit of customer files. The file goes to the folder `erasure-requests`; the cleanup deletes only what no request points to.
+- The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one.
+
 ## Telling who brought the customer
 
 `customers.owner_notices` (T5b), only in an agency. One writer, `infra/database/owner_notices.rs`, in the transaction of the change. Nobody is told of what they did themselves (also a CHECK).

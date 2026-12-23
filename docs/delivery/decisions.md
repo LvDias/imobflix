@@ -32,6 +32,17 @@ Notices to who brought the customer (T5b, criterion 36), **taken by the develope
 - **The history** of the customer says who edited and which fields, never the values nor who became the person in charge.
 - **The e-mail** goes out from 8 a.m., at most one per day, person and account, and names no customer.
 
+Requests to erase a customer (T5c), **taken by the developer; the Maestro and Luan may revisit:**
+
+- **5 days to contest and 10 to attach are provisional,** two constants in one file, until the legal review and Luan confirm **[confirmar]**.
+- **Nothing is erased before the days to contest end,** even with the written request already attached or the request already contested. Otherwise contesting early would hurry the erasure.
+- **The request keeps the broker of the moment it was made.** If the origin changes, the terms stay with that person.
+- **A deal closed meanwhile makes the request wait** for the 5 years, instead of falling.
+- **An open request also stops the broker from removing the customer,** or the record would leave the list while someone waits for the answer. Who brought the customer can still erase at once.
+- **The audit of an erasure applied by the routine names who asked,** through the channel `system`.
+- **Who asked is warned 2 days before the term of the written request ends.** Applied or fallen, both sides are told.
+- **With an unreadable database, the open requests are cancelled** in the name of who asked, and have to be made again with a whole new term.
+
 Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
 
 - **The export of a customer brings the requests about them:** destination, state, reason and date, without who asked. The reason may name someone else, so it goes to the legal review **[confirmar]**.

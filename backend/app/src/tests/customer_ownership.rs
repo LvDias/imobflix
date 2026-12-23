@@ -95,6 +95,7 @@ struct Ids {
     file: Uuid,
     lead: Uuid,
     request: Uuid,
+    erasure: Uuid,
 }
 
 impl Ids {
@@ -110,6 +111,7 @@ impl Ids {
             file: id(),
             lead: id(),
             request: id(),
+            erasure: id(),
         }
     }
 }
@@ -168,6 +170,7 @@ async fn customer_of(
         file: Uuid::now_v7(),
         lead: Uuid::now_v7(),
         request: Uuid::now_v7(),
+        erasure: Uuid::now_v7(),
     };
     sqlx::query(
         "WITH file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
@@ -200,6 +203,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         file,
         lead,
         request,
+        erasure,
     } = ids;
     let c = "/api/contacts/{id}";
     let d = "/api/deals/{id}";
@@ -232,19 +236,25 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         (
             "POST",
             "/api/erasure-requests/{id}/contest",
-            at("/api/erasure-requests/{id}/contest", request),
+            at("/api/erasure-requests/{id}/contest", erasure),
             json!({ "reason": "x" }),
         ),
         (
             "POST",
             "/api/erasure-requests/{id}/attachment",
-            at("/api/erasure-requests/{id}/attachment", request),
+            at("/api/erasure-requests/{id}/attachment", erasure),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/attachment/reveals",
+            at("/api/erasure-requests/{id}/attachment/reveals", erasure),
             none.clone(),
         ),
         (
             "POST",
             "/api/erasure-requests/{id}/cancel",
-            at("/api/erasure-requests/{id}/cancel", request),
+            at("/api/erasure-requests/{id}/cancel", erasure),
             none.clone(),
         ),
         (
@@ -541,8 +551,9 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 14] = [
+const SEARCHES: [(&str, &str, &str); 15] = [
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
+    ("GET", "/api/erasure-requests", "/api/erasure-requests"),
     ("GET", "/api/owner-notices", "/api/owner-notices"),
     ("GET", "/api/ownership-requests", "/api/ownership-requests"),
     ("GET", "/api/contacts", "/api/contacts?text=reservado"),
@@ -643,6 +654,13 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             call(&router, &of_bia, "PATCH", &format!("{uri}/labels"), body).await;
         assert_eq!(status, 200, "{answer}");
     }
+    let fields = [
+        ("reason", b"Reservado".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+        ("file", b"%PDF-1.7 pedido"),
+    ];
+    let asked = erasure_requests::ask_to_erase(&router, &of_ana, hidden.contact, &fields).await;
+    hidden.erasure = id_of(&asked.1);
     for (method, route, uri) in SEARCHES {
         let (status, answer) = call(&router, &of_bia, method, uri, search_body(route)).await;
         let answer = answer.to_string();
@@ -668,11 +686,11 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             (200, "GET") => answer.1["data"] == json!([]),
             (403, _) => {
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
-                let manager_only = ["/erasure-requests", "/attachment"];
+                let manager_only = ["/erasure-requests", "/attachment", "/reveals"];
                 ends.iter()
                     .chain(&manager_only)
                     .any(|end| route.ends_with(end))
-                    || *route == *"/api/erasure-requests/{id}/cancel"
+                    || route == "/api/erasure-requests/{id}/cancel"
             }
             (422, _) => ["contact_id", "deal_id"].contains(&error["field"].as_str().unwrap()),
             (status, _) => status == 404,

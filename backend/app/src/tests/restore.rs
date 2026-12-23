@@ -3,6 +3,7 @@ use sqlx::Row;
 use super::*;
 
 const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
+const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
@@ -109,6 +110,17 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             notices,
             [edited, moved].map(|notice| (notice.0.into(), notice.1, notice.2, 1))
         );
+    }
+    let start = GUIDE.find("DO $$ BEGIN").unwrap();
+    let end = start + GUIDE[start..].find("\nSQL").unwrap();
+    run(&restored, &GUIDE[start..end]).await;
+    if has_t5_tables {
+        let states: Vec<String> =
+            sqlx::query_scalar("SELECT status FROM customers.erasure_requests ORDER BY status")
+                .fetch_all(&restored)
+                .await
+                .unwrap();
+        assert_eq!(states, ["applied", "cancelled"]);
     }
     restored.close().await;
     run(pool, &format!("DROP DATABASE {name}")).await;

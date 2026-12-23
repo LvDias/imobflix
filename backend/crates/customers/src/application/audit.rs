@@ -118,6 +118,16 @@ pub fn erasure_request_event(
         .into_event(actor.workspace_id())
 }
 
+pub fn erasure_document_opened(
+    actor: &Actor,
+    change: ErasureChange,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("erasure_request_id", change.request_id.to_string());
+    let action = AuditAction::Revealed;
+    AuditEntry::new(actor, action, "contact", change.contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 /// In the name of who asked, through the system: the request says when and why.
 pub fn erasure_settled(settled: &SettledErasure) -> Result<OutboxEvent, UseCaseError> {
     let SettledErasure {

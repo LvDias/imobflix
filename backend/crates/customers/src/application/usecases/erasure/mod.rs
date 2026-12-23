@@ -1,5 +1,8 @@
 pub mod answer;
+pub mod list;
+pub mod open_document;
 pub mod request;
+pub mod send_emails;
 pub mod settle;
 
 use aws_lc_rs::digest::{SHA256, digest};

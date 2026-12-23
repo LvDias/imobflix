@@ -2,7 +2,7 @@
 mod tests;
 
 use async_trait::async_trait;
-use shared_kernel::{UseCaseError, clock, outbox};
+use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -10,10 +10,13 @@ use uuid::Uuid;
 use super::erasure::{erase, erase_block, erase_file, last_closing, lock_deals};
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
+use super::scope::sees_contact;
 use super::stored;
+use crate::application::ports::OwnerNoticeEmail;
 use crate::application::repositories::traits::{
-    Erased, ErasureAnswer, ErasureChange, ErasureRequestAudit, ErasureRequestRepository,
-    ExportedErasureRequest, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    Erased, ErasureAnswer, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, ExportedErasureRequest, ListedErasure, NewErasureRequest,
+    OpenErasure, SettledAudit, SettledErasure,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -143,6 +146,69 @@ async fn lock_request(
     .bind(id)
     .fetch_one(conn)
     .await?)
+}
+
+#[derive(sqlx::FromRow)]
+struct ListedRow {
+    id: Uuid,
+    #[sqlx(flatten)]
+    request: ShownRow,
+    contact_name: String,
+    sees: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct ShownRow {
+    contact_id: Uuid,
+    target: String,
+    block: Option<String>,
+    document_id: Option<Uuid>,
+    status: String,
+    broker_member_id: Uuid,
+    requested_by_member_id: Uuid,
+    reason: Option<String>,
+    created_at: OffsetDateTime,
+    contest_until: Date,
+    contested_at: Option<OffsetDateTime>,
+    contest_reason: Option<String>,
+    attach_until: Option<Date>,
+    attached_at: Option<OffsetDateTime>,
+    attached_by_member_id: Option<Uuid>,
+    retained_until: Option<Date>,
+    closed_at: Option<OffsetDateTime>,
+}
+
+impl TryFrom<ListedRow> for ListedErasure {
+    type Error = UseCaseError;
+
+    fn try_from(row: ListedRow) -> Result<Self, UseCaseError> {
+        let (shown, sees) = (row.request, row.sees);
+        Ok(Self {
+            id: row.id,
+            contact_id: shown.contact_id,
+            contact_name: sees.then_some(row.contact_name),
+            target: target(&shown.target, shown.block.as_deref(), shown.document_id)?,
+            status: stored(
+                "erasure_requests.status",
+                ErasureStatus::parse(&shown.status),
+            )?,
+            broker_member_id: shown.broker_member_id,
+            requested_by: shown.requested_by_member_id,
+            reason: shown.reason.filter(|_| sees),
+            created_at: shown.created_at,
+            terms: ErasureTerms {
+                contest_until: shown.contest_until,
+                attach_until: shown.attach_until,
+                is_attached: shown.attached_at.is_some(),
+            },
+            contested_at: shown.contested_at,
+            contest_reason: shown.contest_reason.filter(|_| sees),
+            attached_at: shown.attached_at,
+            attached_by: shown.attached_by_member_id,
+            retained_until: shown.retained_until,
+            closed_at: shown.closed_at,
+        })
+    }
 }
 
 /// Only what the broker recorded needs a request: the rest is erased at once.
@@ -431,6 +497,134 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let about = (kind, Some(who.id));
         tell_member(&mut tx, workspace_id, row.contact_id, told, about, now).await?;
         outbox::publish(&mut tx, &audit(change)?).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn list(
+        &self,
+        scope: Scope,
+        filter: ErasureRequestFilter,
+        page: PageRequest,
+    ) -> Result<(Vec<ListedErasure>, u64), UseCaseError> {
+        const SHOWN: &str = "FROM customers.erasure_requests r JOIN customers.contacts c \
+             ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
+             WHERE r.workspace_id = $1 AND ($2::uuid IS NULL OR r.broker_member_id = $2) \
+             AND ($3::text IS NULL OR r.status = $3) AND ($4::uuid IS NULL OR r.contact_id = $4)";
+        member_of(scope)?;
+        let status = filter.status.map(ErasureStatus::as_str);
+        let mut conn = self.pool.acquire().await?;
+        let total: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {SHOWN}")))
+                .bind(scope.workspace_id())
+                .bind(scope.only_member())
+                .bind(status)
+                .bind(filter.contact_id)
+                .fetch_one(&mut *conn)
+                .await?;
+        let sees = sees_contact("c", 2);
+        let rows: Vec<ListedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT r.*, c.name AS contact_name, \
+             coalesce(c.deleted_at IS NULL AND {sees}, false) AS sees \
+             {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $5 OFFSET $6"
+        )))
+        .bind(scope.workspace_id())
+        .bind(scope.only_member())
+        .bind(status)
+        .bind(filter.contact_id)
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&mut *conn)
+        .await?;
+        let listed = rows
+            .into_iter()
+            .map(ListedErasure::try_from)
+            .collect::<Result<_, _>>()?;
+        Ok((listed, total as u64))
+    }
+
+    async fn open_attachment(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<String, UseCaseError> {
+        let who = member_of(scope)?;
+        let not_found = || UseCaseError::NotFound("erasure_request");
+        let mut tx = self.pool.begin().await?;
+        let row: Option<(String, Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT attachment_key, contact_id, target, block, document_id \
+             FROM customers.erasure_requests WHERE workspace_id = $1 AND id = $2 \
+             AND attachment_key IS NOT NULL AND broker_member_id <> $3",
+        )
+        .bind(scope.workspace_id())
+        .bind(id)
+        .bind(who.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (key, contact_id, kind, block, document_id) = row.ok_or_else(not_found)?;
+        let change = ErasureChange {
+            request_id: id,
+            contact_id,
+            target: target(&kind, block.as_deref(), document_id)?,
+        };
+        outbox::publish(&mut tx, &audit(change)?).await?;
+        tx.commit().await?;
+        Ok(key)
+    }
+
+    async fn claim_email(
+        &self,
+        now: OffsetDateTime,
+    ) -> Result<Option<OwnerNoticeEmail>, UseCaseError> {
+        let claimed: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+            "UPDATE customers.erasure_request_emails AS email SET attempts = attempts + 1, \
+             next_attempt_at = $1 + \
+             least(interval '5 minutes' * power(2, least(email.attempts, 4)), interval '1 hour') \
+             WHERE id = (SELECT id FROM customers.erasure_request_emails \
+             WHERE sent_at IS NULL AND next_attempt_at <= $1 ORDER BY next_attempt_at, id LIMIT 1 \
+             FOR UPDATE SKIP LOCKED) RETURNING id, workspace_id, member_id",
+        )
+        .bind(now)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(
+            claimed.map(|(id, workspace_id, member_id)| OwnerNoticeEmail {
+                id,
+                workspace_id,
+                member_id,
+            }),
+        )
+    }
+
+    /// The daily e-mail does not tell the same request again.
+    async fn email_sent(
+        &self,
+        email: &OwnerNoticeEmail,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let contact_id: Uuid = sqlx::query_scalar(
+            "UPDATE customers.erasure_request_emails SET sent_at = $3 \
+             WHERE workspace_id = $1 AND id = $2 RETURNING contact_id",
+        )
+        .bind(email.workspace_id)
+        .bind(email.id)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE customers.owner_notices SET emailed_on = $4 WHERE workspace_id = $1 \
+             AND member_id = $2 AND contact_id = $3 AND kind = 'erasure_requested' \
+             AND emailed_on IS NULL AND occurred_at <= $5",
+        )
+        .bind(email.workspace_id)
+        .bind(email.member_id)
+        .bind(contact_id)
+        .bind(clock::business_date(now))
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }
