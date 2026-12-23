@@ -304,6 +304,24 @@ describe("attaching", () => {
     expect(sent[0]).toContain("senha inventada");
   });
 
+  it.each([
+    [409, "refused", null],
+    [429, "too_many", null],
+    [422, "validation", "file"],
+    [500, "internal", null],
+  ])("empties the password and keeps the file after a %i", async (status, code, field) => {
+    rows = [row("1", { ...late, attach_needs_password: true })];
+    answer = () => HttpResponse.json({ error: { code, field, message: "Não deu." } }, { status });
+    open();
+    await press("Anexar pedido escrito");
+    await choose();
+    await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+    await press("Anexar");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await waitFor(() => expect(screen.getByLabelText("Senha atual")).toHaveValue(""));
+    expect(screen.getByText(/^pedido\.pdf/)).toBeInTheDocument();
+  });
+
   it("asks for the password when the term ends with the sheet open, and keeps the file", async () => {
     rows = [row("1", late)];
     answer = () => refuse(422, "Digite a sua senha atual.", "current_password");

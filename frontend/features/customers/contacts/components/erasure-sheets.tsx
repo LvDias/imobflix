@@ -160,7 +160,7 @@ function ContestForm({ request, onDone }: FormProps) {
       </div>
       <FormField
         label="Motivo da contestação"
-        help="O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente."
+        help="O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente."
         error={errors.reason?.message}
       >
         {(control) => <Textarea {...control} {...form.register("reason")} rows={4} readOnly={isSubmitting} />}
@@ -199,10 +199,10 @@ function AttachForm({ request, onDone }: FormProps) {
       await attach(request.id, { file, password: erasesNow ? current_password : undefined }, setProgress);
     } catch (error) {
       if (saidLate(error)) return;
+      form.setValue("current_password", "");
       if (error instanceof ApiError && error.status === 422 && error.detail?.field === "current_password") {
         const { message } = error.detail;
         setPasswordAsked(true);
-        form.setValue("current_password", "");
         afterRedraw(() => form.setError("current_password", { message }, { shouldFocus: true }));
       } else if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;

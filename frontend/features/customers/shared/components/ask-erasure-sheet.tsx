@@ -225,7 +225,7 @@ function AskForm({
         label="Motivo"
         help={
           <>
-            {broker} lê o motivo. Não escreva CPF, telefone ou renda do cliente.
+            {broker} lê o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente.
           </>
         }
         error={errors.reason?.message}

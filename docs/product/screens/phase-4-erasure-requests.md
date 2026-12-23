@@ -51,7 +51,7 @@ With an open request for the same item, the button is not there: the notice of s
    - "Se não houver contestação, os dados são apagados depois dessa data. **Não dá para desfazer.**" With a file chosen, since contesting no longer stops it: "Com o pedido escrito, os dados são apagados depois dessa data, mesmo se houver contestação. **Não dá para desfazer.**"
    - "Até lá, o cadastro não pode ser unido nem removido."
    - Without the date (a customer that is no longer of a broker): "…e tem um prazo para contestar. A data aparece assim que você enviar." and "…são apagados depois do prazo."
-4. `Textarea` "Motivo", required, up to 500. Help: "{nome} lê o motivo. Não escreva CPF, telefone ou renda do cliente." Error: "Diga por que os dados serão apagados."
+4. `Textarea` "Motivo", required, up to 500. Help: "{nome} lê o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente." Error: "Diga por que os dados serão apagados."
 5. File "Pedido escrito da pessoa (opcional)". Help: "PDF, JPG, PNG ou WebP, até 20 MB. {nome} sabe que você anexou, mas não abre o arquivo. Depois de enviado, não dá para trocar." The same chooser and errors of customer files, without "Tipo do documento". Chosen: name, size and "Tirar arquivo".
 6. "Senha atual" (`PasswordField`).
 
@@ -108,7 +108,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
    With it (B): "**O pedido escrito da pessoa já foi anexado. A sua contestação fica registrada, mas não impede que os dados sejam apagados** depois de {contest_until}."
    This one is an `Alert` in the warning tone, right above the field, and part of the description of "Enviar contestação". Opening the sheet reads the request again before the button is available; if the document arrives with the sheet open and the page learns of it, the text changes, is announced, and what was typed stays.
 3. "Não dá para retirar nem mudar a contestação."
-4. `Textarea` "Motivo da contestação", required, up to 500. Help: "O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente." Error when empty: "Diga por que você contesta."
+4. `Textarea` "Motivo da contestação", required, up to 500. Help: "O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente." Error when empty: "Diga por que você contesta."
 
 Button "Enviar contestação" / "Enviando…". Success: closes, read again, focus on the heading of the notice, toast "Contestação enviada."
 
@@ -121,7 +121,7 @@ Button "Enviar contestação" / "Enviando…". Success: closes, read again, focu
 1. "Anexe o documento em que {cliente} pede para apagar os dados."
 2. In C, with `contest_until` before today: "**Ao anexar, os dados são apagados em seguida. Não dá para desfazer.**" Otherwise: "Nada é apagado antes de {contest_until}. Depois dessa data, os dados são apagados, mesmo com contestação. **Não dá para desfazer.**"
 3. The file, as in section 2, required.
-4. "Senha atual", only in the first case of 2 (`attach_needs_password`). 422 `current_password` on the field; 429 as in section 2.
+4. "Senha atual", only in the first case of 2 (`attach_needs_password`). Emptied after every refusal; the file stays. 422 `current_password` on the field; 429 as in section 2.
 
 Button "Anexar" / "Enviando… {N}%", destructive in the first case of 2. Success: focus on the heading of the notice, toast "Pedido escrito anexado." Errors of the file on the field; 409 `refused` as in section 4.
 

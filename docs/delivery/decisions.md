@@ -48,6 +48,7 @@ Requests to erase a customer (T5c), **taken by the developer; the Maestro and Lu
 - **An open request also stops the broker from removing the customer,** or the record would leave the list while someone waits for the answer. An owner or admin who brought the customer can still erase at once, and the open request ends with it.
 - **The audit of an erasure applied by the routine names who asked,** through the channel `system`.
 - **Who asked is warned 2 days before the term of the written request ends.** Applied or fallen, both sides are told.
+- **Known limit:** the routine erases on the server and tells no open tab. A record that was already open keeps the data on the screen until it is reloaded, as when somebody anonymizes on another computer.
 - **With an unreadable database, the open requests are cancelled** by the system, and have to be made again with a whole new term.
 - **A removed customer is still named to who already saw them,** in the requests to erase and in the notices, while the data is stored: the broker could not contest without knowing for whom. It changes the rule approved before, which hid the name on removal; **accepted by the security review and by the Maestro, 2026-12-23.** Erasing, merging or losing the customer still hides it.
 
