@@ -14,7 +14,7 @@ use crate::application::usecases::settings::choose::{
     ChooseSettingsRequest, ChooseSettingsUseCase,
 };
 use crate::application::usecases::settings::get::{GetSettingsRequest, GetSettingsUseCase};
-use crate::context::AssistantContext;
+use crate::context::{AssistantConfig, AssistantContext};
 use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
 use crate::infra::database::PostgresSettingsRepository;
 
@@ -24,6 +24,7 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct SettingsState {
+    config: Option<AssistantConfig>,
     get: Arc<GetSettingsUseCase>,
     choose: Arc<ChooseSettingsUseCase>,
     accept: Arc<AcceptTextUseCase>,
@@ -37,6 +38,7 @@ pub fn router(context: AssistantContext) -> Router {
     } = context;
     let settings = Arc::new(PostgresSettingsRepository::new(pool));
     let state = SettingsState {
+        config: config.clone(),
         get: Arc::new(GetSettingsUseCase::new(
             config.clone(),
             members.clone(),
@@ -151,6 +153,7 @@ async fn choose_assistant(
     actor: Actor,
     body: Result<Json<ChooseAssistantBody>, JsonRejection>,
 ) -> Result<Json<AssistantResponse>, UseCaseError> {
+    AssistantConfig::require(state.config.as_ref(), actor.workspace_id())?;
     let Json(body) = body?;
     let request = ChooseSettingsRequest {
         enabled: body.enabled,
@@ -181,6 +184,7 @@ async fn accept_assistant_text(
     actor: Actor,
     body: Result<Json<AcceptAssistantTextBody>, JsonRejection>,
 ) -> Result<StatusCode, UseCaseError> {
+    AssistantConfig::require(state.config.as_ref(), actor.workspace_id())?;
     let Json(body) = body?;
     let request = AcceptTextRequest {
         text_version: body.text_version,

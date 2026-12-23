@@ -58,12 +58,17 @@ impl ChooseSettingsUseCase {
             AssistantStatus::Off
         };
         if before != after {
+            let last_accepted = latest.map_or(TEXT_VERSION, |choice| choice.text_version);
             let choice = AccountChoice {
                 id: Uuid::now_v7(),
                 workspace_id,
                 member_id: member.id,
                 enabled: request.enabled,
-                text_version: TEXT_VERSION,
+                text_version: if request.enabled {
+                    TEXT_VERSION
+                } else {
+                    last_accepted
+                },
                 chosen_at: request.now,
             };
             let changes = AuditChanges::new()
@@ -129,6 +134,23 @@ mod tests {
         chosen.unwrap();
         let settings = scene.get(&scene.owner).await.unwrap();
         assert_eq!(settings.status, AssistantStatus::Off);
+    }
+
+    #[tokio::test]
+    async fn turning_off_never_says_that_an_unread_text_was_accepted() {
+        let scene = Scene::new();
+        let choose = async |enabled| scene.choose(&scene.owner, enabled, TEXT_VERSION).await;
+        choose(true).await.unwrap();
+        scene.repository.choices.lock().unwrap()[0].text_version = TEXT_VERSION + 1;
+        choose(false).await.unwrap();
+        let choices = scene.repository.choices.lock().unwrap();
+        assert!(!choices[1].enabled);
+        assert_eq!(choices[1].text_version, TEXT_VERSION + 1);
+        let events = scene.repository.events.lock().unwrap();
+        assert_eq!(
+            events[1].payload["changes"]["text_version"],
+            TEXT_VERSION + 1
+        );
     }
 
     #[tokio::test]
