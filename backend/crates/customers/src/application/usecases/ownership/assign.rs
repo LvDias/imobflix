@@ -62,14 +62,13 @@ impl AssignContactUseCase {
                 ));
             }
         }
-        let audit = contact_assigned(actor, request.id, request.assignee_id)?;
-        self.ownership_repository
-            .assign(actor.into(), &contact, request.assignee_id, audit)
+        let audit = |before| contact_assigned(actor, request.id, before, request.assignee_id);
+        let version = self
+            .ownership_repository
+            .assign(actor.into(), &contact, request.assignee_id, &audit)
             .await?;
 
-        Ok(AssignContactResponse {
-            version: contact.version() + 1,
-        })
+        Ok(AssignContactResponse { version })
     }
 }
 
@@ -141,8 +140,8 @@ mod tests {
         assert_eq!(
             changes,
             [
-                json!({ "assignee_member_id": bia.id }),
-                json!({ "assignee_member_id": null })
+                json!({ "previous_assignee_member_id": null, "assignee_member_id": bia.id }),
+                json!({ "previous_assignee_member_id": null, "assignee_member_id": null })
             ]
         );
     }

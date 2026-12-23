@@ -110,7 +110,7 @@ struct ContactDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes from getContact, only to owner and admin: other contacts with the same CPF or CNPJ"
+    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ"
 )]
 struct ContactOriginDto {
     ownership: OwnershipDto,
@@ -123,12 +123,13 @@ struct ContactOriginDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "owner_id is the member who brought the contact; null when it is of the agency"
+    description = "owner_id is the member who brought the contact; null when it is of the agency. assignee_id is the member in charge"
 )]
 struct RepeatedContactDto {
     id: Uuid,
     name: String,
     owner_id: Option<Uuid>,
+    assignee_id: Option<Uuid>,
 }
 
 impl From<RepeatedContact> for RepeatedContactDto {
@@ -137,6 +138,7 @@ impl From<RepeatedContact> for RepeatedContactDto {
             id: contact.id,
             name: contact.name,
             owner_id: contact.owner_member_id,
+            assignee_id: contact.assignee_member_id,
         }
     }
 }

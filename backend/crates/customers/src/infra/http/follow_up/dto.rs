@@ -135,7 +135,9 @@ struct FollowUpPersonDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "assignee is null when who was in charge is no longer in the workspace")]
+#[schema(
+    description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal"
+)]
 struct FollowUpDto {
     id: Uuid,
     action: String,

@@ -22,6 +22,8 @@ fn record(follow_up: FollowUp) -> FollowUpRecord {
         follow_up,
         contact_name: "Ana Inventada".into(),
         property_title: None,
+        contact_members: Vec::new(),
+        assignee_is_in_deal: false,
     }
 }
 

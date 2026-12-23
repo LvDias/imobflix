@@ -33,10 +33,13 @@ pub fn contact_revealed(
 pub fn contact_assigned(
     actor: &Actor,
     contact_id: Uuid,
-    member_id: Option<Uuid>,
+    before: Option<Uuid>,
+    after: Option<Uuid>,
 ) -> Result<OutboxEvent, UseCaseError> {
-    let member_id = member_id.map(|id| id.to_string());
-    let changes = AuditChanges::new().value("assignee_member_id", member_id);
+    let [before, after] = [before, after].map(|member| member.map(|id| id.to_string()));
+    let changes = AuditChanges::new()
+        .value("previous_assignee_member_id", before)
+        .value("assignee_member_id", after);
     AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }

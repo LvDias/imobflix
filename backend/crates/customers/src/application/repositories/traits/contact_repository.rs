@@ -41,6 +41,7 @@ pub struct RepeatedContact {
     pub id: Uuid,
     pub name: String,
     pub owner_member_id: Option<Uuid>,
+    pub assignee_member_id: Option<Uuid>,
 }
 
 impl From<Origin> for ContactOrigin {

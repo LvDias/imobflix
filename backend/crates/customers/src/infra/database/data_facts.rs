@@ -13,8 +13,7 @@ use crate::enterprise::value_objects::Ownership;
 const EMPTIED: &str =
     "Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.";
 const DISCARDED: &str = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
-const OTHER_OWNER: &str =
-    "Estes cadastros têm origens diferentes. Mude quem trouxe o cliente antes de unir.";
+const OTHER_OWNER: &str = "Só dá para unir cadastros trazidos pela mesma pessoa, ou os dois da imobiliária. Mantenha os dois.";
 
 fn context(contact_id: Uuid, block: DataBlock) -> String {
     format!("customers.kept_value:{contact_id}:{}", block.as_str())
@@ -354,8 +353,8 @@ pub async fn origin_of(
     .fetch_all(&mut *conn)
     .await?;
     let repeated = if scope.only_member().is_none() {
-        let rows: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
-            "SELECT other.id, other.name, other.owner_member_id FROM customers.contacts own \
+        let rows: Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT other.id, other.name, other.owner_member_id, other.assignee_member_id FROM customers.contacts own \
              JOIN customers.contacts other ON other.workspace_id = own.workspace_id \
              AND other.document = own.document AND other.id <> own.id \
              WHERE own.workspace_id = $1 AND own.id = $2 AND other.deleted_at IS NULL \
@@ -367,11 +366,14 @@ pub async fn origin_of(
         .await?;
         let repeated = rows
             .into_iter()
-            .map(|(id, name, owner_member_id)| RepeatedContact {
-                id,
-                name,
-                owner_member_id,
-            });
+            .map(
+                |(id, name, owner_member_id, assignee_member_id)| RepeatedContact {
+                    assignee_member_id,
+                    id,
+                    name,
+                    owner_member_id,
+                },
+            );
         Some(repeated.collect())
     } else {
         None

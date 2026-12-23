@@ -26,7 +26,7 @@ pub use follow_up_repository::{
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
-pub use ownership_repository::{OwnershipRepository, OwnershipReview};
+pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, SharedDeal,

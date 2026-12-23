@@ -940,6 +940,8 @@ async fn what_the_broker_brought_is_not_merged_emptied_or_left_by_others(pool: P
     let merge = format!("/api/contacts/{}/merge", ids.contact);
     let (status, answer) = call(&router, &of_ana, "POST", &merge, other).await;
     assert_eq!(status, 409, "{answer}");
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.ends_with("Mantenha os dois."), "{message}");
     let own = json!({ "version": 1, "other_id": ids.other, "other_version": 1 });
     let (status, answer) = call(&router, &of_bia, "POST", &merge, own).await;
     assert_eq!(status, 200, "{answer}");
@@ -984,6 +986,13 @@ async fn what_the_broker_brought_is_not_merged_emptied_or_left_by_others(pool: P
     });
     let refused = call(&router, &of_bia, "POST", "/api/follow-ups", task.clone()).await;
     assert_eq!(field_of(&refused), (422, Some("assignee_id")));
+    let message = "Esta pessoa não vê este cliente. Escolha outra.";
+    assert_eq!(refused.1["error"]["message"], message);
+    let mut of_deal = task.clone();
+    of_deal["deal_id"] = json!(ids.deal);
+    let refused = call(&router, &of_bia, "POST", "/api/follow-ups", of_deal).await;
+    let message = "Esta pessoa não é responsável por este negócio. Escolha outra.";
+    assert_eq!(refused.1["error"]["message"], message);
     task["assignee_id"] = json!(member_of(&pool, &ana).await);
     assert_eq!(
         call(&router, &of_bia, "POST", "/api/follow-ups", task)
@@ -1376,12 +1385,16 @@ async fn owner_reviews_hands_over_and_is_told_of_repeated_customers_and_the_brok
         json!([])
     );
 
-    let add = json!({ "version": 1, "document": cpf });
-    api(&of_bia, "PATCH", &uri, add, 200).await;
+    let add = json!({ "version": 1, "document": { "type": "cpf", "value": "11144477735" } });
+    let saved = api(&of_ana, "PATCH", &uri, add, 200).await;
+    assert_eq!(saved["data"]["origin"]["repeated"], json!([]));
+    let add = json!({ "version": 2, "document": cpf });
+    let saved = api(&of_ana, "PATCH", &uri, add, 200).await;
+    assert_eq!(saved["data"]["origin"]["repeated"][0]["id"], json!(older));
     let shown = api(&of_ana, "GET", list, Value::Null, 200).await;
     assert_eq!(shown["data"][0]["older_contact_id"], json!(older));
     let notice = api(&of_ana, "GET", &uri, Value::Null, 200).await;
-    let repeated = json!([{ "id": older, "name": "Da casa", "owner_id": null }]);
+    let repeated = json!([{ "id": older, "name": "Da casa", "owner_id": null, "assignee_id": member_of(&pool, &ana).await }]);
     assert_eq!(notice["data"]["origin"]["repeated"], repeated);
     let hidden = api(&of_bia, "GET", &uri, Value::Null, 200).await;
     assert!(
@@ -1406,6 +1419,15 @@ async fn owner_reviews_hands_over_and_is_told_of_repeated_customers_and_the_brok
     assert_eq!(handed["data"], json!({ "id": older, "version": 2 }));
     api(&of_caio, "GET", &house, Value::Null, 200).await;
     api(&of_ana, "PUT", &assignee, hand(1, Some(bia_id)), 409).await;
+    let same = api(&of_ana, "PUT", &assignee, hand(2, Some(caio_id)), 200).await;
+    assert_eq!(same["data"]["version"], 2);
+    let task = json!({ "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": older });
+    let task = id_of(&api(&of_ana, "POST", "/api/follow-ups", task, 201).await);
+    let nobody = "/api/follow-ups?assignee=nobody";
+    assert_eq!(
+        api(&of_ana, "GET", nobody, Value::Null, 200).await["data"],
+        json!([])
+    );
     let taken = id_of(
         &api(
             &of_ana,
@@ -1421,7 +1443,34 @@ async fn owner_reviews_hands_over_and_is_told_of_repeated_customers_and_the_brok
     assert_eq!(refused["error"]["code"], "refused");
     api(&of_ana, "PUT", &assignee, hand(2, None), 200).await;
     api(&of_caio, "GET", &house, Value::Null, 404).await;
+    let left = api(&of_ana, "GET", nobody, Value::Null, 200).await;
+    assert_eq!(left["data"][0]["id"], json!(task));
+    api(
+        &of_ana,
+        "PUT",
+        &format!("{uri}/assignee"),
+        hand(3, Some(caio_id)),
+        200,
+    )
+    .await;
+    for session in [&of_bia, &of_caio] {
+        api(session, "GET", &uri, Value::Null, 200).await;
+    }
     api(&of_ana, "PUT", &taken, hand(1, Some(caio_id)), 200).await;
+    let audited: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload->'changes' FROM kernel.outbox WHERE payload->>'entity_id' = $1 \
+         AND payload->'changes' ? 'previous_assignee_member_id' ORDER BY id",
+    )
+    .bind(older.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let ana_id = member_of(&pool, &ana).await;
+    let change = |before: Uuid, after: Option<Uuid>| json!({ "previous_assignee_member_id": before, "assignee_member_id": after });
+    assert_eq!(
+        audited,
+        [change(ana_id, Some(caio_id)), change(caio_id, None)]
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -1454,6 +1503,11 @@ async fn only_who_brought_the_customer_goes_back_to_the_value_they_had_filled(po
     )
     .await;
     patch(2, json!({ "city": "Anápolis" })).await;
+    let (_, shown) = get_as(&router, &of_bia, &uri).await;
+    let changed = shown["data"]["origin"]["changed_by_others"]
+        .as_array()
+        .unwrap();
+    assert_eq!(changed.len(), 3);
     patch(3, json!({ "city": "Goiânia" })).await;
 
     assert_eq!(back(&of_ana, 4, "profession").await.0, 409);
@@ -1468,6 +1522,11 @@ async fn only_who_brought_the_customer_goes_back_to_the_value_they_had_filled(po
         );
     }
     assert_eq!(back(&of_bia, 7, "profession").await.0, 409);
+    patch(7, json!({ "profession": "Arquiteta" })).await;
+    let retyped = json!({ "version": 8, "profession": "Marceneira" });
+    let (status, saved) = call(&router, &of_bia, "PATCH", &uri, retyped).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["data"]["origin"]["changed_by_others"], json!([]));
     let (_, shown) = get_as(&router, &of_bia, &uri).await;
     assert_eq!(shown["data"]["profession"], "Marceneira");
     assert_eq!(shown["data"]["origin"]["changed_by_others"], json!([]));
@@ -1480,4 +1539,76 @@ async fn only_who_brought_the_customer_goes_back_to_the_value_they_had_filled(po
     .await
     .unwrap();
     assert_eq!(stored, ("52998224725".into(), 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let api = async |session: &str, method: &str, uri: &str, body: Value, expected: u16| {
+        let (status, answer) = call(&router, session, method, uri, body).await;
+        assert_eq!(status, expected, "{method} {uri} {answer}");
+        answer
+    };
+    let kept = register(&router, &of_bia, "Cliente", Some("agency")).await;
+    let gone = register(&router, &of_caio, "Cliente", Some("agency")).await;
+    let deal = json!({ "contact_id": gone });
+    let deal = id_of(&api(&of_caio, "POST", "/api/deals", deal, 201).await);
+    let mut tasks = Vec::new();
+    for deal_id in [None, Some(deal)] {
+        let task = json!({
+            "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": gone, "deal_id": deal_id,
+        });
+        let task = api(&of_caio, "POST", "/api/follow-ups", task, 201).await;
+        assert_eq!(task["data"]["assignee"]["id"], json!(caio_id), "{task}");
+        tasks.push(id_of(&task));
+    }
+    let merge = json!({ "version": 1, "other_id": gone, "other_version": 1 });
+    api(
+        &of_ana,
+        "POST",
+        &format!("/api/contacts/{kept}/merge"),
+        merge,
+        200,
+    )
+    .await;
+
+    let kept = format!("/api/contacts/{kept}");
+    let shown = api(&of_ana, "GET", &kept, Value::Null, 200).await;
+    assert_eq!(shown["data"]["origin"]["assignee_id"], json!(bia_id));
+    api(&of_caio, "GET", &kept, Value::Null, 404).await;
+    let deal = format!("/api/deals/{deal}");
+    api(&of_caio, "GET", &deal, Value::Null, 200).await;
+    let nobody = "/api/follow-ups?assignee=nobody";
+    let listed = api(&of_ana, "GET", nobody, Value::Null, 200).await;
+    let [only] = listed["data"].as_array().unwrap().as_slice() else {
+        panic!("{listed}");
+    };
+    assert_eq!(
+        (&only["id"], &only["assignee"]),
+        (&json!(tasks[0]), &Value::Null)
+    );
+
+    let everything = api(&of_ana, "GET", "/api/follow-ups", Value::Null, 200).await;
+    let of_deal = everything["data"].as_array().unwrap().iter();
+    let of_deal = of_deal
+        .clone()
+        .find(|task| task["id"] == json!(tasks[1]))
+        .unwrap();
+    assert_eq!(of_deal["assignee"]["id"], json!(caio_id));
+    let leave = json!({ "version": 2, "assignee_ids": [bia_id] });
+    api(&of_ana, "PATCH", &deal, leave, 200).await;
+    let listed = api(&of_ana, "GET", nobody, Value::Null, 200).await;
+    let names: Vec<_> = listed["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| &task["assignee"])
+        .collect();
+    assert_eq!(names, [&Value::Null, &Value::Null]);
 }

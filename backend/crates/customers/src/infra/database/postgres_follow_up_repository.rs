@@ -19,7 +19,11 @@ const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.as
      (SELECT c.name FROM customers.contacts c \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
      (SELECT d.property_title FROM customers.deals d \
-      WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title";
+      WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title, \
+     (SELECT array_remove(ARRAY[c.owner_member_id, c.assignee_member_id], NULL) FROM customers.contacts c \
+      WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_members, \
+     EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
+      AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal";
 
 pub struct PostgresFollowUpRepository {
     pool: PgPool,
@@ -44,6 +48,8 @@ struct FollowUpRow {
     completed_at: Option<OffsetDateTime>,
     contact_name: String,
     property_title: Option<String>,
+    contact_members: Vec<Uuid>,
+    assignee_is_in_deal: bool,
 }
 
 impl From<FollowUpRow> for FollowUpRecord {
@@ -60,6 +66,8 @@ impl From<FollowUpRow> for FollowUpRecord {
             follow_up: FollowUp::restore(row.id, row.workspace_id, row.completed_at, data),
             contact_name: row.contact_name,
             property_title: row.property_title,
+            contact_members: row.contact_members,
+            assignee_is_in_deal: row.assignee_is_in_deal,
         }
     }
 }
@@ -123,7 +131,10 @@ async fn require_seen_by(
         .map_err(|error| match error {
             UseCaseError::Validation { .. } => UseCaseError::validation(
                 "assignee_id",
-                "Essa pessoa não atende este cliente. Escolha outra.",
+                match data.deal_id {
+                    Some(_) => "Esta pessoa não é responsável por este negócio. Escolha outra.",
+                    None => "Esta pessoa não vê este cliente. Escolha outra.",
+                },
             ),
             error => error,
         })

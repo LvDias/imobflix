@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{OwnershipRepository, OwnershipReview};
+use crate::application::repositories::traits::{
+    AssignmentOfContactAudit, OwnershipRepository, OwnershipReview,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData, DataBlock};
 
@@ -53,12 +55,12 @@ impl OwnershipRepository for InMemoryOwnershipRepository {
     async fn assign(
         &self,
         _scope: Scope,
-        _contact: &Contact,
+        contact: &Contact,
         _member_id: Option<Uuid>,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
-        self.audits.lock().unwrap().push(audit);
-        Ok(())
+        audit: AssignmentOfContactAudit<'_>,
+    ) -> Result<i64, UseCaseError> {
+        self.audits.lock().unwrap().push(audit(None)?);
+        Ok(contact.version() + 1)
     }
 
     async fn with_kept_value(

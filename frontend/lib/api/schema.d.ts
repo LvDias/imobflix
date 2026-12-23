@@ -3227,7 +3227,7 @@ export interface components {
             name: string;
             whatsapp: string;
         };
-        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes from getContact, only to owner and admin: other contacts with the same CPF or CNPJ */
+        /** @description Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ */
         ContactOriginDto: {
             /** Format: uuid */
             assignee_id?: string | null;
@@ -3772,7 +3772,7 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
         };
-        /** @description assignee is null when who was in charge is no longer in the workspace */
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
@@ -4702,8 +4702,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description owner_id is the member who brought the contact; null when it is of the agency */
+        /** @description owner_id is the member who brought the contact; null when it is of the agency. assignee_id is the member in charge */
         RepeatedContactDto: {
+            /** Format: uuid */
+            assignee_id?: string | null;
             /** Format: uuid */
             id: string;
             name: string;

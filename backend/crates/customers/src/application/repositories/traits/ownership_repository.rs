@@ -15,6 +15,9 @@ pub struct OwnershipReview {
     pub older_contact_id: Option<Uuid>,
 }
 
+pub type AssignmentOfContactAudit<'a> =
+    &'a (dyn Fn(Option<Uuid>) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
 #[async_trait]
 pub trait OwnershipRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
@@ -24,8 +27,8 @@ pub trait OwnershipRepository: Send + Sync {
         scope: Scope,
         contact: &Contact,
         member_id: Option<Uuid>,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError>;
+        audit: AssignmentOfContactAudit<'_>,
+    ) -> Result<i64, UseCaseError>;
 
     async fn with_kept_value(
         &self,

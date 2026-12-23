@@ -8,7 +8,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{contacts, data_facts, stored};
-use crate::application::repositories::traits::{OwnershipRepository, OwnershipReview};
+use crate::application::repositories::traits::{
+    AssignmentOfContactAudit, OwnershipRepository, OwnershipReview,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, DataBlock};
 
@@ -49,30 +51,34 @@ impl OwnershipRepository for PostgresOwnershipRepository {
         scope: Scope,
         contact: &Contact,
         member_id: Option<Uuid>,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+        audit: AssignmentOfContactAudit<'_>,
+    ) -> Result<i64, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let assigned = sqlx::query(
-            "UPDATE customers.contacts SET assignee_member_id = $4, version = version + 1, updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL \
-             AND transferred_at IS NULL AND ownership IS NOT NULL",
+        let before: Option<Option<Uuid>> = sqlx::query_scalar(
+            "UPDATE customers.contacts c SET assignee_member_id = $4, version = c.version + 1, updated_at = now() \
+             FROM (SELECT id, assignee_member_id FROM customers.contacts \
+                   WHERE workspace_id = $1 AND id = $2 FOR UPDATE) before \
+             WHERE c.workspace_id = $1 AND c.id = before.id AND c.version = $3 AND c.deleted_at IS NULL \
+             AND c.transferred_at IS NULL AND c.ownership IS NOT NULL RETURNING before.assignee_member_id",
         )
         .bind(scope.workspace_id())
         .bind(contact.id())
         .bind(contact.version())
         .bind(member_id)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|error| match contacts::document_taken(error) {
             UseCaseError::Validation { .. } => UseCaseError::Refused(ALREADY_ATTENDED.into()),
             error => error,
         })?;
-        if assigned.rows_affected() == 0 {
-            return Err(UseCaseError::Conflict("contact".into()));
+        let before = before.ok_or_else(|| UseCaseError::Conflict("contact".into()))?;
+        if before == member_id {
+            tx.rollback().await?;
+            return Ok(contact.version());
         }
-        outbox::publish(&mut tx, &audit).await?;
+        outbox::publish(&mut tx, &audit(before)?).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(contact.version() + 1)
     }
 
     async fn with_kept_value(

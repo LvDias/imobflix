@@ -53,10 +53,20 @@ impl FollowUpView {
         let user_id = record.follow_up.data().assignee_id;
         Self {
             assignee: active(members)
-                .find(|member| member.user_id == user_id)
+                .find(|member| member.user_id == user_id && still_attends(member, &record))
                 .cloned(),
             record,
         }
+    }
+}
+
+fn still_attends(member: &Member, record: &FollowUpRecord) -> bool {
+    if !member.is_in_agency || member.sees_all_customers {
+        return true;
+    }
+    match record.follow_up.data().deal_id {
+        Some(_) => record.assignee_is_in_deal,
+        None => record.contact_members.contains(&member.id),
     }
 }
 

@@ -27,11 +27,11 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 
 ## What owner and admin do, and the broker
 
-- `PUT /contacts/{id}/assignee`: only owner and admin. The one before loses the access they had only by this, and their follow-ups without a deal go to "Sem responsável". Who brought the customer does not change. A person who already attends the same document is 409 `refused`.
+- `PUT /contacts/{id}/assignee`: only owner and admin. The one before loses the access they had only by this, and their follow-ups without a deal go to "Sem responsável" with `assignee: null` (`still_attends`), the same as after a merge or after leaving a deal. Who brought the customer does not change and still sees them. The audit has the ids of the one before and the new one. A person who already attends the same document is 409 `refused`.
 - `POST /contacts/{id}/restore-data`: who brought the customer goes back to the value kept for one block. Neither the answer nor the audit says the value.
-- `GET /contacts/ownership-reviews`: contacts registered with "Eu trouxe". `is_repeated` is worked out in each query, against older contacts of the agency with the same document or WhatsApp. A reviewed contact comes back if it becomes repeated later (`POST /contacts/{id}/ownership-review` keeps what the person saw).
-- `origin.repeated` in `getContact`: other contacts with the same document. It never goes to a broker, not even empty.
-- Exports: 10 per person per hour and, in an agency, 50 per day.
+- `GET /contacts/ownership-reviews`: contacts registered with "Eu trouxe". `is_repeated` is worked out in each query, against older contacts of the agency with the same document or WhatsApp. A reviewed contact comes back if it becomes repeated later (`POST /contacts/{id}/ownership-review` keeps what the person saw). Limit: one reviewed as repeated never comes back, not even if it repeats another contact later.
+- `origin.repeated` in `getContact`: other contacts with the same document; the same WhatsApp alone does not count, because families share it. It never goes to a broker, not even empty.
+- Exports: 10 per person per hour and, in an agency, 50 per day. The numbers are constants in `usecases/privacy/export.rs`.
 
 ## One CPF per person
 
