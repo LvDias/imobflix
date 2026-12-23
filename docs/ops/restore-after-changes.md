@@ -117,6 +117,7 @@ What the script copies from the current database:
 | Forms: key, on or off, and every consent text | as they are now |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
 | What holds each deal at a departure | as it is now. A version from before `customers.hold_facts` has no place for it, and it is lost |
+| Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |

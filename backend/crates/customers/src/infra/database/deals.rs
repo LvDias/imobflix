@@ -422,14 +422,19 @@ async fn refuse_main_of_another_owner(
     if mains[0] == mains[1] {
         return Ok(());
     }
-    let owners: i64 = sqlx::query_scalar(
-        "SELECT count(DISTINCT coalesce(owner_member_id::text, '')) FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = ANY ($2)",
+    // SKIP LOCKED: waiting for a contact with the deal locked could deadlock with a merge.
+    let (found, owners): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(DISTINCT coalesce(owner_member_id::text, '')) FROM ( \
+         SELECT owner_member_id FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2) FOR SHARE SKIP LOCKED) mains",
     )
     .bind(before.workspace_id())
     .bind(mains)
     .fetch_one(conn)
     .await?;
+    if found < 2 {
+        return Err(UseCaseError::Conflict("contact".into()));
+    }
     if owners > 1 {
         return Err(UseCaseError::Refused(
             "O cliente principal deste negócio não pode passar a ser um cliente de outra origem. \
@@ -582,7 +587,7 @@ async fn write_history(
             author_id,
             occurred_at: now,
             content: ActivityContent::History {
-                deal_id: deal.id(),
+                deal_id: Some(deal.id()),
                 change,
             },
         };

@@ -8,7 +8,9 @@ use crate::application::repositories::traits::TimelineFilter;
 use crate::application::usecases::activity::list_timeline::{ListTimelineRequest, TimelineEntry};
 use crate::application::usecases::activity::register::RegisterActivityRequest;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget, HistoryChange};
-use crate::infra::http::options::{LossReasonDto, PartyRoleDto, RecordKindDto};
+use crate::infra::http::options::{
+    LossReasonDto, OwnershipDto, PartyRoleDto, RecordKindDto, RequestStatusDto,
+};
 
 const REMOVED_PERSON: &str = "Pessoa removida";
 
@@ -198,6 +200,13 @@ enum TimelineChangeDto {
     DealReopened {
         reason: Option<String>,
     },
+    OwnershipRequested {
+        to: OwnershipDto,
+    },
+    OwnershipAnswered {
+        to: OwnershipDto,
+        status: RequestStatusDto,
+    },
 }
 
 #[derive(Serialize, ToSchema)]
@@ -252,6 +261,15 @@ impl TimelineContentDto {
                 text,
             },
             HistoryChange::DealReopened { reason } => TimelineChangeDto::DealReopened { reason },
+            HistoryChange::OwnershipRequested { to, .. } => {
+                TimelineChangeDto::OwnershipRequested { to: to.into() }
+            }
+            HistoryChange::OwnershipAnswered { to, status, .. } => {
+                TimelineChangeDto::OwnershipAnswered {
+                    to: to.into(),
+                    status: status.into(),
+                }
+            }
             HistoryChange::SiteForm {
                 form_name, message, ..
             } => {

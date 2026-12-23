@@ -5,12 +5,13 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
+use super::ownership_requests::Cancelled;
 use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, data_facts, deals, hold_facts, leads};
+use super::{contacts, data_facts, deals, hold_facts, leads, ownership_requests};
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
@@ -129,6 +130,8 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contact_documents SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.ownership_requests SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
@@ -178,6 +181,7 @@ async fn erase_contact(
         "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \
          WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
@@ -244,6 +248,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let now = clock::now();
         let mut tx = self.pool.begin().await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
+        ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =
@@ -625,6 +630,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .bind(&deal_ids)
         .fetch_all(&mut *tx)
         .await?;
+        ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any).await?;
         erase_contact(&mut tx, workspace_id, id, now).await?;
         erase_deals(&mut tx, workspace_id, &erased_deals, now).await?;
         let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(

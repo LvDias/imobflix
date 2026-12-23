@@ -6,6 +6,7 @@ use sqlx::{PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
 
+use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
@@ -250,6 +251,7 @@ impl ContactRepository for PostgresContactRepository {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        ownership_requests::cancel_open(&mut tx, workspace_id, id, Cancelled::Any).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

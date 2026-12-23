@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::ownership_requests::{Cancelled, cancel_open};
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
     AssignmentOfContactAudit, OwnershipRepository, OwnershipReview,
@@ -76,6 +77,8 @@ impl OwnershipRepository for PostgresOwnershipRepository {
             tx.rollback().await?;
             return Ok(contact.version());
         }
+        let workspace_id = scope.workspace_id();
+        cancel_open(&mut tx, workspace_id, contact.id(), Cancelled::OnlyToBroker).await?;
         outbox::publish(&mut tx, &audit(before)?).await?;
         tx.commit().await?;
         Ok(contact.version() + 1)

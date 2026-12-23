@@ -12,12 +12,20 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AssignContactBody, ContactVersionResponse, ListOwnershipReviewsQuery,
-    OwnershipReviewListResponse, RestoreContactDataBody, ReviewOwnershipBody,
+    AssignContactBody, ContactVersionResponse, CreatedOwnershipRequestResponse,
+    ListOwnershipRequestsQuery, ListOwnershipReviewsQuery, OwnershipRequestListResponse,
+    OwnershipReviewListResponse, RequestOwnershipBody, RestoreContactDataBody, ReviewOwnershipBody,
 };
 use super::contact::contact_id;
+use crate::application::usecases::ownership::answer_request::{
+    AnswerOwnershipRequest, AnswerOwnershipUseCase,
+};
 use crate::application::usecases::ownership::assign::{AssignContactRequest, AssignContactUseCase};
+use crate::application::usecases::ownership::list_requests::ListOwnershipRequestsUseCase;
 use crate::application::usecases::ownership::list_reviews::ListOwnershipReviewsUseCase;
+use crate::application::usecases::ownership::request::{
+    RequestOwnershipRequest, RequestOwnershipUseCase,
+};
 use crate::application::usecases::ownership::restore_data::{
     RestoreContactDataRequest, RestoreContactDataUseCase,
 };
@@ -25,14 +33,20 @@ use crate::application::usecases::ownership::review::{
     ReviewOwnershipRequest, ReviewOwnershipUseCase,
 };
 use crate::context::CustomersContext;
-use crate::infra::database::PostgresOwnershipRepository;
+use crate::enterprise::entities::RequestStatus;
+use crate::infra::database::{PostgresOwnershipRepository, PostgresOwnershipRequestRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
     assign_contact,
     restore_contact_data,
     list_ownership_reviews,
-    review_ownership
+    review_ownership,
+    request_ownership,
+    list_ownership_requests,
+    accept_ownership_request,
+    refuse_ownership_request,
+    cancel_ownership_request
 ))]
 pub struct ApiDoc;
 
@@ -42,6 +56,9 @@ struct OwnershipState {
     restore: Arc<RestoreContactDataUseCase>,
     list: Arc<ListOwnershipReviewsUseCase>,
     review: Arc<ReviewOwnershipUseCase>,
+    request: Arc<RequestOwnershipUseCase>,
+    answer: Arc<AnswerOwnershipUseCase>,
+    list_requests: Arc<ListOwnershipRequestsUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -49,7 +66,24 @@ pub fn router(context: &CustomersContext) -> Router {
         context.pool.clone(),
         context.encryption.clone(),
     ));
+    let requests = Arc::new(PostgresOwnershipRequestRepository::new(
+        context.pool.clone(),
+    ));
     Router::new()
+        .route("/contacts/{id}/ownership-requests", post(request_ownership))
+        .route("/ownership-requests", get(list_ownership_requests))
+        .route(
+            "/ownership-requests/{id}/accept",
+            post(accept_ownership_request),
+        )
+        .route(
+            "/ownership-requests/{id}/refuse",
+            post(refuse_ownership_request),
+        )
+        .route(
+            "/ownership-requests/{id}/cancel",
+            post(cancel_ownership_request),
+        )
         .route("/contacts/{id}/assignee", put(assign_contact))
         .route("/contacts/{id}/restore-data", post(restore_contact_data))
         .route("/contacts/ownership-reviews", get(list_ownership_reviews))
@@ -62,6 +96,12 @@ pub fn router(context: &CustomersContext) -> Router {
             restore: Arc::new(RestoreContactDataUseCase::new(ownership.clone())),
             list: Arc::new(ListOwnershipReviewsUseCase::new(ownership.clone())),
             review: Arc::new(ReviewOwnershipUseCase::new(ownership)),
+            request: Arc::new(RequestOwnershipUseCase::new(
+                requests.clone(),
+                context.members.clone(),
+            )),
+            answer: Arc::new(AnswerOwnershipUseCase::new(requests.clone())),
+            list_requests: Arc::new(ListOwnershipRequestsUseCase::new(requests)),
         })
 }
 
@@ -189,4 +229,145 @@ async fn review_ownership(
     };
     state.review.handle(&actor, request).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/ownership-requests",
+    tag = "contact",
+    operation_id = "requestOwnership",
+    params(("id" = Uuid, Path)),
+    request_body = RequestOwnershipBody,
+    responses(
+        (status = 201, description = "Asks to change who brought the contact: from the broker to the agency, or from the agency to the person in charge. Nothing changes until the other side accepts", body = CreatedOwnershipRequestResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:write, not an agency, or a colleague who neither brought nor manages the contact", body = ErrorBody),
+        (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: a request is already open, nobody is in charge of the contact, nobody else could answer, or another contact with the same document must be merged first", body = ErrorBody),
+        (status = 422, description = "Field reason", body = ErrorBody),
+    )
+)]
+async fn request_ownership(
+    State(state): State<OwnershipState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<RequestOwnershipBody>, JsonRejection>,
+) -> Result<(StatusCode, Json<CreatedOwnershipRequestResponse>), UseCaseError> {
+    let contact_id = contact_id(id)?;
+    let Json(body) = body?;
+    let request = RequestOwnershipRequest {
+        contact_id,
+        reason: body.reason,
+    };
+    let response = state.request.handle(&actor, request).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedOwnershipRequestResponse::new(response.id)),
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/ownership-requests",
+    tag = "contact",
+    operation_id = "listOwnershipRequests",
+    params(ListOwnershipRequestsQuery),
+    responses(
+        (status = 200, description = "Newest first: every one to owner and admin, only their own to a broker", body = OwnershipRequestListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:read, or not an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_ownership_requests(
+    State(state): State<OwnershipState>,
+    actor: Actor,
+    query: Result<Query<ListOwnershipRequestsQuery>, QueryRejection>,
+) -> Result<Json<OwnershipRequestListResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let page = PageRequest::new(query.page, query.per_page)?;
+    let status = query.status.map(Into::into);
+    let response = state.list_requests.handle(&actor, status, page).await?;
+    Ok(Json(OwnershipRequestListResponse::new(
+        response.data,
+        response.meta,
+    )))
+}
+
+async fn answer(
+    state: &OwnershipState,
+    actor: &Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    status: RequestStatus,
+) -> Result<StatusCode, UseCaseError> {
+    let Path(id) = id.map_err(|_| UseCaseError::NotFound("ownership_request"))?;
+    let request = AnswerOwnershipRequest { id, status };
+    state.answer.handle(actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/ownership-requests/{id}/accept",
+    tag = "contact",
+    operation_id = "acceptOwnershipRequest",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Who brought the contact changes now. The person in charge does not"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:write, not an agency, or this person is not who may do it", body = ErrorBody),
+        (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: the request is no longer open, or another contact with the same document must be merged first; conflict: the contact changed meanwhile", body = ErrorBody),
+    )
+)]
+async fn accept_ownership_request(
+    State(state): State<OwnershipState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    answer(&state, &actor, id, RequestStatus::Accepted).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/ownership-requests/{id}/refuse",
+    tag = "contact",
+    operation_id = "refuseOwnershipRequest",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Refused; nothing else changes"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:write, not an agency, or this person is not who may do it", body = ErrorBody),
+        (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
+        (status = 409, description = "refused: the request is no longer open", body = ErrorBody),
+    )
+)]
+async fn refuse_ownership_request(
+    State(state): State<OwnershipState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    answer(&state, &actor, id, RequestStatus::Refused).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/ownership-requests/{id}/cancel",
+    tag = "contact",
+    operation_id = "cancelOwnershipRequest",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Only who asked cancels; nothing else changes"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:write, not an agency, or this person is not who may do it", body = ErrorBody),
+        (status = 404, description = "Not found, or not visible to this person", body = ErrorBody),
+        (status = 409, description = "refused: the request is no longer open", body = ErrorBody),
+    )
+)]
+async fn cancel_ownership_request(
+    State(state): State<OwnershipState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    answer(&state, &actor, id, RequestStatus::Cancelled).await
 }

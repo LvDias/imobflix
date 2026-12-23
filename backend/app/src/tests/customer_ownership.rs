@@ -1,3 +1,5 @@
+mod ownership_requests;
+
 use std::collections::BTreeSet;
 
 use super::*;
@@ -69,6 +71,7 @@ struct Ids {
     item: Uuid,
     file: Uuid,
     lead: Uuid,
+    request: Uuid,
 }
 
 impl Ids {
@@ -83,6 +86,7 @@ impl Ids {
             item: id(),
             file: id(),
             lead: id(),
+            request: id(),
         }
     }
 }
@@ -140,6 +144,7 @@ async fn customer_of(
         .await,
         file: Uuid::now_v7(),
         lead: Uuid::now_v7(),
+        request: Uuid::now_v7(),
     };
     sqlx::query(
         "WITH file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
@@ -171,6 +176,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         item,
         file,
         lead,
+        request,
     } = ids;
     let c = "/api/contacts/{id}";
     let d = "/api/deals/{id}";
@@ -188,6 +194,30 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     let none = Value::Null;
     vec![
         ("GET", c, at(c, contact), none.clone()),
+        (
+            "POST",
+            "/api/contacts/{id}/ownership-requests",
+            at("/api/contacts/{id}/ownership-requests", contact),
+            json!({ "reason": "x" }),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/accept",
+            at("/api/ownership-requests/{id}/accept", request),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/refuse",
+            at("/api/ownership-requests/{id}/refuse", request),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/cancel",
+            at("/api/ownership-requests/{id}/cancel", request),
+            none.clone(),
+        ),
         (
             "PATCH",
             c,
@@ -466,6 +496,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
 
 const SEARCHES: [(&str, &str, &str); 12] = [
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
+    ("GET", "/api/ownership-requests", "/api/ownership-requests"),
     ("GET", "/api/contacts", "/api/contacts?text=reservado"),
     ("GET", "/api/contacts/birthdays", "/api/contacts/birthdays"),
     (
@@ -546,7 +577,9 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
         let (_, answer) = call(&router, &of_caio, method, uri, search_body(route)).await;
         alone.insert(uri, answer.to_string());
     }
-    let hidden = customer_of(&pool, &router, &of_bia, &bia, Some("me")).await;
+    let mut hidden = customer_of(&pool, &router, &of_bia, &bia, Some("me")).await;
+    let ask = format!("/api/contacts/{}/ownership-requests", hidden.contact);
+    hidden.request = create(&router, &of_bia, &ask, json!({ "reason": "Reservado" })).await;
     let birthday = json!({ "version": 1, "birth_date": clock::business_date(clock::now()).to_string().replacen("20", "19", 1) });
     let contact = format!("/api/contacts/{}", hidden.contact);
     let (status, answer) = call(&router, &of_bia, "PATCH", &contact, birthday).await;
@@ -676,7 +709,8 @@ async fn snapshot(pool: &PgPool) -> String {
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.activities t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.deal_checklist_items t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.contact_documents t), \
-         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t))",
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t), \
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t))",
     )
     .fetch_one(pool)
     .await

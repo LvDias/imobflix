@@ -3,7 +3,7 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, U
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Erased, LabelTarget};
+use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
     ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm, Stage,
@@ -41,6 +41,23 @@ pub fn contact_assigned(
         .value("previous_assignee_member_id", before)
         .value("assignee_member_id", after);
     AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// The reason is a free text of one side, so it stays out.
+pub fn ownership_request_event(
+    actor: &Actor,
+    step: RequestStep,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new()
+        .value("ownership_request", step.status.as_str())
+        .value("requested_ownership", step.change.to.as_str())
+        .value("broker_member_id", step.change.broker_member_id.to_string());
+    if step.is_repeated {
+        changes = changes.value("repeated_document", true);
+    }
+    let action = AuditAction::Updated;
+    AuditEntry::new(actor, action, "contact", step.contact_id, changes)
         .into_event(actor.workspace_id())
 }
 

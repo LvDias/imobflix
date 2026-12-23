@@ -1,0 +1,90 @@
+use shared_kernel::{UseCaseError, clock};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::{activities, stored};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, HistoryChange, RequestStatus,
+};
+use crate::enterprise::value_objects::Ownership;
+
+const OPEN_REQUEST: &str = "Há um pedido aberto para mudar quem trouxe este cliente. Responda ou cancele o pedido antes de unir.";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cancelled {
+    Any,
+    OnlyToBroker,
+}
+
+pub async fn add_history(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    author_id: Option<Uuid>,
+    change: HistoryChange,
+) -> Result<(), UseCaseError> {
+    let now = clock::now();
+    let data = ActivityData {
+        author_id,
+        occurred_at: now,
+        content: ActivityContent::History {
+            deal_id: None,
+            change,
+        },
+    };
+    activities::insert(conn, &Activity::new(workspace_id, data, now)?).await
+}
+
+/// For what makes an open request lose its sense. The caller holds the row of the contact.
+pub async fn cancel_open(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    which: Cancelled,
+) -> Result<(), UseCaseError> {
+    let cancelled: Option<bool> = sqlx::query_scalar(
+        "UPDATE customers.ownership_requests SET status = 'cancelled', answered_at = now() \
+         WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
+         AND ($3 OR to_member_id IS NOT NULL) RETURNING to_member_id IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(which == Cancelled::Any)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(is_to_broker) = cancelled else {
+        return Ok(());
+    };
+    let change = HistoryChange::OwnershipAnswered {
+        contact_id,
+        to: if is_to_broker {
+            Ownership::Broker
+        } else {
+            Ownership::Agency
+        },
+        status: RequestStatus::Cancelled,
+    };
+    add_history(conn, workspace_id, None, change).await
+}
+
+pub async fn refuse_open(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: [Uuid; 2],
+) -> Result<(), UseCaseError> {
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.ownership_requests \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open')",
+    )
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?;
+    if is_open {
+        return Err(UseCaseError::Refused(OPEN_REQUEST.into()));
+    }
+    Ok(())
+}
+
+pub fn status(value: &str) -> Result<RequestStatus, UseCaseError> {
+    stored("ownership_requests.status", RequestStatus::parse(value))
+}

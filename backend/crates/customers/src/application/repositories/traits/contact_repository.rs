@@ -34,6 +34,15 @@ pub struct ContactOrigin {
     pub assignee_member_id: Option<Uuid>,
     pub changed_by_others: Vec<(DataBlock, OffsetDateTime)>,
     pub repeated: Option<Vec<RepeatedContact>>,
+    pub open_request: Option<OpenOwnershipRequest>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenOwnershipRequest {
+    pub id: Uuid,
+    pub to: Ownership,
+    pub can_answer: bool,
+    pub can_cancel: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -52,6 +61,7 @@ impl From<Origin> for ContactOrigin {
             assignee_member_id: origin.registered_by(),
             changed_by_others: Vec::new(),
             repeated: None,
+            open_request: None,
         }
     }
 }

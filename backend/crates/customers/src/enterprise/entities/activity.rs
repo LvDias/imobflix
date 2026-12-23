@@ -4,8 +4,9 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::RequestStatus;
 use crate::enterprise::value_objects::text::{self, LONG, MIN_YEAR};
-use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind, StageKind};
+use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum HistoryChange {
@@ -53,6 +54,15 @@ pub enum HistoryChange {
         form_name: String,
         message: Option<String>,
     },
+    OwnershipRequested {
+        contact_id: Uuid,
+        to: Ownership,
+    },
+    OwnershipAnswered {
+        contact_id: Uuid,
+        to: Ownership,
+        status: RequestStatus,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -70,6 +80,8 @@ impl fmt::Debug for HistoryChange {
             Self::DealLost { .. } => "DealLost",
             Self::DealReopened { .. } => "DealReopened",
             Self::SiteForm { .. } => "SiteForm",
+            Self::OwnershipRequested { .. } => "OwnershipRequested",
+            Self::OwnershipAnswered { .. } => "OwnershipAnswered",
         })
     }
 }
@@ -89,7 +101,7 @@ pub enum ActivityContent {
         amount_cents: Option<i64>,
     },
     History {
-        deal_id: Uuid,
+        deal_id: Option<Uuid>,
         change: HistoryChange,
     },
 }
@@ -203,8 +215,8 @@ impl Activity {
             ActivityContent::Record {
                 target: ActivityTarget::Deal(deal_id),
                 ..
-            }
-            | ActivityContent::History { deal_id, .. } => Some(deal_id),
+            } => Some(deal_id),
+            ActivityContent::History { deal_id, .. } => deal_id,
             ActivityContent::Record { .. } => None,
         }
     }

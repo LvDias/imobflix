@@ -47,6 +47,9 @@ VALUES (id('v', 3), id('a', 1), id('d', 3), 'proposal', 'new', now(), now(), now
 INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at, ended_at, ended_by_member_id)
 VALUES (id('h', 1), id('a', 1), id('d', 3), id('m', 3), 'proposal', id('v', 3), now(), NULL, NULL),
        (id('h', 2), id('a', 1), id('d', 2), id('m', 3), 'documentation', NULL, now(), now(), id('m', 1));
+INSERT INTO customers.ownership_requests (id, workspace_id, contact_id, from_member_id, to_member_id, side, requested_by_member_id, reason, status, created_at, answered_at, answered_by_member_id)
+VALUES (id('q', 1), id('a', 1), id('c', 5), id('m', 3), NULL, 'broker', id('m', 3), 'why', 'refused', now(), now(), id('m', 1)),
+       (id('q', 2), id('a', 1), id('c', 5), id('m', 3), NULL, 'agency', id('m', 1), NULL, 'open', now(), NULL, NULL);
 UPDATE customers.follow_ups SET deleted_at = now() WHERE id = id('w', 1);
 UPDATE customers.deal_checklist_items SET deleted_at = now() WHERE id = id('k', 1);
 UPDATE customers.contact_documents SET deleted_at = now(), file_name = '' WHERE id = id('b', 1);

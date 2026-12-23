@@ -40,19 +40,20 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
         .unwrap();
     run(&pool, include_str!("restore/backup.sql")).await;
     run(&pool, include_str!("restore/after.sql")).await;
-    for has_hold_facts in [true, false] {
-        go_back(&pool, &current, has_hold_facts).await;
+    for has_t5_tables in [true, false] {
+        go_back(&pool, &current, has_t5_tables).await;
     }
 }
 
-async fn go_back(pool: &PgPool, current: &str, has_hold_facts: bool) {
+async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
     migrate_to_one_account(&restored).await;
-    if !has_hold_facts {
-        run(&restored, "DROP TABLE customers.hold_facts").await;
+    if !has_t5_tables {
+        let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests";
+        run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;
 
@@ -62,7 +63,7 @@ async fn go_back(pool: &PgPool, current: &str, has_hold_facts: bool) {
     lost.dedup();
     let wrong = run(&restored, include_str!("restore/expected.sql")).await;
     let wrong: Vec<String> = wrong.iter().map(|row| row.get("what")).collect();
-    if has_hold_facts {
+    if has_t5_tables {
         let facts: Vec<(String, bool, bool)> = sqlx::query_as(
             "SELECT reason, activity_id IS NULL, ended_at IS NULL FROM customers.hold_facts ORDER BY reason",
         )
@@ -74,6 +75,12 @@ async fn go_back(pool: &PgPool, current: &str, has_hold_facts: bool) {
             facts,
             [ended, live].map(|fact| (fact.0.into(), fact.1, fact.2))
         );
+        let requests: Vec<String> =
+            sqlx::query_scalar("SELECT status FROM customers.ownership_requests ORDER BY status")
+                .fetch_all(&restored)
+                .await
+                .unwrap();
+        assert_eq!(requests, ["open", "refused"]);
     }
     restored.close().await;
     run(pool, &format!("DROP DATABASE {name}")).await;

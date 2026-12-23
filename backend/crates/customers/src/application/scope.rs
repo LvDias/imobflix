@@ -2,6 +2,7 @@ use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::Member;
+use crate::enterprise::entities::AgencyMember;
 use crate::enterprise::value_objects::{Origin, Ownership};
 
 pub const READ_ALL_PERMISSION: &str = "customer:read_all";
@@ -76,6 +77,13 @@ impl Scope {
 
     pub fn agency_member_id(&self) -> Option<Uuid> {
         self.agency_member_id
+    }
+
+    pub fn agency_member(&self) -> Option<AgencyMember> {
+        self.agency_member_id.map(|id| AgencyMember {
+            id,
+            is_manager: self.sees == Sees::Everything,
+        })
     }
 
     pub fn workspace_id(&self) -> Uuid {

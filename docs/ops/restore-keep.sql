@@ -140,6 +140,13 @@ DO $$ BEGIN
           LEFT JOIN customers.activities a ON a.id = w.activity_id;
     END IF;
 END $$;
+DO $$ BEGIN
+    IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
+        DELETE FROM customers.ownership_requests;
+        INSERT INTO customers.ownership_requests
+        SELECT w.* FROM was_customers.ownership_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
