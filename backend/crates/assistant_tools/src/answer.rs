@@ -19,6 +19,11 @@ pub fn rows(body: &Value, cut: impl Fn(&Value) -> Map<String, Value>) -> Value {
     rows.map(|row| Value::Object(cut(row))).collect()
 }
 
+pub fn keeping(body: &Value, keep: impl Fn(&Value) -> bool) -> Value {
+    let rows = body["data"].as_array().into_iter().flatten();
+    json!({ "data": rows.filter(|row| keep(row)).collect::<Vec<_>>() })
+}
+
 pub fn names(records: &Value) -> Value {
     let records = records.as_array().into_iter().flatten();
     records.map(|record| record["name"].clone()).collect()

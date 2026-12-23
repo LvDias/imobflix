@@ -59,9 +59,9 @@ impl Field {
                 .and_then(|id| Uuid::parse_str(id).ok())
                 .map(|id| id.to_string()),
             Field::Text(..) => {
-                let text = value
-                    .as_str()
-                    .filter(|text| text.chars().count() <= TEXT_LIMIT);
+                let text = value.as_str().filter(|text| {
+                    text.chars().count() <= TEXT_LIMIT && !text.contains(char::is_control)
+                });
                 if text.is_some_and(|text| hide_numbers(text) != text) {
                     return Err(UseCaseError::validation(
                         self.name(),

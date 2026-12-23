@@ -39,6 +39,74 @@ fn the_open_routes_are_those_of_the_catalog() {
     assert!(catalog().iter().all(|tool| tool.reads_only));
 }
 
+fn full(doc: &Value, schema: &Value) -> Value {
+    if let Some(name) = schema["$ref"].as_str() {
+        return full(doc, doc.pointer(name.trim_start_matches('#')).unwrap());
+    }
+    for joined in ["allOf", "oneOf"] {
+        let Some(parts) = schema[joined].as_array() else {
+            continue;
+        };
+        let parts = parts.iter().filter(|part| part["type"] != "null");
+        return parts
+            .map(|part| full(doc, part))
+            .reduce(|mut all, part| match (all.as_object_mut(), part) {
+                (Some(fields), Value::Object(part)) => {
+                    fields.extend(part);
+                    all
+                }
+                _ => all,
+            })
+            .unwrap();
+    }
+    if let Some(fields) = schema["properties"].as_object() {
+        let fields = fields.iter();
+        return fields
+            .map(|(name, schema)| (name.clone(), full(doc, schema)))
+            .collect();
+    }
+    if !schema["items"].is_null() {
+        return json!([full(doc, &schema["items"])]);
+    }
+    let options = schema["enum"].as_array();
+    options.map_or(json!("x"), |options| options[0].clone())
+}
+
+fn fields_of(value: &Value, path: &str, found: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                fields_of(value, &format!("{path}.{name}"), found);
+            }
+        }
+        Value::Array(values) if !values.is_empty() => {
+            for value in values {
+                fields_of(value, path, found);
+            }
+        }
+        _ => {
+            found.insert(path.trim_start_matches('.').to_string());
+        }
+    }
+}
+
+#[test]
+fn only_the_fields_listed_here_go_out() {
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut listed = String::new();
+    for tool in catalog() {
+        let answer = &doc["paths"][tool.path]["get"]["responses"]["200"];
+        let body = full(&doc, &answer["content"]["application/json"]["schema"]);
+        let mut found = BTreeSet::new();
+        fields_of(&tool.answer(&body), "", &mut found);
+        listed.push_str(&format!("{}\n", tool.name));
+        for field in found {
+            listed.push_str(&format!("  {field}\n"));
+        }
+    }
+    assert_eq!(listed, include_str!("assistant_fields.txt"));
+}
+
 #[sqlx::test(migrations = false)]
 async fn each_tool_reads_what_the_person_sees_and_writes_nothing(pool: PgPool) {
     migrate(&pool).await.unwrap();
@@ -192,10 +260,20 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
     let web = router(pool.clone());
     let (_, [_, bia, caio]) = customer_ownership::agency(&pool).await;
     let mut brought = Vec::new();
+    let mut deals = Vec::new();
     for person in [&bia, &caio] {
         let session = person.sign_in(&web).await;
         let name = "Cliente Inventado";
-        brought.push(customer_ownership::register(&web, &session, name, Some("me")).await);
+        let contact = customer_ownership::register(&web, &session, name, Some("me")).await;
+        let deal = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
+        let (status, deal) = call(&web, &session, "POST", "/api/deals", deal).await;
+        assert_eq!(status, 201, "{deal}");
+        let member = customer_ownership::member_of(&pool, person).await;
+        let follow_up = json!({ "action": "Ligar", "due_on": "2027-01-10", "assignee_id": member, "contact_id": contact });
+        let (status, made) = call(&web, &session, "POST", "/api/follow-ups", follow_up).await;
+        assert_eq!(status, 201, "{made}");
+        brought.push(contact);
+        deals.push(deal["data"]["id"].clone());
     }
     let (api, chat) = (api(&pool), chat_of(&pool, &bia).await);
     let found = ask(
@@ -208,6 +286,24 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
     let found = found.unwrap();
     assert_eq!(found["total"], json!(1));
     assert_eq!(found["contacts"][0]["id"], json!(brought[0]));
+    let listed = ask(&api, &chat, "list_deals", json!({})).await.unwrap();
+    assert_eq!(listed["total"], json!(1));
+    assert_eq!(listed["deals"][0]["id"], deals[0]);
+    let listed = ask(&api, &chat, "list_follow_ups", json!({}))
+        .await
+        .unwrap();
+    let of = |follow_up: &Value| follow_up["contact"]["id"].clone();
+    let listed: Vec<_> = listed["follow_ups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(of)
+        .collect();
+    assert_eq!(listed, [json!(brought[0])]);
+    let own = ask(&api, &chat, "read_deal", json!({ "id": deals[0] })).await;
+    assert!(own.is_ok());
+    let hidden = ask(&api, &chat, "read_deal", json!({ "id": deals[1] })).await;
+    assert!(matches!(hidden, Err(UseCaseError::NotFound(_))));
     for (contact, visible) in [(brought[0], true), (brought[1], false)] {
         for tool in ["read_contact", "read_contact_timeline"] {
             let answer = ask(&api, &chat, tool, json!({ "id": contact })).await;
