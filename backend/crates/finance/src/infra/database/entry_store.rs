@@ -1,5 +1,5 @@
 use shared_kernel::{UseCaseError, outbox};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 use time::Date;
 use uuid::Uuid;
 
@@ -114,7 +114,17 @@ pub async fn claim_action(
     if claimed == 1 {
         return Ok(None);
     }
-    let previous = sqlx::query_scalar(
+    claimed_records(conn, action)
+        .await?
+        .map(Some)
+        .ok_or_else(|| UseCaseError::Conflict("action".into()))
+}
+
+pub async fn claimed_records(
+    executor: impl PgExecutor<'_>,
+    action: &Action,
+) -> Result<Option<Vec<Uuid>>, UseCaseError> {
+    Ok(sqlx::query_scalar(
         "SELECT record_ids FROM finance.actions \
          WHERE workspace_id = $1 AND user_id = $2 AND operation = $3 AND id = $4",
     )
@@ -122,9 +132,8 @@ pub async fn claim_action(
     .bind(action.user_id)
     .bind(action.operation)
     .bind(action.id)
-    .fetch_one(conn)
-    .await?;
-    Ok(Some(previous))
+    .fetch_optional(executor)
+    .await?)
 }
 
 pub async fn write_entries(

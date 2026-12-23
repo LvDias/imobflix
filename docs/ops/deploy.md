@@ -9,7 +9,9 @@ browser ── EasyPanel (TLS) ─┬─ app.example.com ───── caddy �
 api → postgres, rustfs: private network. api ⇄ evolution: another private network
 ```
 
-Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point a domain straight at `api`, `web` or `rustfs`: RustFS answers its administration API on the same port as the files.
+The diagram leaves out the prefix: every service is called `imobflix-<name>`.
+
+Caddy (`deploy/Caddyfile`) routes and sets the security headers; the page CSP comes from `frontend/proxy.ts`. Never point a domain straight at `imobflix-api`, `imobflix-web` or `imobflix-rustfs`: RustFS answers its administration API on the same port as the files.
 
 ## 1. Before the first deploy
 
@@ -53,15 +55,15 @@ Domains:
 
 | Host | Service | Port |
 |---|---|---|
-| `app.example.com` | `caddy` | 80 |
-| `files.example.com` | `caddy` | 9000 |
-| `evolution.example.com`, path `/webhook/meta` only | `evolution` | 8080 (only for `cloud_api`; Meta calls it) |
+| `app.example.com` | `imobflix-caddy` | 80 |
+| `files.example.com` | `imobflix-caddy` | 9000 |
+| `evolution.example.com`, path `/webhook/meta` only | `imobflix-evolution` | 8080 (only for `cloud_api`; Meta calls it) |
 
 No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `migrate` applies the migrations and the database permissions, and `rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
 
@@ -72,7 +74,7 @@ docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTH
 In the body:
 
 - `instanceName` is `EVOLUTION_INSTANCE` and `token` is `EVOLUTION_API_KEY`;
-- `webhook.url` is `http://api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
+- `webhook.url` is `http://imobflix-api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
 
 For `baileys`, open the value of `qrcode.base64` in the answer as an address in the browser and scan it with the sending phone.
 
@@ -126,12 +128,14 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 1. Read the PRs since the last deploy for new variables and migrations.
 2. Back up (section 8).
-3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `migrate` or `rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
+3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
 4. Repeat checks 1 to 4.
+
+**When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. Before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
 ## 7. Go back
 
-Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
+Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
 
 ## 8. Backup
 
@@ -144,7 +148,7 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 | Role | Who uses it | What it can do |
 |---|---|---|
 | `imobflix` | you, for backup and support | superuser |
-| `imobflix_owner` | the `migrate` service only | owns the tables, changes the schema |
+| `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema |
 | `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
 
 Limit: the API itself delivers the audit, so whoever controls the API container can stop new records from being stored and insert false ones. What is already stored stays intact.
@@ -152,7 +156,7 @@ Limit: the API itself delivers the audit, so whoever controls the API container 
 `deploy/postgres/roles.sh` creates the last two. It may run again at any time.
 
 - **New database:** nothing to do. Postgres runs it when the volume is empty.
-- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
+- **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `imobflix-migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
 
   ```
   docker exec <postgres container> /docker-entrypoint-initdb.d/roles.sh
@@ -164,11 +168,12 @@ Limit: the API itself delivers the audit, so whoever controls the API container 
 
 Our services and both databases run with a read-only disk, no Linux capability and `no-new-privileges`. They write only to their volumes and to memory. Exceptions:
 
-- `caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
-- `evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
+- `imobflix-caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
+- `imobflix-evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
 
 ## Decisions behind this setup
 
-- **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://api:8080` directly, so the webhook works without being public. It also checks a JWT.
+- **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
+- **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://imobflix-api:8080` directly, so the webhook works without being public. It also checks a JWT.
 - **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

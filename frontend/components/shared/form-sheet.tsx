@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -15,7 +15,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { LeaveDialog } from "./leave-dialog";
 import { SubmitButton } from "./submit-button";
 
-const ReportDirty = createContext<(dirty: boolean) => void>(() => {});
+const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 
 export function FormSheet({
   trigger,
@@ -36,13 +36,13 @@ export function FormSheet({
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [dirty, setDirty] = useState(false);
+  const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (!next && dirty) setAsking(true);
+        if (!next && dirty.current) setAsking(true);
         else onOpenChange(next);
       }}
     >
@@ -60,7 +60,7 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6">
-          <ReportDirty value={setDirty}>{children}</ReportDirty>
+          <DirtyRef value={dirty}>{children}</DirtyRef>
         </div>
         <LeaveDialog
           open={asking}
@@ -90,11 +90,13 @@ export function FormSheetFooter({
   pendingLabel?: string;
   children?: React.ReactNode;
 }) {
-  const reportDirty = useContext(ReportDirty);
-  useEffect(() => {
-    reportDirty(dirty);
-    return () => reportDirty(false);
-  }, [dirty, reportDirty]);
+  const dirtyRef = useContext(DirtyRef);
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+    return () => {
+      dirtyRef.current = false;
+    };
+  }, [dirty, dirtyRef]);
   return (
     <div className="sticky -bottom-6 -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4">
       <SubmitButton pending={pending} pendingLabel={pendingLabel}>

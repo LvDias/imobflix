@@ -1,6 +1,10 @@
+pub mod asset;
 pub mod book;
+pub mod card_debt;
 pub mod catalog;
 pub mod charge;
 pub mod entry;
 pub mod invoice;
+pub mod loan;
+pub mod position;
 pub mod report;

@@ -1,10 +1,16 @@
+mod asset;
 mod book;
+mod card_debt;
 mod catalog;
 mod charge;
 pub mod dto;
 mod entry;
 pub mod entry_dto;
 mod invoice;
+mod loan;
+mod position;
+#[cfg(test)]
+mod position_tests;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -28,6 +34,9 @@ impl OpenApi for ApiDoc {
         doc.merge(charge::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
         doc.merge(invoice::ApiDoc::openapi());
+        doc.merge(asset::ApiDoc::openapi());
+        doc.merge(card_debt::ApiDoc::openapi());
+        doc.merge(loan::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
         doc
     }
@@ -41,6 +50,9 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(charge::router(&context))
             .merge(entry::router(&context))
             .merge(invoice::router(&context))
+            .merge(asset::router(&context))
+            .merge(card_debt::router(&context))
+            .merge(loan::router(&context))
             .merge(report::router(&context)),
     )
 }

@@ -60,7 +60,11 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.opening_balances,
     finance.recurring_charges,
     finance.charge_payments,
-    finance.charge_emails
+    finance.charge_emails,
+    finance.card_debts,
+    finance.loans,
+    finance.loan_payments,
+    finance.assets
     TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON finance.book_access TO imobflix_app;
 GRANT DELETE ON finance.charge_emails TO imobflix_app;

@@ -550,6 +550,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceAssets"];
+        put?: never;
+        post: operations["registerFinanceAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/assets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceAsset"];
+        post?: never;
+        delete: operations["removeFinanceAsset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/card-debts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceCardDebts"];
+        put?: never;
+        post: operations["registerFinanceCardDebt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/card-debts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceCardDebt"];
+        post?: never;
+        delete: operations["removeFinanceCardDebt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/cards": {
         parameters: {
             query?: never;
@@ -854,6 +918,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/loans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceLoans"];
+        put?: never;
+        post: operations["registerFinanceLoan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/loans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFinanceLoan"];
+        post?: never;
+        delete: operations["removeFinanceLoan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/loans/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinanceLoanPayments"];
+        put?: never;
+        post: operations["payFinanceLoan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/loans/{id}/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["undoFinanceLoanPayment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinanceNetWorth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/opening-balances": {
         parameters: {
             query?: never;
@@ -881,6 +1025,22 @@ export interface paths {
         put: operations["setFinanceOpeningBalance"];
         post?: never;
         delete: operations["removeFinanceOpeningBalance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/payoff-simulation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["simulateFinancePayoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1784,6 +1944,40 @@ export interface components {
         ActivityResponse: {
             data: components["schemas"]["ActivityDto"];
         };
+        /** @description value is in cents */
+        AssetDto: {
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["AssetKindDto"];
+            name: string;
+            note?: string | null;
+            /** Format: int64 */
+            value: number;
+            /** Format: date */
+            valued_on: string;
+            /** Format: int32 */
+            version: number;
+        };
+        AssetFields: {
+            kind: components["schemas"]["AssetKindDto"];
+            name: string;
+            note: string | null;
+            /** Format: int64 */
+            value: number;
+            /** Format: date */
+            valued_on: string;
+        };
+        /** @enum {string} */
+        AssetKindDto: "property" | "vehicle" | "equipment" | "other";
+        AssetListResponse: {
+            data: components["schemas"]["AssetDto"][];
+            /** Format: int64 */
+            total: number;
+        };
+        AssetResponse: {
+            data: components["schemas"]["AssetDto"];
+        };
         /** @description Ids of labels; the ones in neither list stay as they are */
         AssignLabelsBody: {
             add?: string[];
@@ -1875,6 +2069,47 @@ export interface components {
             /** Format: uuid */
             contact_id: string;
             name: string;
+        };
+        CardDebtCardDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description Amounts in cents. monthly_rate is in percentage points, as text */
+        CardDebtDto: {
+            /** Format: int64 */
+            balance: number;
+            card?: components["schemas"]["CardDebtCardDto"] | null;
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            monthly_payment: number;
+            /** @example 12.5 */
+            monthly_rate: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        CardDebtFields: {
+            /** Format: int64 */
+            balance: number;
+            /** Format: uuid */
+            card: string | null;
+            /** Format: int64 */
+            monthly_payment: number;
+            /** @example 12.5 */
+            monthly_rate: string;
+            name: string;
+        };
+        CardDebtListResponse: {
+            data: components["schemas"]["CardDebtDto"][];
+            plan: components["schemas"]["PayoffPlanDto"];
+            /** Format: int64 */
+            total: number;
+        };
+        CardDebtResponse: {
+            data: components["schemas"]["CardDebtDto"];
         };
         CardDto: {
             /** Format: int32 */
@@ -2428,6 +2663,11 @@ export interface components {
         DealResponse: {
             data: components["schemas"]["DealDto"];
         };
+        DebtPayoffDto: {
+            /** Format: uuid */
+            id: string;
+            payoff?: components["schemas"]["PayoffDto"] | null;
+        };
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
@@ -2760,6 +3000,68 @@ export interface components {
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
+        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
+        LoanDto: {
+            external_reference?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            installment: number;
+            /** @example 1.2 */
+            monthly_rate?: string | null;
+            name: string;
+            /** Format: date */
+            next_due_on: string;
+            /** Format: int64 */
+            outstanding: number;
+            /** Format: int32 */
+            paid_installments: number;
+            /** Format: int32 */
+            remaining_installments: number;
+            /** Format: int32 */
+            total_installments: number;
+            /** Format: int32 */
+            version: number;
+        };
+        LoanFields: {
+            /** Format: int64 */
+            installment: number;
+            /** @example 1.2 */
+            monthly_rate: string | null;
+            name: string;
+            /** Format: date */
+            next_due_on: string;
+            /** Format: int32 */
+            paid_installments: number;
+            /** Format: int32 */
+            total_installments: number;
+        };
+        LoanListResponse: {
+            data: components["schemas"]["LoanDto"][];
+            /** Format: int64 */
+            total: number;
+        };
+        LoanPaymentDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 13
+             */
+            number: number;
+        };
+        LoanPaymentsResponse: {
+            data: components["schemas"]["LoanPaymentDto"][];
+        };
+        LoanResponse: {
+            data: components["schemas"]["LoanDto"];
+        };
         /** @description text is required for the reason other, and refused for the rest */
         LoseDealBody: {
             reason: components["schemas"]["LossReasonDto"];
@@ -2835,6 +3137,22 @@ export interface components {
             /** Format: date */
             closing_on: string;
         };
+        /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
+        NetWorthDto: {
+            /** Format: int64 */
+            assets: number;
+            /** Format: int64 */
+            card_debts: number;
+            /** Format: int64 */
+            investments: number;
+            /** Format: int64 */
+            loans: number;
+            /** Format: int64 */
+            net_worth: number;
+        };
+        NetWorthResponse: {
+            data: components["schemas"]["NetWorthDto"];
+        };
         NextActionDto: {
             action: string;
             /** Format: date */
@@ -2901,8 +3219,53 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description number is the installment on the screen, paid_installments + 1: it keeps a second click from paying the next one. category is of the group expense */
+        PayLoanBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: int32
+             * @example 13
+             */
+            number: number;
+        };
         /** @enum {string} */
         PaymentMethodDto: "pix" | "boleto" | "transfer" | "credit_card" | "debit_card" | "cash" | "other";
+        /** @description months from now, the year and month in which it ends, and the interest until then, in cents */
+        PayoffDto: {
+            /** Format: int64 */
+            interest: number;
+            /** Format: int32 */
+            month: number;
+            /** Format: int32 */
+            months: number;
+            /** Format: int32 */
+            year: number;
+        };
+        /** @description debts come in payment order. A null payoff is a debt that the payments do not settle in 600 months; total is then null too. With no debt, total has 0 months */
+        PayoffPlanDto: {
+            debts: components["schemas"]["DebtPayoffDto"][];
+            total?: components["schemas"]["PayoffDto"] | null;
+        };
+        PayoffSavingDto: {
+            /** Format: int64 */
+            interest: number;
+            /** Format: int32 */
+            months: number;
+        };
+        /** @description saving is null when one of the two plans never ends */
+        PayoffSimulationDto: {
+            saving?: components["schemas"]["PayoffSavingDto"] | null;
+            with_extra: components["schemas"]["PayoffPlanDto"];
+            without_extra: components["schemas"]["PayoffPlanDto"];
+        };
+        PayoffSimulationResponse: {
+            data: components["schemas"]["PayoffSimulationDto"];
+        };
         PendingContactChangeDto: {
             address: string;
             /** Format: date-time */
@@ -3030,6 +3393,11 @@ export interface components {
             occurred_at: string;
             text?: string | null;
         };
+        RegisterAssetBody: components["schemas"]["AssetFields"] & {
+            /** Format: uuid */
+            action_id: string;
+            external_reference?: string | null;
+        };
         RegisterBookBody: {
             /** Format: uuid */
             action_id: string;
@@ -3047,6 +3415,11 @@ export interface components {
             /** Format: int64 */
             limit: number;
             name: string;
+        };
+        RegisterCardDebtBody: components["schemas"]["CardDebtFields"] & {
+            /** Format: uuid */
+            action_id: string;
+            external_reference?: string | null;
         };
         RegisterCategoryBody: {
             external_reference?: string | null;
@@ -3144,6 +3517,11 @@ export interface components {
         RegisterLabelBody: {
             color: components["schemas"]["LabelColorDto"];
             name: string;
+        };
+        RegisterLoanBody: components["schemas"]["LoanFields"] & {
+            /** Format: uuid */
+            action_id: string;
+            external_reference?: string | null;
         };
         RegisterSubcategoryBody: {
             /** Format: uuid */
@@ -3499,6 +3877,10 @@ export interface components {
             occurred_at: string;
             text?: string | null;
         };
+        UpdateAssetBody: components["schemas"]["AssetFields"] & {
+            /** Format: int32 */
+            version: number;
+        };
         UpdateBookBody: {
             member_ids: string[];
             name: string;
@@ -3515,6 +3897,10 @@ export interface components {
             /** Format: int64 */
             limit: number;
             name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateCardDebtBody: components["schemas"]["CardDebtFields"] & {
             /** Format: int32 */
             version: number;
         };
@@ -3654,6 +4040,10 @@ export interface components {
             utm_source?: string | null;
             utm_term?: string | null;
             /** Format: int64 */
+            version: number;
+        };
+        UpdateLoanBody: components["schemas"]["LoanFields"] & {
+            /** Format: int32 */
             version: number;
         };
         UpdateMemberBody: {
@@ -6519,6 +6909,530 @@ export interface operations {
             };
         };
     };
+    listFinanceAssets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The highest value first, never paginated (500 at most). total is in cents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterAssetBody"];
+            };
+        };
+        responses: {
+            /** @description Registered; the same action_id again answers the first one */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book was removed meanwhile, or it already has 500 (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAssetBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; external_reference stays as it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or one left out */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceAsset: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; no entry changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFinanceCardDebts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In payment order: highest rate, then lowest balance, then the oldest. Never paginated (500 at most). plan is the payoff without an extra. total is the sum of the balances, in cents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDebtListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceCardDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCardDebtBody"];
+            };
+        };
+        responses: {
+            /** @description Registered; the same action_id again answers the first one */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDebtResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book or the card was removed meanwhile, or the book already has 500 (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a card of another book (field card) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceCardDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardDebtBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; external_reference stays as it was, and a removed card may stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDebtResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version, or the new card was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, one left out, or a card of another book (field card) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceCardDebt: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; no entry changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDebtResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listCardUsage: {
         parameters: {
             query?: never;
@@ -8317,6 +9231,499 @@ export interface operations {
             };
         };
     };
+    listFinanceLoans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The oldest first, the paid-off ones included, never paginated (500 at most). total is the sum of what is outstanding, in cents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerFinanceLoan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterLoanBody"];
+            };
+        };
+        responses: {
+            /** @description Registered; the same action_id again answers the first one */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The book was removed meanwhile, or it already has 500 (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or more paid than the total (field paid_installments) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFinanceLoan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLoanBody"];
+            };
+        };
+        responses: {
+            /** @description Saved; external_reference stays as it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version, or fewer paid than the last installment recorded (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, one left out, or more paid than the total (field paid_installments) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFinanceLoan: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stale version, or it has installments recorded (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFinanceLoanPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last 5 installments recorded here, the last one first. Only the first can be undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPaymentsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    payFinanceLoan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayLoanBody"];
+            };
+        };
+        responses: {
+            /** @description The expense was created, settled, and one installment counted; the loan as it is now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such record in a book of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This installment was already recorded (refused), or it is not the next one, or the loan changed meanwhile (conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or a category that is not an expense of this book (field category) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoFinanceLoanPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The expense was removed and the installment is due again; the loan as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such loan in a book of this person, or nothing recorded */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It is not the last one, the paid count was changed by hand since, or the expense is paired with another book (refused); or the loan changed meanwhile (conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getFinanceNetWorth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assets plus accumulated investments minus loans and card debts, today. investments is what was invested minus what was redeemed, settled and dated up to today, never below zero in each risk. Open invoices are not in it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listFinanceOpeningBalances: {
         parameters: {
             query?: never;
@@ -8498,6 +9905,66 @@ export interface operations {
                 };
             };
             /** @description Invalid version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    simulateFinancePayoff: {
+        parameters: {
+            query?: {
+                extra?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan with the extra of each month, in cents, and without it. Nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoffSimulationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such book for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid extra */
             422: {
                 headers: {
                     [name: string]: unknown;
