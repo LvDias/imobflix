@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   BirthdaysBlock,
   FirstCustomer,
+  NoticesBlock,
   RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
@@ -19,5 +20,5 @@ const entries: HomeEntry[] = [
 ];
 
 export default function Page() {
-  return <HomePage entries={entries} start={<><RequestsBlock /><FirstCustomer /></>} />;
+  return <HomePage entries={entries} start={<><RequestsBlock /><NoticesBlock /><FirstCustomer /></>} />;
 }

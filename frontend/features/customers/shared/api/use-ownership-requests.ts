@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { useCurrentUser } from "@/lib/session";
 import { answer } from "./answer";
-import { useIsInAgency, useOwnershipWrites } from "./use-ownership";
+import { useOwnershipWrites, useReadsInAgency } from "./use-ownership";
 
 type Schemas = components["schemas"];
 
@@ -31,11 +30,9 @@ export function useOwnershipRequests(status: RequestStatus | undefined, page: nu
 
 // The open requests that wait for the answer of the reader.
 export function useRequestsToAnswer() {
-  const { data: user } = useCurrentUser();
-  const inAgency = useIsInAgency();
   return useQuery({
     queryKey: ["customers", "ownership-requests", "to-answer"],
-    enabled: inAgency && Boolean(user?.workspace?.permissions.includes("customer:read")),
+    enabled: useReadsInAgency(),
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/ownership-requests", {
         params: { query: { answerable: true, per_page: 5 } },

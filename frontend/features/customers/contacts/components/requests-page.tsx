@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, CircleAlert } from "lucide-react";
+import { ArrowLeftRight, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { parseAsInteger, useQueryStates } from "nuqs";
 import { useEffect } from "react";
@@ -28,6 +28,7 @@ import { parseAsOption } from "@/features/customers/shared/components/option-par
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { BackToCustomers, RequestsAndNotices } from "./requests-and-notices";
 
 const situations = {
   open: "Em aberto",
@@ -71,20 +72,13 @@ export function RequestsPage() {
       <PageHeader
         title="Pedidos sobre quem trouxe"
         description={forbidden ? undefined : "Pedidos para mudar quem trouxe um cliente."}
-        before={
-          <Link
-            href="/clientes"
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Clientes
-          </Link>
-        }
+        before={<BackToCustomers />}
       />
       {forbidden ? (
         <ErrorState {...pageForbidden} />
       ) : (
         <>
+          <RequestsAndNotices active="requests" />
           <div className="space-y-2 md:max-w-60">
             <FormField label="Situação">
               {(control) => (

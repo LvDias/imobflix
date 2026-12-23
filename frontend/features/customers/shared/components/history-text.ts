@@ -1,5 +1,6 @@
 import { formatMoney } from "@/components/shared/money";
 import type { components } from "@/lib/api/schema";
+import { contactAssigned, contactEdited, contactMerged, dealEdited } from "./changed-fields";
 
 export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
 export type PartyRole = keyof typeof partyRoleLabels;
@@ -35,7 +36,9 @@ export type HistoryChange =
   | { kind: "deal_lost"; reason: keyof typeof lossReasonLabels; text?: string | null }
   | { kind: "deal_reopened"; reason?: string | null }
   | { kind: "ownership_requested"; to: Ownership }
-  | { kind: "ownership_answered"; to: Ownership; status: RequestStatus };
+  | { kind: "ownership_answered"; to: Ownership; status: RequestStatus }
+  | { kind: "contact_edited" | "deal_edited"; fields: string[] }
+  | { kind: "contact_merged" | "contact_assigned" };
 
 export const reais = (cents: number) => `R$ ${formatMoney(cents)}`;
 const optionalReais = (cents: number | null) => (cents === null ? "Não informado" : reais(cents));
@@ -68,5 +71,13 @@ export function historyText(change: HistoryChange) {
       return `Pedido para passar o cliente para ${newOwner[change.to]}`;
     case "ownership_answered":
       return `Pedido para passar o cliente para ${newOwner[change.to]}: ${requestStatus[change.status]}`;
+    case "contact_edited":
+      return contactEdited(change.fields);
+    case "contact_merged":
+      return contactMerged;
+    case "contact_assigned":
+      return contactAssigned;
+    case "deal_edited":
+      return dealEdited(change.fields);
   }
 }

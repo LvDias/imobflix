@@ -53,8 +53,48 @@ const rows = [
   row({ id: "4", status: "cancelled", answered_at: "2026-12-24T15:00:00Z", contact_name: null }),
 ];
 
-async function serve(page: Page, { reader = caio, origin = ofCaio } = {}) {
+type Notice = Schemas["OwnerNoticeDto"];
+const notice = (kind: Notice["kind"], at: number, over: Partial<Notice> = {}): Notice => ({
+  id: `0193e0a0-0000-7000-8000-0000000001${at + 10}`,
+  kind,
+  actor_id: ana.id,
+  left_deal: false,
+  is_seen: at > 1,
+  occurred_at: "2026-12-23T17:32:00Z",
+  about: { contact_id: bia.id, contact_name: bia.name, deal: null, fields: [], previous: null },
+  ...over,
+});
+const about = (over: Partial<Schemas["NoticeAboutDto"]>) => ({
+  about: { contact_id: bia.id, contact_name: bia.name, fields: [], ...over },
+});
+const casa = { deal: { id: "0193e0a0-0000-7000-8000-0000000000d1", property_title: "Casa Inventada" } };
+const allNotices = [
+  notice(
+    "contact_edited",
+    0,
+    about({
+      fields: ["name", "whatsapp", "email", "document", "rg_issuer", "address"],
+      previous: { name: name("Beatriz"), whatsapp: "+5562988887777", email: `${"b".repeat(60)}@exemplo.com` },
+    }),
+  ),
+  notice("request_cancelled", 1, { actor_id: null }),
+  notice("contact_merged", 2, about({ previous: { name: "Beatriz Antiga" } })),
+  notice("contact_assigned", 3, { actor_id: "quem-saiu" }),
+  notice("contact_exported", 4),
+  notice("deal_edited", 5, { ...about({ ...casa, fields: ["due_on", "assignees"] }), left_deal: true }),
+  notice("deal_edited", 6, { about: null, left_deal: true }),
+  notice("deal_moved", 7),
+  notice("deal_closed", 8, about(casa)),
+  notice("deal_lost", 9, about(casa)),
+  notice("deal_reopened", 10, about(casa)),
+  notice("request_opened", 11),
+  notice("request_accepted", 12, { about: null }),
+  notice("request_refused", 13),
+];
+
+async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] as Notice[] } = {}) {
   const sent: unknown[] = [];
+  let seen: string[] = [];
   let contact = { ...bia, origin };
   let lost = false;
   const current = owner.workspace;
@@ -76,6 +116,12 @@ async function serve(page: Page, { reader = caio, origin = ofCaio } = {}) {
       return list([ana, caio, davi].map((person) => ({ ...person, is_current_user: person === reader })));
     }
     if (path === "ownership-requests") return list(url.searchParams.has("answerable") ? rows.slice(0, 1) : rows);
+    if (path === "owner-notices") {
+      const now = notices.map((one) => ({ ...one, is_seen: one.is_seen || seen.includes(one.id) }));
+      return list(url.searchParams.has("unseen") ? now.filter(({ is_seen }) => !is_seen) : now);
+    }
+    if (path === "owner-notices/seen") seen = [...seen, ...asked.postDataJSON().ids];
+    if (path === "contacts/ownership-reviews") return list(reader === ana ? [{}, {}] : []);
     if (path === `contacts/${bia.id}`) {
       if (!lost) return reply(contact);
       return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não existe" } } });
@@ -170,6 +216,69 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const at = `${width}-${colorScheme}`;
+    test(`the notices are led to, read and marked at ${width} px, ${colorScheme}`, async ({ page }) => {
+      const { sent } = await serve(page, { notices: allNotices });
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/");
+      const block = page.getByRole("region", { name: "Avisos novos (2)" });
+      await expect(block).toBeVisible();
+      await expect(page.getByRole("region", { name: "Pedidos para responder (1)" })).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `inicio-avisos-${at}`);
+      await page.goto("/clientes");
+      const button = page.getByRole("link", { name: "Avisos sobre os seus clientes, 2 novos" });
+      await expect(button).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `clientes-${at}`);
+      expect(sent).toEqual([]);
+      await button.click();
+      await expect(page.getByRole("heading", { level: 1, name: "Avisos sobre os seus clientes" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Avisos", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByText("Novo", { exact: true })).toHaveCount(2);
+      await expect(page.getByText("Pessoa que saiu da conta · 23/12/2026 14:32")).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `avisos-${at}`);
+      if (process.env.SHOTS) {
+        await page.screenshot({ path: `${process.env.SHOTS}/avisos-inteira-${at}.png`, fullPage: true });
+      }
+      expect(sent).toEqual([["seen", { ids: allNotices.slice(0, 2).map(({ id }) => id) }]]);
+      await page.getByRole("link", { name: "Pedidos (1)" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Pedidos sobre quem trouxe" })).toBeVisible();
+      await page.getByRole("link", { name: "Avisos", exact: true }).click();
+      await expect(page.getByText("Outro cadastro unido a este")).toBeVisible();
+      await expect(page.getByText("Novo", { exact: true })).toHaveCount(0);
+      expect(sent).toHaveLength(1);
+    });
+  }
+
+  test(`an admin has the three ways in, and no notice yet, at ${width} px`, async ({ page }) => {
+    await serve(page, { reader: ana });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/clientes");
+    await expect(page.getByRole("link", { name: "Revisar quem trouxe (2)" })).toBeVisible();
+    await shot(page, `clientes-titular-${width}`);
+    await page.getByRole("link", { name: "Avisos sobre os seus clientes", exact: true }).click();
+    await expect(page.getByText("Nenhum aviso ainda")).toBeVisible();
+    await expectAccessible(page, width);
+    await shot(page, `avisos-vazia-${width}`);
+  });
+}
+
+test("the notices and the header of Clientes fit in 320 px", async ({ page }) => {
+  await serve(page, { notices: allNotices });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/clientes");
+  await expect(page.getByRole("link", { name: /^Avisos sobre os seus clientes/ })).toBeVisible();
+  await expectAccessible(page, 320);
+  await page.goto("/clientes/avisos");
+  await expect(page.getByText("Outro cadastro unido a este")).toBeVisible();
+  await expectAccessible(page, 320);
+});
 
 test("every button of the two questions can be reached at 320x256", async ({ page }) => {
   await serve(page, { origin: { ...ofCaio, open_request: request } });

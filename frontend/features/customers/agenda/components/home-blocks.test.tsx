@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
-import { BirthdaysBlock, FirstCustomer, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { BirthdaysBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -89,6 +89,54 @@ describe("Início", () => {
     expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia#atendimento");
     expect(await block.findByText(/^De/)).toHaveTextContent("De Ana Exemplo (você) para a imobiliária");
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/pedidos");
+  });
+
+  it("shows the new notices only in an agency, without the replaced values", async () => {
+    const asked: string[] = [];
+    let total = 0;
+    const notice = {
+      id: "aviso",
+      kind: "contact_edited",
+      actor_id: ana,
+      left_deal: false,
+      is_seen: false,
+      occurred_at: "2026-12-23T17:32:00Z",
+      about: {
+        contact_id: "bia",
+        contact_name: "Bia Inventada",
+        deal: null,
+        fields: ["name"],
+        previous: { name: "Beatriz Antiga", whatsapp: null, email: null },
+      },
+    };
+    server.use(
+      http.get("*/api/ownership-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
+      http.get("*/api/owner-notices", ({ request }) => {
+        asked.push(new URL(request.url).search);
+        const data = total ? [notice, { ...notice, id: "outro", about: null }] : [];
+        return HttpResponse.json({ data, meta: { page: 1, per_page: 5, total } });
+      }),
+    );
+    const home = (kind: "agency" | "individual") =>
+      renderSignedIn(<HomePage entries={entries} start={<NoticesBlock />} />, [permission], kind);
+    const individual = home("individual");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(asked).toEqual([]);
+    individual.unmount();
+    const none = home("agency");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=5"]));
+    expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
+    none.unmount();
+    total = 2;
+    home("agency");
+    const block = within(await screen.findByRole("region", { name: "Avisos novos (2)" }));
+    expect(block.getByText("Cadastro alterado: nome")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
+    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(2);
+    expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
+    expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");
   });
 
   it("names the customer in the link of a deal without a property", async () => {

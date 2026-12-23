@@ -1,0 +1,45 @@
+import Link from "next/link";
+import type { OwnerNotice } from "../api/use-owner-notices";
+import { contactAssigned, contactEdited, contactMerged, dealEdited } from "./changed-fields";
+import { formatDay, localDateTime } from "./dates";
+
+const request = "Pedido para mudar quem trouxe o cliente";
+const sentences: Record<OwnerNotice["kind"], string | ((fields: string[]) => string)> = {
+  contact_edited: contactEdited,
+  contact_merged: contactMerged,
+  contact_assigned: contactAssigned,
+  contact_exported: "Dados do cliente exportados",
+  deal_edited: dealEdited,
+  deal_moved: "Negócio mudou de etapa",
+  deal_closed: "Negócio fechado",
+  deal_lost: "Negócio perdido",
+  deal_reopened: "Negócio reaberto",
+  request_opened: request,
+  request_accepted: `${request}: aceito`,
+  request_refused: `${request}: recusado`,
+  request_cancelled: `${request}: cancelado`,
+};
+
+export function noticeTitle({ kind, about }: OwnerNotice) {
+  // A page older than the server may not know the kind.
+  const sentence = sentences[kind] ?? "Mudança em um cliente seu";
+  return typeof sentence === "string" ? sentence : sentence(about?.fields ?? []);
+}
+
+export function noticeMoment({ occurred_at }: OwnerNotice) {
+  const { date, time } = localDateTime(occurred_at);
+  return `${formatDay(date)} ${time}`;
+}
+
+export function NoticeCustomer({ notice: { kind, about } }: { notice: OwnerNotice }) {
+  if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;
+  const isAboutWho = kind === "contact_assigned" || kind.startsWith("request_");
+  return (
+    <Link
+      href={`/clientes/${about.contact_id}${isAboutWho ? "#atendimento" : ""}`}
+      className="inline-flex min-h-11 items-center text-primary underline wrap-anywhere md:min-h-0"
+    >
+      {about.contact_name}
+    </Link>
+  );
+}

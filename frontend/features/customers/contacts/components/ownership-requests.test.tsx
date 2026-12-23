@@ -86,6 +86,7 @@ beforeEach(() => {
   serveRecord(() => ({ ...bia, version, origin }));
   team("ana");
   server.use(
+    http.get("*/api/owner-notices", () => list([])),
     http.post("*/api/contacts/:id/ownership-requests", async ({ request }) => {
       sent.push(await request.json());
       origin = { ...origin, open_request: { ...open, can_cancel: true, requested_by_id: reader } };
@@ -515,7 +516,8 @@ describe("list of requests", () => {
     const asked: (string | null)[] = [];
     server.use(
       http.get("*/api/ownership-requests", ({ request }) => {
-        asked.push(new URL(request.url).searchParams.get("status"));
+        const query = new URL(request.url).searchParams;
+        if (!query.has("answerable")) asked.push(query.get("status"));
         return list([]);
       }),
     );

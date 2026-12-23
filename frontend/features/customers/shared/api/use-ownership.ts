@@ -23,6 +23,11 @@ export function useIsInAgency() {
   return Boolean(user && isInAgency(user));
 }
 
+export function useReadsInAgency() {
+  const { data: user } = useCurrentUser();
+  return useIsInAgency() && Boolean(user?.workspace?.permissions.includes("customer:read"));
+}
+
 export const seesEverything = ({ role }: Member) => role === "owner" || role === "admin";
 
 // Who stops seeing a customer when the person in charge changes from `before` to `after`.

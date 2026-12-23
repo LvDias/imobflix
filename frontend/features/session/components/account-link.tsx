@@ -15,12 +15,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { leavePage } from "@/lib/api/send";
 
-const chargesPath = "/financeiro/avisos";
+const noticesPath = "/clientes/avisos";
+// The pages that the e-mails link to.
+const linkedPaths = ["/financeiro/avisos", noticesPath];
 
 // Null without a link; empty, so never an account, when it is repeated.
 function linkedAccount() {
-  if (window.location.pathname !== chargesPath) return null;
+  if (!linkedPaths.includes(window.location.pathname)) return null;
   const [linked = null, ...others] = new URLSearchParams(window.location.search).getAll("conta");
   return others.length > 0 ? "" : linked;
 }
@@ -28,13 +31,13 @@ function linkedAccount() {
 function pathWithoutAccount() {
   const params = new URLSearchParams(window.location.search);
   params.delete("conta");
-  return params.size > 0 ? `${chargesPath}?${params}` : chargesPath;
+  return params.size > 0 ? `${window.location.pathname}?${params}` : window.location.pathname;
 }
 
 export function pathAfterChoosing(accountId: string) {
   const linked = linkedAccount();
   if (linked === null) return "/";
-  return linked === accountId ? pathWithoutAccount() : chargesPath + window.location.search;
+  return linked === accountId ? pathWithoutAccount() : window.location.pathname + window.location.search;
 }
 
 const forgetLink = () => window.history.replaceState(null, "", pathWithoutAccount());
@@ -56,12 +59,17 @@ export function AccountLink({ accounts, activeId }: { accounts: Account[]; activ
   }, [resolved]);
 
   if (!account) return null;
+  const current = accounts.find(({ id }) => id === activeId);
   return (
     <AccountQuestion
       open={asking}
       account={account}
-      current={accounts.find(({ id }) => id === activeId)}
-      onStay={() => setAsking(false)}
+      current={current}
+      onStay={() => {
+        setAsking(false);
+        // These notices only exist in an agency.
+        if (window.location.pathname === noticesPath && current?.kind !== "agency") leavePage("/");
+      }}
     />
   );
 }

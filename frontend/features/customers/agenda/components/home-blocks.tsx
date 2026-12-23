@@ -10,11 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
+import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -61,6 +63,33 @@ export function RequestsBlock() {
             </Link>
             <p><RequestChange request={request} /></p>
             <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+export function NoticesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useUnseenNotices();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Avisos novos"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((notice) => (
+          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">{noticeTitle(notice)}</p>
+            <p><NoticeCustomer notice={notice} /></p>
+            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
           </li>
         ))}
       </ul>
