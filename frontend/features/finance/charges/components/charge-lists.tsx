@@ -72,7 +72,7 @@ function ChargeRows({ charges, show, payable }: RowsProps & { payable?: boolean 
         <li key={charge.id} className="space-y-2 px-4 py-3 text-sm">
           <div className="flex items-start justify-between gap-3">
             <NameButton charge={charge} show={show} />
-            <Money cents={charge.amount} className="flex min-h-11 items-center text-base" />
+            <Money cents={charge.amount} className="flex min-h-11 items-center text-base md:min-h-9 md:text-sm" />
           </div>
           <ChargeBadges charge={charge} />
           <p className="text-muted-foreground tabular-nums">

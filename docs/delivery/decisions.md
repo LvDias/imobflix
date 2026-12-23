@@ -291,7 +291,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 - **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
 - A person in two workspaces gets one e-mail from each, because an e-mail never mixes accounts.
-- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from that day.
+- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from the day it is emptied.
 - The next due date is always the first one after "pago até", also when the due day changes.
 - "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
 - A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
@@ -310,7 +310,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - There is no address for one entry, so a payment links to Lançamentos of its month, searching for the name of the charge.
 - "Ver as faturas" appears on a refused undo when the charge has a card and the expense is settled: the API has one code for every refusal.
 - The table of charges starts at 1280 px. Below that the list is used, because the table would scroll and hide "Registrar pagamento".
-- When editing, an empty "Pago até" says that the count starts on the day of registration, which is what the API does.
+- When editing, emptying "Pago até" says that the count starts again from today, and a charge that never had it says that the count starts on the day of registration. Both are what the API does.
 
 ### Debts, assets and net worth (3B8), all reversible. backend-dev.
 

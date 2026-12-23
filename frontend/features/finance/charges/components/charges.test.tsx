@@ -185,7 +185,7 @@ describe("Avisos", () => {
     expect(await region("Encerradas (1)")).toHaveTextContent("Encerrada em 20/12/2026 · R$ 150,00 em atraso");
   });
 
-  it("uses a table from md on", async () => {
+  it("uses a table from 1280 px on", async () => {
     showAt("desktop");
     openPage();
     const table = await screen.findByRole("table", { name: "Cobranças: Atrasado" });
@@ -315,6 +315,27 @@ describe("the charge form", () => {
       path: "/Aluguel",
       body: { version: 3, name: "Aluguel da sala", month: null, card: null, subcategory: null, paid_until: "2026-09-10" },
     });
+  });
+
+  it("says that emptying the paid date starts again from today", async () => {
+    openPage();
+    await press("Aluguel");
+    const paidUntil = await screen.findByLabelText("Pago até (opcional)");
+    expect(paidUntil).toHaveAccessibleDescription(/Se ficar vazio, a conta recomeça de hoje\.$/);
+    await userEvent.clear(paidUntil);
+    expect(screen.getByText("Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027.")).toBeInTheDocument();
+  });
+
+  it("says that a charge without a paid date counts from its registration", async () => {
+    charges = [charge("Aluguel", { ...late, paid_until: null })];
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByLabelText("Pago até (opcional)")).toHaveAccessibleDescription(
+      /Se ficar vazio, a conta começa no dia do cadastro\.$/,
+    );
+    expect(screen.getByText("Próximo vencimento: 10/10/2026. Aviso a partir de 05/10/2026.")).toBeInTheDocument();
+    await type("Dia do vencimento", "12");
+    expect(screen.getByText("O próximo vencimento será contado a partir do dia do cadastro.")).toBeInTheDocument();
   });
 
   it("asks for another choice when the category or the person is gone", async () => {
@@ -480,6 +501,78 @@ describe("a saved charge", () => {
     await confirm("Encerrar cobrança");
     await press("Recarregar");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("does not lead to the invoices from a charge without a card", async () => {
+    server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, () => refuse(409, "refused", "Não é o último.")));
+    openPage();
+    await press("Aluguel");
+    await press("Desfazer último pagamento");
+    await confirm("Desfazer pagamento");
+    expect(await screen.findByText("Não é o último.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver as faturas" })).not.toBeInTheDocument();
+  });
+
+  it("closes and says so when the charge is gone", async () => {
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, () => refuse(404, "not_found")));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("tells a refusal that arrives after the sheet was closed", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/end`, async () => {
+        await answered;
+        return refuse(409, "refused", "Esta cobrança já foi encerrada.");
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText("Esta cobrança já foi encerrada.")).toBeInTheDocument();
+  });
+
+  it("reloads the charges after a refusal", async () => {
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/end`, () => {
+        charges = [charge("Aluguel", { ...late, version: 4, late_count: 4, late_total: 60_000 })];
+        return refuse(409, "refused", "Recusado agora.");
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    expect(await screen.findByText("Recusado agora.")).toBeInTheDocument();
+    expect(await screen.findByText("4 em atraso · R$ 600,00")).toBeInTheDocument();
+  });
+
+  it("sends an action once while the answer does not come", async () => {
+    charges = [charge("Aluguel", { is_active: false })];
+    let requests = 0;
+    server.use(
+      http.put(`${inBook}/charges/Aluguel/activation`, async () => {
+        requests += 1;
+        await delay(50);
+        return HttpResponse.json({ data: charge("Aluguel") });
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await userEvent.dblClick(await screen.findByRole("button", { name: "Reativar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requests).toBe(1);
   });
 
   it("ends for good, without a late amount in the confirmation", async () => {

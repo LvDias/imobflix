@@ -103,6 +103,11 @@ function Fields({
   const fitting = (categoryId: string) =>
     catalog.subcategories.filter((subcategory) => !subcategory.category || subcategory.category === categoryId);
   const subcategories = category ? fitting(category) : [];
+  const emptyPaidUntil = !charge
+    ? "começa no próximo vencimento."
+    : charge.paid_until
+      ? "recomeça de hoje."
+      : "começa no dia do cadastro.";
   const removed = (records: { id: string }[], chosen: { id: string; name: string } | null | undefined) =>
     chosen && !stillIn(records, chosen) ? `“${chosen.name}” não está mais nos ajustes. Escolha outra opção.` : undefined;
 
@@ -215,11 +220,7 @@ function Fields({
           <DateField
             {...field}
             label="Pago até (opcional)"
-            help={`O último vencimento já pago. O atraso é contado a partir daqui. ${
-              charge
-                ? "Se ficar vazio, a conta começa no dia do cadastro."
-                : "Se ficar vazio, a conta começa no próximo vencimento."
-            }`}
+            help={`O último vencimento já pago. O atraso é contado a partir daqui. Se ficar vazio, a conta ${emptyPaidUntil}`}
             error={fieldState.error?.message}
           />
         )}
@@ -322,12 +323,13 @@ function NextDates({ form, charge }: { form: Form; charge?: Charge }) {
     const today = businessDate();
     const isSameSchedule =
       charge?.due_day === due && charge.notice_day === notice && (charge.month ?? null) === schedule.month;
-    if (charge && !paidUntil && !(isSameSchedule && !charge.paid_until)) {
+    const countsFromRegistration = charge && !charge.paid_until && !paidUntil;
+    if (countsFromRegistration && !isSameSchedule) {
       return <p>O próximo vencimento será contado a partir do dia do cadastro.</p>;
     }
     const nextDue = paidUntil
       ? firstDueAfter(schedule, paidUntil)
-      : (charge?.next_due_date ?? firstDueFrom(schedule, today));
+      : ((countsFromRegistration && charge.next_due_date) || firstDueFrom(schedule, today));
     const late = !charge && paidUntil ? countLate(schedule, paidUntil, today) : 0;
     return (
       <>
