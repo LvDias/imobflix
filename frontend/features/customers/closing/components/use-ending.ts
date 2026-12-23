@@ -22,11 +22,13 @@ function lastWord(error: unknown, forbidden: string | undefined) {
 export function useEnding({
   dealId,
   forbidden,
+  undone,
   rootRef,
   onFinished,
 }: {
   dealId: string;
   forbidden?: string;
+  undone: string;
   rootRef: React.RefObject<HTMLElement | null>;
   onFinished: () => void;
 }) {
@@ -54,7 +56,7 @@ export function useEnding({
           onFinished();
         } else if (inClosedSheet(rootRef.current)) {
           await leave();
-          if (error instanceof Error) toast.error(lateFailureText(error, changedByOthers));
+          if (error instanceof Error) toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
         } else if (!showsInField(error) && error instanceof Error) {
           setFailure(error);
         }
