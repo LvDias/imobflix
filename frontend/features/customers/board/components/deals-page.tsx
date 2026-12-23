@@ -9,7 +9,7 @@ import { FormSheet } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { placeDeal } from "@/features/customers/shared/api/place-deal";
-import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
@@ -28,9 +28,9 @@ export type EndingRequest = { ending: Ending; deal: DealCard; stage: Stage; onCl
 
 export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<EndingRequest> }) {
   const deals = useDealAddress();
-  const { address, setAddress, options, showsList } = deals;
+  const { address, setAddress, showsList } = deals;
   const { data: user } = useCurrentUser();
-  const [picked, setPicked] = useState<{ deal: DealCard; stage: Stage }>();
+  const [picked, setPicked] = useState<DealCard>();
   const [ending, setEnding] = useState<Omit<EndingRequest, "onClose">>();
   const [filtering, setFiltering] = useState(false);
   const landing = useRef("");
@@ -39,7 +39,9 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const openerRef = useRef<HTMLElement>(null);
   const customer = useContactName(address.novo && address.cliente);
   const refresh = useRefreshDeals();
-  const stages = options.stages ?? [];
+  const stagesQuery = useStages();
+  const stages = stagesQuery.data ?? [];
+  const pickedStage = stages.find(({ id }) => id === picked?.stage_id);
   const canClose = Boolean(user?.workspace?.permissions.includes("deal:close"));
 
   function judge(from: Stage, to: Stage): Passage {
@@ -48,15 +50,11 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
     return { kind: "refused", reason: `${to.name} não aceita este cartão.` };
   }
 
-  function startEnding(deal: DealCard, stage: Stage) {
-    const from = stages.find(({ id }) => id === deal.stage_id);
-    const result = from && judge(from, stage);
-    if (result && result.kind !== "move" && result.kind !== "refused") setEnding({ ending: result.kind, deal, stage });
-  }
-
-  async function move({ deal, stage: from }: { deal: DealCard; stage: Stage }, { stage, place }: MoveChoice) {
-    if (judge(from, stage).kind !== "move") {
-      startEnding(deal, stage);
+  async function move(deal: DealCard, from: Stage, { stage, place }: MoveChoice) {
+    const result = judge(from, stage);
+    if (result.kind === "refused") return;
+    if (result.kind !== "move") {
+      setEnding({ ending: result.kind, deal, stage });
       return;
     }
     landing.current = stage.id;
@@ -79,9 +77,9 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   }
 
   function onMove(deal: DealCard) {
-    const stage = stages.find(({ id }) => id === deal.stage_id);
     landing.current = deal.stage_id;
-    if (stage) setPicked({ deal, stage });
+    setPicked(deal);
+    if (!stages.some(({ id }) => id === deal.stage_id)) void stagesQuery.refetch();
   }
 
   const dialogOpen = picked !== undefined || ending !== undefined || address.novo !== null;
@@ -132,18 +130,27 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           dialogOpen={dialogOpen}
           filtering={filtering}
           onMove={onMove}
-          onEnding={startEnding}
+          onEnding={(ending, deal, stage) => setEnding({ ending, deal, stage })}
         />
       )}
       {picked && (
         <MoveSheet
-          key={picked.deal.id}
-          customer={picked.deal.customer.name}
-          current={picked.stage}
-          stages={stages.filter((stage) => judge(picked.stage, stage).kind !== "refused")}
-          onMove={(choice) => move(picked, choice)}
+          key={picked.id}
+          customer={picked.customer.name}
+          current={pickedStage}
+          waiting={
+            stagesQuery.isFetching && !stagesQuery.isError ? (
+              <LoadingRows />
+            ) : (
+              <LoadFailure retrying={stagesQuery.isFetching} onRetry={() => void stagesQuery.refetch()}>
+                Não foi possível carregar as etapas.
+              </LoadFailure>
+            )
+          }
+          stages={stages.filter((stage) => pickedStage && judge(pickedStage, stage).kind !== "refused")}
+          onMove={async (choice) => pickedStage && move(picked, pickedStage, choice)}
           onClose={() => setPicked(undefined)}
-          onCloseAutoFocus={() => focusDeal(picked.deal.id, landing.current, "mover")}
+          onCloseAutoFocus={() => focusDeal(picked.id, landing.current, "mover")}
         />
       )}
       {EndingSheet && ending && (

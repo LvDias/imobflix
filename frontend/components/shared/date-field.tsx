@@ -33,6 +33,10 @@ export function DateField({
     value: string;
     onChange: (date: string) => void;
   }) {
+  const readTyped = ({ currentTarget }: { currentTarget: HTMLInputElement }) => {
+    const typed = typedDate(currentTarget);
+    if (typed !== value) onChange(typed);
+  };
   const date = (
     <FormField label={label} help={help} error={error}>
       {(control) => (
@@ -43,9 +47,9 @@ export function DateField({
           className="tabular-nums"
           value={value === "incomplete" ? "" : value}
           onChange={(event) => onChange(typedDate(event.currentTarget))}
+          onKeyUp={readTyped}
           onBlur={(event) => {
-            const typed = typedDate(event.currentTarget);
-            if (typed !== value) onChange(typed);
+            readTyped(event);
             onBlur?.(event);
           }}
         />

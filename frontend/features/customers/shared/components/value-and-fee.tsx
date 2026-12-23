@@ -8,7 +8,7 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { calculatedFee, type FeeValues } from "../schemas/fee";
 
-const calculated = "Calculado";
+const reservedLine = <span aria-hidden>&nbsp;</span>;
 
 export function ValueAndFee({
   label,
@@ -48,6 +48,11 @@ export function ValueAndFee({
     onBlur: () => void calculate(),
   });
 
+  function helpOf(calculated: string | false, error: unknown) {
+    if (calculated) return message ? "Recalculado" : "Calculado";
+    return error ? undefined : reservedLine;
+  }
+
   return (
     <>
       <FormField label={label} error={errors.value?.message}>
@@ -75,7 +80,7 @@ export function ValueAndFee({
           <div className="grid grid-cols-2 items-start gap-3">
             <FormField
               label="Honorários em reais"
-              help={typed === "percentage" && amount ? calculated : undefined}
+              help={helpOf(typed === "percentage" && amount, errors.fee_amount_cents)}
               error={errors.fee_amount_cents?.message}
             >
               {(field) => (
@@ -88,7 +93,7 @@ export function ValueAndFee({
             </FormField>
             <FormField
               label="Honorários em %"
-              help={typed === "amount_cents" && percentage ? calculated : undefined}
+              help={helpOf(typed === "amount_cents" && percentage, errors.fee_percentage)}
               error={errors.fee_percentage?.message}
             >
               {(field) => (
@@ -102,7 +107,7 @@ export function ValueAndFee({
               )}
             </FormField>
           </div>
-          <p role="status" className="text-sm empty:sr-only">
+          <p role="status" className="sr-only">
             {message}
           </p>
         </FieldSet>

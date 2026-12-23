@@ -73,7 +73,7 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 
 ### "Mover para" (every width; the main way at 360 px)
 
-Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar".
+Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo".
 
 First and last count the whole stage, even cards hidden by filters or not loaded yet.
 
@@ -97,6 +97,7 @@ Announcements, in an assertive region:
 | Drop | "Negócio de {cliente} movido para {etapa}, posição 1 de 5." |
 | Cancel | "Movimento cancelado. O cartão voltou para {etapa}, posição 2." |
 | Column that does not accept | "{etapa} não aceita este cartão." |
+| Drop on it | the text of Cancel, and the reason in the same toast as with the mouse |
 
 After a drop, focus stays on the handle of the same card in its new place; after "Mover para", on its "Mover" button.
 

@@ -12,7 +12,7 @@ import type { Stage } from "@/features/customers/shared/api/use-stages";
 import { localDateTime } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
-import { isOpenStage, type Passage } from "@/features/customers/shared/components/stage-rules";
+import { isOpenStage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { useBoard, useBoardCache, useRefreshDeals, type Column, type DealCard } from "../api/use-deals";
 import { BoardColumn } from "./board-column";
 import { LoadingBoard } from "./board-loading";
@@ -39,7 +39,7 @@ export function Board({
   dialogOpen: boolean;
   filtering: boolean;
   onMove: (deal: DealCard) => void;
-  onEnding: (deal: DealCard, to: Stage) => void;
+  onEnding: (ending: Ending, deal: DealCard, to: Stage) => void;
 }) {
   const instructionsId = useId();
   const areaRef = useRef<HTMLDivElement>(null);
@@ -137,7 +137,7 @@ export function Board({
     }
     if (passage.kind !== "move") {
       announce(`Solto em ${stage.name}. Confirme os dados para concluir.`);
-      onEnding(deal, stage);
+      onEnding(passage.kind, deal, stage);
       return;
     }
     announce(`Negócio de ${deal.customer.name} movido para ${stage.name}, ${positionOf(to, from)}.`);
@@ -192,10 +192,7 @@ export function Board({
     event.preventDefault();
     if (key === "Escape") cancel();
     if (key.startsWith("Arrow")) step(drag, key);
-    if (!drops || event.repeat) return;
-    const { stageId } = drag.target;
-    if (passageTo(stageId, drag.from).kind === "refused") announce(`${nameOf(stageId)} não aceita este cartão.`);
-    else release();
+    if (drops && !event.repeat) release();
   }
 
   useEffect(() => {
