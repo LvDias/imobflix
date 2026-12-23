@@ -376,10 +376,6 @@ async fn the_migration_only_adds_and_keeps_sessions_and_invitations_working(pool
 
 #[sqlx::test(migrations = "./migrations")]
 async fn the_new_index_alone_lets_a_person_into_an_account_once(pool: PgPool) {
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(&pool)
-        .await
-        .unwrap();
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let agency = insert_agency(&pool, CNPJ).await;
     let own = insert_workspace(&pool, CPF_A).await;

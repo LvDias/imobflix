@@ -35,6 +35,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod old_data;
 mod person_record;
 mod restore;
 mod site_forms;
@@ -467,10 +468,6 @@ async fn every_route_of_an_account_asks_who_has_several_and_chose_none(pool: PgP
 }
 
 async fn join_too(pool: &PgPool, person: &Person, workspace_id: Uuid) {
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(pool)
-        .await
-        .unwrap();
     sqlx::query(
         "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
          VALUES ($1, $2, $3, 'admin', now(), now())",

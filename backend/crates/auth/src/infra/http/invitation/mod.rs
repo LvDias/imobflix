@@ -496,7 +496,7 @@ async fn dismiss_opened_invitation() -> Result<(StatusCode, SetCookie), UseCaseE
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "The invitation is for another e-mail", body = ErrorBody),
         (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
-        (status = 409, description = "The caller already has a workspace, or the agency has no deadline yet (refused)", body = ErrorBody),
+        (status = 409, description = "conflict: the caller already belongs to this account. refused: the agency has no deadline yet", body = ErrorBody),
         (status = 422, description = "Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again", body = ErrorBody),
     )
 )]

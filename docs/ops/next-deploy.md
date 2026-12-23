@@ -71,3 +71,11 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 6. Restore one backup on another machine ("Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.
+
+## 3. The version that lets a person be in several accounts
+
+The migration `20261224120000_several_accounts` drops the index that kept each person in one account. From the first person in two accounts on, going back needs `restore-after-changes.md`.
+
+- **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away. Write down which commit is on the air before starting.
+- Back up right before, and check the date of the file.
+- If `imobflix-migrate` stops with `lock timeout`, nothing changed: the table was busy. Deploy again.

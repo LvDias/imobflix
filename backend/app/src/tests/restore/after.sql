@@ -12,6 +12,9 @@ INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at) VALUES
 INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at)
 VALUES (id('u', 9), 'Nova', 'n@example.com', 'n@example.com', '+5562900000019', 'x', now(), now(), now(), now());
 INSERT INTO auth.members (id, workspace_id, kind, user_id, role, created_at, updated_at) VALUES (id('m', 9), id('a', 1), 'agency', id('u', 9), 'broker', now(), now());
+INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at)
+VALUES (id('a', 9), 'Outra conta', 'cpf', '52998224725', now(), now());
+INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) VALUES (id('m', 8), id('a', 9), id('u', 3), 'owner', now(), now());
 INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, hold_days, accepted_at)
 SELECT id('n', n), id('a', 1), id('m', n), 'Conta Inventada', 1, 30, now() FROM unnest(ARRAY[3, 9]) n;
 

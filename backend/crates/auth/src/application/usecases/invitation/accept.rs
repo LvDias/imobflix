@@ -56,7 +56,8 @@ impl AcceptInvitationUseCase {
         if opened.viewer != InvitationViewer::Recipient {
             return Err(UseCaseError::Forbidden);
         }
-        let already_member = || UseCaseError::Conflict("user already has a workspace".into());
+        let already_member =
+            || UseCaseError::Conflict("user already belongs to this account".into());
         if self
             .membership_repository
             .find(opened.invitation.workspace_id(), user.user_id)
@@ -181,18 +182,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn another_email_an_unverified_one_and_a_member_elsewhere_are_refused() {
+    async fn another_email_an_unverified_one_and_a_member_of_this_account_are_refused() {
         let fixture = InvitationFixture::new();
         fixture.invite("nova@example.com", "broker").await;
         let other = fixture.add_user("outra@example.com", true);
         let unverified = fixture.add_user("nova@example.com", false);
         let recipient = fixture.add_user("nova@example.com", true);
+        let workspace_id = fixture.members[0].workspace_id();
         fixture.store.state().members.push(
             Member::new(MemberData {
-                workspace_id: Uuid::now_v7(),
+                workspace_id,
                 workspace_kind: WorkspaceKind::Individual,
                 user_id: recipient,
-                role: Role::Owner,
+                role: Role::Admin,
                 finance_granted: false,
             })
             .unwrap(),

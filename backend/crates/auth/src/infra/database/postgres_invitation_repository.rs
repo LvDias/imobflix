@@ -222,7 +222,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         if rule.is_some() {
             lock_account(&mut tx, member.workspace_id()).await?;
         }
-        if !insert_member(&mut tx, member, session_id).await? {
+        if !insert_member(&mut tx, member, session_id, "members_user_workspace_key").await? {
             return Ok(Acceptance::AlreadyMember);
         }
         if let Some(rule) = rule

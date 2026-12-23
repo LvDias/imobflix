@@ -15920,7 +15920,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller already has a workspace, or the agency has no deadline yet (refused) */
+            /** @description conflict: the caller already belongs to this account. refused: the agency has no deadline yet */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18067,7 +18067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller is already a member of a workspace, whatever the document */
+            /** @description conflict: the caller already owns an individual account. refused: the caller reached the number of agencies a person may own. Both whatever the document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18085,7 +18085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Too many refused documents today */
+            /** @description Too many agencies created or too many refused documents today */
             429: {
                 headers: {
                     [name: string]: unknown;

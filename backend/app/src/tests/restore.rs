@@ -10,6 +10,20 @@ const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
+const LAST_WITH_ONE_ACCOUNT: i64 = 20261223200000;
+
+pub(super) async fn migrate_to_one_account(pool: &PgPool) {
+    shared_kernel::migrate(pool).await.unwrap();
+    audit::migrate(pool).await.unwrap();
+    let mut auth = sqlx::migrate!("../crates/auth/migrations");
+    auth.create_schema("auth");
+    auth.dangerous_set_table_name("auth._sqlx_migrations");
+    auth.run_to(LAST_WITH_ONE_ACCOUNT, pool).await.unwrap();
+    billing::migrate(pool).await.unwrap();
+    customers::migrate(pool).await.unwrap();
+    finance::migrate(pool).await.unwrap();
+}
+
 async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> {
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
         .fetch_all(pool)
@@ -28,7 +42,7 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     run(&pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
-    migrate(&restored).await.unwrap();
+    migrate_to_one_account(&restored).await;
     for side in [&pool, &restored] {
         run(side, include_str!("restore/backup.sql")).await;
     }
@@ -47,6 +61,7 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     assert_eq!(
         lost,
         [
+            "account created after the backup",
             "customer edited after the backup",
             "customer of a membership that was lost",
             "deal left without anyone",
