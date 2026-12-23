@@ -48,6 +48,7 @@ const scene = {
   categories: [] as Schemas["CategoryDto"][],
   lines: [] as Line[],
   gone: false,
+  reading: undefined as Promise<void> | undefined,
   uploads: [] as URLSearchParams[],
   confirmations: [] as Schemas["ConfirmStatementImportBody"][],
   upload: undefined as (() => Response | Promise<Response>) | undefined,
@@ -68,6 +69,7 @@ beforeEach(() => {
     ],
     lines: someLines,
     gone: false,
+    reading: undefined,
     uploads: [],
     confirmations: [],
     upload: undefined,
@@ -112,19 +114,21 @@ function open(search = "?livro=empresa") {
         ],
       }),
     ),
-    http.get(`${base}/books/:book/catalog`, () =>
-      HttpResponse.json({
+    http.get(`${base}/books/:book/catalog`, async () => {
+      await scene.reading;
+      return HttpResponse.json({
         data: { accounts: scene.accounts, cards: [], categories: scene.categories, subcategories: [], ids_with_entries: [] },
-      }),
-    ),
+      });
+    }),
     http.post(`${base}/books/:book/statement-imports`, ({ request }) => {
       const { searchParams } = new URL(request.url);
       scene.uploads.push(searchParams);
       return scene.upload?.() ?? uploaded();
     }),
-    http.get(`${base}/books/:book/statement-imports/:id`, ({ params }) =>
-      scene.gone ? problem(404, "not_found") : HttpResponse.json({ data: { ...preview(), id: String(params.id) } }),
-    ),
+    http.get(`${base}/books/:book/statement-imports/:id`, async ({ params }) => {
+      await scene.reading;
+      return scene.gone ? problem(404, "not_found") : HttpResponse.json({ data: { ...preview(), id: String(params.id) } });
+    }),
     http.post(`${base}/books/:book/statement-imports/:id/confirmation`, async ({ request }) => {
       const body = (await request.json()) as Schemas["ConfirmStatementImportBody"];
       scene.confirmations.push(body);
@@ -362,6 +366,78 @@ test("a confirmation that ends late becomes a notice and does not hold the next 
 
   await act(async () => answer());
   expect(await heading("Importação concluída")).toBeInTheDocument();
+});
+
+const held = () => {
+  let release = () => {};
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  return { wait, release };
+};
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+async function uploadAndChoose() {
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await categorize();
+}
+
+async function goBackWhileSending() {
+  const back = screen.getByRole("button", { name: "Voltar" });
+  back.closest("fieldset")?.removeAttribute("disabled");
+  await userEvent.click(back);
+  await heading("Escolha o extrato");
+}
+
+test("whoever left before a lost answer is told to check the entries", async () => {
+  await uploadAndChoose();
+  const answer = held();
+  scene.confirm = () => answer.wait.then(() => HttpResponse.error());
+  await press("Importar 2 lançamentos");
+  await waitFor(() => expect(scene.confirmations).toHaveLength(1));
+  await goBackWhileSending();
+  answer.release();
+  expect(
+    await screen.findByText("Não sabemos se o extrato foi importado. Confira os lançamentos antes de enviar de novo."),
+  ).toBeInTheDocument();
+});
+
+test.each([
+  ["preview", 409, "refused", undefined, /mudou de situação/],
+  ["catalog", 422, "validation", "lines[1].category", /não pode mais ser usada/],
+])("the %s read again after the person left changes nothing", async (_, status, code, field, message) => {
+  await uploadAndChoose();
+  const reading = held();
+  scene.confirm = () => {
+    scene.reading = reading.wait;
+    scene.lines = [line(1, { situation: "similar", similar }), ...someLines.slice(1)];
+    return problem(status, code, "Recusado", field);
+  };
+  await press("Importar 2 lançamentos");
+  await waitFor(() => expect(scene.confirmations).toHaveLength(1));
+  await settled();
+  await goBackWhileSending();
+  reading.release();
+  await settled();
+  await press("Continuar");
+  expect(await row(1)).toBeInTheDocument();
+  expect(screen.queryByText(message)).not.toBeInTheDocument();
+});
+
+test("changing the book cancels the file being sent", async () => {
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  const sent = held();
+  scene.upload = () => sent.wait.then(() => uploaded());
+  await press("Continuar");
+  await waitFor(() => expect(scene.uploads).toHaveLength(1));
+  await choose("Livro", "Pessoal Exemplo · Pessoal (PF)");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Escolher arquivo" })).toBeInTheDocument());
+  sent.release();
+  await settled();
+  expect(screen.getByRole("heading", { level: 2, name: "Escolha o extrato" })).toBeInTheDocument();
 });
 
 test("an expired preview goes back to the first step", async () => {

@@ -79,7 +79,7 @@ async function visit(
       const { length } = request.postDataJSON().lines;
       return route.fulfill({ json: { data: { entries: length, newest_on: "2026-12-10" } } });
     }
-    if (request.method() === "GET") return route.fulfill({ json: { data: preview("csv") } });
+    if (request.method() === "GET") return route.fulfill({ json: { data: { ...preview("csv"), id: pathname.split("/").at(-1) } } });
     if (request.postData()?.startsWith("Data") && !searchParams.has("date_column")) {
       return route.fulfill({ json: { data: { columns } } });
     }
@@ -236,6 +236,21 @@ test("the back button of the browser returns to the columns, and leaving asks fi
   await expect(page).toHaveURL(/\/financeiro\?/);
   await page.goBack();
   await expect(page.getByRole("checkbox", { name: /^Linha 2,/ })).toBeChecked();
+});
+
+test("after a result, leaving another preview still asks", async ({ page }) => {
+  await visit(page, { search: `&importacao=${id(91)}`, shown: [line(1)] });
+  await button(page, "Voltar").click();
+  await attach(page, "extrato.ofx", "OFXHEADER:100");
+  await button(page, "Continuar").click();
+  await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
+  await button(page, "Importar 1 lançamento").click();
+  await expect(step(page, "Importação concluída")).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await page.getByRole("checkbox", { name: /^Linha 1,/ }).click();
+  await page.getByRole("link", { name: "Resumo" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Sair sem importar?" })).toBeVisible();
 });
 
 test("Importar extrato in Lançamentos opens the import of the same book", async ({ page }) => {

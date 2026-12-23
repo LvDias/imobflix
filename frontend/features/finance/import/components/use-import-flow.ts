@@ -212,7 +212,7 @@ export function useImportFlow(book: Book) {
     id,
     step,
     choices,
-    dirty: !result && !state.confirming.includes(id ?? "") && state.choices.ticks.size + state.choices.categories.size > 0,
+    dirty: step !== "result" && !state.confirming.includes(id ?? "") && state.choices.ticks.size + state.choices.categories.size > 0,
     filter: address.situacao,
     page: /^[1-9]\d{0,3}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1,
     catalog,
