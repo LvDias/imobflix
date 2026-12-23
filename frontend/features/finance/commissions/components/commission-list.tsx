@@ -176,11 +176,11 @@ function Amounts({ commission }: { commission: Commission }) {
       <div className="space-y-1">
         {issue_reason !== "transfer" && (
           <p>
-            Já recebido: <Money cents={entries.received} className="font-semibold" />
+            Já recebido: <Money cents={entries.received} className="font-semibold md:block" />
           </p>
         )}
         <p>
-          Ainda aguardando: <Money cents={entries.pending} className="font-semibold" />
+          Ainda aguardando: <Money cents={entries.pending} className="font-semibold md:block" />
         </p>
       </div>
     );

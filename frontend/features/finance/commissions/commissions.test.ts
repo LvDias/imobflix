@@ -57,6 +57,14 @@ describe("what is sent", () => {
     expect(differenceOf(body)).toEqual({ sum: 790_000, amount: 800_000 });
   });
 
+  it("never has another number of parts than the installments", () => {
+    const parts = equalParts(800_000, 3, "2026-12-22");
+    expect(problemsOf({ installments: "5", parts })).toEqual([
+      ["installments", "As parcelas não estão divididas em 5. Digite o número de novo."],
+    ]);
+    expect(confirmationSchema.parse(input({ parts }))).toMatchObject({ date: "2026-12-22", installments: 1 });
+  });
+
   it("refuses what the API refuses, on the field", () => {
     expect(problemsOf({ category: "", installments: "121" })).toEqual([
       ["category", "Escolha uma categoria."],

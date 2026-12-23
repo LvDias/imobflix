@@ -27,7 +27,7 @@ import { isTooLow } from "../../shared/installments";
 import { confirmCommission, type Commission, type Confirmation } from "../api/commissions";
 import { equalParts } from "../parts";
 import { confirmationSchema, differenceOf, readTimes, type ConfirmationInput } from "../schemas/confirmation";
-import { confirmationText } from "../texts";
+import { confirmationText, confirmed } from "../texts";
 import { DifferenceDialog, type Difference } from "./difference-dialog";
 import { PartList, type ReviewFormReturn } from "./part-list";
 
@@ -75,6 +75,14 @@ export function ReviewForm({
   const count = readTimes(installments);
   const total = parseMoney(amount);
 
+  const isDivided = () => {
+    const values = form.getValues();
+    return (
+      readTimes(values.installments) === Math.max(1, values.parts.length) &&
+      parseMoney(values.amount) === divided.current &&
+      (values.parts.length === 0 || values.parts[0].date === values.date)
+    );
+  };
   const divide = ({ keep }: { keep: boolean }) => {
     const values = form.getValues();
     const [cents, times] = [parseMoney(values.amount), readTimes(values.installments)];
@@ -92,8 +100,13 @@ export function ReviewForm({
     );
   };
 
-  const save = (body: Confirmation) =>
-    confirmCommission(commission.id, { ...body, accepts_difference: agreed.current === JSON.stringify(body) });
+  const save = async (body: Confirmation) => {
+    const saved = await confirmCommission(commission.id, {
+      ...body,
+      accepts_difference: agreed.current === JSON.stringify(body),
+    });
+    return { saved, text: confirmationText(saved, body) };
+  };
 
   const askAboutDifference = (event: React.FormEvent) => {
     const { data } = confirmationSchema.safeParse(form.getValues());
@@ -114,9 +127,9 @@ export function ReviewForm({
       <RecordForm
         form={form}
         onSave={save}
-        done={confirmationText}
-        doneTone={({ status }) => (status === "reopened" || status === "issue" ? "warning" : "success")}
-        doneAction={(saved) => {
+        done={({ text }) => text}
+        doneTone={({ text }) => (text === confirmed ? "success" : "warning")}
+        doneAction={({ saved }) => {
           if (saved.status !== "confirmed" || !saved.book) return undefined;
           const address = href("/financeiro/lancamentos", { livro: saved.book.id, comissao: saved.id });
           return { label: "Ver lançamentos", onClick: () => router.push(address) };
@@ -142,8 +155,8 @@ export function ReviewForm({
             <MoneyField
               {...field}
               {...form.register("amount", {
-                onChange: (event: { target: { value: string } }) => {
-                  if (parseMoney(event.target.value) !== divided.current) divide({ keep: true });
+                onChange: () => {
+                  if (!isDivided()) divide({ keep: true });
                 },
               })}
               className="text-lg md:text-lg"
@@ -158,9 +171,8 @@ export function ReviewForm({
                 <Input
                   {...field}
                   {...form.register("installments", {
-                    onChange: (event: { target: { value: string } }) => {
-                      const times = readTimes(event.target.value);
-                      if (times && times !== Math.max(1, form.getValues("parts").length)) divide({ keep: false });
+                    onChange: () => {
+                      if (!isDivided()) divide({ keep: true });
                     },
                   })}
                   autoComplete="off"
@@ -189,7 +201,7 @@ export function ReviewForm({
             )}
           />
         </div>
-        {parts.fields.length > 0 && (
+        {parts.fields.length > 0 && (!count || count === parts.fields.length) && (
           <PartList
             form={form}
             ids={parts.fields.map(({ id }) => id)}

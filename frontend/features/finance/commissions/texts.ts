@@ -1,5 +1,6 @@
+import { formatMoney } from "@/components/shared/money";
 import { shownDate } from "../shared/periods";
-import type { Commission } from "./api/commissions";
+import type { Commission, Confirmation } from "./api/commissions";
 
 const namesOf = ({ deal }: Commission) => [deal.property_title, deal.buyer_name].filter(Boolean);
 
@@ -20,8 +21,13 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
   return `${settled_count} de ${total} ${total === 1 ? "recebida" : "recebidas"}`;
 }
 
-export function confirmationText({ status }: Commission) {
+export const confirmed = "Comissão confirmada.";
+
+export function confirmationText({ status, amount, book }: Commission, asked: Confirmation) {
   if (status === "reopened") return "O negócio foi reaberto, e os lançamentos desta comissão passaram para Cancelado.";
   if (status === "issue") return "Comissão confirmada, mas o negócio foi reaberto depois. Veja em Pendências.";
-  return "Comissão confirmada.";
+  if (amount && book && (amount !== asked.amount || book.id !== asked.book)) {
+    return `Esta comissão já estava confirmada, com R$\u00a0${formatMoney(amount)} no livro ${book.name}. Vale o que já estava gravado.`;
+  }
+  return confirmed;
 }

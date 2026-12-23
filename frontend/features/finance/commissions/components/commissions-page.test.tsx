@@ -249,7 +249,7 @@ describe("the lists", () => {
       commission("b", { status: "reopened", reopened_on: "2026-12-21", amount: 800_000 }),
       commission("c", { status: "reopened", reopened_on: "2026-12-20" }),
     ];
-    open("?ver=encerradas");
+    const client = open("?ver=encerradas");
     expect(await screen.findByText("Descartada em 21/12/2026.")).toBeInTheDocument();
     expect(
       screen.getByText("O negócio foi reaberto em 21/12/2026. Os lançamentos passaram para Cancelado."),
@@ -260,8 +260,13 @@ describe("the lists", () => {
       lists.closed.shift();
       return saved({ status: "to_review" });
     };
-    await press(`Restaurar ${name("a")}`);
+    const restore = screen.getByRole("button", { name: `Restaurar ${name("a")}` });
+    act(() => {
+      restore.click();
+      restore.click();
+    });
     expect(await screen.findByText("Comissão de volta em A revisar.")).toBeInTheDocument();
+    await waitFor(() => expect(client.isMutating()).toBe(0));
     expect(sent).toEqual([{ path: "a/restore", body: null }]);
   });
 
@@ -274,6 +279,21 @@ describe("the lists", () => {
     server.use(http.get("*/api/finance/commissions", () => refuse(422, "validation")));
     await act(() => client.resetQueries({ queryKey: ["finance", "commissions"] }));
     expect(await screen.findByText("Não foi possível carregar as comissões.")).toBeInTheDocument();
+  });
+
+  it("goes to the last page when the one in the address is gone", async () => {
+    server.use(
+      http.get("*/api/finance/commissions", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json({
+          data: page === 2 ? lists.to_review : [],
+          meta: { page, per_page: 20, total: 22 },
+          counts: { to_review: 22, issues: 0 },
+        });
+      }),
+    );
+    open("?pagina=3");
+    expect(await screen.findByRole("link", { name: name("a") })).toBeInTheDocument();
   });
 
   it("is a table with links from 768 px", async () => {
@@ -415,6 +435,77 @@ describe("the review", () => {
     expect(within(part(2)).getByLabelText("Data")).toHaveValue("2026-12-01");
     fill("Receber em", "1");
     expect(screen.queryByRole("group", { name: "Parcela 1" })).not.toBeInTheDocument();
+  });
+
+  it("divides again when the same amount comes back after the number of installments changed", async () => {
+    open();
+    await review();
+    fill("Valor da comissão em reais", "");
+    fill("Receber em", "3");
+    fill("Valor da comissão em reais", "8.000,00");
+    expect(amounts()).toEqual(["2.666,68", "2.666,66", "2.666,66"]);
+    await confirm();
+    await waitFor(() => expect(sent[0]?.body?.parts).toHaveLength(3));
+  });
+
+  it("never shows or sends the parts of another number of installments", async () => {
+    open();
+    await review();
+    fill("Receber em", "3");
+    fill("Data da 1ª parcela", "");
+    fill("Receber em", "5");
+    expect(screen.queryByRole("group", { name: "Parcela 1" })).not.toBeInTheDocument();
+    fill("Data da 1ª parcela", "2026-12-22");
+    expect(amounts()).toHaveLength(5);
+    await confirm();
+    await waitFor(() => expect(sent[0]?.body?.parts).toHaveLength(5));
+  });
+
+  it("follows the amount and the date typed while the number of installments was empty", async () => {
+    open();
+    await review();
+    fill("Receber em", "2");
+    fill("Receber em", "");
+    fill("Valor da comissão em reais", "7.000,00");
+    fireEvent.change(screen.getAllByLabelText("Data")[0], { target: { value: "2026-12-28" } });
+    fill("Receber em", "2");
+    expect(amounts()).toEqual(["3.500,00", "3.500,00"]);
+    await confirm();
+    await waitFor(() =>
+      expect(sent[0]?.body?.parts).toEqual([
+        { date: "2026-12-28", amount: 350_000 },
+        { date: "2027-01-28", amount: 350_000 },
+      ]),
+    );
+  });
+
+  it("asks again when the difference changes after the person agreed", async () => {
+    open();
+    await review();
+    fill("Receber em", "2");
+    fill("Valor em reais", "3.900,00", part(2));
+    await confirm();
+    answer = () => HttpResponse.error();
+    await press("Confirmar assim");
+    await screen.findByText(/^Não foi possível concluir/);
+    fill("Valor em reais", "3.800,00", part(2));
+    await confirm();
+    expect(await screen.findByRole("alertdialog", { name: "Confirmar com diferença?" })).toHaveTextContent("R$ 7.800,00");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says what was saved first when the answer was lost and the amount changed", async () => {
+    open();
+    await review();
+    answer = () => HttpResponse.error();
+    await confirm();
+    await screen.findByText(/^Não foi possível concluir/);
+    fill("Valor da comissão em reais", "7.000,00");
+    answer = () => saved();
+    await confirm();
+    const notice = await screen.findByText(/^Esta comissão já estava confirmada/);
+    expect(notice).toHaveTextContent("com R$ 8.000,00 no livro Empresa Exemplo. Vale o que já estava gravado.");
+    expect(notice.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
   });
 
   it("keeps the focus on a part clicked right after the amount was typed", async () => {

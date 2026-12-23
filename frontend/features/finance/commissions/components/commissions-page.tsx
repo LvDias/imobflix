@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { BadgeDollarSign, BookLock, ReceiptText } from "lucide-react";
+import { BadgeDollarSign, BookLock } from "lucide-react";
+import { cn } from "cn";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormField } from "@/components/shared/form-field";
@@ -83,6 +84,11 @@ function Commissions({ books }: { books: Book[] }) {
   const page = /^[1-9]\d{0,5}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1;
   const { view, label, empty } = views[slug];
   const query = useCommissions(view, page);
+  const pages = Math.max(1, Math.ceil((query.data?.meta.total ?? 0) / commissionsPerPage));
+  const isPastEnd = query.data?.data.length === 0 && query.data.meta.total > 0 && !query.isPlaceholderData;
+  useEffect(() => {
+    if (isPastEnd) void setAddress({ pagina: pages === 1 ? null : String(pages) }, { history: "replace" });
+  }, [isPastEnd, pages, setAddress]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const review = useReviewSheet();
   const openPage = (next: number) => {
@@ -118,7 +124,6 @@ function Commissions({ books }: { books: Book[] }) {
           skeleton={<CommissionsSkeleton />}
         >
           {({ data, meta }) => {
-            const pages = Math.max(1, Math.ceil(meta.total / commissionsPerPage));
             if (meta.total === 0) {
               return view === "to_review" ? (
                 <EmptyState
@@ -130,20 +135,7 @@ function Commissions({ books }: { books: Book[] }) {
                 <p className="text-sm">{empty}</p>
               );
             }
-            if (data.length === 0) {
-              return (
-                <EmptyState
-                  icon={ReceiptText}
-                  title="Esta página não existe"
-                  description="A lista tem menos páginas do que o endereço pede."
-                  action={
-                    <Button variant="outline" className="h-11 md:h-9" onClick={() => openPage(1)}>
-                      Ir para a primeira página
-                    </Button>
-                  }
-                />
-              );
-            }
+            if (data.length === 0) return <CommissionsSkeleton />;
             return (
               <div className="space-y-6">
                 <CommissionList
@@ -189,7 +181,15 @@ function ViewPicker({ slug, onChange }: { slug: Slug; onChange: (slug: Slug) => 
         <ul className="flex flex-wrap gap-2">
           {options.map(({ value, label }) => (
             <li key={value}>
-              <Button asChild variant={value === slug ? "secondary" : "outline"} className="tabular-nums">
+              <Button
+                asChild
+                variant="outline"
+                className={cn(
+                  "tabular-nums",
+                  value === slug &&
+                    "border border-primary bg-accent text-accent-foreground hover:bg-accent dark:border-primary dark:bg-accent dark:hover:bg-accent",
+                )}
+              >
                 <Link href={href(path, { ver: value })} scroll={false} aria-current={value === slug ? "page" : undefined}>
                   {label}
                 </Link>

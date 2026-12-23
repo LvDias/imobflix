@@ -35,9 +35,14 @@ export const confirmationSchema = z
       when: always,
     },
   )
-  .transform(({ book, amount, category, date, parts }): Confirmation => {
+  .transform(({ book, amount, category, date, installments, parts }, context): Confirmation => {
     const choices = { book, amount, category };
-    return parts.length > 0 ? { ...choices, parts } : { ...choices, date, installments: 1 };
+    const count = readTimes(installments);
+    if (count === 1) return { ...choices, date, installments: 1 };
+    if (count === parts.length) return { ...choices, parts };
+    const message = `As parcelas não estão divididas em ${count}. Digite o número de novo.`;
+    context.addIssue({ code: "custom", path: ["installments"], message });
+    return z.NEVER;
   });
 
 export type ConfirmationInput = z.input<typeof confirmationSchema>;

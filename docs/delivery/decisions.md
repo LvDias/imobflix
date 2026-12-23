@@ -11,7 +11,7 @@ All reversible. frontend-dev.
 - **The amount of an installment gets more width than its date,** instead of 164 px each, so that R$ 999.999.999,99 fits at 360 px.
 - **The fee percentage shows up to 4 decimals,** as in Negócios: it is what was agreed, not a calculated share.
 - **The sheet starts on the book of the address when it is a company one,** otherwise on the first.
-- **A confirmation answered as reopened or with a pending matter gets a warning,** not "Comissão confirmada."
+- **A confirmation answered as reopened or with a pending matter gets a warning,** not "Comissão confirmada." The same when the answer has another amount or book than the ones sent: the API keeps the first confirmation.
 
 ## 2026-12-23 — Phase 3, commissions (3B10)
 

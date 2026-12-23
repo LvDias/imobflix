@@ -32,10 +32,11 @@ export function ReviewSheet({
   headingRef: HeadingRef;
 }) {
   if (!commission || books.length === 0) return null;
+  const closedOn = closedOnText(commission);
   return (
     <FormSheet
       title="Revisar comissão"
-      description={[dealName(commission), closedOnText(commission)].filter(Boolean).join(". ")}
+      description={closedOn ?? dealName(commission)}
       open={open}
       startsAtTitle
       onOpenChange={(next) => !next && close()}
@@ -44,6 +45,7 @@ export function ReviewSheet({
         focusHeadingIfLost(headingRef);
       }}
     >
+      {closedOn && <p className="text-sm font-semibold wrap-anywhere">{dealName(commission)}</p>}
       <ReviewForm key={opening} commission={commission} books={books} headingRef={headingRef} onClose={close} />
     </FormSheet>
   );
