@@ -9,7 +9,6 @@ import {
   heading,
   holdOver,
   newPhone,
-  openBoard,
   region,
   send,
   signUpOwner,
@@ -151,7 +150,7 @@ for (const [way, { width, fill, press, move }] of Object.entries(ways)) {
 
     const stages = await stagesOf(context);
     await test.step("the card moves to another stage", async () => {
-      await openBoard(page);
+      await page.goto("/negocios");
       await move(page, bia.name, "Novo", "Em contato");
       await expect(region(page, "Em contato").getByRole("link", { name: bia.name })).toBeVisible();
       await expect.poll(async () => (await read()).stage_id).toBe(stages["Em contato"]);
@@ -295,9 +294,6 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     });
     await button(page, "Fechar negócio").click();
     await dialog.getByLabel("Honorários em reais").fill("9.000,00");
-    // Works around a defect of value-and-fee.tsx: "Calculado" moves the button, and a click straight on it is lost.
-    await page.keyboard.press("Tab");
-    await expect(dialog.getByLabel("Honorários em %")).toHaveValue("3");
     await dialog.getByRole("button", { name: "Fechar negócio" }).click();
     await expect(page.getByText(/^Negócio fechado em /)).toBeVisible();
     await expect(button(page, "Editar Imóvel e valores")).toHaveCount(0);
@@ -347,4 +343,72 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
   ]) {
     await expect(history.getByText(event, { exact: true })).toBeVisible();
   }
+});
+
+for (const height of [720, 900]) {
+  for (const field of ["Honorários em reais", "Valor de venda em reais"]) {
+    test(`one click closes the deal straight from "${field}" at 1280x${height}`, async ({ page, context }) => {
+      await page.setViewportSize({ width: 1280, height });
+      await signUpOwner(context, "Ana");
+      const person = { document: { type: "cpf", value: newCpf() }, rg: "1234567", ...address };
+      const contact = await send<Contact>(context, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone(), ...person });
+      const property = { property_title: "Casa Inventada", value_cents: 30_000_000 };
+      const { id } = await send<{ id: string }>(context, "POST", "/deals", { contact_id: contact.id, intent: "buy", ...property });
+      if (field.startsWith("Valor")) {
+        const { version } = await get<Deal>(context, `/deals/${id}`);
+        await send(context, "PATCH", `/deals/${id}`, { version, fee: { amount_cents: 900_000 } });
+      }
+      await page.goto(`/negocios/${id}`);
+      await button(page, "Fechar negócio").click();
+      const sheet = page.getByRole("dialog");
+      const confirm = sheet.getByRole("button", { name: "Fechar negócio" });
+      await expect(confirm).toBeVisible();
+      if (field.startsWith("Valor")) await expect(sheet.getByLabel("Honorários em reais")).toHaveValue("9.000,00");
+      // Typed key by key: fill() leaves the sheet as it is after the field was left, and hides a button that moves.
+      await sheet.getByLabel(field).click();
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type(field.startsWith("Valor") ? "350000" : "9000");
+      await confirm.click({ delay: 100 });
+      await expect(page.getByText(/^Negócio fechado em /)).toBeVisible();
+      expect(await get<Deal>(context, `/deals/${id}`)).toMatchObject({
+        closed_on: today(),
+        value_cents: field.startsWith("Valor") ? 35_000_000 : 30_000_000,
+        fee: { amount_cents: 900_000 },
+      });
+    });
+  }
+}
+
+test("Mover opens before the stages arrive, and stays closed for who gave up", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const name = "Bia Inventada";
+  await send(context, "POST", "/deals", { name, whatsapp: newPhone(), intent: "buy" });
+  let release = () => {};
+  // The real answer, only late.
+  await page.route("**/api/stages", async (route) => {
+    await new Promise<void>((resolve) => (release = resolve));
+    await route.continue();
+  });
+  const sheet = page.getByRole("dialog", { name: `Mover negócio de ${name}` });
+  const stage = sheet.getByRole("radio", { name: "Visita", exact: true });
+
+  await page.goto("/negocios");
+  await mover(page, name).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radio")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  const arrived = page.waitForResponse("**/api/stages");
+  release();
+  await arrived;
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.goto("/negocios");
+  await mover(page, name).click();
+  await expect(sheet).toBeVisible();
+  release();
+  await stage.click();
+  await sheet.getByRole("button", { name: "Mover" }).click();
+  await expect(region(page, "Visita").getByRole("link", { name })).toBeVisible();
 });

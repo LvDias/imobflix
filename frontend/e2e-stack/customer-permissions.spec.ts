@@ -10,7 +10,6 @@ import {
   holdOver,
   joinAccount,
   newPhone,
-  openBoard,
   region,
   send,
   signUpOwner,
@@ -185,13 +184,21 @@ test("an assistant works every deal on the screens without the fee, the document
   });
 
   await test.step("Fechado refuses the card and says why, without the fee", async () => {
-    await openBoard(page);
+    await page.goto("/negocios");
     await button(page, `Mover negócio de ${bia}`).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("radio", { name: "Perdido" })).toBeVisible();
     await expect(sheet.getByRole("radio", { name: "Fechado" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
+    await button(page, `Arrastar negócio de ${bia}`).focus();
+    await page.keyboard.press("Space");
+    for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowRight");
+    await expect(region(page, "Fechado").getByText("Não aceita este cartão.")).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(page.getByText(refusal)).toBeVisible();
+    // A new page, so the reason seen next is the one of the mouse.
+    await page.goto("/negocios");
     await holdOver(page, bia, "Fechado");
     await expect(region(page, "Fechado").getByText("Não aceita este cartão.")).toBeVisible();
     await page.mouse.up();
