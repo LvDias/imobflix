@@ -19,7 +19,7 @@ import { removeCategory, removeSubcategory, saveCategory, saveSubcategory } from
 import { categorySchema, hasRisk, subcategorySchema, type Risk } from "../schemas/settings";
 import { ExternalReference } from "../../shared/components/external-reference";
 import { removalOf } from "./removal";
-import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "./rows";
+import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "../../shared/components/rows";
 import { TextField } from "../../shared/components/text-field";
 
 const risks: Record<Risk, string> = { high: "Alto", medium: "Médio", low: "Baixo" };

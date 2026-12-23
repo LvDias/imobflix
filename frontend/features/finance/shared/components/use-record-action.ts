@@ -2,23 +2,23 @@ import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/client";
-import { failureMessage, isConflict, isStale } from "../../shared/components/record-form";
-import { recordGone } from "../../shared/messages";
+import { failureMessage, isStale } from "./record-form";
+import { recordGone } from "../messages";
 
-type ChargeAction = { run: () => Promise<unknown>; done: string; onCard?: boolean };
+type RecordAction = { run: () => Promise<unknown>; done: string };
 
-export function useChargeAction(onClose: () => void) {
+export function useRecordAction<Action extends RecordAction>(onClose: () => void) {
   const client = useQueryClient();
   const element = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const { mutateAsync, variables, error, isPending, isSuccess } = useMutation({
-    mutationFn: ({ run }: ChargeAction) => run(),
+    mutationFn: ({ run }: Action) => run(),
     onSuccess: reload,
   });
   const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
 
-  const act = async (action: ChargeAction) => {
+  const act = async (action: Action) => {
     if (sending.current) return;
     sending.current = true;
     try {
@@ -40,6 +40,5 @@ export function useChargeAction(onClose: () => void) {
     void reload();
     onClose();
   };
-  const inInvoice = Boolean(error && isConflict(error) && !isStale(error) && variables?.onCard);
-  return { element, act, error, inInvoice, pending: isPending || isSuccess, reloadAndClose };
+  return { element, act, error, last: variables, pending: isPending || isSuccess, reloadAndClose };
 }

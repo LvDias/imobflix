@@ -32,7 +32,12 @@ export function useFinanceAddress() {
     return search.size > 0 ? `${path}?${search}` : path;
   };
 
+  const entriesOf = (bookId: string, date: string, search: string) => {
+    const [year, month] = date.split("-");
+    return href("/financeiro/lancamentos", { livro: bookId, ano: year, mes: String(Number(month)), busca: search });
+  };
+
   const openBook = (id: string | null) => void setAddress({ ...withoutBookFilters, livro: id }, { history: "push" });
 
-  return { livro, ano, mes, setAddress, openBook, href };
+  return { livro, ano, mes, setAddress, openBook, href, entriesOf };
 }

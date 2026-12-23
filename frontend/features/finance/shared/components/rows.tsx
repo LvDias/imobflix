@@ -30,7 +30,7 @@ export function RowButton(props: React.ComponentProps<"button">) {
     <Button
       {...props}
       variant="link"
-      className="h-auto min-h-11 max-w-full justify-start px-0 py-1 text-left text-base wrap-anywhere whitespace-normal md:min-h-9 md:text-sm"
+      className="h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 py-1 text-left text-base wrap-anywhere whitespace-normal md:min-h-9 md:text-sm"
     />
   );
 }

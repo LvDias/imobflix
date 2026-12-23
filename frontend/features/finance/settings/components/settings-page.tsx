@@ -29,7 +29,7 @@ import { BooksSection } from "./books-section";
 import { CardsSection } from "./cards-section";
 import { CategoriesSection } from "./categories-section";
 import { OpeningBalancesSection } from "./opening-balances-section";
-import { RowsSkeleton } from "./rows";
+import { RowsSkeleton } from "../../shared/components/rows";
 
 const path = "/financeiro/ajustes";
 const sectionIds = ["livros", "contas", "cartoes", "categorias", "saldo-inicial"] as const;

@@ -10,7 +10,7 @@ import { bookKinds } from "../../shared/components/book-picker";
 import { focusHeadingIfLost, RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { ManageBookForm } from "./manage-book-form";
 import { NewBookForm } from "./new-book-form";
-import { NewButton, Rows } from "./rows";
+import { NewButton, Rows } from "../../shared/components/rows";
 
 function accessText(memberIds: string[]) {
   if (memberIds.length === 0) return "Só você";

@@ -14,7 +14,7 @@ import { RecordSheet, type HeadingRef } from "../../shared/components/record-she
 import { removeAccount, saveAccount } from "../api/records";
 import { accountSchema } from "../schemas/settings";
 import { removalOf } from "./removal";
-import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "./rows";
+import { NewButton, Row, RowButton, Rows, RowsSkeleton } from "../../shared/components/rows";
 import { TextField } from "../../shared/components/text-field";
 
 export const lastDigitsHelp = (what: string) =>
