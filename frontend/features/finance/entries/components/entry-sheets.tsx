@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, FileUp, Wallet, type LucideIcon } from "lucide-react";
@@ -190,9 +191,12 @@ function MoreActions({ book, onChoose }: { book: Book; onChoose: (kind: "transfe
       {action("transfer", ArrowLeftRight, "Transferência entre livros")}
       {book.kind === "business" && action("personal", Wallet, "Gasto pago com dinheiro pessoal")}
       <li>
-        <Link href={href("/financeiro/importar")} className={rowClass}>
+        <Link href={href("/financeiro/importar")} className={cn(rowClass, "h-auto min-h-12 py-1")}>
           <FileUp className="size-5" aria-hidden />
-          Importar extrato
+          <span>
+            Importar extrato
+            <span className="block text-sm text-muted-foreground">Arquivo OFX ou CSV do banco</span>
+          </span>
         </Link>
       </li>
     </ul>

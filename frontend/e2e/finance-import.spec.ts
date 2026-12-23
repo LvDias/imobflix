@@ -266,7 +266,7 @@ test("Importar extrato in Lançamentos opens the import of the same book", async
   await page.route("**/api/finance/books/*/catalog", (route) => route.fulfill({ json: { data: catalog } }));
   await page.goto("/financeiro/lancamentos?livro=pessoal&ano=2026&mes=9");
   await button(page, "Mais ações").click();
-  await page.getByRole("link", { name: "Importar extrato" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: /^Importar extrato/ }).click();
   await expect(page.locator("h1", { hasText: "Importar extrato" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Livro" })).toHaveValue("pessoal");
   await expect(step(page, "Escolha o extrato")).toBeVisible();

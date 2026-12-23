@@ -11,6 +11,7 @@ import type { Book } from "@/features/finance/shared/api/use-books";
 import { FinanceBlock, showsOnlyError } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { floatingAction, underFloatingAction } from "@/features/finance/shared/components/floating-action";
+import { HeaderImportLink, ImportLink } from "@/features/finance/shared/components/import-link";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
@@ -35,8 +36,9 @@ const entriesPath = "/financeiro/lancamentos";
 function OverviewActions() {
   const { href } = useFinanceAddress();
   return (
-    <div className="flex gap-2">
-      <Button asChild variant="outline" className="h-11 max-md:w-full md:h-9">
+    <div className="flex flex-wrap gap-2">
+      <HeaderImportLink />
+      <Button asChild variant="outline" className="h-11 max-md:flex-1 md:h-9">
         <Link href={href(entriesPath, { novo: "acoes" })}>Mais ações</Link>
       </Button>
       <Button asChild className={floatingAction}>
@@ -104,15 +106,13 @@ function EmptyBook() {
     <EmptyState
       icon={ReceiptText}
       title="Este livro ainda está vazio"
-      description="Registre o primeiro lançamento ou importe o extrato do banco."
+      description="Registre o primeiro lançamento ou importe o extrato do banco, em OFX ou CSV."
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <Button asChild className="h-11 md:h-9">
             <Link href={href(entriesPath, { novo: "1" })}>Novo lançamento</Link>
           </Button>
-          <Button asChild variant="outline" className="h-11 md:h-9">
-            <Link href={href("/financeiro/importar")}>Importar extrato</Link>
-          </Button>
+          <ImportLink />
         </div>
       }
     />

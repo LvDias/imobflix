@@ -65,6 +65,6 @@ Labels for the "Entidade" column: Livro, Acesso ao livro, Conta bancária, Cart�
 ## States
 
 - **Loading:** 5 skeleton rows per section.
-- **Empty:** "Nenhuma conta bancária", "Cadastre as contas que você usa para lançar e importar extratos.", "Nova conta bancária" / "Nenhum cartão", "Cadastre um cartão para acompanhar faturas e limite.", "Novo cartão" / "Nenhum saldo inicial informado."
+- **Empty:** "Nenhuma conta bancária", "Cadastre a conta do seu banco. Depois, você pode importar o extrato dela, em OFX ou CSV.", "Nova conta bancária" (with an account, "Importar extrato", an `outline` link, is beside it; full width, one under the other, below md) / "Nenhum cartão", "Cadastre um cartão para acompanhar faturas e limite.", "Novo cartão" / "Nenhum saldo inicial informado."
 - **Not the Titular on `&novo=1`:** the sheet does not open; the section shows normally.
 - **Error:** "Não foi possível carregar os ajustes."
