@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "sonner";
 import type { components } from "@/lib/api/schema";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { FunnelPage } from "./funnel-page";
 
@@ -186,6 +186,32 @@ it("renames a stage in its row and returns the focus", async () => {
   await userEvent.clear(field);
   await userEvent.type(field, "Visita marcada{Enter}");
   await waitFor(async () => expect(await button("Renomear Visita marcada")).toHaveFocus());
+});
+
+it("returns the focus of a rename when a frame comes before the redraw", async () => {
+  drawFramesEarly();
+  server.use(http.patch("*/api/stages/:id", () => HttpResponse.json({ data: stages[2] })));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(screen.getByRole("textbox", { name: "Nome da etapa" }), " nova{Enter}");
+  await waitFor(async () => expect(await button("Renomear Visita")).toHaveFocus());
+});
+
+it("leaves the focus where the person went while the name was saved", async () => {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback, 20));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(http.patch("*/api/stages/:id", () => held.then(() => HttpResponse.json({ data: stages[2] }))));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(screen.getByRole("textbox", { name: "Nome da etapa" }), " nova{Enter}");
+  const other = screen.getByRole("textbox", { name: "Nova etapa" });
+  await userEvent.click(other);
+  release();
+  await button("Renomear Visita");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(other).toHaveFocus();
 });
 
 it("removes a stage, and warns about the one of the documents", async () => {

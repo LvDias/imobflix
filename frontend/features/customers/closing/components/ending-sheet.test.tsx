@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { EndingSheet } from "./ending-sheet";
@@ -198,6 +198,7 @@ describe("closing", () => {
   });
 
   it("saves only the missing fields on the record of the person, apart from the closing", async () => {
+    drawFramesEarly();
     contacts = [contact("bia", bia.name, { zip_code: "74000000", street: "Rua Inventada", number: "10", district: "Centro", state: "GO" })];
     deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "rg", "address")] } };
     open("close");
@@ -353,6 +354,46 @@ describe("closing", () => {
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
     await userEvent.keyboard("4567");
     expect(rg).toHaveValue("1234567");
+  });
+
+  it("goes to the person who came in and still lacks something", async () => {
+    contacts.push(contact("duda", "Duda Exemplo"));
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document")] } };
+    answers.contact = () => refuse(422, "validation", "document", "Este documento já está em outro cadastro.");
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        const [main, seller] = ready.parties;
+        const duda = { contact_id: "duda", name: "Duda Exemplo" };
+        deal = {
+          ...deal,
+          version: 5,
+          parties: [{ ...main!, ...duda }, seller!],
+          missing: { deal: [], contacts: [{ ...duda, fields: ["rg"] }] },
+        };
+        return HttpResponse.json({ data: { id: deal.id, version: 5, stage_id: deal.stage_id } });
+      }),
+    );
+    open("close");
+    await screen.findByLabelText("CPF");
+    await fill("CPF", cpf);
+    await press(`Salvar dados de ${bia.name}`);
+    await screen.findByText("Este CPF já está em outro cadastro: Duda Exemplo.");
+    drawFramesEarly();
+    await press("Usar Duda Exemplo neste negócio");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Duda Exemplo" })).toHaveFocus());
+  });
+
+  it("goes to the person the API says is incomplete", async () => {
+    drawFramesEarly();
+    deal = { ...ready, missing: { deal: [], contacts: [] } };
+    const missing = { deal: [], contacts: [lacks("rg")] };
+    answers.end = () =>
+      HttpResponse.json({ error: { code: "missing_to_close", message: "Faltam dados.", field: null, missing } }, { status: 422 });
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await waitFor(() => expect(screen.getByRole("heading", { name: bia.name })).toHaveFocus());
   });
 
   it("adds a buyer to a deal without one", async () => {

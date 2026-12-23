@@ -5,6 +5,7 @@ import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useSt
 import { Button } from "@/components/ui/button";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { useAfterRedraw } from "@/features/customers/shared/components/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Deal, Missing, Parties } from "../api/use-closing";
@@ -43,6 +44,7 @@ export function MissingToClose({
   const searchRef = useRef<HTMLInputElement>(null);
   const blocks = useRef(new Map<string, BuyerHandle>());
   const changing = useRef(false);
+  const afterRedraw = useAfterRedraw();
   const [completed, setCompleted] = useState<string[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
@@ -80,7 +82,7 @@ export function MissingToClose({
 
   // Whoever already went on to another field keeps the focus: what they type must not land on a button.
   function moveFocus(move: () => void) {
-    requestAnimationFrame(() => {
+    afterRedraw(() => {
       const { activeElement } = document;
       const lost = !activeElement || activeElement.matches("body, [role=dialog]");
       const typing = activeElement?.matches("input, select, textarea");

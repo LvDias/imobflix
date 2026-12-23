@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
-import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
@@ -522,6 +522,32 @@ describe("checklist", () => {
     expect(await screen.findByRole("checkbox", { name: "Vistoria final" })).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({ text: "Vistoria final", done: false, position: 2 });
     expect(items.map(({ text }) => text)).toEqual(["Matrícula", "Vistoria final", "Certidão"]);
+  });
+
+  it("returns the focus of a rename and of a move when a frame comes before the redraw", async () => {
+    drawFramesEarly();
+    open();
+    await press("Editar Vistoria");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " final{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar Vistoria final" })).toHaveFocus());
+    await press("Subir Vistoria final");
+    expect(await screen.findByText("Vistoria final, posição 2 de 3.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Subir Vistoria final" })).toHaveFocus());
+  });
+
+  it("leaves the focus where the person went while the item was saved", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.patch("*/api/deals/:id/checklist/:item", () => held.then(() => HttpResponse.json({ data: items[2] }))));
+    open();
+    await press("Editar Vistoria");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " final{Enter}");
+    const other = screen.getByLabelText("Novo item");
+    await userEvent.click(other);
+    release();
+    await screen.findByRole("button", { name: "Editar Vistoria" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(other).toHaveFocus();
   });
 
   it("never renames over someone else's change, even after the list reloads", async () => {

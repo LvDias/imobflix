@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { components } from "@/lib/api/schema";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { suggestedConsent } from "../schemas/lead-form";
 import { LeadFormsPage } from "./lead-forms-page";
@@ -301,6 +301,7 @@ it("offers the current version after a conflict", async () => {
 });
 
 it("turns a form off and on, keeping the focus", async () => {
+  drawFramesEarly();
   open();
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
