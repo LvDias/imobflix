@@ -7,6 +7,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { AgendaPage } from "./agenda-page";
 import { ana, birthday, caio, followUp, pageOf, serveFollowUps } from "./test-support";
@@ -126,6 +127,18 @@ describe("AgendaPage", () => {
     await press("Limpar filtros");
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveFocus();
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
+  });
+
+  it("in an agency, says that who stopped seeing the customer also leaves follow-ups", async () => {
+    rows = [followUp("sobrou", 0, { assignee: null })];
+    serveFollowUps(() => rows);
+    const { client } = open("?responsavel=sem-responsavel");
+    client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>
+      user && { ...user, workspaces: [{ id: "conta", name: "Conta Exemplo", kind: "agency", role: "admin" }] },
+    );
+    expect(
+      await screen.findByText("Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente."),
+    ).toBeInTheDocument();
   });
 
   it("offers what has no one in charge only to who manages", async () => {

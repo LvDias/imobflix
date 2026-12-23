@@ -12,7 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
-import { useCurrentUser } from "@/lib/session";
+import { isInAgency, useCurrentUser } from "@/lib/session";
 import { useBirthdays, useFollowUpsUntilToday, useNextFollowUps, useUnassignedCount } from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
@@ -42,7 +42,7 @@ function resultText(count: number, one: string, many: string) {
 export function AgendaPage() {
   const { data: user } = useCurrentUser();
   if (user?.workspace?.permissions.includes("customer:read")) {
-    return <Agenda managesOthers={user.workspace.permissions.includes("customer:manage")} />;
+    return <Agenda managesOthers={user.workspace.permissions.includes("customer:manage")} inAgency={isInAgency(user)} />;
   }
   return (
     <div className="space-y-6">
@@ -52,7 +52,7 @@ export function AgendaPage() {
   );
 }
 
-function Agenda({ managesOthers }: { managesOthers: boolean }) {
+function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency: boolean }) {
   const [{ ver, responsavel }, setAddress] = useQueryStates(address);
   const { data: members } = useAllMembers();
   const { data: left = 0 } = useUnassignedCount(managesOthers);
@@ -132,6 +132,7 @@ function Agenda({ managesOthers }: { managesOthers: boolean }) {
               next={next}
               filtered={person !== mine && person !== everyone}
               unassigned={person === unassigned}
+              inAgency={inAgency}
               onShowMine={() => {
                 choose(mine);
                 personRef.current?.focus();
