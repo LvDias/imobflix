@@ -154,7 +154,7 @@ function ResultStep({
 }) {
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
-  const lostAccess = useLostAccess();
+  const members = useAllMembers();
   const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
   const landingRef = useRef<HTMLElement>(null);
   const [failure, setFailure] = useState<Failure>();
@@ -187,10 +187,15 @@ function ResultStep({
   }
   const [current, other] = query.data ?? [];
   const keepsCurrent = keptId === contactId;
-  const choice: Choice | undefined =
-    current &&
-    other &&
-    (keepsCurrent ? { kept: current, discarded: other, keepsCurrent } : { kept: other, discarded: current, keepsCurrent });
+  // Who loses access depends on the members: the result comes whole, or not yet.
+  const waitsForMembers = Boolean(current?.contact.origin) && members.isPending;
+  let choice: Choice | undefined;
+  if (current && other && !waitsForMembers) {
+    choice = keepsCurrent
+      ? { kept: current, discarded: other, keepsCurrent }
+      : { kept: other, discarded: current, keepsCurrent };
+  }
+  const lost = choice && lostAccess(choice, members.data);
 
   function fail(next: Failure) {
     landingRef.current = null;
@@ -268,7 +273,11 @@ function ResultStep({
             </p>
             <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact)} />
             <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
-            {lostAccess(choice) && <p className="font-semibold wrap-anywhere">{lostAccess(choice)}</p>}
+            {lost && (
+              <p className="wrap-anywhere">
+                <strong className="font-semibold">{lost.who}</strong> {lost.keeps}
+              </p>
+            )}
           </section>
         </>
       ) : query.isError ? (
@@ -306,7 +315,7 @@ function ResultStep({
                 </AlertDialogTitle>
                 <AlertDialogDescription className="wrap-anywhere">
                   <Verdict {...asked} detailed /> deixa de existir como cadastro separado.{" "}
-                  {[lostAccess(asked), "Não dá para desfazer."].filter(Boolean).join(" ")}
+                  {[lostAccess(asked, members.data)?.who, "Não dá para desfazer."].filter(Boolean).join(" ")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -327,18 +336,23 @@ function ResultStep({
   );
 }
 
+type Members = ReturnType<typeof useAllMembers>["data"];
+
 // Only an agency answers `origin`. The record that stays keeps its own person in charge, if it has one.
-function useLostAccess() {
-  const { data: members } = useAllMembers();
-  return ({ kept, discarded }: Choice) => {
-    const stays = kept.contact.origin;
-    const loser = discarded.contact.origin?.assignee_id;
-    if (!stays?.assignee_id || !loser || loser === stays.assignee_id || loser === stays.owner_id) return undefined;
-    const member = members?.find(({ id }) => id === loser);
-    if (members && (!member || member.role === "owner" || member.role === "admin")) return undefined;
-    const subject = member ? `${member.name}, responsável pelo cadastro descartado,` : "A pessoa responsável pelo cadastro descartado";
-    return `${subject} ${member ? "deixa" : "pode deixar"} de ver este cliente. Continua vendo os negócios de que cuida, mas os follow-ups sem negócio ficam sem responsável.`;
-  };
+function lostAccess({ kept, discarded }: Choice, members: Members) {
+  const stays = kept.contact.origin;
+  const loser = discarded.contact.origin?.assignee_id;
+  if (!stays?.assignee_id || !loser || loser === stays.assignee_id || loser === stays.owner_id) return undefined;
+  const keeps = "ontinua vendo os negócios de que cuida, mas perde os follow-ups sem negócio, que ficam sem responsável.";
+  if (!members) {
+    return {
+      who: "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.",
+      keeps: `Nesse caso, c${keeps}`,
+    };
+  }
+  const member = members.find(({ id }) => id === loser);
+  if (!member || member.role === "owner" || member.role === "admin") return undefined;
+  return { who: `${member.name}, responsável pelo cadastro descartado, deixa de ver este cliente.`, keeps: `C${keeps}` };
 }
 
 function Verdict({ kept, discarded, keepsCurrent, detailed = false }: Choice & { detailed?: boolean }) {

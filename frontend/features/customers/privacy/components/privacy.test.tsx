@@ -213,15 +213,34 @@ describe("merging", () => {
       expect(result).toHaveTextContent("Davi Teste, responsável pelo cadastro descartado");
       await userEvent.click(screen.getByRole("radio", { name: /Bia/ }));
       await press("Unir cadastros");
-      expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(new RegExp(text));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveAccessibleDescription(new RegExp(`${text} Não dá para desfazer`));
     });
 
-    it("warns without the name while the members are not known", async () => {
+    it("warns without the name when the members cannot be read", async () => {
       server.use(http.get("*/api/members", () => refuse(500)));
       await compare(inCharge("davi"), inCharge("caio"));
       expect(screen.getByRole("region", { name: "Resultado" })).toHaveTextContent(
-        "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.",
+        "A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente. Nesse caso, continua vendo",
       );
+    });
+
+    it("shows the result only when it knows who loses access", async () => {
+      const { held, release } = hold();
+      server.use(
+        http.get("*/api/members", async () => {
+          await held;
+          return page([caio]);
+        }),
+      );
+      people = { [bia.id]: { ...bia, ...inCharge("davi") }, [beatriz.id]: { ...beatriz, ...inCharge("caio") } };
+      const { client } = open(beatriz);
+      const compared = ["customers", "merge-comparison", bia.id, beatriz.id];
+      await waitFor(() => expect(client.getQueryData(compared)).toBeDefined());
+      expect(screen.queryByRole("region", { name: "Resultado" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
+      release();
+      expect(await screen.findByRole("region", { name: "Resultado" })).toHaveTextContent("Caio Teste, responsável");
     });
 
     it.each([
