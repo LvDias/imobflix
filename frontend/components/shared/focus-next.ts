@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function focusNext(row: HTMLElement, target: HTMLElement | null) {
   const { activeElement } = document;
@@ -33,4 +33,23 @@ export function useRemovalLanding() {
     [],
   );
   return landingRef;
+}
+
+function landAfter(row: HTMLElement, next: HTMLElement | null, headingRef: React.RefObject<HTMLElement | null>) {
+  if (row.isConnected || document.activeElement !== document.body) return;
+  (next?.isConnected ? next : headingRef.current)?.focus();
+}
+
+// When a row leaves with the focus inside, for example because someone else removed it, goes to the next row or to the heading.
+export function useLandingAfterRow(
+  rowRef: React.RefObject<HTMLElement | null>,
+  headingRef: React.RefObject<HTMLElement | null>,
+) {
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      if (!row?.contains(document.activeElement)) return;
+      setTimeout(landAfter, 0, row, rowAfter(row), headingRef);
+    };
+  }, [headingRef, rowRef]);
 }

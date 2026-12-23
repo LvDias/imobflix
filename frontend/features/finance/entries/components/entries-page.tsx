@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useRef, useState } from "react";
 import { Plus, ReceiptText, SearchX } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -9,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
+import { floatingAction, underFloatingAction } from "../../shared/components/floating-action";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { periodLabel, type Period } from "../../shared/periods";
 import { entriesPerPage, useEntries } from "../api/entries";
@@ -35,7 +37,7 @@ export function EntriesPage() {
             Mais ações
           </Button>
           <Button
-            className="max-md:fixed max-md:right-4 max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:h-12 max-md:shadow-lg"
+            className={floatingAction}
             onClick={(event) => sheets.showFrom(event.currentTarget, { kind: "new" })}
           >
             <Plus aria-hidden />
@@ -46,7 +48,7 @@ export function EntriesPage() {
       skeleton={<EntriesSkeleton />}
     >
       {({ book, period }) => (
-        <div className="space-y-6 max-md:pb-14 max-md:[&_:is(a,button,input,select)]:scroll-mb-20">
+        <div className={cn("space-y-6", underFloatingAction)}>
           <Entries key={book.id} book={book} period={period} showFrom={sheets.showFrom} headingRef={headingRef} />
           <EntrySheets key={`${book.id}-sheets`} sheets={sheets} book={book} period={period} headingRef={headingRef} />
         </div>

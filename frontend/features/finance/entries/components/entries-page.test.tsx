@@ -152,3 +152,24 @@ describe("list", () => {
     expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveFocus();
   });
 });
+
+describe("coming from another page", () => {
+  it("opens Mais ações, and closes it out of the address", async () => {
+    openEntries("?livro=empresa&ano=2026&mes=12&novo=acoes");
+    const sheet = await screen.findByRole("dialog", { name: "Mais ações" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Transferência entre livros" }));
+    expect(await screen.findByRole("dialog", { name: "Transferência entre livros" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [card, "Hoje · Cartão Azul · Aguardando"],
+    [marketing, "Hoje · Sem conta · Efetivado"],
+  ])("starts the new entry on the card of the address, when the book has it (%s)", async (id, filled) => {
+    localStorage.clear();
+    openEntries(`?livro=empresa&ano=2026&mes=12&origem=cartao-${id}&novo=1`);
+    const sheet = await screen.findByRole("dialog", { name: "Novo lançamento" });
+    expect(await within(sheet).findByText(filled)).toBeInTheDocument();
+  });
+});

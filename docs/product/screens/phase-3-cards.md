@@ -27,7 +27,7 @@ Same route, below a link "← Todos os cartões". `h2`: "Cartão Azul · Fatura 
 - Status badge, total, "Fecha em 05/01/2027", "Vence em 12/01/2027". Paid: "Paga em 11/01/2027 pela conta Banco Exemplo."
 - **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through and are not in the total. Opening one uses the entry sheet.
 - Each entry can be moved to the invoice before or after, in its sheet (`phase-3-entries.md`).
-- "Lançar no cartão" opens the new entry sheet with the card chosen.
+- "Lançar no cartão" opens Lançamentos, filtered by the card, with the new entry sheet open and the card chosen. While the list is filtered by a card, "Novo lançamento" starts on it too.
 
 ### Pay (Fechada or Atrasada)
 

@@ -511,6 +511,21 @@ describe("closing", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
   });
 
+  it("says that the deal was not closed when someone changed it before a request left behind", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/close", () => held.then(() => refuse(409, "conflict"))));
+    open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    release();
+    expect(await screen.findByText("O negócio não foi fechado: outra pessoa o alterou antes.")).toBeInTheDocument();
+  });
+
   it("keeps the CPF being typed when someone else completes the address", async () => {
     deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "address"), { ...caio, fields: ["rg"] }] } };
     contacts.push(contact("caio", caio.name));
@@ -556,7 +571,7 @@ it("sends nothing more once it has finished", async () => {
   const rootRef = { current: null };
   const onFinished = vi.fn();
   function Probe() {
-    const current = useEnding({ dealId: "negocio", rootRef, onFinished });
+    const current = useEnding({ dealId: "negocio", undone: "Nada mudou", rootRef, onFinished });
     useEffect(() => {
       ending = current;
     });
@@ -593,6 +608,24 @@ describe("losing and reopening", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
     await press("Marcar como perdido");
     await waitFor(() => expect(sent).toEqual([{ path: "lose", body: { version: 3, reason: "price" } }]));
+  });
+
+  it.each([
+    ["lose", "perdido", "Marcar como perdido", "O negócio não foi marcado como perdido: outra pessoa o alterou antes."],
+    ["reopen", "visita", "Reabrir negócio", "O negócio não foi reaberto: outra pessoa o alterou antes."],
+  ] as const)("says what was not done when someone changed the deal first (%s)", async (ending, stage, send, text) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post(`*/api/deals/:id/${ending}`, () => held.then(() => refuse(409, "conflict"))));
+    open(ending, stage);
+    if (ending === "lose") await userEvent.click(await screen.findByRole("radio", { name: "Preço" }));
+    else await userEvent.type(await screen.findByLabelText("Motivo"), "Voltou");
+    await press(send);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    release();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it("reopens with a reason, to the stage where the card was dropped", async () => {

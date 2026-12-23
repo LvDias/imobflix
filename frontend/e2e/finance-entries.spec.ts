@@ -269,3 +269,65 @@ test("the sheet gives the focus back to what opened it", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(row).toBeFocused();
 });
+
+test("a link opens its own sheet, also after Lançamentos was open", async ({ page }) => {
+  await visit(page, december, 1280);
+  // The numbers do not matter here; without an answer the book would count as lost.
+  await page.route(/\/api\/finance\/books\/[^/]+\/(summary|cash-flow)\?/, (route) => route.fulfill({ status: 500, json: {} }));
+  const areas = page.getByRole("navigation", { name: "Financeiro" });
+  for (const [link, name] of [
+    ["Mais ações", "Mais ações"],
+    ["Novo lançamento", "Novo lançamento"],
+    ["Mais ações", "Mais ações"],
+  ]) {
+    await areas.getByRole("link", { name: "Resumo" }).click();
+    await page.getByRole("link", { name: link, exact: true }).click();
+    await expect(sheet(page, name)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page).not.toHaveURL(/novo=/);
+  }
+});
+
+test("Lançar no cartão starts on that card, never on the one of the last entry", async ({ page }) => {
+  const green = id(8);
+  const usage = (cardId: string, name: string): Schemas["CardUsageDto"] => {
+    const invoice = { closing_on: "2027-01-05", due_on: "2027-01-12", status: "open", total: 0, pending: 0, pending_count: 0, settled: 0 } as const;
+    return { id: cardId, name, limit: 800_000, closing_day: 5, due_day: 12, used: 0, available: 800_000, invoice };
+  };
+  const cards = [usage(card, "Cartão Azul"), usage(green, "Cartão Verde")];
+  await page.route("**/api/finance/books/empresa/cards", (route) => route.fulfill({ json: { data: cards } }));
+  await page.route("**/api/finance/books/empresa/cards/*/invoices/*", (route) => {
+    const { id: cardId, name, invoice } = cards.find((each) => route.request().url().includes(each.id)) ?? cards[0];
+    return route.fulfill({ json: { data: { card: { id: cardId, name }, summary: invoice, entries: [], payments: [] } } });
+  });
+  await visit(page, december, 1280);
+  await page.route("**/api/finance/books/empresa/catalog", (route) =>
+    route.fulfill({ json: { data: { ...catalogs.empresa, cards: cards.map((each) => ({ ...each, version: 1 })) } } }),
+  );
+  await page.reload();
+  const form = sheet(page, "Novo lançamento");
+  const source = form.getByLabel("Conta ou cartão");
+  const launchOn = async (name: string) => {
+    await page.getByRole("link", { name: "Cartões", exact: true }).click();
+    await page.getByRole("link", { name: `Ver faturas de ${name}` }).click();
+    await page.getByRole("link", { name: "Lançar no cartão" }).click();
+  };
+
+  await launchOn("Cartão Azul");
+  await expect(source).toHaveValue(`cartao-${card}`);
+  await form.getByLabel("Valor em reais").fill("12");
+  await form.getByLabel("Descrição").fill("Anúncio");
+  await form.getByLabel("Categoria").selectOption("Marketing");
+  await form.getByRole("button", { name: "Salvar e lançar outro" }).click();
+  await expect(form.getByLabel("Descrição")).toHaveValue("");
+  await expect(source).toHaveValue(`cartao-${card}`);
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+
+  await launchOn("Cartão Verde");
+  await expect(source).toHaveValue(`cartao-${green}`);
+  await page.goBack();
+  await launchOn("Cartão Azul");
+  await expect(source).toHaveValue(`cartao-${card}`);
+});

@@ -20,7 +20,7 @@ const reasons = Object.entries(lossReasonLabels).map(([value, label]) => ({ valu
 export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { lose } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, rootRef, onFinished });
+  const { failure, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
   const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
     resolver: zodResolver(lossSchema),
     defaultValues: { reason: "", text: "" },

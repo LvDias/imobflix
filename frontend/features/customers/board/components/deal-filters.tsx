@@ -76,7 +76,7 @@ export function DealFilters({
   );
 }
 
-function Choices({ deals: { address, setAddress, options, showsList } }: { deals: DealAddress }) {
+function Choices({ deals: { address, setAddress, options, failed, showsList } }: { deals: DealAddress }) {
   const others = options.members?.filter(({ is_current_user }) => !is_current_user) ?? [];
   return (
     <>
@@ -84,6 +84,7 @@ function Choices({ deals: { address, setAddress, options, showsList } }: { deals
         label="Responsável"
         all="Todos"
         value={address.responsavel}
+        failed={failed.members}
         options={[[mine, "Eu"], ...others.map(({ id, name }) => [id, name] as const), [nobody, "Sem responsável"]]}
         onChange={(responsavel) => void setAddress({ responsavel, pagina: null })}
       />
@@ -91,6 +92,7 @@ function Choices({ deals: { address, setAddress, options, showsList } }: { deals
         label="Etiqueta"
         all="Todas"
         value={address.etiqueta}
+        failed={failed.labels}
         options={options.labels?.map(({ id, name }) => [id, name] as const) ?? []}
         onChange={(etiqueta) => void setAddress({ etiqueta, pagina: null })}
       />
@@ -111,6 +113,7 @@ function Choices({ deals: { address, setAddress, options, showsList } }: { deals
           label="Etapa"
           all="Todas"
           value={address.etapa}
+          failed={failed.stages}
           options={options.stages?.map(({ id, name }) => [id, name] as const) ?? []}
           onChange={(etapa) => void setAddress({ etapa, pagina: null })}
         />
@@ -124,12 +127,14 @@ function Choice<Option extends string>({
   all,
   value,
   options,
+  failed = false,
   onChange,
 }: {
   label: string;
   all: string;
   value: Option | null;
   options: (readonly [Option, string])[];
+  failed?: boolean;
   onChange: (value: Option | null) => void;
 }) {
   return (
@@ -141,6 +146,9 @@ function Choice<Option extends string>({
           onChange={(event) => onChange(options.find(([option]) => option === event.target.value)?.[0] ?? null)}
         >
           <NativeSelectOption value="">{all}</NativeSelectOption>
+          {value && !options.some(([option]) => option === value) && (
+            <NativeSelectOption value={value}>{failed ? "Não carregado" : "Carregando…"}</NativeSelectOption>
+          )}
           {options.map(([option, name]) => (
             <NativeSelectOption key={option} value={option}>
               {name}

@@ -44,9 +44,9 @@ const viewLink = createSerializer(address);
 
 export function useDealAddress() {
   const [values, setAddress] = useQueryStates(address);
-  const { data: members } = useAllMembers();
-  const { data: labels } = useLabels();
-  const { data: stages } = useStages();
+  const { data: members, isError: membersFailed } = useAllMembers();
+  const { data: labels, isError: labelsFailed } = useLabels();
+  const { data: stages, isError: stagesFailed } = useStages();
 
   const known = (id: string | null, options: { id: string }[] | undefined) =>
     id && (!options || options.some((option) => option.id === id)) ? id : null;
@@ -70,6 +70,7 @@ export function useDealAddress() {
     address: { ...values, responsavel: person, etiqueta: label, etapa: stage, pagina: Math.max(1, values.pagina) },
     setAddress,
     options: { members, labels, stages },
+    failed: { members: membersFailed, labels: labelsFailed, stages: stagesFailed },
     filters,
     chosen,
     filtered: chosen > 0 || values.busca !== "",

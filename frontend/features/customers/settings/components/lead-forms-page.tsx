@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
+import { useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -210,12 +211,14 @@ function LeadFormCard({
 }) {
   const { name, intent, sites, is_active } = form;
   const id = useId();
+  const rowRef = useRef<HTMLLIElement>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
   const turned = useRef(false);
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
-  const { update, replaceKey, refresh, reload } = useLeadFormWrites();
+  const { update, replaceKey, reload } = useLeadFormWrites();
+  useLandingAfterRow(rowRef, headingRef);
 
   useEffect(() => {
     if (turned.current && document.activeElement === document.body) switchRef.current?.focus();
@@ -228,11 +231,11 @@ function LeadFormCard({
     try {
       await write();
     } catch (error) {
-      turned.current = false;
-      if (isGone(error)) {
-        await refresh();
-        toast.error(changedElsewhere);
-      } else if (error instanceof Error) toast.error(failureText(error));
+      const current = isGone(error) ? await reload(form.id).catch(() => undefined) : undefined;
+      // Someone else may have turned it: then the switch is drawn again, and the effect gives it the focus back.
+      if (!current || current.is_active === is_active) turned.current = false;
+      if (isGone(error)) toast.error(changedElsewhere);
+      else if (error instanceof Error) toast.error(failureText(error));
     } finally {
       setBusy(false);
     }
@@ -264,7 +267,7 @@ function LeadFormCard({
   const button = { variant: "outline", className: "h-11 aria-disabled:opacity-50 md:h-9", "aria-disabled": busy } as const;
 
   return (
-    <li tabIndex={-1} aria-labelledby={id}>
+    <li ref={rowRef} tabIndex={-1} aria-labelledby={id}>
       <Card className="gap-4 p-4 text-sm">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">

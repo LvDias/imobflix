@@ -64,6 +64,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { failure, attempt, finish } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
+    undone: "O negócio não foi fechado",
     rootRef,
     onFinished,
   });

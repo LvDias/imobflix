@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
-import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
+import { rowAfter, useLandingAfterRow, useRemovalLanding } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -115,6 +115,7 @@ function StageRow({
   const { id, name, kind } = stage;
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
+  useLandingAfterRow(rowRef, headingRef);
   const [showsOptions, setShowsOptions] = useState(false);
   const [editing, setEditing] = useState(false);
   const [refusal, setRefusal] = useState<string>();

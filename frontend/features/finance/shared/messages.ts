@@ -1,4 +1,4 @@
-export const recordGone = "Este registro não existe mais.";
+export { recordGone } from "@/components/shared/messages";
 export const nothingSaved =
   "Sua alteração não foi salva, porque estes dados mudaram em outro lugar. A lista já mostra a versão atual.";
 export const nothingRemoved =

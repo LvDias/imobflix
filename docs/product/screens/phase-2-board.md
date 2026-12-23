@@ -24,6 +24,7 @@ See every deal by stage, move it, and find what is late or stopped.
 | "Etapa" (list only) | `etapa` | select |
 
 - **≥ lg:** all in one row. **< lg:** search visible, plus the button "Filtros" ("Filtros (2)" when active), which opens a `Sheet` with the rest and "Ver resultados" / "Limpar filtros".
+- While the options of a filter load, the chosen one says "Carregando…"; if they fail, "Não carregado". It never shows "Todos" with a filter on.
 - After a change, one polite message: "12 negócios encontrados.".
 
 ## Board layout
@@ -73,7 +74,7 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 
 ### "Mover para" (every width; the main way at 360 px)
 
-Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo".
+Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo", which sends the focus to the title of the sheet.
 
 First and last count the whole stage, even cards hidden by filters or not loaded yet.
 

@@ -303,6 +303,20 @@ describe("saving a part", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Editar Imóvel e valores" })).toHaveFocus());
   });
 
+  it("stops saying the recalculated fee once the value is emptied", async () => {
+    open();
+    await press("Editar Imóvel e valores");
+    const value = await screen.findByLabelText("Valor em reais (opcional)");
+    await userEvent.clear(value);
+    await userEvent.type(value, "100000");
+    await userEvent.tab();
+    expect(screen.getByText(/^Honorários recalculados/)).toBeInTheDocument();
+    await userEvent.clear(value);
+    await userEvent.tab();
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("");
+    expect(screen.queryByText(/^Honorários recalculados/)).not.toBeInTheDocument();
+  });
+
   it("refuses a fee above the value", async () => {
     open();
     await press("Editar Imóvel e valores");
@@ -741,6 +755,37 @@ describe("checklist", () => {
     await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
     expect(await screen.findByRole("checkbox", { name: "Certidão nova" })).toBeChecked();
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, text: "Certidão nova" }]);
+  });
+
+  it.each(["tick", "move", "rename", "remove"])("goes on when someone else had already removed the item to %s", async (action) => {
+    const gone = () => {
+      items = items.filter(({ text }) => text !== "Certidão");
+      return refuse(404, "not_found");
+    };
+    server.use(http.patch("*/api/deals/:id/checklist/:item", gone), http.delete("*/api/deals/:id/checklist/:item", gone));
+    open();
+    if (action === "tick") await userEvent.click(await screen.findByRole("checkbox", { name: "Certidão" }));
+    if (action === "move") await press("Subir Certidão");
+    if (action === "remove") await press("Remover Certidão");
+    if (action === "rename") {
+      await press("Editar Certidão");
+      await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
+    }
+    expect(await screen.findByText("Este item já foi removido.")).toBeInTheDocument();
+    await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+  });
+
+  it("goes to the title when the item someone else removed was the last", async () => {
+    server.use(
+      http.patch("*/api/deals/:id/checklist/:item", () => {
+        items = items.slice(0, 2);
+        return refuse(404, "not_found");
+      }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Vistoria" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Checklist" })).toHaveFocus());
   });
 
   it("hides the field at 50 items", async () => {

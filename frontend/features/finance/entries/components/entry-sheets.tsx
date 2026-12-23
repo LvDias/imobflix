@@ -4,11 +4,12 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, FileUp, Wallet, type LucideIcon } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
+import { businessDate } from "@/components/shared/business-date";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
-import { useCatalog } from "../../shared/api/use-catalog";
+import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { bookLabel } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
@@ -20,6 +21,8 @@ import { PersonalMoneyForm } from "./personal-money-form";
 import { SettleForm } from "./settle-form";
 import { TransferEdit } from "./transfer-edit";
 import { TransferForm, type TransferDraft } from "./transfer-form";
+import { cardIn } from "../options";
+import { useEntryFilters } from "./use-entry-filters";
 
 type Shown =
   | { kind: "new"; draft?: EntryDraft }
@@ -33,20 +36,31 @@ export type ShowFrom = (trigger: HTMLElement, next: Shown) => void;
 export function useEntrySheets() {
   const [novo, setNovo] = useQueryState("novo", parseAsString);
   const isNew = novo === "1";
-  const [wasNew, setWasNew] = useState(isNew);
+  const isMore = novo === "acoes";
+  const [origem] = useQueryState("origem", parseAsString);
+  const address = `${novo} ${origem}`;
+  const [lastAddress, setLastAddress] = useState(address);
+  // This hook asked for the address that is about to arrive, and already chose what it shows.
+  const [asked, setAsked] = useState(false);
   const [opened, setOpened] = useState(false);
-  const [{ shown, opening }, setView] = useState<{ shown: Shown; opening: number }>({ shown: { kind: "new" }, opening: 0 });
+  const [{ shown, opening }, setView] = useState<{ shown: Shown; opening: number }>({
+    shown: { kind: isMore ? "more" : "new" },
+    opening: 0,
+  });
   const triggerRef = useRef<HTMLElement>(null);
 
   const change = (next: Shown) => setView((last) => ({ shown: next, opening: last.opening + 1 }));
-  if (isNew !== wasNew) {
-    setWasNew(isNew);
-    if (isNew && shown.kind !== "new") change({ kind: "new" });
+  // The page is kept while another one is open: a link that comes back starts over, without the old draft.
+  if (address !== lastAddress) {
+    setLastAddress(address);
+    setAsked(false);
+    if ((isNew || isMore) && !asked) change({ kind: isMore ? "more" : "new" });
   }
 
   const show = (next: Shown) => {
     change(next);
     setOpened(next.kind !== "new");
+    setAsked(next.kind === "new" && !isNew);
     void setNovo(next.kind === "new" ? "1" : null);
   };
   const showFrom: ShowFrom = (trigger, next) => {
@@ -57,7 +71,13 @@ export function useEntrySheets() {
     setOpened(false);
     void setNovo(null);
   };
-  return { shown, opening, open: isNew || opened, show, showFrom, close, setOpened, triggerRef };
+  return { shown, opening, open: isNew || isMore || opened, show, showFrom, close, setOpened, triggerRef };
+}
+
+// "Lançar no cartão" and the list of one card start the entry on that card.
+function onCard(source: string, { cards }: Catalog): EntryDraft | undefined {
+  const known = cards.some(({ id }) => id === cardIn(source));
+  return known ? { type: "expense", date: businessDate(), source } : undefined;
 }
 
 const transferText = "Registra a saída em um livro e a entrada no outro. O dinheiro não é movimentado.";
@@ -100,6 +120,7 @@ export function EntrySheets({
   useEffect(() => () => setOpened(false), [setOpened]);
 
   const catalog = useCatalog(book.id);
+  const { origem } = useEntryFilters().filters;
   const form = { book, headingRef, onClose: close };
   return (
     <FormSheet
@@ -139,7 +160,7 @@ export function EntrySheets({
                   period={period}
                   catalog={choices}
                   entry={shown.kind === "entry" ? shown.entry : undefined}
-                  draft={shown.kind === "new" ? shown.draft : undefined}
+                  draft={shown.kind === "new" ? (shown.draft ?? onCard(origem, choices)) : undefined}
                   onAnother={(draft) => show({ kind: "new", draft })}
                   onTransfer={(draft) => show({ kind: "transfer", draft })}
                 />

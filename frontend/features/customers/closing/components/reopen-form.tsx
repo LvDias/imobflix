@@ -20,7 +20,13 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, forbidden: reopeningForbidden, rootRef, onFinished });
+  const { failure, attempt, finish } = useEnding({
+    dealId: deal.id,
+    forbidden: reopeningForbidden,
+    undone: "O negócio não foi reaberto",
+    rootRef,
+    onFinished,
+  });
   const form = useForm({
     resolver: zodResolver(reopeningSchema),
     defaultValues: { reason: "", stage_id: stage.id },

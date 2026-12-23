@@ -122,6 +122,15 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
   });
 
+  it.each(["", "?ver=lista"])("marks a card that may be repeated, in words, at %o", async (address) => {
+    columns[0]!.deals[0] = deal("a", "novo", { possible_duplicate: true });
+    open(address);
+    await screen.findAllByRole("link", { name: "Cliente a" });
+    for (const card of document.querySelectorAll<HTMLElement>("[data-deal]")) {
+      expect(within(card).queryAllByText("Pode ser repetido")).toHaveLength(card.dataset.deal === "a" ? 1 : 0);
+    }
+  });
+
   it("moves by keyboard, says each step and keeps the focus on the handle", async () => {
     open();
     const region = await stageRegion("Visita");
@@ -237,6 +246,7 @@ describe("DealsPage", () => {
       arrive(HttpResponse.json({ error: { code: "not_found", message: "x", field: null } }, { status: 404 }));
       await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
       await waitFor(() => expect(reads).toBe(2));
+      expect(screen.getByRole("heading", { name: "Mover negócio de Cliente a" })).toHaveFocus();
       stagesArrive();
       expect(await screen.findByRole("radio", { name: "Novo (etapa atual)" })).toBeChecked();
     });
@@ -516,6 +526,30 @@ describe("DealsPage", () => {
     expect(await screen.findByText("5 negócios encontrados.")).toBeInTheDocument();
     expect(screen.getByText(/a posição considera só os cartões visíveis/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Lista" })).toHaveAttribute("href", expect.stringContaining("responsavel=eu"));
+  });
+
+  it("never says that a filter is off while its options load, or when they fail", async () => {
+    const { held, release } = heldRequest();
+    let failing = false;
+    server.use(
+      http.get("*/api/labels", async () => {
+        await held;
+        return failing
+          ? error({ status: 404, code: "not_found", message: "x" })
+          : HttpResponse.json({ data: [{ id: labelId, name: "Urgente", color: "red", contacts: 0, deals: 1 }] });
+      }),
+    );
+    const { unmount } = open(`?etiqueta=${labelId}`);
+    const label = () => screen.getByRole("combobox", { name: "Etiqueta" });
+    await waitFor(() => expect(label()).toHaveDisplayValue("Carregando…"));
+    release();
+    await waitFor(() => expect(label()).toHaveDisplayValue("Urgente"));
+    unmount();
+    failing = true;
+    open(`?etiqueta=${labelId}`);
+    await waitFor(() => expect(label()).toHaveDisplayValue("Não carregado"));
+    await userEvent.selectOptions(label(), "Todas");
+    expect(label()).toHaveDisplayValue("Todas");
   });
 
   it("loads 30 more, keeps them after a refresh and puts the focus on the first new card", async () => {

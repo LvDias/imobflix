@@ -62,7 +62,7 @@ export function ValueAndFee({
             {...register("value", {
               onBlur: () => {
                 const result = withFee && calculate();
-                if (result) setMessage(`Honorários recalculados: ${result}.`);
+                if (typeof result === "string") setMessage(result && `Honorários recalculados: ${result}.`);
               },
             })}
             autoFocus={first === "value"}

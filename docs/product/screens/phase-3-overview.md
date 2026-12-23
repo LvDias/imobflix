@@ -8,7 +8,7 @@ Answer "how did this month go, and the year?" as a statement the broker can chec
 
 ## Content, in order
 
-1. `FinanceHeader` with month and year; `h1` "Resumo". Actions: "Novo lançamento" (primary) and "Mais ações", the same as in `phase-3-entries.md`.
+1. `FinanceHeader` with month and year; `h1` "Resumo". Actions: "Novo lançamento" (primary) and "Mais ações", the same as in `phase-3-entries.md`. Both are links that open Lançamentos with the sheet already open.
 2. **Statement "Dezembro de 2026"** (`Statement`): the lines add up from top to bottom.
 
 | Line | Note |
