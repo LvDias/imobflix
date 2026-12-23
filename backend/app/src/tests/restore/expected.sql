@@ -23,6 +23,8 @@ SELECT what FROM (VALUES
     AND (SELECT array_agg(deleted_at IS NOT NULL ORDER BY id = id('b', 2)) FROM customers.contact_documents) = '{t,f}'),
 ('R4: the document of a removed customer goes to the other one', (SELECT document = '33333333333' AND owner_member_id = id('m', 4) FROM customers.contacts WHERE id = id('c', 4))),
 ('a corrected value keeps the one of the backup, the document does not', (SELECT email = 'old@example.com' AND rg = 'old' AND document = '55555555550' FROM customers.contacts WHERE id = id('c', 5))),
+('the document goes with who recorded it', (SELECT array_agg((member_id = id('m', 1))::text || ' ' || (replaced_at IS NULL)::text ORDER BY member_id = id('m', 1)) FROM customers.contact_data_facts
+    WHERE contact_id = id('c', 5) AND block = 'document') = ARRAY['false false', 'true true']),
 ('a merge is undone without giving access', (SELECT deleted_at IS NULL AND assignee_member_id = id('m', 4) FROM customers.contacts WHERE id = id('c', 7))
     AND (SELECT assignee_member_id IS NULL AND document = '66666666666' FROM customers.contacts WHERE id = id('c', 6))),
 ('two customers that changed brokers', (SELECT assignee_member_id = id('m', 3) FROM customers.contacts WHERE id = id('c', 9))

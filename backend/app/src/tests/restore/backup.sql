@@ -33,15 +33,17 @@ SELECT id('c', n), id('a', 1), 'person', 'Cliente ' || n, '+5562911111111', 'old
   FROM generate_series(1, 9) n;
 INSERT INTO customers.contact_data_facts (workspace_id, contact_id, block, member_id, recorded_at)
 VALUES (id('a', 1), id('c', 1), 'rg', id('m', 3), now()), (id('a', 1), id('c', 2), 'rg', id('m', 3), now()),
-       (id('a', 1), id('c', 5), 'rg', id('m', 3), now());
+       (id('a', 1), id('c', 5), 'rg', id('m', 3), now()), (id('a', 1), id('c', 5), 'document', id('m', 3), now());
 INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at)
 VALUES (id('g', 1), id('a', 1), 'new', 'Novo', 0, now(), now());
--- 1 removed with customer 3, 2 emptied and handed over, 3 unchanged.
+-- 1 removed with customer 3, 2 emptied and handed over, 3 unchanged, 4 lost customer 5, 5 was only of customer 3.
 INSERT INTO customers.deals (id, workspace_id, stage_id, position, description, version, created_at, updated_at)
-SELECT id('d', n), id('a', 1), id('g', 1), n, 'old', 1, now(), now() FROM generate_series(1, 3) n;
+SELECT id('d', n), id('a', 1), id('g', 1), n, 'old', 1, now(), now() FROM generate_series(1, 5) n;
 INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position)
 VALUES (id('a', 1), id('d', 1), id('c', 3), 'buyer', 0), (id('a', 1), id('d', 2), id('c', 2), 'buyer', 0),
-       (id('a', 1), id('d', 2), id('c', 3), 'seller', 1), (id('a', 1), id('d', 3), id('c', 5), 'buyer', 0);
+       (id('a', 1), id('d', 2), id('c', 3), 'seller', 1), (id('a', 1), id('d', 3), id('c', 5), 'buyer', 0),
+       (id('a', 1), id('d', 4), id('c', 5), 'buyer', 0), (id('a', 1), id('d', 4), id('c', 6), 'seller', 1),
+       (id('a', 1), id('d', 5), id('c', 3), 'buyer', 0);
 INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position)
 SELECT id('a', 1), id('d', n), id('u', 3), 0 FROM generate_series(1, 3) n;
 -- In each of these, 1 was removed later and 2 was not.

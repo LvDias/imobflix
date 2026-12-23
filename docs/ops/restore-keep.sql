@@ -104,6 +104,14 @@ UPDATE customers.contacts t
        document_type = f.document_type, document = f.document
   FROM final_contacts f WHERE f.id = t.id;
 
+-- Who recorded the document goes with it, or the agency's correction would leave with the broker.
+CREATE TEMP TABLE current_documents ON COMMIT DROP AS
+SELECT f.id FROM final_contacts f JOIN was_customers.contacts w ON w.id = f.id
+ WHERE f.document IS NOT DISTINCT FROM w.document AND w.merged_into_id IS NULL;
+DELETE FROM customers.contact_data_facts WHERE block = 'document' AND contact_id IN (SELECT id FROM current_documents);
+INSERT INTO customers.contact_data_facts
+SELECT w.* FROM was_customers.contact_data_facts w JOIN current_documents c ON c.id = w.contact_id WHERE w.block = 'document';
+
 -- What was removed or erased around them.
 UPDATE customers.deals t SET deleted_at = w.deleted_at
   FROM was_customers.deals w WHERE w.id = t.id AND w.deleted_at IS NOT NULL;
@@ -163,7 +171,16 @@ UNION ALL
 SELECT 'customer of a membership that was lost', t.id FROM customers.contacts t
  WHERE t.deleted_at IS NULL AND EXISTS (
     SELECT 1 FROM unnest(ARRAY[t.owner_member_id, t.assignee_member_id]) member
-     WHERE member IS NOT NULL AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = member));
+     WHERE member IS NOT NULL AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = member))
+UNION ALL
+SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM customers.deal_parties t
+  JOIN customers.deals d ON d.id = t.deal_id JOIN customers.contacts c ON c.id = t.contact_id
+  JOIN was_customers.contacts wc ON wc.id = c.id
+ WHERE d.deleted_at IS NULL AND c.deleted_at IS NULL AND wc.merged_into_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id)
+UNION ALL
+SELECT 'deal left without anyone', d.id FROM customers.deals d
+ WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
 
 DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
 DROP SERVER was CASCADE;

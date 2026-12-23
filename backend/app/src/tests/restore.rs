@@ -49,8 +49,10 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
         [
             "customer edited after the backup",
             "customer of a membership that was lost",
+            "deal left without anyone",
             "membership to invite again",
             "person signed up after the backup",
+            "person taken out of a deal after the backup",
             "rule accepted by a membership that was lost",
         ]
     );

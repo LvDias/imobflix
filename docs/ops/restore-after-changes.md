@@ -32,7 +32,13 @@ Yes: continue. No: go to "When the current database cannot be read".
 
 ## 4. Copy the current database
 
-Take a new backup (`backup.md`, "Back up"). It holds personal data: encrypt it, keep it off the repository and write down the day it will be deleted, **at most 30 days ahead** [confirm with legal]. The same day applies to `imobflix_before`, created in step 5.
+Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. In an empty folder, write today's date in the name:
+
+```
+docker exec <postgres> pg_dump -U imobflix -Fc imobflix > current-<date>.dump
+```
+
+It holds personal data: encrypt it, keep it off the repository and write down the day it will be deleted, **at most 30 days ahead** [confirm with legal]. The same day applies to `imobflix_before`, created in step 5.
 
 ## 5. Restore next to the current one
 
@@ -40,9 +46,17 @@ Only the database. **Do not restore the files**: that would bring back the files
 
 The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
 
+Copy the backup to the same folder as `old.dump` and check, in `Archive created at`, that it is the day you want and not today's copy:
+
+```
+docker exec -i <postgres> pg_restore -l < old.dump | head -5
+```
+
+Then, one at a time. If the first one fails, nothing changed: some connection is still open. Close it and repeat; do not go on.
+
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_before'
-docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
+docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-error < old.dump
 ```
 
 ## 6. Keep what cannot go back
@@ -57,11 +71,20 @@ It runs in one transaction. **It worked only if it ends with the list below and 
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
 ```
 
-**If step 5 or 6 fails**, nothing was lost: put the current database back, with the site still closed, and ask for help.
+**If the restore of step 5 or step 6 fails**, nothing was lost: put the current database back, with the site still closed, and ask for help. First list the databases:
 
 ```
-docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE IF EXISTS imobflix' -c 'ALTER DATABASE imobflix_before RENAME TO imobflix'
+docker exec <postgres> psql -U imobflix -d postgres -l
 ```
+
+**Only if `imobflix_before` is on the list.** If it is not, `imobflix` still is the current database: run nothing. Nothing here deletes a database.
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_failed'
+docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix_before RENAME TO imobflix' -c 'GRANT CONNECT ON DATABASE imobflix TO PUBLIC'
+```
+
+The first command may say that `imobflix` does not exist, when the restore did not even create it: go on with the second. Delete `imobflix_failed` only after the site is open and checked.
 
 What the script copies from the current database:
 
@@ -86,30 +109,39 @@ It ends with a list of what needs a person:
 | rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
+| person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
+| deal left without anyone | the person in it was removed: remove the deal or add the right person |
 
-**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. Merges made after the backup are undone.
+**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone.
 
 ## 7. Open again
 
 1. Deploy the previous version. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, delete the copy of step 4 and the old database: `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'`.
+4. On the day written down, delete the copy of step 4 and the old database. Check in the list of databases that the site uses `imobflix`, then `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'`.
 
 ## When the current database cannot be read
 
 Someone may have changed a stolen password or address after the backup, so the backup alone is not safe to open.
 
-**With a newer backup that can be read**, use it as the current one: restore the older one first as in step 5, but restore the newest into `imobflix_before`:
+Put the broken one aside first, whatever comes next. It must never be `imobflix_before`, which step 6 reads:
+
+```
+docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER DATABASE imobflix RENAME TO imobflix_broken'
+```
+
+**With a newer backup that can be read**, use it as the current one: `newest.dump` is the newest, `old.dump` the one to go back to. Check both dates as in step 5.
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'CREATE DATABASE imobflix_before'
 docker exec -i <postgres> pg_restore -U imobflix -d imobflix_before --exit-on-error < newest.dump
+docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-error < old.dump
 ```
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**With none**, only if Luan decides to open. Run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+**With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this in `imobflix` before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
 ```sql
 BEGIN;
@@ -126,7 +158,12 @@ UPDATE auth.users
 COMMIT;
 ```
 
-For each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
+Before giving anyone access back, ask the owner of each account [confirm with legal]:
+
+- who is still on the team, with which role and finance access: whoever left is back in this database. End those memberships first;
+- which customers were erased on request since the backup, to erase them again.
+
+Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
 
 ## Rehearse
 

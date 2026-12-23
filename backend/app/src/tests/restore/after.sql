@@ -23,10 +23,14 @@ UPDATE customers.lead_submissions SET page_url = NULL WHERE lead_id = id('l', 1)
 UPDATE customers.contacts SET email = NULL, rg = NULL, rg_issuer = NULL, street = NULL, city = NULL, notes = NULL, document_type = NULL, document = NULL, version = 2
  WHERE id = id('c', 2);
 DELETE FROM customers.deal_parties WHERE deal_id = id('d', 2) AND contact_id = id('c', 3);
+DELETE FROM customers.deal_parties WHERE deal_id = id('d', 4) AND contact_id = id('c', 5);
+UPDATE customers.deal_parties SET contact_id = id('c', 8) WHERE deal_id = id('d', 5);
 UPDATE customers.deals SET deleted_at = now() WHERE id = id('d', 1);
 UPDATE customers.contacts SET deleted_at = now(), version = 2 WHERE id = id('c', 3);
 UPDATE customers.contacts SET document = '33333333333', ownership = 'broker', owner_member_id = id('m', 4), assignee_member_id = NULL, version = 2 WHERE id = id('c', 4);
 UPDATE customers.contacts SET email = 'new@example.com', document = '55555555550', version = 2 WHERE id = id('c', 5);
+UPDATE customers.contact_data_facts SET replaced_at = now(), kept_value = '\x01' WHERE contact_id = id('c', 5) AND block = 'document';
+INSERT INTO customers.contact_data_facts (workspace_id, contact_id, block, member_id, recorded_at) VALUES (id('a', 1), id('c', 5), 'document', id('m', 1), now());
 UPDATE customers.contacts SET deleted_at = now(), merged_into_id = id('c', 6), version = 2 WHERE id = id('c', 7);
 UPDATE customers.contacts SET assignee_member_id = id('m', 4), version = 2 WHERE id = id('c', 6);
 UPDATE customers.contacts SET assignee_member_id = NULL WHERE id = id('c', 8);
