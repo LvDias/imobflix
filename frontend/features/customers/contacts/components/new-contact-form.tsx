@@ -11,7 +11,9 @@ import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { findMatches } from "@/features/customers/shared/api/contacts";
+import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { useContactWrites } from "../api/use-contacts";
 import { newContactSchema } from "../schemas/contact";
 import { EmailField, NameField, WhatsappField } from "./person-fields";
@@ -42,6 +44,7 @@ export function NewContactForm({
       name: "",
       whatsapp: "",
       email: "",
+      ownership: useOwnershipStart(),
       profiles: [],
       labels: [],
       source: "",
@@ -52,11 +55,17 @@ export function NewContactForm({
   const company = useWatch({ control, name: "contact_type" }) === "company";
 
   const save = (knownToBeNew: boolean) =>
-    form.handleSubmit(async ({ email, source, notes, labels, ...values }) => {
+    form.handleSubmit(async ({ email, source, notes, labels, ownership, ...values }) => {
       setFailure(undefined);
       try {
         if (!knownToBeNew && !(await isNew({ ...values, email }))) return;
-        const contact = await create({ ...values, email: email || null, source: source || null, notes: notes || null });
+        const contact = await create({
+          ...values,
+          email: email || null,
+          ownership: toOwnership(ownership),
+          source: source || null,
+          notes: notes || null,
+        });
         const labelsSaved =
           labels.length === 0 ||
           (await changeLabels(contact.id, { add: labels, remove: [] }).then(
@@ -95,6 +104,7 @@ export function NewContactForm({
         />
         <NameField company={company} onChanged={clear} />
         <WhatsappField onChanged={clear} />
+        <OwnershipField control={control} />
         <div className="space-y-6">
           <Button
             variant="outline"

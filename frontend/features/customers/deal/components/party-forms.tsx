@@ -13,7 +13,9 @@ import { Input } from "@/components/ui/input";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerCustomer, useDealWrites, type DealParty } from "../api/use-deal";
 import { newPartySchema, partyRoleSchema } from "../schemas/deal";
 import { DealForm, type DealFormProps } from "./deal-sheet";
@@ -78,10 +80,11 @@ export function NewPartyForm({
   const [start] = useState(registered);
   const { update } = useDealWrites(deal.id);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const noOwnership = useOwnershipStart();
   const schema = newPartySchema(deal.parties);
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { contact: start, registering: false, name: "", whatsapp: "", role: "buyer" },
+    defaultValues: { contact: start, registering: false, name: "", whatsapp: "", ownership: noOwnership, role: "buyer" },
   });
   const { control, formState, register, setFocus, setValue } = form;
   const { errors, isSubmitting } = formState;
@@ -96,7 +99,8 @@ export function NewPartyForm({
     personChanged();
     setValue("contact", next.contact, { shouldDirty: true });
     setValue("registering", next.registering, { shouldDirty: true });
-    form.clearErrors(["contact", "name", "whatsapp"]);
+    setValue("ownership", noOwnership);
+    form.clearErrors(["contact", "name", "whatsapp", "ownership"]);
   }
 
   const focusLater = (name: "contact" | "name" | "role") => requestAnimationFrame(() => setFocus(name));
@@ -110,10 +114,10 @@ export function NewPartyForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      save={async ({ contact, name, whatsapp, role }) => {
+      save={async ({ contact, name, whatsapp, ownership, role }) => {
         let customer = contact;
         if (!customer) {
-          const { id } = await registerCustomer({ name, whatsapp });
+          const { id } = await registerCustomer({ name, whatsapp, ownership: toOwnership(ownership) });
           customer = { id, name };
           choose({ contact: customer, registering: false });
           onRegistered(customer);
@@ -183,6 +187,7 @@ export function NewPartyForm({
               />
             )}
           />
+          <OwnershipField control={control} />
           <Button
             variant="outline"
             type="button"

@@ -56,4 +56,5 @@ export function useDealWrites(id: string) {
   };
 }
 
-export const registerCustomer = (body: { name: string; whatsapp: string }) => answer(api.POST("/api/contacts", { body }));
+export const registerCustomer = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "ownership">) =>
+  answer(api.POST("/api/contacts", { body }));

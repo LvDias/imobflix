@@ -62,8 +62,9 @@ function serve() {
 
 function open(
   searchParams = "",
-  { permissions = ["customer:read", "customer:write", "deal:close"], EndingSheet, onUrlUpdate }: {
+  { permissions = ["customer:read", "customer:write", "deal:close"], kind, EndingSheet, onUrlUpdate }: {
     permissions?: string[];
+    kind?: "individual" | "agency";
     EndingSheet?: React.ComponentType<EndingRequest>;
     onUrlUpdate?: OnUrlUpdateFunction;
   } = {},
@@ -74,6 +75,7 @@ function open(
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
+    kind,
   );
 }
 
@@ -401,6 +403,61 @@ describe("DealsPage", () => {
     expect(names(await stageRegion("Visita"))[0]).toBe("Cliente n");
     await userEvent.keyboard("{Escape}");
     expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus();
+  });
+
+  it("in an agency, asks who brought the customer each time one is registered", async () => {
+    const bodies: unknown[] = [];
+    let matches: unknown[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches })),
+      http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
+      http.post("*/api/deals", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+      }),
+    );
+    open("", { kind: "agency" });
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    const register = async () => {
+      await fill(region.getByLabelText("Nome"), "Bia Inventada");
+      await fill(region.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(region.getByRole("radio", { name: "Eu trouxe" }));
+      await userEvent.click(region.getByRole("button", { name: "Adicionar" }));
+    };
+    await register();
+    expect(await region.findByText("Negócio de Bia Inventada criado em Visita.")).toBeInTheDocument();
+    expect(bodies).toEqual([expect.objectContaining({ name: "Bia Inventada", ownership: "me" })]);
+    await waitFor(() => expect(region.getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked());
+
+    matches = [{ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] }];
+    await register();
+    await userEvent.click(await region.findByRole("button", { name: /Usar este cadastro/ }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ contact_id: "bia", stage_id: "visita", intent: "buy" });
+    await userEvent.keyboard("{Escape}");
+
+    matches = [];
+    await userEvent.click(button("Novo negócio"));
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    const startRegistering = async () => {
+      await userEvent.type(await sheet.findByRole("searchbox"), "Dora");
+      await userEvent.click(await sheet.findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
+    };
+    await startRegistering();
+    await userEvent.click(sheet.getByRole("radio", { name: "Eu trouxe" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    expect(sheet.queryByRole("radio", { name: "Eu trouxe" })).not.toBeInTheDocument();
+    await startRegistering();
+    expect(sheet.getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
+    await fill(sheet.getByLabelText("Nome"), "Dora Nova");
+    await fill(sheet.getByLabelText("WhatsApp"), "62999990001");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "A imobiliária entregou" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(bodies[2]).toMatchObject({ name: "Dora Nova", ownership: "agency" });
   });
 
   it("uses the record of someone already registered, and says when the filters hide the card", async () => {
