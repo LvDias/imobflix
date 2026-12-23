@@ -292,7 +292,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 10] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 11] = [
     "/api/health",
     "/api/sign-",
     "/api/sessions",
@@ -303,6 +303,7 @@ const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 10] = [
     "/api/contact-changes",
     "/api/password",
     "/api/two-factor",
+    "/api/public/lead-forms",
 ];
 
 #[sqlx::test(migrations = false)]
