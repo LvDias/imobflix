@@ -1,4 +1,5 @@
 import { formatMoney } from "@/components/shared/money";
+import type { components } from "@/lib/api/schema";
 
 export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
 export type PartyRole = keyof typeof partyRoleLabels;
@@ -12,6 +13,17 @@ export const lossReasonLabels = {
   other: "Outro",
 };
 
+type Ownership = components["schemas"]["OwnershipDto"];
+type RequestStatus = components["schemas"]["RequestStatusDto"];
+
+const newOwner: Record<Ownership, string> = { agency: "a imobiliária", broker: "o responsável" };
+const requestStatus: Record<RequestStatus, string> = {
+  open: "aberto",
+  accepted: "aceito",
+  refused: "recusado",
+  cancelled: "cancelado",
+};
+
 export type HistoryChange =
   | { kind: "deal_created" }
   | { kind: "stage_changed"; from: string; to: string }
@@ -21,7 +33,9 @@ export type HistoryChange =
   | { kind: "party_role_changed"; name: string; from: PartyRole; to: PartyRole }
   | { kind: "deal_closed" }
   | { kind: "deal_lost"; reason: keyof typeof lossReasonLabels; text?: string | null }
-  | { kind: "deal_reopened"; reason?: string | null };
+  | { kind: "deal_reopened"; reason?: string | null }
+  | { kind: "ownership_requested"; to: Ownership }
+  | { kind: "ownership_answered"; to: Ownership; status: RequestStatus };
 
 export const reais = (cents: number) => `R$ ${formatMoney(cents)}`;
 const optionalReais = (cents: number | null) => (cents === null ? "Não informado" : reais(cents));
@@ -50,5 +64,9 @@ export function historyText(change: HistoryChange) {
       return `Negócio perdido: ${change.text || lossReasonLabels[change.reason]}`;
     case "deal_reopened":
       return change.reason ? `Negócio reaberto: ${change.reason}` : "Negócio reaberto";
+    case "ownership_requested":
+      return `Pedido para passar o cliente para ${newOwner[change.to]}`;
+    case "ownership_answered":
+      return `Pedido para passar o cliente para ${newOwner[change.to]}: ${requestStatus[change.status]}`;
   }
 }

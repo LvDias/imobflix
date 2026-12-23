@@ -213,6 +213,11 @@ describe("Timeline", () => {
       [{ kind: "deal_lost", reason: "price" }, "Negócio perdido: Preço"],
       [{ kind: "deal_lost", reason: "other", text: "Mudou de cidade" }, "Negócio perdido: Mudou de cidade"],
       [{ kind: "deal_reopened", reason: "Valor errado" }, "Negócio reaberto: Valor errado"],
+      [{ kind: "ownership_requested", to: "agency" }, "Pedido para passar o cliente para a imobiliária"],
+      [
+        { kind: "ownership_answered", to: "broker", status: "refused" },
+        "Pedido para passar o cliente para o responsável: recusado",
+      ],
     ];
     for (const [change, text] of changes) expect(historyText(change)).toBe(text);
   });
