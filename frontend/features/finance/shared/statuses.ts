@@ -36,7 +36,7 @@ export const chargeStatuses = status({
 });
 
 export const budgetStatuses = status({
-  within: { label: "Dentro da meta", icon: CircleCheck, tone: "success" },
+  within_limit: { label: "Dentro da meta", icon: CircleCheck, tone: "success" },
   attention: { label: "Atenção", icon: TriangleAlert, tone: "warning" },
   exceeded: { label: "Estourou", icon: CircleAlert, tone: "destructive" },
 });
