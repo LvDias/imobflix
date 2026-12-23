@@ -27,31 +27,43 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [leaving, setLeaving] = useState<Leaving>();
   const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
+  const stopped = useRef(false);
 
   useEffect(
     () =>
       watchPage({
         leave: (next) => setLeaving((current) => current ?? next),
-        stop: (accountName) => setFrozen({ ...freezePage(), accountName }),
+        stop: (accountName) => {
+          stopped.current = true;
+          setFrozen({ ...freezePage(), accountName });
+        },
       }),
     [],
   );
 
   useEffect(() => {
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      waiting = undefined;
+      if (stopped.current) return void checkPage();
+      // A read already on its way may carry the account from before the person came back.
+      await queryClient.cancelQueries({ queryKey: currentUserKey });
+      await queryClient.refetchQueries({ queryKey: currentUserKey, type: "active" });
+    };
+    // One return fires up to three events: a single read, which starts after them.
     const comeBack = () => {
-      if (document.visibilityState === "hidden") return;
-      if (frozen) void checkPage();
-      else void queryClient.refetchQueries({ queryKey: currentUserKey, type: "active" }, { cancelRefetch: false });
+      if (document.visibilityState !== "hidden") waiting ??= setTimeout(() => void check(), 50);
     };
     window.addEventListener("focus", comeBack);
     window.addEventListener("pageshow", comeBack);
     document.addEventListener("visibilitychange", comeBack);
     return () => {
+      clearTimeout(waiting);
       window.removeEventListener("focus", comeBack);
       window.removeEventListener("pageshow", comeBack);
       document.removeEventListener("visibilitychange", comeBack);
     };
-  }, [frozen, queryClient]);
+  }, [queryClient]);
 
   useEffect(() => {
     if (leaving) openDocument(leaving);

@@ -577,7 +577,8 @@ for (const width of [360, 1280]) {
     await expectAccessible(page, width);
 
     const tab = await context.newPage();
-    await tab.goto("/entrar");
+    // Not /entrar, which leaves for Início when there is a session.
+    await tab.goto("/termos");
     await tab.evaluate((id) => new BroadcastChannel("customer-erasure").postMessage({ id, reason: "anonymized" }), bia.id);
     await expect(page.getByRole("alert").filter({ hasText: "Esta página é da conta" })).toHaveCount(0);
     await expect(page).toHaveURL("/");
