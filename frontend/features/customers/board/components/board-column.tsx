@@ -56,7 +56,7 @@ export function BoardColumn({
       aria-labelledby={stageHeadingId(stage.id)}
       data-stage={stage.id}
       className={cn(
-        "relative flex w-[85%] shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted p-2 md:w-72 lg:max-h-full",
+        "relative flex w-[85%] shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted p-2 md:w-72 lg:max-h-full lg:overflow-y-auto",
         refused && !aimed && "opacity-60",
       )}
     >
@@ -103,7 +103,14 @@ export function BoardColumn({
         </div>
       )}
       {(deals.length > 0 || gapIndex !== undefined) && (
-        <ul ref={listRef} className="flex flex-col gap-2 lg:min-h-0 lg:overflow-y-auto lg:p-0.5">
+        <ul
+          ref={listRef}
+          className={cn(
+            "flex flex-col gap-2 lg:overflow-y-auto lg:p-0.5",
+            // With an open form the whole column scrolls before the cards leave the screen.
+            deals.length > 1 ? "lg:min-h-40" : "lg:shrink-0",
+          )}
+        >
           {deals.map((deal) => (
             <Fragment key={deal.id}>
               {gapIndex !== undefined && others[gapIndex]?.id === deal.id && gap}

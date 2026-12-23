@@ -470,3 +470,39 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const height of [800, 600]) {
+  test(`an open quick creation leaves the cards of the column within reach at 1280x${height}`, async ({ page }) => {
+    await serve(page);
+    await asAgency(page);
+    const match = { id: id("c", 90), name: "Dora Nova", whatsapp: "+5562999990001", email: null, reasons: ["whatsapp"] };
+    await page.route("**/api/contacts/matches", (route) => route.fulfill({ json: { data: [match] } }));
+    await open(page, "/negocios", 1280);
+    await page.setViewportSize({ width: 1280, height });
+    const cards = (name: string) => stage(page, name).locator("ul:has(> [data-deal])");
+    await expect(card(page, 60)).toBeVisible();
+    const [list, only] = [await cards("Fechado").boundingBox(), await card(page, 60).boundingBox()];
+    expect(Math.round((list?.height ?? 0) - (only?.height ?? 0))).toBeLessThanOrEqual(4);
+
+    await page.getByRole("button", { name: "Adicionar negócio em Novo" }).click();
+    const novo = stage(page, "Novo");
+    await novo.getByLabel("Nome").fill("Dora Nova");
+    await novo.getByLabel("WhatsApp").fill("62999990001");
+    await novo.getByRole("radio", { name: "Eu trouxe" }).click();
+    await novo.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await expect(novo.getByText("Esta pessoa já está cadastrada?")).toBeVisible();
+    expect((await cards("Novo").boundingBox())?.height).toBeGreaterThanOrEqual(160);
+    for (const target of [
+      novo.getByRole("button", { name: "Carregar mais" }),
+      card(page, 1).getByRole("link"),
+      novo.getByRole("button", { name: "É outra pessoa: cadastrar mesmo assim" }),
+    ]) {
+      await target.focus();
+      await expect(target).toBeInViewport({ ratio: 1 });
+      const [inside, outside] = [await target.boundingBox(), await novo.boundingBox()];
+      if (!inside || !outside) throw new Error("not on the page");
+      expect(inside.y).toBeGreaterThanOrEqual(outside.y);
+      expect(inside.y + inside.height).toBeLessThanOrEqual(outside.y + outside.height);
+    }
+  });
+}
