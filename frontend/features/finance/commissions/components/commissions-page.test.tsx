@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { Commission, CommissionView } from "../api/commissions";
 import { CommissionsPage } from "./commissions-page";
@@ -50,6 +51,7 @@ let books: Schemas["BookDto"][];
 let permissions: string[];
 let lists: Record<CommissionView, Commission[]>;
 let total: number | undefined;
+let catalogHeld: Promise<void> | undefined;
 let sent: { path: string; body: Record<string, unknown> | null }[];
 let answer: (path: string) => Response | Promise<Response>;
 
@@ -79,6 +81,7 @@ beforeEach(() => {
   lists = { to_review: [commission("a"), commission("b")], issues: [], confirmed: [], closed: [] };
   total = undefined;
   sent = [];
+  catalogHeld = undefined;
   answer = () => saved();
   return () => {
     vi.useRealTimers();
@@ -93,8 +96,9 @@ function open(search = "") {
       HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions } } }),
     ),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
-    http.get("*/api/finance/books/:id/catalog", ({ params }) =>
-      HttpResponse.json({
+    http.get("*/api/finance/books/:id/catalog", async ({ params }) => {
+      await catalogHeld;
+      return HttpResponse.json({
         data: {
           accounts: [],
           cards: [],
@@ -106,8 +110,8 @@ function open(search = "") {
           subcategories: [],
           ids_with_entries: [],
         },
-      }),
-    ),
+      });
+    }),
     http.get("*/api/finance/commissions", ({ request }) => {
       const { searchParams } = new URL(request.url);
       const data = lists[searchParams.get("view") as CommissionView];
@@ -146,6 +150,40 @@ const review = async (id = "a") => {
   await screen.findByLabelText("Categoria");
 };
 const confirm = () => press("Confirmar comissão");
+
+describe("confirmed before the categories arrive", () => {
+  const openHeld = async () => {
+    const { held, release } = heldRequest();
+    catalogHeld = held;
+    open();
+    await press(`Revisar ${name("a")}`);
+    await screen.findByRole("dialog", { name: "Revisar comissão" });
+    return release;
+  };
+
+  it("waits for them and confirms in one click", async () => {
+    const release = await openHeld();
+    await confirm();
+    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: "a/confirmation", body: { category: "diretas" } });
+  });
+
+  it("still asks about a difference between the installments and the commission", async () => {
+    const release = await openHeld();
+    fill("Receber em", "2");
+    fill("Valor em reais", "1,00", await screen.findByRole("group", { name: "Parcela 1" }));
+    await confirm();
+    await screen.findByRole("button", { name: "Salvando…" });
+    release();
+    expect(await screen.findByRole("alertdialog", { name: "Confirmar com diferença?" })).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await press("Confirmar assim");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ accepts_difference: true });
+  });
+});
 
 describe("who sees it", () => {
   it("asks who has no company book to talk to the owner, without asking the API", async () => {

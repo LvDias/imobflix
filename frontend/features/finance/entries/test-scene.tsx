@@ -74,6 +74,8 @@ export const entryOf = (id: string, more: Partial<Schemas["EntryDto"]> = {}): Sc
 
 export type Sent = { method: string; path: string; body: Record<string, unknown> | null; query: string };
 
+const failed = { code: "internal", message: "x" };
+
 export const scene = {
   books: allBooks,
   catalogs,
@@ -83,6 +85,7 @@ export const scene = {
   transfer: undefined as Schemas["TransferDto"] | undefined,
   refusal: undefined as { status: number; code: string; message: string; field?: string } | undefined,
   removed: 1,
+  heldCatalog: undefined as Promise<void> | undefined,
   sent: [] as Sent[],
   searches: [] as URLSearchParams[],
   transferReads: 0,
@@ -98,6 +101,7 @@ export function resetScene() {
     transfer: undefined,
     refusal: undefined,
     removed: 1,
+    heldCatalog: undefined,
     sent: [],
     searches: [],
     transferReads: 0,
@@ -135,9 +139,11 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
       HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access"] } } }),
     ),
     http.get(`${base}/books`, () => HttpResponse.json({ data: scene.books })),
-    http.get(`${base}/books/:book/catalog`, ({ params }) =>
-      HttpResponse.json({ data: scene.catalogs[String(params.book)] }),
-    ),
+    http.get(`${base}/books/:book/catalog`, async ({ params }) => {
+      if (params.book === "pessoal") await scene.heldCatalog;
+      const data = scene.catalogs[String(params.book)];
+      return data ? HttpResponse.json({ data }) : HttpResponse.json({ error: failed }, { status: 500 });
+    }),
     http.get(`${base}/books/:book/entries`, ({ request }) => {
       const { searchParams } = new URL(request.url);
       scene.searches.push(searchParams);

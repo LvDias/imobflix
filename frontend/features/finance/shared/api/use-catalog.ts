@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { answered } from "./answered";
@@ -12,9 +12,10 @@ export type Subcategory = Schemas["SubcategoryDto"];
 export type Account = Schemas["AccountDto"];
 export type Card = Schemas["CardDto"];
 
-export function useCatalog(bookId: string) {
-  return useQuery({
+export const catalogQuery = (bookId: string) =>
+  queryOptions({
     queryKey: [...financeKey(bookId), "catalog"],
     queryFn: () => answered(api.GET("/api/finance/books/{book_id}/catalog", { params: { path: { book_id: bookId } } })),
   });
-}
+
+export const useCatalog = (bookId: string) => useQuery(catalogQuery(bookId));

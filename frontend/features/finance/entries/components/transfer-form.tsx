@@ -28,7 +28,13 @@ import {
 } from "../../shared/schemas/transfer";
 import { suggestedCategories, suggestedDescription } from "../../shared/suggestions";
 import { AmountField, EntryDateField, StatusField } from "./common-fields";
-import { receiverGroups, senderGroups, SideFields, type TransferFormReturn } from "../../shared/components/side-fields";
+import {
+  receiverGroups,
+  senderGroups,
+  SideFields,
+  useCategoriesArriving,
+  type TransferFormReturn,
+} from "../../shared/components/side-fields";
 import { Choices } from "../../shared/components/choices";
 
 export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description"> & {
@@ -67,6 +73,7 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
   const bookOf = (id: string) => books.find((option) => option.id === id) ?? book;
   const [sender, receiver] = [bookOf(senderId), bookOf(receiverId)];
   const suggested = suggestedCategories(sender, receiver);
+  const arriving = useCategoriesArriving({ sender: sender.id, receiver: receiver.id });
 
   const fillDraft = useEffectEvent(() => {
     if (!draft) return;
@@ -111,6 +118,7 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
       }}
       done="Transferência registrada."
       fieldNames={transferFieldNames}
+      arriving={arriving}
       headingRef={headingRef}
       onClose={onClose}
     >

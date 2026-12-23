@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { useWatch, type UseFormReturn } from "react-hook-form";
-import { ErrorState } from "@/components/shared/error-state";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { EntryGroup } from "../amounts";
 import type { Entry } from "../api/entry-invoice";
-import { useCatalog, type Catalog } from "../api/use-catalog";
+import { catalogQuery, useCatalog, type Catalog } from "../api/use-catalog";
+import { CategoriesFailure } from "./categories-failure";
 import { BlockSkeleton } from "./finance-block";
 import { optionsOf, SelectField } from "./select-field";
 import { subcategoriesOf, withCurrent } from "../options";
-import type { Part, TransferInput, TransferOutput } from "../schemas/transfer";
+import { parts, type Part, type TransferInput, type TransferOutput } from "../schemas/transfer";
 import { CategoryChoices } from "./choices";
 
 export type TransferFormReturn = UseFormReturn<TransferInput, unknown, TransferOutput>;
@@ -42,13 +43,15 @@ export function SideFields({ bookId, ...props }: Props & { bookId: string }) {
       </BlockSkeleton>
     );
   }
-  return (
-    <ErrorState
-      description="Não foi possível carregar as categorias deste livro."
-      retrying={query.isFetching}
-      onRetry={() => void query.refetch()}
-    />
-  );
+  return <CategoriesFailure control={props.form.control} query={query} />;
+}
+
+// The categories that `SideFields` is still reading, for `arriving` of `RecordForm`.
+export function useCategoriesArriving(books: Partial<Record<Part, string | undefined>>) {
+  const ids = [...new Set(Object.values(books).filter((id) => id !== undefined))];
+  const catalogs = useQueries({ queries: ids.map((id) => catalogQuery(id)) });
+  const pending = ids.filter((_, index) => catalogs[index].isPending);
+  return parts.filter((part) => pending.includes(books[part] ?? "")).map((part) => `${part}_category` as const);
 }
 
 function SideChoices({

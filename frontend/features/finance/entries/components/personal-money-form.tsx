@@ -23,7 +23,12 @@ import {
 } from "../../shared/schemas/transfer";
 import { companyContribution, personalExpense } from "../../shared/suggestions";
 import { AmountField, EntryDateField, NoteField, StatusField } from "./common-fields";
-import { senderGroups, SideFields, type TransferFormReturn } from "../../shared/components/side-fields";
+import {
+  senderGroups,
+  SideFields,
+  useCategoriesArriving,
+  type TransferFormReturn,
+} from "../../shared/components/side-fields";
 
 export function PersonalMoneyForm({
   book,
@@ -49,6 +54,7 @@ export function PersonalMoneyForm({
     name: ["sender_book", "sender_category", "date", "status"],
   });
   const sender = personalBooks.find(({ id }) => id === senderId);
+  const arriving = useCategoriesArriving({ expense: book.id, receiver: book.id, sender: sender?.id });
   const focusAmount = useEffectEvent(() => form.setFocus("amount"));
   useEffect(() => focusAmount(), []);
 
@@ -76,6 +82,7 @@ export function PersonalMoneyForm({
       }}
       done="Gasto e aporte registrados."
       fieldNames={transferFieldNames}
+      arriving={arriving}
       headingRef={headingRef}
       onClose={onClose}
     >
