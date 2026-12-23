@@ -4,7 +4,12 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 ## 2026-12-23 — Departure of a broker (T6, plan)
 
-No code yet. **Assumed by the Maestro; Luan may revisit:**
+No code yet. **Answered by Luan, relayed to the Maestro:**
+
+- **The customers of a broker without an individual account wait for 90 days,** with notices by e-mail.
+- **What goes with the broker** is only what they recorded; the contract stays; a value the agency changed in the 30 days before goes with the value of the broker.
+
+**Assumed by the Maestro; Luan may revisit:**
 
 - **The departure writes in `auth` and `customers` in one transaction,** the only exception to events between modules, and not a precedent (`docs/adr/0003-departure-transaction.md`).
 - **One path for everyone:** each customer who leaves is copied to an encrypted package, and from there to the individual account. Who has no account only stops at the package. The files are copied twice for it.
@@ -16,7 +21,8 @@ No code yet. **Assumed by the Maestro; Luan may revisit:**
   - Emptying the e-mail stays allowed, and keeps the value of the broker.
   - The three do not become an item of an erasure request.
   - The kept value is in the export for the person concerned, and goes with the anonymization, like the others.
-- **The terms are in one place each,** easy to change: the waiting time without an account and the 30 days of the original are not decided for good.
+- **The terms are in one place each,** easy to change.
+- **After 90 days without an account** the documents, the other protected data and the files are erased from the package; the name, the contacts and the history go on waiting. It is built turned off, with a key of its own, until the legal review. Nothing is erased without the e-mail of 7 days before having been sent, and turning the key on erases nothing at once.
 
 From the security review:
 
@@ -26,7 +32,7 @@ From the security review:
 
 - **The customers the broker had removed get the clock of criterion 74,** built turned off, with a configuration key of its own. Nothing is erased by a term without Luan's OK, and he has not been asked about this case yet. Until then they stay in the agency.
 
-The open questions for Luan and for the legal review block turning agencies on, not building.
+**Open for Luan:** holding a deal for up to 90 days, with the commission; the term of the customers the broker had removed; and until when the name, the contacts and the history wait for who never creates an account. These and the legal review block turning agencies on, not building.
 
 ## 2026-12-23 — Protection of the broker's customer (T5)
 
