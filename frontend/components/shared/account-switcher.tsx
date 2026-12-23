@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "cn";
+import { kindLabels } from "./account-kind";
 import { AccountList, useSwitchAccount, type Account } from "./account-list";
 import { LeaveDialog } from "./leave-dialog";
 
@@ -57,24 +58,29 @@ export function AccountSwitcher({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const hasUnsavedText = useUnsavedText();
   const switching = useSwitchAccount();
-  const name = accounts.find(({ id }) => id === activeId)?.name;
-  const nameClass = cn("min-w-0 text-left", side === "left" ? "line-clamp-2 wrap-anywhere" : "truncate");
+  const active = accounts.find(({ id }) => id === activeId);
 
-  if (!name) return null;
+  if (!active) return null;
+  const { name } = active;
+  const kind = kindLabels[active.kind];
+  const kindLine = <span className="block truncate text-xs">{kind}</span>;
   const single = accounts.length === 1;
   // Open, it stays: the other account was lost while switching, and the list says so.
   if (single && !open) {
     return (
-      <p className={cn("min-w-0 text-sm", side === "left" ? "wrap-anywhere" : "truncate")}>
-        <span className="sr-only">Conta ativa: </span>
-        {name}
+      <p className="min-w-0 text-sm">
+        <span className={cn("block", side === "left" ? "wrap-anywhere" : "truncate")}>
+          <span className="sr-only">Conta ativa: </span>
+          {name}
+        </span>{" "}
+        {kindLine}
       </p>
     );
   }
   return (
     <Sheet open={open} onOpenChange={(next) => (next || !(switching.pendingId || asking)) && setOpen(next)}>
       <SheetTrigger
-        aria-label={`Conta ativa: ${name}. Trocar de conta`}
+        aria-label={`Conta ativa: ${name}, ${kind}. Trocar de conta`}
         className={cn(
           "flex min-w-0 items-center gap-2 rounded-md text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           side === "left"
@@ -82,7 +88,10 @@ export function AccountSwitcher({
             : "h-11 px-2",
         )}
       >
-        <span className={nameClass}>{name}</span>
+        <span className="min-w-0 text-left">
+          <span className={side === "left" ? "line-clamp-2 wrap-anywhere" : "block truncate"}>{name}</span>{" "}
+          {kindLine}
+        </span>
         <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
       </SheetTrigger>
       <SheetContent side={side} className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)]"

@@ -101,6 +101,9 @@ async function mockPeople(page: Page) {
   return api;
 }
 
+const shoot = (page: Page, name: string) =>
+  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined;
+
 const visibleButton = (page: Page, name: string) => page.getByRole("button", { name }).filter({ visible: true });
 
 for (const width of [360, 1280]) {
@@ -119,6 +122,43 @@ for (const width of [360, 1280]) {
       await page.keyboard.press("Enter");
       await expect(page.getByText(/^Não foi possível usar este documento\./)).toBeVisible();
       await expectAccessible(page, width);
+    });
+
+    test(`choosing the kind of account has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await mockEntry(page, {
+        user: { ...owner, workspace: null, workspaces: [], agency_creation_enabled: true },
+      });
+      await view(page, width, colorScheme);
+      await page.goto("/criar-conta");
+      await page.getByRole("button", { name: "Criar conta" }).click();
+      await expect(page.getByText("Escolha o tipo da conta.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shoot(page, `tipo-${width}-${colorScheme}`);
+      await page.getByRole("radio", { name: /^Corretor individual/ }).click();
+      await expect(page.getByLabel("CPF", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("radio", { name: /^Imobiliária/ }).click();
+      await expect(page.getByLabel("CNPJ", { exact: true })).toBeVisible();
+      await expect(page.getByRole("radio", { name: /^Imobiliária/ })).toBeFocused();
+      await expectAccessible(page, width);
+      await shoot(page, `imobiliaria-${width}-${colorScheme}`);
+    });
+
+    test(`the team of an agency has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await mockPeople(page);
+      const workspaces = [{ ...owner.workspaces![0], name: "Imobiliária Exemplo", kind: "agency" }];
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspaces } } }));
+      await view(page, width, colorScheme);
+      await page.goto("/configuracoes/membros");
+      await page.getByRole("button", { name: "Convidar pessoa" }).click();
+      await expect(page.getByRole("dialog").getByRole("radio")).toHaveCount(2);
+      await expectAccessible(page, width);
+      await shoot(page, `convidar-${width}-${colorScheme}`);
+      await page.keyboard.press("Escape");
+      await visibleButton(page, "Gerenciar Pessoa Exemplo 1").click();
+      await expect(page.getByText("Ainda não é possível remover pessoas de uma imobiliária.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shoot(page, `gerenciar-${width}-${colorScheme}`);
     });
 
     test(`invitation states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {

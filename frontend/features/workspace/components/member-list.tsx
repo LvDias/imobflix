@@ -1,3 +1,4 @@
+import type { AccountKind } from "@/components/shared/account-kind";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,19 +10,23 @@ export function MemberList({
   members,
   caption,
   canManage,
+  kind,
   isOwner,
   headingRef,
 }: {
   members: Member[];
   caption: string;
   canManage: boolean;
+  kind: AccountKind;
   isOwner: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const manage = (member: Member) =>
     canManage &&
     !member.is_current_user &&
-    member.role !== "owner" && <ManageMemberSheet member={member} isOwner={isOwner} listHeadingRef={headingRef} />;
+    member.role !== "owner" && (
+      <ManageMemberSheet member={member} kind={kind} isOwner={isOwner} listHeadingRef={headingRef} />
+    );
 
   return (
     <>

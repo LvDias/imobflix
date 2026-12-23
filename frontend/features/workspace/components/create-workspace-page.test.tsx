@@ -143,3 +143,133 @@ describe("CreateWorkspacePage", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar"));
   });
 });
+
+describe("with agencies on", () => {
+  const kind = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) });
+  const nameField = () => screen.getByLabelText("Nome da conta");
+  let sent: unknown[];
+
+  async function openChoice() {
+    renderPage(<CreateWorkspacePage />);
+    await waitFor(() => expect(kind("Imobiliária")).toBeEnabled());
+  }
+
+  beforeEach(() => {
+    sent = [];
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: null, agency_creation_enabled: true } }),
+      ),
+      create((body) => {
+        sent.push(body);
+        return HttpResponse.json({ data: { id: "conta", name: "Conta" } }, { status: 201 });
+      }),
+    );
+  });
+
+  it("asks for the kind first, with nothing chosen", async () => {
+    await openChoice();
+    expect(screen.getByRole("radiogroup", { name: "Tipo da conta" })).toHaveAccessibleDescription(
+      "Não dá para mudar o tipo depois.",
+    );
+    expect(kind("Corretor individual")).not.toBeChecked();
+    expect(kind("Imobiliária")).not.toBeChecked();
+    expect(screen.queryByLabelText("Nome da conta")).not.toBeInTheDocument();
+    await userEvent.click(button());
+    expect(await screen.findByText("Escolha o tipo da conta.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(kind("Corretor individual"));
+    expect(screen.queryByText("Escolha o tipo da conta.")).not.toBeInTheDocument();
+    expect(nameField()).toBeValid();
+    expect(screen.getByLabelText("CPF")).toBeValid();
+  });
+
+  it("creates an individual account with a CPF", async () => {
+    await openChoice();
+    await userEvent.click(kind("Corretor individual"));
+    expect(nameField()).toHaveValue("Ana Exemplo");
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent).toEqual([
+      { kind: "individual", name: "Ana Exemplo", document_type: "cpf", document: "529.982.247-25" },
+    ]);
+  });
+
+  it("creates an agency only with a CNPJ and a name of its own", async () => {
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    expect(screen.queryByRole("group", { name: "Titular da conta" })).not.toBeInTheDocument();
+    expect(nameField()).toHaveValue("");
+    expect(screen.getByLabelText("CNPJ")).toHaveAccessibleDescription(/^Usamos o CNPJ para identificar a imobiliária/);
+    await userEvent.type(nameField(), "Imobiliária Exemplo");
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent).toEqual([
+      { kind: "agency", name: "Imobiliária Exemplo", document_type: "cnpj", document: "11.222.333/0001-81" },
+    ]);
+  });
+
+  it("keeps a typed name when the kind changes, and drops a CPF", async () => {
+    await openChoice();
+    await userEvent.click(kind("Corretor individual"));
+    await userEvent.type(nameField(), " Imóveis");
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
+    await userEvent.click(kind("Imobiliária"));
+    expect(nameField()).toHaveValue("Ana Exemplo Imóveis");
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("");
+  });
+
+  it("goes back to the name of the person and a CPF when nothing was typed for the agency", async () => {
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    await userEvent.click(button());
+    expect(await screen.findByText("Informe um nome para a conta.")).toBeInTheDocument();
+    await userEvent.click(kind("Corretor individual"));
+    expect(nameField()).toHaveValue("Ana Exemplo");
+    expect(nameField()).toBeValid();
+    expect(screen.getByLabelText("CPF")).toBeValid();
+  });
+
+  it("keeps a typed CNPJ when the kind changes to individual", async () => {
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181");
+    await userEvent.click(kind("Corretor individual"));
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.222.333/0001-81");
+  });
+
+  it("says so when agencies were turned off meanwhile, and lets the person choose again", async () => {
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        const data = { id: "ana", name: "Ana Exemplo", workspace: null, agency_creation_enabled: reads === 1 };
+        return HttpResponse.json({ data });
+      }),
+      create((body) => {
+        sent.push(body);
+        return (body as { kind: string }).kind === "agency"
+          ? fail(403, null, "Erro", "agency_unavailable")
+          : HttpResponse.json({ data: { id: "conta", name: "Conta" } }, { status: 201 });
+      }),
+    );
+    await openChoice();
+    await userEvent.click(kind("Imobiliária"));
+    await userEvent.type(nameField(), "Imobiliária Exemplo");
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ainda não é possível criar conta de imobiliária.");
+    expect(nameField()).toHaveValue("Imobiliária Exemplo");
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(kind("Imobiliária")).toBeChecked();
+    await userEvent.click(kind("Corretor individual"));
+    await userEvent.click(button());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ kind: "individual", document_type: "cnpj" });
+  });
+});
+
+it("asks nothing about the kind with agencies off", async () => {
+  await openForm();
+  expect(screen.queryByText("Tipo da conta")).not.toBeInTheDocument();
+  expect(screen.queryByText("Imobiliária")).not.toBeInTheDocument();
+});

@@ -20,7 +20,9 @@ vi.mock("@/lib/api/send", async (original) => ({
 }));
 
 const a = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
-const b = { id: "conta-b", name: "Conta B", kind: "individual", role: "owner" } as const;
+const b = { id: "conta-b", name: "Conta B", kind: "agency", role: "admin" } as const;
+const rowA = "Conta A Conta individual · Titular";
+const rowB = "Conta B Imobiliária · Administrador";
 let switched: unknown[];
 let status: number;
 
@@ -52,18 +54,18 @@ const press = async (name: string | RegExp) => userEvent.click(await screen.find
 describe("switcher", () => {
   it("only names the account of who has one", () => {
     wrap(<AccountSwitcher accounts={[a]} activeId={a.id} side="left" />);
-    expect(screen.getByText("Conta A")).toBeInTheDocument();
+    expect(screen.getByText("Conta A").closest("p")).toHaveTextContent("Conta ativa: Conta A Conta individual");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("switches to the chosen account, and closes on the current one", async () => {
     wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
-    await press("Conta ativa: Conta A. Trocar de conta");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
     await press(/^Conta A/);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(switched).toEqual([]);
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
     expect(switched).toEqual([{ workspace_id: "conta-b" }]);
   });
@@ -74,12 +76,12 @@ describe("switcher", () => {
   ])("says why it did not switch after %i, and can try again", async (refusal, text) => {
     status = refusal;
     wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     expect((await screen.findByText(text)).closest("[tabindex]")).toHaveFocus();
     expect(leavePage).not.toHaveBeenCalled();
     status = 200;
-    await press("Conta B");
+    await press(rowB);
     await waitFor(() => expect(leavePage).toHaveBeenCalled());
   });
 
@@ -95,13 +97,13 @@ describe("switcher", () => {
       </>,
     );
     await userEvent.type(screen.getByLabelText("Descrição"), "Texto");
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     const question = await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
     expect(question).toHaveTextContent("Ao trocar para Conta B, o que não foi salvo se perde.");
     await userEvent.click(within(question).getByRole("button", { name: "Continuar editando" }));
     expect(switched).toEqual([]);
-    await press("Conta B");
+    await press(rowB);
     await press("Descartar e trocar");
     await waitFor(() => expect(switched).toHaveLength(1));
   });
@@ -130,8 +132,8 @@ describe("switcher", () => {
     await press("Editar");
     expect(screen.getByLabelText("Descrição")).toHaveFocus();
     await userEvent.clear(screen.getByLabelText("Descrição"));
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(switched).toEqual([]);
   });
@@ -150,14 +152,14 @@ describe("switcher", () => {
     );
     const field = screen.getByLabelText("Descrição");
     await userEvent.clear(field);
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     await press("Continuar editando");
     await press("Fechar");
     await userEvent.type(field, "Salva");
     await userEvent.type(screen.getByLabelText("Buscar"), "Bia");
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     await waitFor(() => expect(switched).toHaveLength(1));
   });
 
@@ -184,22 +186,29 @@ describe("switcher", () => {
       );
     }
     wrap(<Page />);
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     expect(await screen.findByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Conta B" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: rowB })).not.toBeInTheDocument());
     expect(screen.getByText("Não foi possível abrir esta conta.")).toBeInTheDocument();
     await press("Fechar");
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
     expect(screen.getByText("Conta ativa:")).toBeInTheDocument();
   });
 
+  it("tells accounts with the same name apart by kind and role", async () => {
+    wrap(<AccountSwitcher accounts={[a, { ...b, name: a.name }]} activeId={a.id} side="left" />);
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press("Conta A Imobiliária · Administrador");
+    await waitFor(() => expect(switched).toEqual([{ workspace_id: "conta-b" }]));
+  });
+
   it("asks when the page holds the browser from closing", async () => {
     const hold = (event: Event) => event.preventDefault();
     window.addEventListener("beforeunload", hold);
     wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
-    await press("Conta ativa: Conta A. Trocar de conta");
-    await press("Conta B");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press(rowB);
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     window.removeEventListener("beforeunload", hold);
     expect(switched).toEqual([]);
@@ -227,7 +236,7 @@ describe("choosing an account", () => {
     expect(await screen.findByRole("heading", { name: "Escolha uma conta" })).toBeInTheDocument();
     expect(screen.queryByText("Página da conta")).not.toBeInTheDocument();
     expect(switched).toEqual([]);
-    await press("Conta B");
+    await press(rowB);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
   });
 
@@ -287,7 +296,9 @@ describe("the link of the daily e-mail", () => {
     visit(b.id);
     openGuard(a.id);
     const question = await screen.findByRole("alertdialog", { name: "Abrir a conta Conta B?" });
-    expect(question).toHaveTextContent("Este link é dessa conta. Você está em Conta A.");
+    expect(question).toHaveTextContent(
+      "Este link é dessa conta (Imobiliária · Administrador). Você está em Conta A (Conta individual · Titular).",
+    );
     expect(switched).toEqual([]);
     await press("Ficar na conta atual");
     await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
@@ -313,14 +324,14 @@ describe("the link of the daily e-mail", () => {
   it("asks for the account first, and keeps the link", async () => {
     visit(b.id);
     openGuard(null);
-    await press("Conta A");
+    await press(rowA);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?conta=conta-b&livro=x"));
   });
 
   it("is settled by choosing its own account", async () => {
     visit(b.id);
     openGuard(null);
-    await press("Conta B");
+    await press(rowB);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?livro=x"));
   });
 

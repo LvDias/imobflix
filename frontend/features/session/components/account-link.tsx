@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { accountSummary } from "@/components/shared/account-kind";
 import { useSwitchAccount, type Account } from "@/components/shared/account-list";
 import { FormAlert } from "@/components/shared/form-alert";
 import {
@@ -59,7 +60,7 @@ export function AccountLink({ accounts, activeId }: { accounts: Account[]; activ
     <AccountQuestion
       open={asking}
       account={account}
-      current={accounts.find(({ id }) => id === activeId)?.name}
+      current={accounts.find(({ id }) => id === activeId)}
       onStay={() => setAsking(false)}
     />
   );
@@ -73,7 +74,7 @@ function AccountQuestion({
 }: {
   open: boolean;
   account: Account;
-  current: string | undefined;
+  current: Account | undefined;
   onStay: () => void;
 }) {
   const switching = useSwitchAccount();
@@ -89,7 +90,8 @@ function AccountQuestion({
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">Abrir a conta {account.name}?</AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
-            Este link é dessa conta. Você está em {current}.
+            Este link é dessa conta ({accountSummary(account)}).
+            {current && ` Você está em ${current.name} (${accountSummary(current)}).`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {switching.failure && <FormAlert>{switching.failure.text}</FormAlert>}

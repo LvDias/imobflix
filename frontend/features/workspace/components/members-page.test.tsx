@@ -472,3 +472,46 @@ describe("manage", () => {
     expect(await within(await people()).findByText("Administrador")).toBeInTheDocument();
   });
 });
+
+describe("in an agency", () => {
+  beforeEach(() =>
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({
+          data: {
+            id: "ana",
+            name: "Ana Exemplo",
+            workspace: { id: "conta", role: "owner", permissions: manager },
+            workspaces: [
+              { id: "outra", name: "Ana Exemplo", kind: "individual", role: "owner" },
+              { id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" },
+            ],
+          },
+        }),
+      ),
+    ),
+  );
+
+  it("invites and manages only brokers and admins", async () => {
+    renderPage(<MembersPage />);
+    expect(radios(await invite())).toEqual(["broker", "admin"]);
+    await userEvent.keyboard("{Escape}");
+    const sheet = await manage("Bia Exemplo");
+    expect(radios(sheet)).toEqual(["broker", "admin"]);
+    expect(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" })).toBeInTheDocument();
+  });
+
+  it("says that nobody can be removed yet", async () => {
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(within(sheet).getByText("Ainda não é possível remover pessoas de uma imobiliária.")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: "Remover da conta" })).not.toBeInTheDocument();
+  });
+
+  it("speaks of the team", async () => {
+    members = [ana];
+    renderPage(<MembersPage />);
+    expect(await screen.findByText("Convide os corretores da sua equipe.")).toBeInTheDocument();
+    expect(screen.getByText("Sua equipe e o que cada pessoa pode fazer.")).toBeInTheDocument();
+  });
+});

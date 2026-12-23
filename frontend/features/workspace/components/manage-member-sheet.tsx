@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import type { AccountKind } from "@/components/shared/account-kind";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
@@ -15,9 +16,14 @@ import { useReloadPeople, useRemoveMember, useUpdateMember, type Member } from "
 import { ActionFailure } from "./action-failure";
 import { acceptsFinanceGrant, roleOptions } from "./roles";
 
-type ManageProps = { member: Member; isOwner: boolean; listHeadingRef: React.RefObject<HTMLHeadingElement | null> };
+type ManageProps = {
+  member: Member;
+  kind: AccountKind;
+  isOwner: boolean;
+  listHeadingRef: React.RefObject<HTMLHeadingElement | null>;
+};
 
-export function ManageMemberSheet({ member, isOwner, listHeadingRef }: ManageProps) {
+export function ManageMemberSheet({ member, kind, isOwner, listHeadingRef }: ManageProps) {
   const [open, setOpen] = useState(false);
   const memberGone = useRef(false);
   return (
@@ -39,6 +45,7 @@ export function ManageMemberSheet({ member, isOwner, listHeadingRef }: ManagePro
     >
       <ManageForm
         member={member}
+        kind={kind}
         isOwner={isOwner}
         listHeadingRef={listHeadingRef}
         onClose={() => setOpen(false)}
@@ -52,6 +59,7 @@ export function ManageMemberSheet({ member, isOwner, listHeadingRef }: ManagePro
 
 function ManageForm({
   member,
+  kind,
   isOwner,
   listHeadingRef,
   onClose,
@@ -133,7 +141,7 @@ function ManageForm({
             <RadioField
               {...props}
               legend="Papel"
-              options={roleOptions(isOwner, member.role)}
+              options={roleOptions(kind, isOwner, member.role)}
               onValueChange={onChange}
             />
           )}
@@ -156,18 +164,22 @@ function ManageForm({
           />
         )}
         <div className="border-t pt-6">
-          <ConfirmDialog
-            trigger={
-              <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={busy}>
-                {remove.isPending ? "Removendo…" : "Remover da conta"}
-              </Button>
-            }
-            title={`Remover ${member.name}?`}
-            description="A pessoa perde o acesso imediatamente. O que ela registrou continua na conta."
-            confirmLabel="Remover membro"
-            onConfirm={() => void removeMember()}
-            headingRef={listHeadingRef}
-          />
+          {kind === "agency" ? (
+            <p className="text-sm text-muted-foreground">Ainda não é possível remover pessoas de uma imobiliária.</p>
+          ) : (
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={busy}>
+                  {remove.isPending ? "Removendo…" : "Remover da conta"}
+                </Button>
+              }
+              title={`Remover ${member.name}?`}
+              description="A pessoa perde o acesso imediatamente. O que ela registrou continua na conta."
+              confirmLabel="Remover membro"
+              onConfirm={() => void removeMember()}
+              headingRef={listHeadingRef}
+            />
+          )}
         </div>
         <FormSheetFooter dirty={formState.isDirty} pending={busy} pendingLabel={remove.isIdle ? "Salvando…" : "Salvar"} />
       </form>
