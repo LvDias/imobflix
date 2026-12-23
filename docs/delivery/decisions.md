@@ -96,13 +96,14 @@ Spec: `docs/product/accounts-and-team.md`.
 - **The colleague who starts attending a customer sees the whole record,** with CPF and files.
 - **What holds a deal at a departure** is a proposal recorded or the stage Documentação.
 - **5 days to contest an erasure and 10 to attach the written request: provisional.** He does not know and lets them stand; to confirm with the legal review and with him (question 11, still open).
+- **The customers of a broker without an individual account wait 90 days,** with notices by e-mail (question 8, closed). The erasure at the end starts turned off, until the legal review.
+- **Only what the broker recorded goes with them;** birth date, marital status and profession follow the CPF; the contract stays in the agency; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning (question 9, closed).
+- **Still open with him:** the hold of up to 90 days with a commission that the broker accepts or contests (2 and 7); erasing, 30 days after the departure, the customers the broker had already removed (13); and what happens to name, contact and history after the 90 days of waiting (14).
 
 **Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
 
 - **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
-- **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
-- **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
