@@ -18,6 +18,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 | Service names | Already `imobflix-<name>` in the branch of #42 |
 | Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual) and the record of each person. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
+| Postgres | Both containers (Imobflix and Evolution) are created again, once, because they now start with `init: true`. The volumes and the data stay, and the site is down for a moment |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
@@ -38,6 +39,14 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
    The second column must start with `imobflix-` on every line. If one does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
 5. Press **Deploy**. The site is down for a moment. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 6. Check, in this order:
+   0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
+
+      ```
+      docker exec <postgres container> cat /proc/1/comm
+      docker logs <postgres container> 2>&1 | grep -E 'untracked child|not properly shut down'
+      ```
+
+      If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
    1. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes.
    2. Reload any tab that was open. One from before the update says "Atualize a página para continuar." when saving.
    3. Sign in with the account that already existed.
@@ -67,7 +76,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    Remove only the four Imobflix volumes (`postgres-data`, `rustfs-data`, `evolution-postgres-data`, `evolution-instances`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. If another name shows up, stop and ask.
 3. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
 4. Create the service again (`deploy.md`, sections 2 and 3), from `main`, with **new secrets**: do not reuse the ones of the test. Then sections 4 and 5.
-5. Turn on the daily backup, encrypted and copied off the server (`backup.md`).
-6. Restore one backup on another machine ("Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
+5. Turn on the daily backup ("Turn it on", in `backup.md`). The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
+6. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.

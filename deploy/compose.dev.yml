@@ -4,6 +4,7 @@ services:
   postgres:
     image: postgres:18.7
     container_name: imobflix-postgres
+    init: true # see compose.prod.yml
     command: ["-c", "max_connections=300", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
