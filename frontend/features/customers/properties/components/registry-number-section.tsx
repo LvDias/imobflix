@@ -40,9 +40,6 @@ function RegistryNumberBlock({ property, ...section }: Section) {
   const query = useRegistryNumber(property);
   const editing = useSheet(headingRef);
   const canEdit = usePropertyAccess().canWrite;
-  const edit = () => {
-    if (document.activeElement instanceof HTMLElement) editing.show(document.activeElement);
-  };
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="a matrícula">
@@ -57,7 +54,7 @@ function RegistryNumberBlock({ property, ...section }: Section) {
                 reveal={() => revealRegistryNumber(property.id)}
                 tooManyReveals={tooManyReveals}
                 editing={false}
-                onEdit={canEdit ? edit : undefined}
+                onEdit={canEdit ? editing.show : undefined}
                 onCancel={() => {}}
               >
                 {() => null}

@@ -10,7 +10,14 @@ export const metadata: Metadata = { title: "Imóvel" };
 const deals = { Create: CreateDeal, Counts: DealCounts };
 
 const extra: ExtraSection[] = [
-  { id: "proprietarios", title: "Proprietários", place: "side", permission: "customer:read", Content: OwnersSection },
+  {
+    id: "proprietarios",
+    title: "Proprietários",
+    place: "side",
+    permission: "customer:read",
+    missing: { label: "Proprietário", before: "description" },
+    Content: OwnersSection,
+  },
   {
     id: "negocios",
     title: "Negócios",

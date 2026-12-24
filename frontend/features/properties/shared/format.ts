@@ -14,6 +14,10 @@ export function formatArea(area: string, unit: AreaUnit) {
   return `${formatNumber(area)} ${Number(area) < 2 ? "hectare" : "hectares"}`;
 }
 
+// An anonymized property has no district.
+export const formatPlace = ({ district, city }: Pick<Property, "district" | "city">) =>
+  [district, city].filter(Boolean).join(", ");
+
 export function mainFeatures(property: PropertySummary) {
   const { bedrooms, category, parking_spaces, private_area, rooms, total_area, total_area_unit } = property;
   const family = familyOf(category);

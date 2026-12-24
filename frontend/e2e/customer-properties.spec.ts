@@ -49,9 +49,10 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true } = {}) {
   let version = 1;
-  let owners = [{ contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false }];
+  const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
+  let owners = hasOwner ? [first] : [];
   const addresses: string[] = [];
   page.on("request", (request) => addresses.push(request.url()));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
@@ -78,7 +79,7 @@ async function serve(page: Page, { total = 6, erased = false } = {}) {
         version += 1;
         owners = request
           .postDataJSON()
-          .contact_ids.map((id: string) => owners.find(({ contact_id }) => contact_id === id) ?? { ...owners[0], contact_id: id, name: "Caio Exemplo" });
+          .contact_ids.map((id: string) => owners.find(({ contact_id }) => contact_id === id) ?? { ...first, contact_id: id, name: "Caio Exemplo" });
       }
       return reply({ property_version: version, owners });
     }
@@ -113,7 +114,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 const record = `/clientes/${bia.id}`;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
-for (const width of [360, 768, 1024, 1280]) {
+for (const width of [320, 360, 768, 1024, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`what a customer owns has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
@@ -158,7 +159,7 @@ for (const width of [360, 768, 1024, 1280]) {
   }
 }
 
-for (const width of [360, 1280]) {
+for (const width of [320, 1280]) {
   test(`a property whose owner was anonymized has no axe violations at ${width}px`, async ({ page }) => {
     const addresses = await serve(page, { erased: true });
     await open(page, "/imoveis/imovel", width);
@@ -168,6 +169,16 @@ for (const width of [360, 1280]) {
     expect(addresses.filter((address) => /owners|registry-number/.test(address))).toEqual([]);
   });
 }
+
+test("a property without an owner says what is missing and leads to where one is added", async ({ page }) => {
+  await serve(page, { hasOwner: false });
+  await open(page, "/imoveis/imovel", 320);
+  await page.getByRole("button", { name: "Falta 1 dado" }).press("Enter");
+  await expectAccessible(page, 320);
+  await page.getByRole("button", { name: "Proprietário", exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Adicionar proprietário" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Adicionar proprietário" })).toBeInViewport();
+});
 
 test("a customer with one property has nothing more to show", async ({ page }) => {
   await serve(page, { total: 1 });

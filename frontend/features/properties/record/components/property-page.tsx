@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { ArrowLeft, Info } from "lucide-react";
 import Link from "next/link";
+import { useCallback, useState } from "react";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ErrorState } from "@/components/shared/error-state";
@@ -20,12 +21,13 @@ import { useProperty, usePropertyPermissions, type Property } from "../../shared
 import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
+import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
-import { MissingSection, type MissingField } from "./missing-section";
+import { MissingSection, type MissingItem } from "./missing-section";
 import { PricesSection } from "./prices-section";
 import { PurposeSection } from "./purpose-section";
 import { RemovalSection } from "./removal-section";
@@ -60,8 +62,22 @@ export type ExtraSection = {
   permission?: string;
   // It stays when the data of the property was erased.
   staysErased?: boolean;
-  Content: React.ComponentType<{ id: string; title: string; property: Property }>;
+  // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
+  missing?: { label: string; before: MissingField };
+  Content: React.ComponentType<{ id: string; title: string; property: Property; onMissing: OnMissing }>;
 };
+
+type OnMissing = (id: string, solve: (() => void) | null) => void;
+type MissingField = Property["missing"][number];
+
+const missingLabels: Record<MissingField, string> = {
+  price: "Preço",
+  area: "Área",
+  bedrooms: "Quartos",
+  address: "CEP e número",
+  description: "Descrição",
+};
+const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "description"];
 
 export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: ExtraSection[]; deals?: DealSlots }) {
   const query = useProperty(id);
@@ -135,11 +151,11 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
 }
 
 function PropertyDetails({ property }: { property: Property }) {
-  const { category, city, code, district, purpose, status } = property;
+  const { category, code, purpose, status } = property;
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground wrap-anywhere">
-        {purposeLabels[purpose]} · {categoryLabels[category]} · {[district, city].filter(Boolean).join(", ")}
+        {purposeLabels[purpose]} · {categoryLabels[category]} · {formatPlace(property)}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <StatusBadge status={statuses[status]} />
@@ -183,12 +199,20 @@ function Sections({
 }) {
   const { canWrite } = usePropertyPermissions();
   const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
-  const { anonymized_at, can_manage, id, missing } = property;
+  const { anonymized_at, can_manage, id } = property;
+  const [solutions, setSolutions] = useState<Record<string, (() => void) | null>>({});
+  const onMissing = useCallback<OnMissing>((section, solve) => {
+    setSolutions((before) => ({ ...before, [section]: solve }));
+  }, []);
 
   const allowed = extra.filter(
     ({ permission, staysErased }) => (!anonymized_at || staysErased) && (!permission || permissions.includes(permission)),
   );
   const side = allowed.filter(({ place }) => place === "side");
+  function fill(missingField: MissingField, opener: HTMLElement) {
+    const { section, field } = placeOf(missingField, property);
+    editorOf(sections[section].id).show(opener, field);
+  }
   const editable = (name: SectionName) => ({ ...sections[name], property, editor: editorOf(sections[name].id) });
   const main: [SectionName, React.ReactNode][] = [
     ["purpose", <PurposeSection key="purpose" {...editable("purpose")} />],
@@ -207,13 +231,24 @@ function Sections({
       content,
       following: allowed.filter(({ place }) => place !== "side" && place.after === name),
     }));
+  const missing = missingOrder.flatMap((name): MissingItem[] => [
+    ...allowed.flatMap(({ id, missing }) => {
+      const solve = solutions[id];
+      return missing?.before === name && solve ? [{ name: id, label: missing.label, solve }] : [];
+    }),
+    ...(property.missing.includes(name)
+      ? [{ name, label: missingLabels[name], solve: (opener: HTMLElement) => fill(name, opener) }]
+      : []),
+  ]);
   const hasMissing = canWrite && missing.length > 0;
   const jumps = [
     ...(hasMissing ? [sections.missing] : []),
     ...side,
     ...rows.flatMap(({ name, following }) => [sections[name], ...following]),
   ];
-  const draw = ({ Content, id, title }: ExtraSection) => <Content key={id} id={id} title={title} property={property} />;
+  const draw = ({ Content, id, title }: ExtraSection) => (
+    <Content key={id} id={id} title={title} property={property} onMissing={onMissing} />
+  );
 
   return (
     <>
@@ -226,14 +261,7 @@ function Sections({
       >
         {hasMissing && (
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <MissingSection
-              {...sections.missing}
-              missing={missing}
-              onSolve={(missingField, opener) => {
-                const { section, field } = placeOf(missingField, property);
-                editorOf(sections[section].id).show(opener, field);
-              }}
-            />
+            <MissingSection {...sections.missing} missing={missing} />
           </div>
         )}
         {side.length > 0 && (

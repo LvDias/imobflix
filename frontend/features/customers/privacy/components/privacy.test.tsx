@@ -648,6 +648,9 @@ describe("anonymizing", () => {
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula/);
+    expect(
+      screen.getByText("Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."),
+    ).toBeInTheDocument();
   });
 
   it("does not speak of properties to who has none", async () => {

@@ -127,3 +127,9 @@ it("offers to try again when it fails", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(within(await screen.findByRole("list")).getByText("Casa 1")).toBeInTheDocument();
 });
+
+it("names only the city of a property whose owner was anonymized", async () => {
+  removed = [property(1, { district: "" })];
+  open();
+  expect(await screen.findByText(/· Goiânia$/)).toBeInTheDocument();
+});

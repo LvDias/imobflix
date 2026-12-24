@@ -24,9 +24,11 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
           </ul>
           <p>
             <strong className="font-semibold">Sai:</strong> endereço, bairro, matrícula, título, descrição, áreas,
-            características e anotações. <strong className="font-semibold">Fica:</strong> código, finalidade, categoria,
-            cidade, preços e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
+            características, condomínio, IPTU, condições de venda e locação e anotações.{" "}
+            <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de
+            aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>
+          <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
         </div>
       )}
       {kept.length > 0 && (
