@@ -107,6 +107,14 @@ INSERT INTO customers.departure_package_files (id, workspace_id, package_id, doc
 VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), '\x03', 'package-1', sha256('a'));
 INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) VALUES (id('a', 1), id('p', 2), 'name', '\x04');
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) VALUES (id('a', 1), id('x', 1), id('d', 8), '\x05');
+-- One arrived in the individual account: the restored database has neither the customer nor the deal of there.
+INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) VALUES (id('a', 1), id('x', 1), id('c', 9), now());
+INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block, changed_on)
+VALUES (id('a', 1), id('x', 1), id('c', 9), 'whatsapp', current_date), (id('a', 1), id('x', 1), id('c', 9), 'profession', current_date);
+INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, arrived_at)
+VALUES (id('p', 3), id('a', 1), id('x', 1), id('c', 9), now(), now());
+INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content, arrived_as)
+VALUES (id('a', 1), id('x', 1), id('d', 6), NULL, gen_random_uuid()), (id('a', 1), id('x', 1), id('d', 7), '\x06', gen_random_uuid());
 
 DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));

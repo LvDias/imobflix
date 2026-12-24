@@ -5,6 +5,7 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::departure_package::finish_deals;
 use super::hold_facts;
 use super::owner_notices::tell_member;
 use crate::application::repositories::traits::Erased;
@@ -265,6 +266,9 @@ pub async fn erase_contact(
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
+        "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
+         WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)
@@ -272,7 +276,7 @@ pub async fn erase_contact(
             .execute(&mut *conn)
             .await?;
     }
-    Ok(())
+    finish_deals(conn, workspace_id, id).await
 }
 
 /// Takes out of a list of a departure what may be of this person, in a deal they are or were in,

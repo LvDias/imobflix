@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use aws_lc_rs::digest::{SHA256, digest};
 use shared_kernel::{Storage, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::PACKAGE_FOLDER;
+use super::{PACKAGE_FOLDER, copy_checked};
 use crate::application::repositories::traits::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
 };
@@ -50,7 +49,12 @@ impl CopyDeparturesUseCase {
         } = departed;
         let document_id = file.document_id;
         let id = Uuid::now_v7();
-        let Some(bytes) = self.storage.read(workspace_id, &file.storage_key).await? else {
+        let extension = file.storage_key.rsplit('.').next().unwrap_or_default();
+        let storage_key = format!("{PACKAGE_FOLDER}/{id}.{extension}");
+        let from = (workspace_id, file.storage_key.as_str());
+        let to = (departure_id, storage_key.as_str());
+        let copied = copy_checked(self.storage.as_ref(), from, to, &file.content_type).await?;
+        let Some(sha256) = copied else {
             tracing::error!(%departure_id, %document_id, "a file of a customer who left does not exist");
             return Ok(FileCopy {
                 id,
@@ -58,18 +62,6 @@ impl CopyDeparturesUseCase {
                 stored: None,
             });
         };
-        let sha256 = digest(&SHA256, &bytes).as_ref().to_vec();
-        let extension = file.storage_key.rsplit('.').next().unwrap_or_default();
-        let storage_key = format!("{PACKAGE_FOLDER}/{id}.{extension}");
-        self.storage
-            .put(departure_id, &storage_key, bytes, &file.content_type)
-            .await?;
-        let written = self.storage.read(departure_id, &storage_key).await?;
-        if written.is_none_or(|bytes| digest(&SHA256, &bytes).as_ref() != sha256) {
-            return Err(UseCaseError::ExternalService(
-                "the copy of a file is not the same".into(),
-            ));
-        }
         Ok(FileCopy {
             id,
             document_id,
@@ -87,6 +79,7 @@ mod tests {
     use std::time::Duration;
 
     use async_trait::async_trait;
+    use aws_lc_rs::digest::{SHA256, digest};
     use shared_kernel::{InMemoryStorage, clock};
 
     use super::*;

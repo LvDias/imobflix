@@ -20,6 +20,12 @@ const DECIDED: &[Decided] = &[
         stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
     Decided {
+        table: "arrivals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at changes contact_id files_may_name_others missing_files package_id repeated_document_of workspace_id",
+    },
+    Decided {
         table: "contact_data_facts",
         goes: "",
         goes_on_a_condition: "kept_value",
@@ -108,7 +114,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_package_deals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "content deal_id departure_id workspace_id",
+        stays: "arrived_as content deal_id departure_id workspace_id",
     },
     Decided {
         table: "departure_package_fields",

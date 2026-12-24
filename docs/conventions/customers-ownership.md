@@ -150,6 +150,16 @@ WHERE document IS NOT NULL AND deleted_at IS NULL GROUP BY 1, 2 HAVING count(*) 
 
 With a row there, keep the new indexes or restore the backup made before the deploy. Never delete contacts to make the old index fit.
 
+## The arrival in the individual account
+
+`usecases/departure::ArriveUseCase` delivers each package. Nothing starts it yet.
+
+- **Whole or not at all, and once.** The files are copied and compared first; the customer, the deals, the history and the end of the package are one transaction, which locks the package. Who has no individual account goes on waiting. The account comes from `MemberDirectory::individual_account_of`, never from a request.
+- **The CPF or CNPJ does not repeat.** When the account already has it, the customer arrives without it, and `arrivals.repeated_document_of` says where it is. A removed or merged record does not count.
+- **A deal arrives with the first of its customers,** in the stage of the same name or in Novo, and the others join it (`departure_package_deals.arrived_as`). What names a person arrives with them. A lost one stays lost, without a reason when the reason did not go.
+- **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
+- **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there.
+
 ## The preview of a departure
 
 `GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.

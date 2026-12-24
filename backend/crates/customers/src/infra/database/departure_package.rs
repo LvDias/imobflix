@@ -1,3 +1,5 @@
+pub mod arrival;
+
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +27,8 @@ pub struct PackagedContact {
     follow_ups: Vec<PackagedFollowUp>,
     leads: Vec<PackagedLead>,
     closed_deals: Vec<PackagedClosedDeal>,
+    /// The ones they are in that go, each in a row of its own.
+    deal_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -95,6 +99,9 @@ struct PackagedFile {
     created_at: OffsetDateTime,
     /// None: it arrives in the customer.
     deal_id: Option<Uuid>,
+    names_the_customer: bool,
+    /// Of a deal with someone who did not come.
+    may_name_others: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -107,6 +114,8 @@ pub struct FileRow {
     size_bytes: i64,
     created_at: OffsetDateTime,
     deal_id: Option<Uuid>,
+    names_the_customer: bool,
+    may_name_others: bool,
 }
 
 fn sealed(
@@ -134,7 +143,8 @@ pub async fn files_of(
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.id, t.storage_key, t.content_type, t.file_name, t.kind, t.size_bytes, t.created_at, \
          CASE WHEN EXISTS (SELECT FROM customers.departure_deals d WHERE d.departure_id = $2 \
-         AND d.deal_id = t.deal_id AND d.status = 'left') THEN t.deal_id END AS deal_id \
+         AND d.deal_id = t.deal_id AND d.status = 'left') THEN t.deal_id END AS deal_id, \
+         t.contact_id IS NOT NULL AS names_the_customer, {left_out} AS may_name_others \
          FROM customers.departure_files l JOIN customers.contact_documents t \
          ON t.workspace_id = l.workspace_id AND t.id = l.document_id \
          WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.contact_id = $3 AND t.deleted_at IS NULL \
@@ -150,6 +160,55 @@ pub async fn files_of(
     .await?)
 }
 
+/// An erasure holds its customer too: it comes before this, or finds the package written. The ones of
+/// the same deals count, because a file without a name may be about any of them.
+async fn hold_people(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
+    let people = people_of("mine.deal_id");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id = $2 OR id IN ( \
+         SELECT person.contact_id FROM customers.deal_parties mine CROSS JOIN LATERAL ({people}) AS person \
+         WHERE mine.workspace_id = $1 AND mine.contact_id = $2)) ORDER BY id FOR NO KEY UPDATE"
+    )))
+    .bind(departed.workspace_id)
+    .bind(departed.contact_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The content of a deal goes when nobody else of it is on the way: they arrived or were erased. Who
+/// is still held in the agency counts as on the way.
+pub async fn finish_deals(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let is_over = "d.workspace_id = $1 AND d.deal_id IN (SELECT mine.deal_id FROM customers.deal_parties mine \
+         WHERE mine.workspace_id = $1 AND mine.contact_id = $2) AND NOT EXISTS ( \
+         SELECT FROM customers.departure_contacts l \
+         JOIN customers.deal_parties p ON p.workspace_id = l.workspace_id AND p.contact_id = l.contact_id \
+         JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+         LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
+         WHERE l.departure_id = d.departure_id AND p.deal_id = d.deal_id \
+         AND (k.content IS NOT NULL OR (k.id IS NULL AND c.anonymized_at IS NULL)))";
+    for sql in [
+        format!(
+            "DELETE FROM customers.departure_package_deals d WHERE d.arrived_as IS NULL AND {is_over}"
+        ),
+        format!(
+            "UPDATE customers.departure_package_deals d SET content = NULL \
+             WHERE d.content IS NOT NULL AND d.arrived_as IS NOT NULL AND {is_over}"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(contact_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// False when there is nothing to write: it was erased, or another run wrote it.
 pub async fn insert(
     conn: &mut PgConnection,
@@ -163,18 +222,7 @@ pub async fn insert(
         departure_id,
         contact_id,
     } = departed;
-    // An erasure holds its customer too: it comes before this, or finds the package written. The
-    // ones of the same deals count, because a file without a name may be about any of them.
-    let people = people_of("mine.deal_id");
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id = $2 OR id IN ( \
-         SELECT person.contact_id FROM customers.deal_parties mine CROSS JOIN LATERAL ({people}) AS person \
-         WHERE mine.workspace_id = $1 AND mine.contact_id = $2)) ORDER BY id FOR NO KEY UPDATE"
-    )))
-    .bind(workspace_id)
-    .bind(contact_id)
-    .execute(&mut *conn)
-    .await?;
+    hold_people(conn, departed).await?;
     let found = contacts::find_who_left(conn, encryption, workspace_id, contact_id).await?;
     let Some(contact) = found else {
         return Ok(false);
@@ -195,6 +243,18 @@ pub async fn insert(
     .await?
     .into_iter()
     .collect();
+
+    let deal_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT l.deal_id FROM customers.departure_deals l JOIN customers.deal_parties p \
+         ON p.workspace_id = l.workspace_id AND p.deal_id = l.deal_id \
+         WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.status = 'left' AND p.contact_id = $3 \
+         ORDER BY l.deal_id",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(contact_id)
+    .fetch_all(&mut *conn)
+    .await?;
 
     let data = contact.data();
     let content = PackagedContact {
@@ -256,6 +316,7 @@ pub async fn insert(
         .bind(contact_id)
         .fetch_all(&mut *conn)
         .await?,
+        deal_ids,
     };
 
     let package_id = Uuid::now_v7();
@@ -323,6 +384,8 @@ pub async fn insert(
             size_bytes: file.size_bytes,
             created_at: file.created_at,
             deal_id: file.deal_id,
+            names_the_customer: file.names_the_customer,
+            may_name_others: file.may_name_others,
         };
         let context = format!("customers.departure_package_file:{}", copy.id);
         sqlx::query(
@@ -340,23 +403,13 @@ pub async fn insert(
         .await?;
     }
 
-    let deal_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT l.deal_id FROM customers.departure_deals l JOIN customers.deal_parties p \
-         ON p.workspace_id = l.workspace_id AND p.deal_id = l.deal_id \
-         WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.status = 'left' AND p.contact_id = $3 \
-         ORDER BY l.deal_id",
-    )
-    .bind(workspace_id)
-    .bind(departure_id)
-    .bind(contact_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    for deal_id in deal_ids {
+    for deal_id in content.deal_ids {
         let deal = deal(conn, departed, deal_id, broker, &listed).await?;
         let context = format!("customers.departure_package_deal:{departure_id}:{deal_id}");
         sqlx::query(
             "INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) \
-             VALUES ($1, $2, $3, $4) ON CONFLICT (departure_id, deal_id) DO NOTHING",
+             VALUES ($1, $2, $3, $4) ON CONFLICT (departure_id, deal_id) DO UPDATE SET content = EXCLUDED.content \
+             WHERE departure_package_deals.content IS NULL",
         )
         .bind(workspace_id)
         .bind(departure_id)

@@ -283,6 +283,10 @@ impl PackagedEntry {
     pub fn has_details(&self) -> bool {
         self.details.is_some()
     }
+
+    pub fn contact_id(&self) -> Option<Uuid> {
+        self.contact_id
+    }
 }
 
 impl TryFrom<ActivityRow> for Activity {
@@ -445,6 +449,34 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     .bind(columns.details.map(Json))
     .bind(data.occurred_at)
     .bind(activity.version())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Only the broker is named as author: the others are not of this account.
+pub async fn insert_packaged(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    [contact_id, deal_id]: [Option<Uuid>; 2],
+    broker: Uuid,
+    entry: &PackagedEntry,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
+         amount_cents, details, occurred_at, version, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(deal_id)
+    .bind(entry.is_by_the_broker.then_some(broker))
+    .bind(&entry.kind)
+    .bind(&entry.body)
+    .bind(entry.amount_cents)
+    .bind(entry.details.as_ref().map(Json))
+    .bind(entry.occurred_at)
     .execute(conn)
     .await?;
     Ok(())

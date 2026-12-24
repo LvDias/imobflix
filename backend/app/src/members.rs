@@ -41,6 +41,16 @@ impl MemberDirectory for AuthMemberDirectory {
     ) -> Result<Option<i64>, UseCaseError> {
         accepted_hold_days(&mut *self.pool.acquire().await?, workspace_id, member_id).await
     }
+
+    async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT workspace_id FROM auth.members WHERE user_id = $1 AND role = 'owner' \
+             AND kind = 'individual' AND deleted_at IS NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
 }
 
 pub async fn list(

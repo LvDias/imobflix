@@ -78,6 +78,24 @@ pub fn contact_departed(
     .into_event(actor.workspace_id())
 }
 
+/// Nobody signed in did it, and it says nothing of the account they came from.
+pub fn contact_arrived(
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    fields: &[&str],
+    document_ids: &[Uuid],
+    deal_ids: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
+    let changes = AuditChanges::new()
+        .value("arrival", true)
+        .value("fields", json!(fields))
+        .value("document_ids", json!(document_ids))
+        .value("deal_ids", json!(deal_ids));
+    AuditEntry::new(&actor, AuditAction::Created, "contact", contact_id, changes)
+        .into_event(workspace_id)
+}
+
 pub fn deal_left_by(
     actor: &Actor,
     deal_id: Uuid,

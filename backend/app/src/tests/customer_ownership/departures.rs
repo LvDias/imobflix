@@ -1715,3 +1715,197 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
     let read = storage.read(workspace_id, origin).await.unwrap();
     assert_eq!(read, Some(b"rg".to_vec()));
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let patch = async |session: &str, id: Uuid, change: Value| {
+        let uri = format!("/api/contacts/{id}");
+        let change = with_version(&router, session, &uri, change).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    let buyer = register(&router, &of_bia, "Compradora Inventada", Some("me")).await;
+    let partner = register(&router, &of_bia, "Parceiro Inventado", Some("me")).await;
+    patch(&of_bia, buyer, json!({ "rg": "1234567" })).await;
+    let cpf = json!({ "document": { "type": "cpf", "value": "52998224725" } });
+    patch(&of_bia, partner, cpf.clone()).await;
+    let sale = async |title: &str| {
+        let body = json!({ "contact_id": buyer, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let [both, lost] = [sale("Casa-Dupla").await, sale("Casa-Perdida").await];
+    for sql in [
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, 'co_buyer', 1)",
+        "UPDATE customers.deals SET stage_id = (SELECT id FROM customers.stages WHERE workspace_id = $1 \
+         AND kind = 'open' ORDER BY position LIMIT 1) WHERE id = $2 AND $3::uuid IS NOT NULL",
+    ] {
+        let run = sqlx::query(sql).bind(agency_id).bind(both).bind(partner);
+        run.execute(&pool).await.unwrap();
+    }
+    let lose = json!({ "reason": "credit_denied", "text": null });
+    on_deal(&router, &of_ana, lost, "lose", lose).await;
+
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let context = customers_context(&app, &auth);
+    for name in ["rg.pdf", "sumiu.pdf"] {
+        sqlx::query(
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
+             storage_key, content_type, size_bytes, sender_member_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'identity', $4, 'contact-documents/' || $4, 'application/pdf', 2, $5, now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(agency_id)
+        .bind(buyer)
+        .bind(name)
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let kept = context.storage.put(
+        agency_id,
+        "contact-documents/rg.pdf",
+        b"rg".to_vec(),
+        "application/pdf",
+    );
+    kept.await.unwrap();
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, agency_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let copies = customers::departure_copies(&context);
+    copies.handle(clock::now()).await.unwrap();
+    let arrivals = customers::departure_arrivals(&context);
+    arrivals.handle(clock::now()).await.unwrap();
+    let count = async |sql: &str| -> i64 {
+        let query = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()));
+        query.fetch_one(&pool).await.unwrap()
+    };
+    let waiting = "SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL";
+    assert_eq!(count(waiting).await, 2, "without an account, they wait");
+
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    let of_bia = bia.sign_in(&router).await;
+    let already_there = register(&router, &of_bia, "Quem já estava", None).await;
+    patch(&of_bia, already_there, cpf).await;
+    let (one, other) = tokio::join!(arrivals.handle(clock::now()), arrivals.handle(clock::now()));
+    one.unwrap();
+    other.unwrap();
+    arrivals.handle(clock::now()).await.unwrap();
+
+    let arrived: Vec<(Uuid, String, Option<Uuid>, Vec<String>)> = sqlx::query_as(
+        "SELECT c.id, c.name, a.repeated_document_of, a.missing_files FROM customers.arrivals a \
+         JOIN customers.contacts c ON c.id = a.contact_id WHERE a.workspace_id = $1 ORDER BY c.name",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let [(buyer_there, _, None, missing), (_, name, Some(same), _)] = &arrived[..] else {
+        panic!("{arrived:?}");
+    };
+    assert_eq!(
+        (name.as_str(), *same),
+        ("Parceiro Inventado", already_there)
+    );
+    assert_eq!(*missing, ["sumiu.pdf"]);
+    let with_cpf = "SELECT count(*) FROM customers.contacts WHERE document = '52998224725'";
+    assert_eq!(
+        count(with_cpf).await,
+        2,
+        "the one of the agency and the one already there"
+    );
+    let deals: Vec<(Uuid, String, String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT d.id, d.property_title, s.kind, d.loss_reason, (SELECT count(*) FROM customers.deal_parties p \
+         WHERE p.deal_id = d.id) FROM customers.deals d JOIN customers.stages s ON s.id = d.stage_id \
+         WHERE d.workspace_id = $1 ORDER BY d.property_title",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let read: Vec<_> = deals.iter().map(|(_, title, kind, reason, people)| {
+        (title.as_str(), kind.as_str(), reason.as_deref(), *people)
+    });
+    let read: Vec<_> = read.collect();
+    assert_eq!(
+        read,
+        [
+            ("Casa-Dupla", "open", None, 2),
+            ("Casa-Perdida", "lost", None, 1)
+        ]
+    );
+    for uri in [
+        format!("/api/contacts/{buyer_there}"),
+        format!("/api/contacts/{buyer_there}/timeline"),
+        format!("/api/deals/{}", deals[0].0),
+        format!("/api/deals/{}", deals[1].0),
+        format!("/api/deals/{}/timeline", deals[1].0),
+    ] {
+        let (status, answer) = get_as(&router, &of_bia, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {answer}");
+        assert!(!answer.to_string().contains("credit_denied"), "{answer}");
+    }
+
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    let rg_of = async |id: Uuid| -> Vec<u8> {
+        let query = sqlx::query_scalar("SELECT rg FROM customers.contacts WHERE id = $1").bind(id);
+        query.fetch_one(&pool).await.unwrap()
+    };
+    let context_of = format!("customers.rg:{buyer_there}");
+    let there = encryption.decrypt(&context_of, &rg_of(*buyer_there).await);
+    assert_eq!(there.unwrap(), "1234567");
+    assert!(
+        encryption
+            .decrypt(&context_of, &rg_of(buyer).await)
+            .is_err()
+    );
+    let key: String = sqlx::query_scalar(
+        "SELECT storage_key FROM customers.contact_documents WHERE workspace_id = $1",
+    )
+    .bind(own_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let file = context.storage.read(own_id, &key).await.unwrap();
+    assert_eq!(file, Some(b"rg".to_vec()));
+
+    for emptied in [
+        "SELECT count(*) FROM customers.departure_package_fields",
+        "SELECT count(*) FROM customers.departure_package_files",
+        "SELECT count(*) FROM customers.departure_package_deals WHERE content IS NOT NULL",
+        "SELECT count(*) FROM customers.departure_fields WHERE value IS NOT NULL",
+        waiting,
+    ] {
+        assert_eq!(count(emptied).await, 0, "{emptied}");
+    }
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT payload::text FROM kernel.outbox WHERE payload::text LIKE '%\"arrival\"%'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events.len(), 2, "{events:?}");
+    let agency_id = agency_id.to_string();
+    for private in [agency_id.as_str(), "Inventad", "1234567"] {
+        assert!(
+            !events.iter().any(|event| event.contains(private)),
+            "{events:?}"
+        );
+    }
+}

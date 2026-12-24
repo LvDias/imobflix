@@ -42,6 +42,10 @@ const TREATED: &[(&str, &str)] = &[
         "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
+        "arrivals",
+        "arrived_at changes contact_id files_may_name_others missing_files package_id repeated_document_of workspace_id",
+    ),
+    (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
     ),
@@ -90,7 +94,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_package_deals",
-        "content deal_id departure_id workspace_id",
+        "arrived_as content deal_id departure_id workspace_id",
     ),
     (
         "departure_package_fields",

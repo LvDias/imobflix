@@ -122,6 +122,10 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.erasure_requests SET contact_id = $2 \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.arrivals SET contact_id = $2 WHERE workspace_id = $1 AND contact_id = $3 \
+         AND NOT EXISTS (SELECT FROM customers.arrivals WHERE contact_id = $2)",
+        "UPDATE customers.arrivals SET repeated_document_of = NULLIF($2, contact_id) \
+         WHERE workspace_id = $1 AND repeated_document_of IN ($2, $3)",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
