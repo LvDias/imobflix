@@ -32,7 +32,8 @@ function versionsSince(asked: string, accepted?: string): Versions {
   return first === -1 ? [] : newTermsVersions.slice(first, last === -1 ? undefined : last);
 }
 
-export function TermsPage() {
+// `conversations`: how to read and erase the own ones, which comes from another feature.
+export function TermsPage({ conversations }: { conversations?: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const pending = user?.pending_terms;
   const notice = user?.terms_notice;
@@ -81,7 +82,7 @@ export function TermsPage() {
         <>
           <Changes versions={versions} />
           {pending && <AcceptForm terms={pending} />}
-          {pending?.outdated && <Refusal />}
+          {pending?.outdated && <Refusal isOwner={pending.owns_an_account}>{conversations}</Refusal>}
         </>
       )}
     </div>
@@ -179,20 +180,25 @@ function AcceptForm({ terms: { version } }: { terms: PendingTerms }) {
   );
 }
 
-function Refusal() {
+function Refusal({ isOwner, children }: { isOwner: boolean; children: React.ReactNode }) {
   return (
     <section className="space-y-3 border-t pt-6">
       <h2 className="text-base font-semibold">Se você não quiser aceitar</h2>
       <p className="text-sm">
-        Suas contas ficam fechadas para você, e nada é apagado. Você ainda pode:
+        Suas contas ficam fechadas para você, e nada é apagado.{" "}
+        {isOwner && "Quem participa das suas contas continua usando. "}
+        Você ainda pode:
       </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Link
-          href="/configuracoes/seguranca"
-          className="inline-flex min-h-11 items-center self-start text-sm text-primary underline"
-        >
-          Abrir Segurança
-        </Link>
+        <div className="flex flex-col items-start md:flex-row md:gap-6">
+          {children}
+          <Link
+            href="/configuracoes/seguranca"
+            className="inline-flex min-h-11 items-center text-sm text-primary underline"
+          >
+            Abrir Segurança
+          </Link>
+        </div>
         <SignOutButton onSignOut={signOut} />
       </div>
     </section>

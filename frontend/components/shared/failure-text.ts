@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/client";
 import { TermsOutdatedError } from "@/lib/api/send";
-import { actionForbidden, checkConnection, ourFailure, recordGone, serverFailed, submitFailed, termsChanged, tooManyAttempts } from "./messages";
+import { actionForbidden, checkConnection, ourFailure, recordGone, serverFailed, submitFailed, termsChanged, termsWaiting, tooManyAttempts } from "./messages";
 
 // Also of a form that reads something before it saves.
 export const isTermsOutdated = (error: unknown) =>
@@ -18,7 +18,10 @@ export function failureText(error: Error) {
 }
 
 // Only a request without an answer is about the connection.
-export const retryAdvice = (error: Error | null) => (error instanceof ApiError ? ourFailure : checkConnection);
+export function retryAdvice(error: Error | null) {
+  if (isTermsOutdated(error)) return termsWaiting;
+  return error instanceof ApiError ? ourFailure : checkConnection;
+}
 
 export function focusOnMount(node: HTMLElement | null) {
   node?.focus();

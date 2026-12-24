@@ -112,16 +112,14 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             ) : shown ? (
               <>
                 <BackButton onClick={() => setConversation("")} />
-                <ConversationView id={shown} assistant={assistant} onSamePage={onSamePage} onReadText={showChat} />
+                <ConversationView id={shown} notice={{ assistant, onSamePage, onReadText: showChat }} />
               </>
             ) : shown === "" ? (
               <>
                 {isOn && <BackButton onClick={showChat} />}
                 <ConversationList
-                  assistant={assistant}
+                  notice={{ assistant, onSamePage, onReadText: showChat }}
                   onOpen={setConversation}
-                  onSamePage={onSamePage}
-                  onReadText={showChat}
                 />
               </>
             ) : (

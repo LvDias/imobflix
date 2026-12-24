@@ -7,8 +7,9 @@ export type Conversation = components["schemas"]["ConversationDto"];
 const conversationsKey = ["assistant-conversations"];
 const conversationKey = (id: string) => ["assistant-conversation", id];
 
-export function useConversations() {
+export function useConversations(enabled = true) {
   return useInfiniteQuery({
+    enabled,
     queryKey: conversationsKey,
     initialPageParam: 1,
     queryFn: async ({ pageParam, signal }) => {

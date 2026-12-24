@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { focusManager } from "@tanstack/react-query";
 import { Info } from "lucide-react";
@@ -12,7 +12,14 @@ import { FormAlert } from "./form-alert";
 import { opensBeforeTerms } from "./use-new-terms-first";
 import { useUnsavedText } from "./use-unsaved-text";
 
-const Outdated = createContext(false);
+type Terms = { outdated: boolean; isSaid: boolean; say: () => () => void };
+const TermsContext = createContext<Terms>({ outdated: false, isSaid: false, say: () => () => {} });
+
+// Counts the notices on the screen. A page that Next keeps hidden runs the cleanup, so its own do not count.
+function useSaying(shown: boolean) {
+  const { say } = useContext(TermsContext);
+  useLayoutEffect(() => (shown ? say() : undefined), [say, shown]);
+}
 
 // For a page that was open when the new terms became required. With nothing typed, it goes to them; with something typed,
 // it stays as it is, says so in the form, and stops reading by itself.
@@ -20,9 +27,15 @@ export function TermsWatch({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: user, dataUpdatedAt } = useCurrentUser();
   const hasUnsavedText = useUnsavedText();
-  const outdated = Boolean(user?.workspace && user.pending_terms?.outdated);
+  const [notices, setNotices] = useState(0);
+  const say = useCallback(() => {
+    setNotices((count) => count + 1);
+    return () => setNotices((count) => count - 1);
+  }, []);
+  // Segurança goes on saving.
+  const outdated = Boolean(user?.workspace && user.pending_terms?.outdated) && !opensBeforeTerms(pathname);
   const leaveUntouched = useEffectEvent(() => {
-    if (opensBeforeTerms(pathname) || document.querySelector("[data-dirty]") || hasUnsavedText()) return;
+    if (document.querySelector("[data-dirty]") || hasUnsavedText()) return;
     replaceDocument(termsPath(window.location.pathname + window.location.search));
   });
   useEffect(() => {
@@ -34,7 +47,7 @@ export function TermsWatch({ children }: { children: React.ReactNode }) {
     focusManager.setFocused(false);
     return () => focusManager.setFocused(undefined);
   }, [outdated]);
-  return <Outdated value={outdated}>{children}</Outdated>;
+  return <TermsContext value={{ outdated, isSaid: notices > 0, say }}>{children}</TermsContext>;
 }
 
 function AcceptLink() {
@@ -51,11 +64,14 @@ function AcceptLink() {
 // The answer to a save that the server refused. Nothing is sent again by itself: only the click does it.
 export function TermsRefusal() {
   const ref = useRef<HTMLDivElement>(null);
-  const outdated = useContext(Outdated);
+  // Not from the context: the pages that open without an account are out of TermsWatch.
+  const { data: user } = useCurrentUser();
+  const outdated = Boolean(user?.pending_terms?.outdated);
   // The person is read again after the refusal: until then, nothing was accepted.
   const [seen, setSeen] = useState(outdated);
   if (outdated && !seen) setSeen(true);
   const accepted = seen && !outdated;
+  useSaying(!accepted);
   useEffect(() => focusOnMount(ref.current), []);
   useLayoutEffect(() => {
     // The link that opened the other tab had the focus, and is gone.
@@ -90,20 +106,41 @@ export function TermsRefusal() {
 
 // Above the button of a form with something typed, when nobody tried to save yet.
 export function TermsChanged({ dirty }: { dirty: boolean }) {
-  const outdated = useContext(Outdated);
+  const { outdated } = useContext(TermsContext);
+  const shown = outdated && dirty;
+  useSaying(shown);
   return (
-    <div aria-live="polite" className="empty:sr-only [form:has([data-terms-refusal])_&]:hidden">
-      {outdated && dirty && (
-        <Alert role={undefined}>
-          <Info aria-hidden />
-          <AlertDescription className="text-foreground">
-            <p>
-              <strong className="font-semibold">Os Termos de uso mudaram.</strong> Aceite a versão nova para salvar.
-            </p>
-            <AcceptLink />
-          </AlertDescription>
-        </Alert>
-      )}
+    <div
+      aria-live="polite"
+      // The refusal may be out of the form, in the same sheet.
+      className="empty:sr-only [form:has([data-terms-refusal])_&]:hidden [[role=dialog]:has([data-terms-refusal])_&]:hidden"
+    >
+      {shown && <Waiting purpose="salvar" />}
     </div>
+  );
+}
+
+// On top of a page that stays, when no form on the screen says it: what holds it may be a field already saved, a form
+// without the notice, or something typed in a page that is hidden.
+export function TermsPageNotice() {
+  const { outdated, isSaid } = useContext(TermsContext);
+  return (
+    <div aria-live="polite" className="sticky top-14 z-30 mb-4 bg-background empty:sr-only lg:top-0">
+      {outdated && !isSaid && <Waiting purpose="continuar" />}
+    </div>
+  );
+}
+
+function Waiting({ purpose }: { purpose: "salvar" | "continuar" }) {
+  return (
+    <Alert role={undefined}>
+      <Info aria-hidden />
+      <AlertDescription className="text-foreground">
+        <p>
+          <strong className="font-semibold">Os Termos de uso mudaram.</strong> Aceite a versão nova para {purpose}.
+        </p>
+        <AcceptLink />
+      </AlertDescription>
+    </Alert>
   );
 }

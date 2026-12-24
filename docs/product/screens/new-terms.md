@@ -10,13 +10,17 @@ Criteria 9 to 15 of `../legal-and-own-account.md`. API: `GET /api/me` (`pending_
 
 The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts in a new tab, the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
 
-- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Abrir Segurança" and "Sair". Downloading and deleting one's own data enter there with L3 and L4.
+- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas conversas", "Abrir Segurança" and "Sair"; an owner (`owns_an_account`) also reads that the others go on using. Downloading and deleting one's own data enter there with L3 and L4.
 - A newer version came meanwhile: "Os textos mudaram de novo. Leia antes de aceitar.", the box unticked and with the focus.
 - A version that only tells has no box.
 
 ## Who has to accept
 
 With `outdated`, the API leaves the accounts out of `/me`. `useNewTermsFirst` looks at it before the app says that there is no account, and takes the person to the page. Segurança stays open.
+
+"Suas conversas" lists, reads and erases the person's own conversations of "Ajuda com IA", without `GET /api/assistant`, which is closed. It shows only when there is one. The writes carry `pending_terms.active_workspace_id`.
+
+Known limit: with several accounts and none chosen, `active_workspace_id` is null and "Suas conversas" does not show. The person accepts, chooses the account and erases in "Ajuda com IA".
 
 ## Notice on Início
 
@@ -28,7 +32,10 @@ Above everything, neutral. A version that asks for acceptance: "Os Termos de uso
 
 - Nothing typed: any reading or change of page goes to `/novos-termos`, and comes back after the acceptance.
 - Something typed: the page stays and stops reading by itself. The form says "Os Termos de uso mudaram. Aceite a versão nova para salvar.", politely, with "Ver e aceitar" in a new tab. New forms outside `FormSheet` need `<TermsChanged dirty={…} />` above their button.
+- The page stays and no form on the screen says it (a field already saved, a form without the notice, something typed in a page that Next keeps hidden): `TermsPageNotice`, on top, "Os Termos de uso mudaram. Aceite a versão nova para continuar."
+- `/criar-conta` and `/convite` go to the terms only on opening. Later they stay, and the refusal has the link.
 - A refused save: `SaveFailure` says "Nada foi salvo. …", with the focus. When the other tab accepts and the person comes back: "Aceite registrado. Agora salve de novo." Only the click sends, with the same account and version. A password is cleared: "Digite a senha de novo."
+- The account of the page is compared with `active_workspace_id`: whoever lost it meanwhile, or has another one active, loses the page at once, also with something typed, and so does the stopped copy.
 - A refused reading is a `TermsOutdatedError`, not an `ApiError`: a page that takes 403 for a lost permission would drop what was typed.
 
 ## Segurança

@@ -46,11 +46,15 @@ function stopPage(): never {
 
 export function confirmPerson({ id, workspace, workspaces = [], pending_terms }: components["schemas"]["CurrentUserDto"]) {
   const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
-  page ??= { personId: id, account: workspace ? { id: workspace.id, name: nameOf(workspace.id) } : undefined };
+  // The accounts are left out until the person accepts the new terms, but the active one still counts.
+  const activeId = pending_terms?.outdated ? (pending_terms.active_workspace_id ?? undefined) : workspace?.id;
+  page ??= { personId: id, account: activeId ? { id: activeId, name: nameOf(activeId) } : undefined };
   const { account, personId } = page;
-  if (personId === id && account?.id === workspace?.id) return;
-  // The accounts are left out until the person accepts the new terms: none was lost.
-  if (personId === id && pending_terms?.outdated) return;
+  if (personId === id && account?.id === activeId) return;
+  if (personId === id && pending_terms?.outdated) {
+    watch.leave({});
+    throw new Error("The account of this page is no longer the active one");
+  }
   if (personId === id && account) {
     if (workspace && workspaces.some((own) => own.id === account.id)) stopPage();
     watch.leave({
@@ -75,17 +79,18 @@ export async function checkPage() {
 }
 
 async function confirmAccount(response: Response, isRead: boolean) {
-  if (!page?.account || (response.status !== 409 && response.status !== 403)) return;
+  if (!page || (response.status !== 409 && response.status !== 403)) return;
   const body: components["schemas"]["ErrorBody"] | undefined = await response.clone().json().catch(() => undefined);
   const code = body?.error?.code;
-  if (code === "workspace_changed") {
-    if (await checkPage()) stopPage();
-    throw new Error("The person left the account of this page");
-  }
   if (code === "terms_outdated") {
     watch.recheck();
     if (isRead) throw new TermsOutdatedError("The person has to accept the new terms");
     return;
+  }
+  if (!page.account) return;
+  if (code === "workspace_changed") {
+    if (await checkPage()) stopPage();
+    throw new Error("The person left the account of this page");
   }
   if (code !== "workspace_choice_required" && code !== "workspace_required") return;
   const { account, personId } = page;

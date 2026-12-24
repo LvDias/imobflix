@@ -8,7 +8,7 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -18,6 +18,7 @@ import { BackLink } from "@/components/shared/settings-back-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportText } from "@/components/shared/support-contact";
+import { TermsRefusal } from "@/components/shared/terms-watch";
 import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,7 +83,7 @@ function entryOf(user: User, kind: AccountKind | undefined) {
 
 export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
-  const termsFirst = useNewTermsFirst();
+  const termsFirst = useNewTermsFirst(true, true);
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
   // Decided once: the person is read again on focus, and by then the new account may count against the form.
@@ -245,7 +246,8 @@ function WorkspaceForm({
   return (
     <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={disabled} className="space-y-6">
-        {error && !field && (
+        {isTermsOutdated(error) && <TermsRefusal />}
+        {error && !field && !isTermsOutdated(error) && (
           <FormAlert>
             {error instanceof ApiError && error.detail?.code === "agency_unavailable"
               ? "Ainda não é possível criar conta de imobiliária."

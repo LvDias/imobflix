@@ -82,6 +82,24 @@ it("accepts the version on the screen and goes back to the page the person wante
   expect(sent).toEqual([{ version: "1.1", accepted: true }]);
 });
 
+it("tells only an owner that the others go on, and shows the way to the conversations", async () => {
+  me = { pending_terms: { ...outdated, owns_an_account: true } };
+  const client = createQueryClient();
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <TermsPage conversations={<button type="button">Suas conversas</button>} />
+    </QueryClientProvider>,
+  );
+  await box();
+  expect(screen.getByText(/Quem participa das suas contas continua usando\. Você ainda pode:$/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Suas conversas" })).toBeVisible();
+  unmount();
+  me = { pending_terms: { ...outdated, owns_an_account: false } };
+  open();
+  await box();
+  expect(screen.queryByText(/Quem participa das suas contas/)).not.toBeInTheDocument();
+});
+
 it("sends nothing while the box is not ticked", async () => {
   open();
   await box();
