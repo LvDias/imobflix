@@ -74,6 +74,7 @@ async function serve(page: Page, role: Schemas["RoleDto"]) {
       json: {
         data: {
           ...owner,
+          departures_enabled: true,
           workspaces: owner.workspaces?.map((account) => ({ ...account, kind: "agency", role })),
           workspace: owner.workspace && { ...owner.workspace, role },
         },
@@ -124,6 +125,44 @@ for (const width of [360, 1280]) {
         await page.keyboard.press("Escape");
         await expect(opener).toBeFocused();
         expect(sent).toEqual([]);
+      });
+
+      test("a person leaves, after the page changed once", async ({ page }) => {
+        await serve(page, "admin");
+        let tries = 0;
+        await page.route("**/api/departures/saida**", (route) =>
+          route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
+        );
+        await page.route("**/api/member-departures/start", async (route) => {
+          tries += 1;
+          if (tries === 1) {
+            return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "Mudou" } } });
+          }
+          await page.route("**/api/me", (me) =>
+            me.fulfill({ json: { data: { ...owner, departures_enabled: true, workspaces: [], workspace: null } } }),
+          );
+          return route.fulfill({ status: 201, json: { data: { id: "saida" } } });
+        });
+        await page.goto("/configuracoes/membros/sair");
+        const button = page.getByRole("button", { name: "Sair da imobiliária" });
+        const sheet = page.getByRole("dialog", { name: /^Sair de / });
+        await button.click();
+        await expect(sheet.getByText("Não dá para desfazer.")).toBeVisible();
+        await expectAccessible(page, width);
+        await shot(page, `sair-confirmar-${width}-${colorScheme}`);
+        await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+        await page.keyboard.press("Enter");
+        await expect(sheet).toBeHidden();
+        await expect(page.locator(":focus")).toContainText("Algo mudou desde que você abriu esta página.");
+        expect(tries).toBe(1);
+        await expectAccessible(page, width);
+        await button.click();
+        await expect(sheet.getByLabel("Senha atual")).toHaveValue("");
+        await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+        await sheet.getByRole("button", { name: "Sair da imobiliária" }).click();
+        await expect(page).toHaveURL(/\/configuracoes\/seguranca\/saidas\/saida$/);
+        await expect(page.getByText(/^Você saiu de /)).toBeVisible();
+        expect(tries).toBe(2);
       });
 
       test("the owner sees what leaves with a person", async ({ page }) => {

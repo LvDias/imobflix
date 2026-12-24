@@ -32,6 +32,26 @@ export const seenDealsText = (count: number) =>
 export const firstOnesText = (shown: number, total: number) =>
   total > shown ? `Mostrando ${shown} de ${total}.` : undefined;
 
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+const heldText = ({ deals }: Amounts) =>
+  deals === 0 ? "" : ` ${deals === 1 ? "Fica retido" : "Ficam retidos"} ${dealsText(deals)}.`;
+
+export function leaveEffect({ goes, held }: Record<"goes" | "held", Amounts>) {
+  const going =
+    goes.customers + goes.deals === 0
+      ? "Nenhum cliente vai com você."
+      : `Vão com você ${lowerFirst(customersText(goes.customers))} e ${lowerFirst(seenDealsText(goes.deals))}.`;
+  return `Você perde o acesso na hora. ${going}${heldText(held)}`;
+}
+
+export function removeEffect({ goes, held }: Record<"goes" | "held", Amounts>, name: string) {
+  const total = goes.customers + goes.deals;
+  const going =
+    total === 0 ? "Nenhum cliente sai da imobiliária." : `${total === 1 ? "Sai" : "Saem"} ${amountsText(goes)}.`;
+  return `${name} perde o acesso na hora. ${going}${heldText(held)}`;
+}
+
 const recorded = {
   proposal: "registrou uma proposta",
   documentation: "pôs o negócio em Documentação",

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { useReloadPeople, useRemoveMember, useUpdateMember, type Member } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
 import { acceptsFinanceGrant, roleOptions } from "./roles";
@@ -76,6 +77,7 @@ function ManageForm({
     defaultValues: { role: member.role, finance_granted: member.finance_granted },
   });
   const role = useWatch({ control, name: "role" });
+  const canRemoveFromAgency = Boolean(useCurrentUser().data?.departures_enabled);
   const canGrantFinance = isOwner && acceptsFinanceGrant(role);
   const busy = update.isPending || update.isSuccess || remove.isPending || remove.isSuccess;
   const error = update.error ?? remove.error;
@@ -176,7 +178,13 @@ function ManageForm({
           />
         )}
         <div className="border-t pt-6">
-          {kind === "agency" ? (
+          {kind === "agency" && canRemoveFromAgency ? (
+            <Button asChild variant="outline" className="h-11 w-full text-destructive">
+              <Link href={`/configuracoes/membros/${member.id}/remover`} onClick={onClose}>
+                Remover da imobiliária
+              </Link>
+            </Button>
+          ) : kind === "agency" ? (
             <p className="text-sm text-muted-foreground">Ainda não é possível remover pessoas de uma imobiliária.</p>
           ) : (
             <ConfirmDialog

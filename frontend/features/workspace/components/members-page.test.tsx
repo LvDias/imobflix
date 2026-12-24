@@ -515,6 +515,20 @@ describe("in an agency", () => {
     expect(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" })).toBeInTheDocument();
   });
 
+  it("leads to the page that removes somebody, when departures are on", async () => {
+    const user = { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", departures_enabled: true };
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const workspaces = [{ id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" }];
+    server.use(http.get("*/api/me", () => HttpResponse.json({ data: { ...user, workspace, workspaces } })));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(within(sheet).getByRole("link", { name: "Remover da imobiliária" })).toHaveAttribute(
+      "href",
+      "/configuracoes/membros/m-bia/remover",
+    );
+    expect(within(sheet).queryByText(/Ainda não é possível/)).not.toBeInTheDocument();
+  });
+
   it("says that nobody can be removed yet", async () => {
     renderPage(<MembersPage />);
     const sheet = await manage("Bia Exemplo");
