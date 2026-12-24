@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
+import { LoadFailure } from "@/components/shared/load-failure";
 import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -56,7 +57,11 @@ export function SortChoice({ address: { values, change } }: Props) {
   );
 }
 
-export function AllFilters({ address }: Props) {
+// Applies what was typed without waiting. False when it is not a range: the field with the mistake takes the focus.
+export type PriceRangeHandle = { apply: () => boolean };
+
+export function AllFilters({ address, priceRef }: Props & { priceRef: React.Ref<PriceRangeHandle> }) {
+  const cityRef = useRef<HTMLSelectElement>(null);
   const { change, places, values } = address;
   const cities = places.data ?? [];
   const inCity = cities.find((place) => values.cidade && cityValue(place) === cityValue(values.cidade));
@@ -78,6 +83,7 @@ export function AllFilters({ address }: Props) {
         )}
       </FormField>
       <Choice
+        ref={cityRef}
         label="Cidade"
         all="Todas"
         value={values.cidade && cityValue(values.cidade)}
@@ -91,6 +97,18 @@ export function AllFilters({ address }: Props) {
           void change({ cidade: place ? { city: place.city, state: place.state } : null, bairro: null });
         }}
       />
+      {places.isLoadingError && (
+        <LoadFailure
+          retrying={places.isFetching}
+          onRetry={() =>
+            void places.refetch().then(({ isSuccess }) => {
+              if (isSuccess) cityRef.current?.focus();
+            })
+          }
+        >
+          Não foi possível carregar as cidades.
+        </LoadFailure>
+      )}
       <Choice
         label="Bairro"
         all="Todos"
@@ -101,7 +119,7 @@ export function AllFilters({ address }: Props) {
         help={values.cidade ? undefined : "Escolha a cidade antes."}
         onChange={(bairro) => void change({ bairro })}
       />
-      <PriceRange key={values.finalidade} address={address} />
+      <PriceRange key={values.finalidade} ref={priceRef} address={address} />
       <Choice
         label="Quartos"
         all="Qualquer"
@@ -115,7 +133,9 @@ export function AllFilters({ address }: Props) {
 
 const asText = (cents: number | null) => (cents === null ? "" : formatMoney(cents));
 
-function PriceRange({ address: { change, values } }: Props) {
+function PriceRange({ address: { change, values }, ref }: Props & { ref: React.Ref<PriceRangeHandle> }) {
+  const fromRef = useRef<HTMLInputElement>(null);
+  const toRef = useRef<HTMLInputElement>(null);
   const { ate, de, finalidade } = values;
   const applied = `${de} ${ate}`;
   const [shown, setShown] = useState(applied);
@@ -130,25 +150,37 @@ function PriceRange({ address: { change, values } }: Props) {
   const isBackwards = typeof first === "number" && typeof last === "number" && last < first;
   const wanted = first === undefined || last === undefined || isBackwards ? undefined : { de: first, ate: last };
   const wantedKey = wanted && `${wanted.de} ${wanted.ate}`;
-  const apply = useEffectEvent(() => {
+  function applyWanted() {
     if (!wanted || !wantedKey) return;
     // Before the address answers, so that a value still being typed is not written over.
     setShown(wantedKey);
     void change(wanted);
-  });
+  }
+  const applyLater = useEffectEvent(applyWanted);
 
   useEffect(() => {
     if (!wantedKey || wantedKey === applied) return;
-    const timer = setTimeout(() => apply(), 300);
+    const timer = setTimeout(() => applyLater(), 300);
     return () => clearTimeout(timer);
   }, [applied, wantedKey]);
+
+  useImperativeHandle(ref, () => ({
+    apply() {
+      if (!wanted) {
+        (first === undefined ? fromRef : toRef).current?.focus();
+        return false;
+      }
+      if (wantedKey !== applied) applyWanted();
+      return true;
+    },
+  }));
 
   const help = finalidade ? undefined : "Escolha Venda ou Locação para filtrar por preço.";
   return (
     <>
       <FormField label="Preço de" error={first === undefined && invalidMoney}>
         {(control) => (
-          <MoneyField {...control} value={from} disabled={!finalidade} onChange={(event) => setFrom(event.target.value)} />
+          <MoneyField {...control} ref={fromRef} value={from} disabled={!finalidade} onChange={(event) => setFrom(event.target.value)} />
         )}
       </FormField>
       <FormField
@@ -160,7 +192,7 @@ function PriceRange({ address: { change, values } }: Props) {
         }
       >
         {(control) => (
-          <MoneyField {...control} value={to} disabled={!finalidade} onChange={(event) => setTo(event.target.value)} />
+          <MoneyField {...control} ref={toRef} value={to} disabled={!finalidade} onChange={(event) => setTo(event.target.value)} />
         )}
       </FormField>
     </>
@@ -168,6 +200,7 @@ function PriceRange({ address: { change, values } }: Props) {
 }
 
 function Choice<Option extends string>({
+  ref,
   label,
   all,
   value,
@@ -177,6 +210,7 @@ function Choice<Option extends string>({
   failed = false,
   onChange,
 }: {
+  ref?: React.Ref<HTMLSelectElement>;
   label: string;
   all: string;
   value: Option | null;
@@ -191,6 +225,7 @@ function Choice<Option extends string>({
       {(control) => (
         <NativeSelect
           {...control}
+          ref={ref}
           disabled={disabled}
           value={value ?? ""}
           onChange={(event) => onChange(options.find(([option]) => option === event.target.value)?.[0] ?? null)}

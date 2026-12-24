@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { cn } from "cn";
 import { brandName } from "@/lib/brand";
@@ -173,7 +173,12 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger className={cn(bottomItemClass, moreActive && bottomActiveClass)}>
               <BottomIcon icon={Ellipsis} active={moreActive} />
-              Mais
+              <span data-corner>
+                Mais
+                {more.filter(allowed).map(({ href }) => (
+                  <Fragment key={href}>{counters[href]}</Fragment>
+                ))}
+              </span>
             </SheetTrigger>
             <SheetContent
               side="bottom"

@@ -22,7 +22,7 @@ import {
   type Property,
 } from "../../shared/api/use-properties";
 import { NewPropertyForm } from "./new-property-form";
-import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-filters";
+import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
 import { PropertyList } from "./property-list";
 import { usePropertyAddress } from "./use-property-address";
 
@@ -37,12 +37,15 @@ export function PropertiesPage() {
   const newRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement>(null);
   const filtersRef = useRef<HTMLButtonElement>(null);
+  const priceRef = useRef<PriceRangeHandle>(null);
 
   const query = useProperties({ filters, page, enabled: !refused });
-  const total = query.data?.meta.total;
+  // The empty answer of the earlier filters says nothing about these.
+  const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
+  const total = awaited ? undefined : query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / propertiesPerPage));
   const filtered = search !== "" || chosen > 0;
-  const nothingOnMarket = total === 0 && !filtered && !query.isPlaceholderData;
+  const nothingOnMarket = total === 0 && !filtered;
   // Tells an account that has nothing from one whose properties the default filter hides.
   const everything = useProperties({ filters: { status: "all" }, page: 1, perPage: 1, enabled: nothingOnMarket });
   const hidden = nothingOnMarket ? everything.data?.meta.total : undefined;
@@ -87,7 +90,7 @@ export function PropertiesPage() {
           </div>
         </div>
         <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-          {refused && "Aqui não dá para buscar por CPF ou CNPJ."}
+          {refused && "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042."}
         </p>
       </div>
       <ResultMessage
@@ -117,7 +120,7 @@ export function PropertiesPage() {
               Não foi possível atualizar seus imóveis.
             </LoadFailure>
           )}
-          {(query.isPending || (nothingOnMarket && everything.isPending)) && <LoadingRows rows={10} />}
+          {(query.isPending || awaited || (nothingOnMarket && everything.isPending)) && <LoadingRows rows={10} />}
           {hidden === 0 && (
             <EmptyState
               icon={Building2}
@@ -163,7 +166,7 @@ export function PropertiesPage() {
               }
             />
           )}
-          {query.data && query.data.data.length === 0 && total !== 0 && (
+          {query.data && query.data.data.length === 0 && total !== undefined && total > 0 && (
             <EmptyState
               icon={Building2}
               title="Esta página não existe"
@@ -224,9 +227,14 @@ export function PropertiesPage() {
           filtersRef.current?.focus();
         }}
       >
-        <AllFilters address={address} />
+        <AllFilters address={address} priceRef={priceRef} />
         <div className="flex flex-col gap-2">
-          <Button className="h-11" onClick={() => setFiltering(false)}>
+          <Button
+            className="h-11"
+            onClick={() => {
+              if (priceRef.current?.apply() !== false) setFiltering(false);
+            }}
+          >
             Ver resultados
           </Button>
           <Button

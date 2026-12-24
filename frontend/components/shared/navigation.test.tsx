@@ -114,6 +114,19 @@ describe("navigation by permission", () => {
       expect(texts(await screen.findByRole("dialog"))).toContain("Financeiro");
     });
 
+    it("moves the count of Financeiro to Mais with it", async () => {
+      open("/", broker, { "/financeiro": <MenuCount count={4} /> }, true);
+      const bar = screen.getAllByRole("navigation", { name: "Principal" })[1];
+      const more = await within(bar).findByRole("button", { name: "Mais, 4 para ver" });
+      await userEvent.click(more);
+      const item = within(await screen.findByRole("dialog")).getByRole("link", { name: "Financeiro, 4 para ver" });
+      expect(item).toHaveAttribute("href", "/financeiro");
+      cleanup();
+      open("/", broker, { "/financeiro": <MenuCount count={4} /> });
+      await waitFor(() => expect(screen.getAllByRole("link", { name: "Financeiro, 4 para ver" })).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Mais" })).toBeInTheDocument();
+    });
+
     it.each(["/imoveis", "/imoveis/removidos", "/imoveis/qualquer"])("does not exist while it is off: %s", async (pathname) => {
       open(pathname, broker);
       expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeInTheDocument();

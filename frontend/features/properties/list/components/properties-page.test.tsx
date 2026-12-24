@@ -141,7 +141,7 @@ describe("list", () => {
     await waitFor(() => expect(lastAsked()).toEqual({ state: "SP", city: "São Paulo", page: "1", per_page: "20" }));
   });
 
-  it.each(["529.982.247-25", "529.982", "Bia 529.982.247-25", "11.222.333/0001-81"])(
+  it.each(["0042", "42", "529.982.247-25", "529.982", "Bia 529.982.247-25", "11.222.333/0001-81"])(
     "keeps %s out of every address",
     async (text) => {
       const updates = vi.fn<OnUrlUpdateFunction>();
@@ -150,12 +150,58 @@ describe("list", () => {
       const before = asked.length;
       await userEvent.click(screen.getByRole("searchbox"));
       await userEvent.paste(text);
-      expect(await screen.findByText("Aqui não dá para buscar por CPF ou CNPJ.")).toBeInTheDocument();
+      expect(await screen.findByText("Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.")).toBeInTheDocument();
       expect(asked).toHaveLength(before);
       expect(updates.mock.calls.every(([{ queryString }]) => !/\d/.test(queryString))).toBe(true);
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
     },
   );
+});
+
+it("searches by the code", async () => {
+  open();
+  await screen.findByRole("table");
+  await userEvent.type(screen.getByRole("searchbox"), "IM-0042");
+  await waitFor(() => expect(lastAsked()).toMatchObject({ text: "IM-0042" }));
+});
+
+describe("filters sheet", () => {
+  it("applies the price that was just typed", async () => {
+    open("?finalidade=venda");
+    const dialog = await openFilters();
+    await userEvent.type(within(dialog).getByLabelText("Preço de"), "300000");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ver resultados" }));
+    await waitFor(() => expect(lastAsked()).toMatchObject({ price_from: "30000000" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not close over a mistake in the price", async () => {
+    open("?finalidade=venda&de=30000000");
+    const dialog = await openFilters();
+    const [from, to] = [within(dialog).getByLabelText("Preço de"), within(dialog).getByLabelText("até")];
+    const results = within(dialog).getByRole("button", { name: "Ver resultados" });
+    await userEvent.type(to, "200000");
+    await userEvent.click(results);
+    expect(to).toHaveFocus();
+    expect(to).toHaveAccessibleDescription("O valor final não pode ser menor que o inicial.");
+    await userEvent.type(from, "x");
+    await userEvent.click(results);
+    expect(from).toHaveFocus();
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("says that the cities did not load, and tries again", async () => {
+    server.use(http.get("*/api/properties/places", () => refuse(400)));
+    open();
+    const dialog = await openFilters();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível carregar as cidades.");
+    servePlaces();
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Cidade")).toHaveFocus());
+    expect(within(dialog).getByRole("option", { name: "Goiânia" })).toBeInTheDocument();
+    expect(alert).not.toBeInTheDocument();
+  });
 });
 
 describe("nothing to show", () => {
@@ -181,6 +227,26 @@ describe("nothing to show", () => {
     expect(await screen.findByText("Nenhum imóvel no mercado")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
     await waitFor(() => expect(updates.mock.lastCall?.[0].queryString).toBe("?situacao=todas"));
+  });
+
+  it("waits for the answer before saying that nothing was found", async () => {
+    answer(2);
+    open();
+    await screen.findByText("Nenhum imóvel no mercado");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/properties", async () => {
+        await held;
+        return list([summary()]);
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    await waitFor(() => expect(screen.queryByText("Nenhum imóvel no mercado")).not.toBeInTheDocument());
+    expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+    expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 
   it("clears the filters that hide everything", async () => {
