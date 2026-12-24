@@ -88,6 +88,7 @@ export function FormSheet({
   description,
   open,
   startsAtTitle = false,
+  returnsToChoice = false,
   readOnly = false,
   onOpenChange,
   onCloseAutoFocus,
@@ -98,6 +99,8 @@ export function FormSheet({
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
+  // The first field is a choice, which a key does not erase: whoever comes back to the page finds the focus on it.
+  returnsToChoice?: boolean;
   // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -108,6 +111,14 @@ export function FormSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
+  const wasLeftOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) wasLeftOpen.current = false;
+    return () => {
+      wasLeftOpen.current = open;
+    };
+  }, [open]);
   const closed = useContext(SheetsClosed);
   const seen = useRef(closed);
   const close = useEffectEvent(() => {
@@ -133,7 +144,8 @@ export function FormSheet({
           // Also when Next shows the page again: a failure that arrived meanwhile comes first.
           const content = event.target instanceof HTMLElement ? event.target : undefined;
           const failure = content?.querySelector<HTMLElement>("[data-slot=save-failure]");
-          if (!startsAtTitle && !failure) return;
+          // The field that had the focus comes back selected, and one key would erase it.
+          if (!startsAtTitle && !failure && (!wasLeftOpen.current || returnsToChoice)) return;
           event.preventDefault();
           (failure ?? titleRef.current)?.focus();
         }}

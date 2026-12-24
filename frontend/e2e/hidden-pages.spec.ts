@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
 test.describe.configure({ mode: "parallel" });
@@ -851,7 +852,166 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await expect(box).toHaveValue(typed);
       await page.clock.runFor(1_000);
       await expect(box).toHaveValue(typed);
+      if ((await sheet(page).count()) === 0) return;
+      // Twice: a key pressed on coming back erases nothing.
+      for (const visit of [1, 2]) {
+        await expect(sheet(page).getByRole("heading", { level: 2 }), `visit ${visit}`).toBeFocused();
+        await page.keyboard.press("x");
+        await expect(box).toHaveValue(typed);
+        await expect(sheet(page).locator("[aria-invalid=true]")).toHaveCount(0);
+        if (visit === 2) return;
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${list}$`));
+        await page.goForward();
+      }
     });
+  }
+
+  async function openPanel(page: Page, name = "Editar Contato", field: string | RegExp = "Nome") {
+    await page.goto("/clientes");
+    await toContact(page, "Bia Teste");
+    await press(page, name);
+    const box = sheet(page).getByLabel(field, { exact: true });
+    await box.fill(typed);
+    return box;
+  }
+  async function leave(page: Page) {
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+  }
+
+  test("the question to discard is still there, and staying gives the focus back to the sheet", async ({ page }) => {
+    await serve(page, { special });
+    const box = await openPanel(page);
+    await page.keyboard.press("Escape");
+    const question = page.getByRole("alertdialog").filter({ visible: true });
+    await expect(question).toBeVisible();
+    await leave(page);
+    await expect(question).toHaveCount(0);
+    await page.goForward();
+    await expect(question).toBeVisible();
+    await expect(question.locator(":focus")).toHaveCount(1);
+    await question.getByRole("button", { name: "Continuar editando" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(sheet(page).getByRole("heading", { level: 2 })).toBeFocused();
+    await expect(box).toHaveValue(typed);
+    await page.keyboard.press("Escape");
+    await question.getByRole("button", { name: "Descartar" }).click();
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test("an open sheet of a page left behind does not hold the page on screen, also with two of them", async ({ page }) => {
+    await serve(page, { special });
+    await openPanel(page);
+    await leave(page);
+    for (const name of ["Leo Teste", undefined]) {
+      await expect(sheet(page)).toHaveCount(0);
+      const list = page.getByRole("main").filter({ visible: true });
+      await expect(list).toHaveCount(1);
+      expect(await list.evaluate((main) => Boolean(main.closest("[inert], [aria-hidden=true]")))).toBe(false);
+      const link = list.getByRole("link").first();
+      await link.focus();
+      await expect(link).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus").filter({ visible: true })).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("alertdialog").filter({ visible: true })).toHaveCount(0);
+      if (!name) return;
+      await toContact(page, name);
+      await press(page, "Editar Contato");
+      await sheet(page).getByLabel("Nome", { exact: true }).fill("Outro texto");
+      await leave(page);
+    }
+  });
+
+  test("a revealed number is masked again", async ({ page }) => {
+    const saved = { type: "cpf", ending: "25" };
+    await serve(page, {
+      contacts: [{ ...contact("b1", "Bia Teste"), document: saved } as Schemas["ContactDto"], contact("b2", "Leo Teste")],
+      special: (path) => (path.includes("/reveal") || path.endsWith("/revealed") ? { json: { data: { value: "52998224725" } } } : undefined),
+    });
+    await page.goto("/clientes");
+    await toContact(page, "Bia Teste");
+    await press(page, /^Mostrar CPF/);
+    await expect(page.getByText("529.982.247-25")).toBeVisible();
+    await leave(page);
+    expect(await page.content()).not.toContain("529.982.247-25");
+    await page.goForward();
+    await expect(page.getByRole("button", { name: /^Mostrar CPF/ })).toBeVisible();
+    await expect(page.getByText("529.982.247-25")).toHaveCount(0);
+  });
+
+  test("new terms are not a refusal: the data and the text stay", async ({ page }) => {
+    let isOutdated = false;
+    await serve(page, {
+      special: (path, method) =>
+        isOutdated && path === `contacts/${uuid("b1")}`
+          ? { status: 403, json: { error: { code: "terms_outdated", field: null, message: "x" } } }
+          : special(path, method, new URLSearchParams()),
+    });
+    const box = await openPanel(page);
+    await leave(page);
+    isOutdated = true;
+    const refused = page.waitForResponse((answer) => answer.status() === 403);
+    await page.goForward();
+    await refused;
+    await expect(box).toHaveValue(typed);
+    isOutdated = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(box).toHaveValue(typed);
+    await expect(page.locator("h1", { hasText: "Bia Teste" })).toBeAttached();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+  });
+
+  test("a version that changed meanwhile is refused, with the text still there", async ({ page }) => {
+    const sent: string[] = [];
+    await page.clock.install();
+    await serve(page, {
+      special: (path, method, query) => {
+        if (method !== "PATCH") return special(path, method, query);
+        sent.push(path);
+        return { status: 409, json: { error: { code: "conflict", field: null, message: "x" } } };
+      },
+    });
+    const box = await openPanel(page);
+    await leave(page);
+    await page.clock.runFor(away);
+    await page.goForward();
+    await expect(box).toHaveValue(typed);
+    await sheet(page).getByRole("button", { name: "Salvar" }).click();
+    await expect(sheet(page).locator("[data-slot=save-failure]")).toBeFocused();
+    await expect(box).toHaveValue(typed);
+    expect(sent).toHaveLength(1);
+  });
+
+  for (const how of ["with the page in sight", "on the way back"]) {
+    for (const [name, field, isLost] of [["Editar Documentos pessoais", /^Órgão emissor/, true], ["Editar Contato", "Nome", false]] as const) {
+      test(`documents are not seen any more ${how}: ${name} ${isLost ? "goes away" : "stays"}`, async ({ page }) => {
+        const documents = { isAllowed: true };
+        await serve(page, { special });
+        await page.route("**/api/me", async (route) => {
+          if (documents.isAllowed) return route.fallback();
+          const workspace = { ...owner.workspace, name: "Imobiliária Exemplo", kind: "agency", role: caio.role, permissions: ["customer:read", "customer:write"] };
+          const workspaces = [{ id: workspace.id, name: workspace.name, kind: "agency", role: caio.role }];
+          return route.fulfill({ json: { data: { ...owner, workspaces, workspace } } });
+        });
+        const box = await openPanel(page, name, field);
+        if (how === "on the way back") await leave(page);
+        documents.isAllowed = false;
+        const read = page.waitForResponse("**/api/me");
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await read;
+        if (how === "on the way back") await page.goForward();
+        const notice = page.getByText("O que você digitou não foi salvo.");
+        if (isLost) {
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(notice).toHaveCount(1);
+          await expect(title(page, "Bia Teste")).toBeFocused();
+        } else await expect(box).toHaveValue(typed);
+        await expect(page.locator("#arquivos")).toHaveCount(0);
+        if (!isLost) await expect(notice).toHaveCount(0);
+      });
+    }
   }
 
   for (const [kind, path, list] of [["customer", `contacts/${uuid("b1")}`, "/clientes"], ["deal", `deals/${uuid("d1")}`, "/negocios"]] as const) {
@@ -918,6 +1078,10 @@ test.describe("what was typed is there after more minutes than the cache keeps",
         const notice = page.getByText(failure === "500" ? "Não foi possível atualizar." : "Sem conexão.").filter({ visible: true });
         await expect(notice).toHaveCount(1);
         await expect(box).toHaveValue(typed);
+        await page.clock.resume();
+        // Without network some blocks keep loading, and their animation never ends.
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectAccessible(page, 320);
         isFailing = false;
         await context.setOffline(false);
         await page.keyboard.press("Escape");

@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { DateField } from "@/components/shared/date-field";
@@ -63,8 +63,15 @@ export function DocumentsForm({
   first,
   locked,
   onMerge,
+  onTyped,
   ...props
-}: SectionFormProps & { first?: NumberField; locked?: boolean; onMerge?: (other: Person) => void }) {
+}: SectionFormProps & {
+  first?: NumberField;
+  locked?: boolean;
+  onMerge?: (other: Person) => void;
+  // What would be lost if the sheet went away now. What is being sent says by itself what came of it.
+  onTyped: (isTyped: boolean) => void;
+}) {
   const { contact } = props;
   const type = taxDocumentType(contact);
   const company = contact.contact_type === "company";
@@ -77,6 +84,8 @@ export function DocumentsForm({
       rg_issuer: contact.rg_issuer ?? "",
     },
   });
+  const { isDirty, isSubmitting } = form.formState;
+  useLayoutEffect(() => onTyped(isDirty && !isSubmitting), [isDirty, isSubmitting, onTyped]);
   const document = useWatch({ control: form.control, name: "document" });
   const taken = owner?.document === document ? owner : undefined;
 

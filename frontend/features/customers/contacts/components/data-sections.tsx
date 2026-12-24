@@ -13,6 +13,7 @@ import { sourceLabels } from "@/features/customers/shared/components/lead-source
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
 import { ChangedByOthers } from "./changed-by-others";
@@ -37,11 +38,13 @@ function EditableSection({
   contact,
   form,
   onEdit,
+  onClosed,
   headingRef,
   children,
 }: Section & {
   form: (props: SectionFormProps) => React.ReactNode;
   onEdit?: () => void;
+  onClosed?: () => void;
   headingRef?: React.Ref<HTMLHeadingElement>;
   children: React.ReactNode | ((edit: (opener: HTMLElement) => void) => React.ReactNode);
 }) {
@@ -78,7 +81,10 @@ function EditableSection({
         title={`Editar ${title}`}
         contact={contact}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) onClosed?.();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           // The sheet to ask for an erasure may have opened in its place.
@@ -113,6 +119,11 @@ export function DocumentsSection(section: Section) {
   const { isLocked } = useDocumentLock(contact.origin);
   const [first, setFirst] = useState<NumberField>();
   const [saves, setSaves] = useState(0);
+  const [isTyped, setTyped] = useState(false);
+  useLostDocuments(() => {
+    setTyped(false);
+    return isTyped;
+  });
   const company = contact.contact_type === "company";
   const documentLabel = documentLabels[taxDocumentType(contact)];
   const numbers = [
@@ -139,11 +150,13 @@ export function DocumentsSection(section: Section) {
     <EditableSection
       {...section}
       onEdit={() => setFirst(undefined)}
+      onClosed={() => setTyped(false)}
       form={(props) => (
         <DocumentsForm
           {...props}
           first={first}
           locked={isLocked}
+          onTyped={setTyped}
           onSaved={() => {
             setSaves(saves + 1);
             props.onSaved();

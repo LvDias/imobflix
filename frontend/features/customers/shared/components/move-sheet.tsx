@@ -39,6 +39,7 @@ export function MoveSheet({
       title={`Mover negócio de ${customer}`}
       open={open}
       startsAtTitle={!current}
+      returnsToChoice
       onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
