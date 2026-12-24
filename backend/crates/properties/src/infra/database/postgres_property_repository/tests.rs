@@ -401,7 +401,8 @@ async fn pages_neither_repeat_nor_skip_lines_of_the_same_instant(pool: PgPool) {
     let [last_rent, last_sale, first_rent, first_sale] = expected.map(Some);
     assert_eq!(
         kinds,
-        [last_rent, last_sale, None, first_rent, first_sale, None]
+        [last_rent, last_sale, first_rent, first_sale, None],
+        "a change of price alone has its own lines and no updated one"
     );
 
     for _ in 0..4 {
