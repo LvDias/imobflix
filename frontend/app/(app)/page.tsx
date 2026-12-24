@@ -12,6 +12,7 @@ import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
+import { TermsNotice } from "@/features/terms/components/terms-notice";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -34,5 +35,10 @@ export default function Page() {
       </FirstCustomer>
     </>
   );
-  return <HomePage entries={entries} start={start} />;
+  return (
+    <>
+      <TermsNotice />
+      <HomePage entries={entries} start={start} />
+    </>
+  );
 }

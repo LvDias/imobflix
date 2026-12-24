@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 
 // The number of the last version the person accepted.
@@ -28,5 +29,22 @@ export function useAcceptTerms() {
     },
     // A newer version may have come: the answer waits for it, so the page says one thing only.
     onError: () => client.invalidateQueries({ queryKey: currentUserKey }),
+  });
+}
+
+// Not an acceptance: it only stops showing the version that asks for nothing.
+export function useDismissTermsNotice() {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (version: string) => {
+      const { error, response } = await api.POST("/api/me/terms-notices", { body: { version } });
+      if (!response.ok) throw new ApiError(response, error);
+    },
+    onSuccess: () =>
+      client.setQueryData<components["schemas"]["CurrentUserDto"]>(
+        currentUserKey,
+        (user) => user && { ...user, terms_notice: null },
+      ),
   });
 }

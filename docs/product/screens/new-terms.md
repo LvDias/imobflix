@@ -17,3 +17,7 @@ The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade
 ## Who has to accept
 
 With `outdated`, the API leaves the accounts out of `/me`. `useNewTermsFirst` looks at it before the app says that there is no account, and takes the person to the page. Segurança stays open.
+
+## Notice on Início
+
+Above everything, neutral. A version that asks for acceptance: "Os Termos de uso e a Política de privacidade mudam em {data}." and "Ver o que mudou"; it cannot be dismissed. A version that only tells also has "Entendi" (`POST /api/me/terms-notices`), and goes away on every device.
