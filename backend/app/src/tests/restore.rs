@@ -51,9 +51,13 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
 
 /// The command of the guide for when the current database cannot be read.
 fn close_what_nobody_can_check() -> &'static str {
-    let start = GUIDE.find("DO $$ BEGIN").unwrap();
-    let end = start + GUIDE[start..].find("\nSQL").unwrap();
-    &GUIDE[start..end]
+    command_of(GUIDE)
+}
+
+fn command_of(guide: &str) -> &str {
+    let start = guide.find("DO $$ BEGIN").unwrap();
+    let end = start + guide[start..].find("\nSQL").unwrap();
+    &guide[start..end]
 }
 
 async fn empty_database(pool: &PgPool) -> (String, PgPool) {
@@ -264,15 +268,9 @@ async fn a_property_registered_after_going_back_never_takes_a_code_already_used(
 }
 
 #[test]
-fn both_guides_empty_the_chat_with_the_same_command() {
-    let command = |guide: &'static str| -> &'static str {
-        let start = guide
-            .find("IF to_regclass('assistant.conversations')")
-            .unwrap();
-        let end = start + guide[start..].find("END $$;").unwrap();
-        &guide[start..end]
-    };
-    assert_eq!(command(GUIDE), command(BACKUP));
+fn both_guides_close_what_nobody_can_check_with_the_same_command() {
+    let section = BACKUP.find("### Requests to erase and the chat").unwrap();
+    assert_eq!(command_of(GUIDE), command_of(&BACKUP[section..]));
 }
 
 #[sqlx::test(migrations = false)]

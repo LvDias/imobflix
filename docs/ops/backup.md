@@ -144,7 +144,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -c "UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL" -c "UPDATE auth.invitations SET deleted_at = now() WHERE accepted_at IS NULL AND deleted_at IS NULL"
    ```
 
-   **Still with the site closed, empty the chat:** run the command of "Empty the chat", below. After step 7 it is too late: whoever opens the site would already see conversations that were erased.
+   **Still with the site closed, cancel the open requests to erase and empty the chat:** run the command of "Requests to erase and the chat", below. After step 7 it is too late: the API could already erase a customer whose broker had contested, and whoever opens the site would see conversations that were erased.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
    ```
@@ -156,6 +156,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back.
+   - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
 9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**
 
@@ -163,13 +164,18 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker exec <postgres container> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'
    ```
 
-### Empty the chat
+### Requests to erase and the chat
 
-**Before step 7, never after.** The copy brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This empties the conversations, turns the chat off in every account and does nothing in a version without the chat:
+**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
 
 ```
 docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
 DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
+               attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
+               attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
         INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)
