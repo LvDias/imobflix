@@ -59,8 +59,8 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = ["customer:read", "customer:manage"], kind: "agency" | "individual" = "agency") =>
-  renderSignedIn(<><MemberDeparturesPage /><Toaster /></>, permissions, kind);
+const open = (permissions = ["customer:read", "customer:manage"], kind: "agency" | "individual" = "agency", hasProperties = false) =>
+  renderSignedIn(<><MemberDeparturesPage /><Toaster /></>, permissions, kind, hasProperties);
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const sheet = async (name: string) => within(await screen.findByRole("dialog", { name }));
 const refused = (message: string) =>
@@ -91,12 +91,37 @@ describe("what who left recorded for a customer", () => {
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
     const send = form.getByRole("button", { name: "Apagar dados" });
-    expect(send).toHaveAccessibleDescription(`${erased} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`);
+    expect(send).toHaveAccessibleDescription(
+      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
+    );
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(send);
     await waitFor(() =>
       expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: false } }]),
     );
+  });
+
+  it("says in the no that the person stays in the properties after the term erased the copy", async () => {
+    rows = [{ ...waiting, is_copy_erased: true }];
+    open();
+    await press("Recusar: pedido de Bia I.");
+    expect((await sheet("Recusar o pedido de Bia I.?")).getByRole("button", { name: "Recusar pedido" })).toHaveAccessibleDescription(
+      "Nada é apagado por este pedido, e a pessoa continua nos imóveis e nas autorizações. Não dá para desfazer.",
+    );
+  });
+
+  const properties =
+    "Ele sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
+
+  it.each([
+    ["left", `A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
+    ["held", `Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
+  ] as const)("says what a yes does to the properties only where the account has them (%s)", async (place, effect) => {
+    rows = [{ ...waiting, place }];
+    open(undefined, undefined, true);
+    await press("Apagar dados: pedido de Bia I.");
+    const send = (await sheet("Apagar os dados de Bia I.?")).getByRole("button", { name: "Apagar dados" });
+    expect(send).toHaveAccessibleDescription(effect);
   });
 
   it("speaks of the copy while a server older than the page does not say that it was erased", async () => {
