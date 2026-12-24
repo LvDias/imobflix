@@ -431,6 +431,49 @@ describe("releasing a held deal", () => {
     expect(bodies).toEqual([]);
   });
 
+  it("warns once, and leaves the focus where the person types when the page is read again", async () => {
+    const { client } = open();
+    await userEvent.click(await button());
+    await screen.findByRole("alertdialog");
+    const changed = { ...hold, leaves_outside_deal: true };
+    deal = { ...openDeal, hold: changed };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    const alert = await screen.findByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    const text = within(section).getByRole("textbox");
+    await userEvent.type(text, "Prefere ");
+    deal = { ...openDeal, property_title: "Outro título", hold: changed };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    expect(await screen.findAllByText("Outro título")).not.toHaveLength(0);
+    expect(alert).toBeInTheDocument();
+    expect(text).toHaveFocus();
+    await userEvent.keyboard("andar alto");
+    expect(text).toHaveValue("Prefere andar alto");
+  });
+
+  it("takes the focus again when what leaves changes a second time with the question open", async () => {
+    const { client } = open();
+    const text = "O que sai da imobiliária mudou. Confira e confirme de novo.";
+    const change = async (changed: Partial<typeof hold>) => {
+      await userEvent.click(await button());
+      const question = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      deal = { ...openDeal, hold: { ...hold, ...changed } };
+      await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return screen.getByText(text);
+    };
+    const first = await change({ leaves_outside_deal: true });
+    expect(first.closest("[tabindex='-1']")).toHaveFocus();
+    const second = await change({ leaves_outside_deal: false });
+    expect(second).not.toBe(first);
+    expect(second.closest("[tabindex='-1']")).toHaveFocus();
+    expect(bodies).toEqual([]);
+  });
+
   it("asks about the description that was typed before it sends anything", async () => {
     open();
     const section = await screen.findByRole("region", { name: "Descrição" });
