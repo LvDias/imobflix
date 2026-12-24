@@ -56,7 +56,13 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT count(*) FROM auth.users"
    ```
 
-   The number must be the one of the accounts that the owner created. If it is larger, somebody from outside signed up, and the copy cannot be skipped. The same if somebody from outside sent a form of a site.
+   The number must be the one of the accounts that the owner created. If it is larger, somebody from outside signed up, and the copy cannot be skipped. The same if somebody from outside sent a form of a site. This counts the forms sent, in every account:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT count(*) FROM customers.lead_submissions"
+   ```
+
+   With `0`, nobody sent one. With any other number, see who they are in **Clientes**, with the filter **Origem** on **Site**, in each account that has a form: unless every one is a test of the owner, the copy cannot be skipped.
 3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Decide `SIGN_UP_OPEN` now (table above).
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
 5. On the server, list only the containers of this project:
