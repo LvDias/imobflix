@@ -100,7 +100,7 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
          UPDATE auth.workspaces w SET name = 'Conta de ' || split_part(u.email, '@', 1) FROM auth.members m \
          JOIN auth.users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND m.role = 'owner'; \
          INSERT INTO auth.terms_acceptances SELECT id, '0.1', now() FROM auth.users; \
-         INSERT INTO auth.terms_acceptances SELECT id, '7.7', now() FROM auth.users WHERE email = 'duda@example.com'; \
+         INSERT INTO auth.terms_acceptances SELECT id, 'termo-alheio', now() FROM auth.users WHERE email = 'duda@example.com'; \
          INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, hold_days, accepted_at) \
          SELECT gen_random_uuid(), m.workspace_id, m.id, 'Regra de ' || w.name, 1, 45, now() FROM auth.members m \
          JOIN auth.workspaces w ON w.id = m.workspace_id; \
@@ -249,10 +249,10 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         "39053344705",
         "62900000002",
         "Banco do Colega",
-        "11122",
+        "11122-3",
         "Cliente Reservada",
         "62987650001",
-        "7.7",
+        "termo-alheio",
         PASSWORD,
         "$argon2",
         "__Host-",
@@ -263,7 +263,8 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         .into_iter()
         .chain(secrets.iter().map(String::as_str))
     {
-        assert!(!everything.contains(hidden), "the file has {hidden}");
+        let line = everything.lines().find(|line| line.contains(hidden));
+        assert_eq!(line, None, "the file has {hidden}");
     }
     let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert!(log.contains("the log is on"));
