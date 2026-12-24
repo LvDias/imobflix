@@ -2,7 +2,7 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{PhotoStatus, PhotoType, PhotoVersion};
+use crate::enterprise::value_objects::{CAPTION, PhotoStatus, PhotoType, PhotoVersion, text};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoRecord {
@@ -45,6 +45,10 @@ impl Photo {
 
     pub fn record(&self) -> &PhotoRecord {
         &self.0
+    }
+
+    pub fn caption(value: Option<String>) -> Result<Option<String>, UseCaseError> {
+        text::line("caption", value, CAPTION)
     }
 
     pub fn folder(&self) -> String {

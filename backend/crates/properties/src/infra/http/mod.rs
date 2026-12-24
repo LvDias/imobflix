@@ -11,8 +11,11 @@ use axum::response::Response;
 use shared_kernel::{Actor, UseCaseError};
 use utoipa::OpenApi;
 
+use crate::application::usecases::photo::PhotoDesk;
+use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::application::usecases::property::PropertyDesk;
 use crate::context::PropertiesContext;
+use crate::infra::database::PostgresPhotoRepository;
 use crate::infra::database::PostgresPropertyRepository;
 
 pub struct ApiDoc;
@@ -30,8 +33,14 @@ pub fn router(context: &PropertiesContext) -> Router {
         Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
         context.members.clone(),
     );
-    property::router(desk.clone())
-        .merge(photo::router(context, desk))
+    let photos = PhotoDesk {
+        property_desk: desk.clone(),
+        photo_repository: Arc::new(PostgresPhotoRepository::new(context.pool.clone())),
+        storage: context.storage.clone(),
+    };
+    let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
+    property::router(desk, covers)
+        .merge(photo::router(photos))
         .layer(middleware::from_fn(hide_from_agencies))
 }
 

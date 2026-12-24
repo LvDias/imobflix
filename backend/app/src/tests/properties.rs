@@ -1,3 +1,4 @@
+use super::uploads::{JPG, upload};
 use super::*;
 
 pub(super) fn body() -> Value {
@@ -75,6 +76,85 @@ async fn each_role_does_what_the_matrix_says_with_the_api_role(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "broker").await;
+    let session = owner.sign_in(&router).await;
+    let (_, created) = call(&router, &session, "POST", "/api/properties", body()).await;
+    let id = created["data"]["id"].as_str().unwrap();
+    let photos = format!("/api/properties/{id}/photos");
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(owner.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let bia_session = bia.sign_in(&router).await;
+    for (role, writes) in [
+        ("owner", true),
+        ("admin", true),
+        ("broker", true),
+        ("assistant", true),
+        ("finance", false),
+    ] {
+        let as_bia = role != "owner";
+        if as_bia {
+            sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+                .bind(role)
+                .bind(bia.user_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let doer = if as_bia { &bia_session } else { &session };
+        let send = async |session: &str| {
+            let key = Uuid::now_v7();
+            let route = format!("{photos}?action_id={key}&batch_id={key}&place=1");
+            let bytes = [JPG, key.as_bytes()].concat();
+            upload(&router, session, ("POST", &route), bytes).await.0
+        };
+        assert_eq!(send(&session).await, 201);
+        let (_, album) = get_as(&router, &session, &photos).await;
+        let photo = album["data"][0]["id"].as_str().unwrap();
+        let uri = format!("{photos}/{photo}");
+        let order = json!({ "version": album["meta"]["version"], "photo_ids": [photo] });
+        let answers = [
+            get_as(&router, doer, &photos).await.0.as_u16(),
+            call(&router, doer, "PUT", &format!("{photos}/order"), order)
+                .await
+                .0,
+            call(&router, doer, "PATCH", &uri, json!({ "caption": "Sala" }))
+                .await
+                .0,
+            call(
+                &router,
+                doer,
+                "POST",
+                &format!("{uri}/preparation"),
+                Value::Null,
+            )
+            .await
+            .0,
+            call(&router, doer, "DELETE", &uri, Value::Null).await.0,
+            send(doer).await,
+        ];
+        let expected = if writes {
+            [200, 200, 200, 200, 204, 201]
+        } else {
+            [403; 6]
+        };
+        assert_eq!(answers, expected, "{role}");
+        sqlx::query("DELETE FROM properties.photos")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn turned_off_or_in_an_agency_the_routes_do_not_exist(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let individual = Person::insert(
@@ -137,7 +217,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 14);
+        assert_eq!(answered, 18);
     }
 }
 

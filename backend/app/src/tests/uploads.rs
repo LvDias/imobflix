@@ -12,9 +12,9 @@ use crate::uploads;
 const PHOTO: &str = "/api/profile/photo";
 const CRECI_CARD: &str = "/api/profile/creci-card";
 const DOCUMENTS: &str = "/api/contact-documents?kind=cpf";
-const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
+pub(super) const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 
-async fn upload(
+pub(super) async fn upload(
     router: &Router,
     session: &str,
     (method, uri): (&str, &str),

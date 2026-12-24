@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use super::photo_row::{COLUMNS, PhotoRow};
 use crate::application::ports::PreparedVersion;
-use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository, Recorded, Registered};
+use crate::application::repositories::traits::{
+    PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
+};
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
 use crate::enterprise::value_objects::MAX_PHOTOS;
 
@@ -222,6 +224,119 @@ impl PhotoRepository for PostgresPhotoRepository {
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(Registered::New)
+    }
+
+    async fn covers(
+        &self,
+        workspace_id: Uuid,
+        property_ids: &[Uuid],
+    ) -> Result<Vec<Photo>, UseCaseError> {
+        let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT DISTINCT ON (ph.property_id) {COLUMNS} FROM properties.photos ph \
+             WHERE ph.workspace_id = $1 AND ph.property_id = ANY ($2) AND ph.status = 'ready' \
+             ORDER BY ph.property_id, ph.position"
+        )))
+        .bind(workspace_id)
+        .bind(property_ids)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn reorder(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        order: PhotoOrder,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let version = lock_property(&mut tx, workspace_id, property_id).await?;
+        if version != order.version {
+            return Err(UseCaseError::Conflict("property photos".into()));
+        }
+        let places = places(&mut tx, workspace_id, property_id).await?;
+        let mut current: Vec<Uuid> = places.iter().map(|photo| photo.id).collect();
+        let mut sent = order.ids.clone();
+        current.sort_unstable();
+        sent.sort_unstable();
+        if current != sent {
+            return Err(UseCaseError::validation(
+                "photo_ids",
+                "Envie todas as fotos do imóvel, cada uma uma vez.",
+            ));
+        }
+        write_order(&mut tx, workspace_id, property_id, &order.ids).await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn set_caption(
+        &self,
+        photo: &Photo,
+        caption: Option<String>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let record = photo.record();
+        let mut tx = self.pool.begin().await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
+        let written = sqlx::query(
+            "UPDATE properties.photos SET caption = $3, updated_at = now() \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(caption)
+        .execute(&mut *tx)
+        .await?;
+        if written.rows_affected() == 0 {
+            return Err(UseCaseError::NotFound("photo"));
+        }
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let record = photo.record();
+        let mut tx = self.pool.begin().await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
+        let written = sqlx::query(
+            "UPDATE properties.photos SET status = 'preparing', attempts = 0, \
+             next_attempt_at = now(), updated_at = now() \
+             WHERE workspace_id = $1 AND id = $2 AND status = 'failed'",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .execute(&mut *tx)
+        .await?;
+        if written.rows_affected() > 0 {
+            outbox::publish(&mut tx, &audit).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let record = photo.record();
+        let mut tx = self.pool.begin().await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
+        let removed =
+            sqlx::query("DELETE FROM properties.photos WHERE workspace_id = $1 AND id = $2")
+                .bind(record.workspace_id)
+                .bind(record.id)
+                .execute(&mut *tx)
+                .await?;
+        if removed.rows_affected() == 0 {
+            return Err(UseCaseError::NotFound("photo"));
+        }
+        let places = places(&mut tx, record.workspace_id, record.property_id).await?;
+        let ids: Vec<Uuid> = places.iter().map(|photo| photo.id).collect();
+        write_order(&mut tx, record.workspace_id, record.property_id, &ids).await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError> {

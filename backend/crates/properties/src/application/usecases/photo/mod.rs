@@ -1,6 +1,11 @@
 pub mod list;
+pub mod list_covers;
 pub mod prepare;
+pub mod prepare_again;
+pub mod remove;
+pub mod reorder;
 pub mod send;
+pub mod set_caption;
 
 use std::sync::Arc;
 use std::time::Duration;

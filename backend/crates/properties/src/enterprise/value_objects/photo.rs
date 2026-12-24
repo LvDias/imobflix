@@ -2,6 +2,7 @@ use shared_kernel::UseCaseError;
 
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_PHOTOS: usize = 40;
+pub const CAPTION: usize = 120;
 const WIDTHS: [u32; 4] = [320, 640, 1024, 1920];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

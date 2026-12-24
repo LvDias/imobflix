@@ -8,10 +8,12 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
+use crate::PropertiesContext;
 use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::ports::{Member, PhotoPreparer, PreparedVersion, UnreadablePhoto};
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::property::{MANAGE, READ};
+use crate::infra::database::PostgresPhotoRepository;
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
 use crate::test_support::{actor, migrated};
@@ -419,6 +421,140 @@ async fn a_removed_property_takes_no_photo_and_prepares_none_until_it_is_back(po
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_order_is_one_and_the_first_ready_photo_is_the_cover(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let first = api.sent(jpg(10, 10)).await;
+    let second = api.sent(jpg(20, 10)).await;
+    api.prepare_all().await;
+    let failed = api.sent(jpg(30, 10)).await;
+    api.prepare_with(Failing).await;
+    let covers = async || {
+        let (status, list) = api.call(&api.ana, "GET", "/properties", vec![]).await;
+        assert_eq!(status, 200, "{list}");
+        let album = api.album().await;
+        let shown = album["data"].as_array().unwrap().iter();
+        let marked: Vec<_> = shown
+            .filter(|photo| photo["is_cover"] == true)
+            .cloned()
+            .collect();
+        assert_eq!(marked.len(), 1);
+        assert_eq!(list["data"][0]["cover"], marked[0]);
+        id_of(&marked[0])
+    };
+    assert_eq!(covers().await, first);
+
+    let uri = format!("{}/order", api.photos());
+    let order = async |version: &Value, ids: &[&String]| {
+        let body = json!({ "version": version, "photo_ids": ids });
+        api.json(&api.ana, "PUT", &uri, body).await
+    };
+    let version = api.album().await["meta"]["version"].clone();
+    let wanted = [&failed, &second, &first];
+    let (status, ordered) = order(&version, &wanted).await;
+    assert_eq!(status, 200, "{ordered}");
+    assert_eq!(api.order().await, wanted.map(String::clone));
+    assert_eq!(covers().await, second);
+
+    assert_eq!(order(&version, &wanted).await.0, 409);
+    let version = ordered["meta"]["version"].clone();
+    let unknown = Uuid::now_v7().to_string();
+    for ids in [
+        &[&failed, &second][..],
+        &[&failed, &second, &second],
+        &[&failed, &second, &unknown],
+        &[],
+    ] {
+        let (status, refused) = order(&version, ids).await;
+        assert_eq!(
+            (status, &refused["error"]["field"]),
+            (422, &json!("photo_ids"))
+        );
+    }
+    let fourth = api.sent(jpg(40, 10)).await;
+    assert_eq!(order(&version, &wanted).await.0, 409);
+    let version = api.album().await["meta"]["version"].clone();
+    let removed = format!("{}/{fourth}", api.photos());
+    assert_eq!(api.call(&api.ana, "DELETE", &removed, vec![]).await.0, 204);
+    assert_eq!(
+        order(&version, &[&failed, &second, &first, &fourth])
+            .await
+            .0,
+        409
+    );
+    assert_eq!(api.order().await, wanted.map(String::clone));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_is_captioned_prepared_again_and_erased_with_every_version(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let first = api.sent(jpg(700, 10)).await;
+    let second = api.sent(jpg(20, 10)).await;
+    api.prepare_with(Failing).await;
+    api.prepare_all().await;
+    let uri = format!("{}/{first}", api.photos());
+
+    for (caption, expected) in [
+        (json!("  Sala  "), json!("Sala")),
+        (json!("á".repeat(120)), json!("á".repeat(120))),
+        (json!(""), Value::Null),
+        (json!("Varanda"), json!("Varanda")),
+        (Value::Null, Value::Null),
+    ] {
+        let body = json!({ "caption": caption });
+        let (status, saved) = api.json(&api.ana, "PATCH", &uri, body).await;
+        assert_eq!((status, &saved["data"]["caption"]), (200, &expected));
+    }
+    for caption in [json!("a".repeat(121)), json!("a\nb")] {
+        let body = json!({ "caption": caption });
+        let (status, refused) = api.json(&api.ana, "PATCH", &uri, body).await;
+        assert_eq!(
+            (status, &refused["error"]["field"]),
+            (422, &json!("caption"))
+        );
+    }
+    let (status, _) = api.json(&api.ana, "PATCH", &uri, json!({})).await;
+    assert_eq!(status, 422);
+
+    let again = format!("{uri}/preparation");
+    let (status, waiting) = api.call(&api.ana, "POST", &again, vec![]).await;
+    assert_eq!(
+        (status, &waiting["data"]["status"]),
+        (200, &json!("preparing"))
+    );
+    api.prepare_all().await;
+    let (status, ready) = api.call(&api.ana, "POST", &again, vec![]).await;
+    assert_eq!((status, &ready["data"]["status"]), (200, &json!("ready")));
+    assert_eq!(api.files().await.len(), 4 + 2);
+
+    let elsewhere = api.new_property(&api.ana).await;
+    let wrong = format!("{elsewhere}/photos/{first}");
+    assert_eq!(api.call(&api.ana, "DELETE", &wrong, vec![]).await.0, 404);
+    assert_eq!(api.call(&api.ana, "DELETE", &uri, vec![]).await.0, 204);
+    assert_eq!(api.call(&api.ana, "DELETE", &uri, vec![]).await.0, 404);
+    assert_eq!(api.order().await, [second]);
+    assert_eq!(api.files().await.len(), 2);
+
+    let audits: Vec<(String, String)> = sqlx::query_as(
+        "SELECT payload->>'action', (payload->'changes')::text FROM kernel.outbox \
+         WHERE payload->>'entity' = 'property_photo' AND payload->>'entity_id' = $1 ORDER BY id",
+    )
+    .bind(&first)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let actions: Vec<_> = audits.iter().map(|(action, _)| action.as_str()).collect();
+    assert_eq!(
+        actions,
+        [
+            "created", "updated", "updated", "updated", "updated", "updated", "updated", "deleted"
+        ]
+    );
+    for (_, changes) in &audits {
+        assert!(!changes.contains("Sala") && !changes.contains("Varanda"));
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permission(pool: PgPool) {
     let api = Api::new(&pool).await;
     let photo = api.sent(jpg(10, 10)).await;
@@ -431,10 +567,22 @@ async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permis
     let finance = api.person(workspace_id, &[]);
     let reader = api.person(workspace_id, &[READ]);
     let photos = api.photos();
+    let one = format!("{photos}/{photo}");
+    let order = json!({ "version": 1, "photo_ids": [photo] });
+    let order = order.to_string().into_bytes();
     let keys = format!("action_id={photo}&batch_id={photo}&place=1");
     for (method, uri, body, is_write) in [
         ("GET", photos.clone(), vec![], false),
         ("POST", format!("{photos}?{keys}"), jpg(20, 10), true),
+        ("PUT", format!("{photos}/order"), order, true),
+        (
+            "PATCH",
+            one.clone(),
+            br#"{"caption":"Texto"}"#.to_vec(),
+            true,
+        ),
+        ("POST", format!("{one}/preparation"), vec![], true),
+        ("DELETE", one.clone(), vec![], true),
     ] {
         let reads = if is_write { 403 } else { 200 };
         for (who, expected) in [

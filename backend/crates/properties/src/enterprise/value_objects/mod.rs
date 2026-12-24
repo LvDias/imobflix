@@ -8,4 +8,4 @@ pub use options::{
     AreaUnit, Category, Guarantee, HistoryKind, PhotoStatus, PriceKind, Purpose, Section, Status,
     TaxPeriod,
 };
-pub use photo::{MAX_PHOTO_BYTES, MAX_PHOTOS, PhotoFile, PhotoType, PhotoVersion};
+pub use photo::{CAPTION, MAX_PHOTO_BYTES, MAX_PHOTOS, PhotoFile, PhotoType, PhotoVersion};

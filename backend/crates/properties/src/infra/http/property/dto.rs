@@ -10,6 +10,7 @@ use crate::application::repositories::traits::{
     AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyFilter, PropertySort,
     RemovedProperty, StatePlaces, StoredProperty,
 };
+use crate::application::usecases::photo::PhotoView;
 use crate::application::usecases::property::PropertyDetails;
 use crate::application::usecases::property::changes::PropertyChanges;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
@@ -21,6 +22,7 @@ use crate::infra::http::options::{
     PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto, PropertySortDto,
     PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
 };
+use crate::infra::http::photo::dto::PropertyPhotoDto;
 
 fn date(value: String) -> Result<Date, UseCaseError> {
     Date::parse(&value, format_description!("[year]-[month]-[day]"))
@@ -520,6 +522,8 @@ impl From<PropertyDetails> for PropertyResponse {
 
 #[derive(Serialize, ToSchema)]
 struct PropertySummaryDto {
+    /// The first photo that is ready.
+    cover: Option<PropertyPhotoDto>,
     id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -543,11 +547,14 @@ struct PropertySummaryDto {
     updated_at: OffsetDateTime,
 }
 
-impl From<StoredProperty> for PropertySummaryDto {
-    fn from(stored: StoredProperty) -> Self {
+type WithCover = (StoredProperty, Option<PhotoView>);
+
+impl From<WithCover> for PropertySummaryDto {
+    fn from((stored, cover): WithCover) -> Self {
         let record = stored.property.record();
         let data = record.data.clone();
         Self {
+            cover: cover.map(Into::into),
             id: record.id,
             code: stored.property.code(),
             status: record.status.into(),
@@ -596,7 +603,7 @@ type NamedPrice = Named<PricedLine>;
 type NamedHistory = Named<HistoryLine>;
 
 page_response!(PropertyListResponse {
-    StoredProperty: PropertySummaryDto
+    WithCover: PropertySummaryDto
 });
 page_response!(RemovedPropertyListResponse {
     NamedRemoved: RemovedPropertyDto

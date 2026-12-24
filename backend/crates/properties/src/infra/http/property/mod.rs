@@ -19,6 +19,7 @@ use self::dto::{
     PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
     RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody,
 };
+use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
 use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
@@ -66,6 +67,7 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct PropertyState {
+    list_covers: Arc<ListCoversUseCase>,
     list: Arc<ListPropertiesUseCase>,
     register: Arc<RegisterPropertyUseCase>,
     list_places: Arc<ListPlacesUseCase>,
@@ -80,8 +82,9 @@ struct PropertyState {
     restore: Arc<RestorePropertyUseCase>,
 }
 
-pub fn router(desk: PropertyDesk) -> Router {
+pub fn router(desk: PropertyDesk, list_covers: Arc<ListCoversUseCase>) -> Router {
     let state = PropertyState {
+        list_covers,
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
         list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
@@ -153,8 +156,17 @@ async fn list_properties(
         filter: query.filter(),
     };
     let response = state.list.handle(&actor, request).await?;
+    let property_ids = response.data.iter();
+    let covers = ListCoversRequest {
+        property_ids: property_ids.map(|row| row.property.record().id).collect(),
+    };
+    let mut covers = state.list_covers.handle(&actor, covers).await?.data;
+    let rows = response.data.into_iter().map(|row| {
+        let cover = covers.remove(&row.property.record().id);
+        (row, cover)
+    });
     Ok(Json(PropertyListResponse::new(
-        response.data,
+        rows.collect(),
         response.meta,
     )))
 }

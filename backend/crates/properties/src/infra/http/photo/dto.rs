@@ -18,6 +18,22 @@ pub struct SendPropertyPhotoQuery {
     pub place: i16,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct OrderPropertyPhotosBody {
+    /// The one of the list on screen.
+    pub version: i64,
+    /// Every photo of the property, in the new order.
+    pub photo_ids: Vec<Uuid>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdatePropertyPhotoBody {
+    /// Null or empty leaves the photo without a caption.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required, max_length = 120)]
+    pub caption: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct PropertyPhotoVersionDto {
     width: u32,

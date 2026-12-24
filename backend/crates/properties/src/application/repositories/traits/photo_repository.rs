@@ -11,6 +11,11 @@ pub struct PhotoAlbum {
     pub photos: Vec<Photo>,
 }
 
+pub struct PhotoOrder {
+    pub version: i64,
+    pub ids: Vec<Uuid>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Registered {
     New,
@@ -36,6 +41,28 @@ pub trait PhotoRepository: Send + Sync {
     async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError>;
     async fn register(&self, photo: &Photo, audit: OutboxEvent)
     -> Result<Registered, UseCaseError>;
+    /// The first ready photo of each property that has one.
+    async fn covers(
+        &self,
+        workspace_id: Uuid,
+        property_ids: &[Uuid],
+    ) -> Result<Vec<Photo>, UseCaseError>;
+    async fn reorder(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        order: PhotoOrder,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    async fn set_caption(
+        &self,
+        photo: &Photo,
+        caption: Option<String>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    /// Only a photo that failed. The others stay as they are.
+    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
     /// Any account: only the job that prepares photos calls it. Gives how many times it was taken.
     async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError>;
     async fn record_versions(
