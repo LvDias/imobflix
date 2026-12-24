@@ -439,6 +439,17 @@ async fn a_personal_book_is_nowhere_in_the_chat_until_its_owner_turns_it_on_for_
             assert!(answer.to_string().contains("Particular"), "{tool} {answer}");
         }
     }
+    let listed = json!({ "book_id": company });
+    let listed = ask(&api, &chat, "list_entries", listed).await.unwrap();
+    let text = listed.to_string();
+    assert!(text.contains("Transferência com outro livro"), "{text}");
+    assert!(
+        !text.contains("Particular") && !text.contains("Bilhete"),
+        "{text}"
+    );
+    let searched = json!({ "book_id": company, "text": "Particular" });
+    let searched = ask(&api, &chat, "list_entries", searched).await.unwrap();
+    assert_eq!(searched["total"], json!(0));
     let of_the_admin = bia_as_admin_with(&pool, &ana, personal).await;
     let books = ask(&api, &of_the_admin, "list_books", json!({})).await;
     assert_eq!(books.unwrap()["books"], json!([]));

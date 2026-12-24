@@ -37,7 +37,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_entries",
-            "Lançamentos de um livro. total conta todos os do filtro, inclusive cancelados; totals soma só realizados e pendentes. Para filtrar por mês, informe também o ano. Valores em centavos de real, sempre positivos: group diz se entrou ou saiu.",
+            "Lançamentos de um livro. total conta todos os do filtro, inclusive cancelados; totals soma só realizados e pendentes. Para filtrar por mês, informe também o ano. Valores em centavos de real, sempre positivos: group diz se entrou ou saiu. Transferência com outro livro mostra só o lado deste, sem a descrição.",
             "/api/finance/books/{book_id}/entries",
             LIST,
             &[

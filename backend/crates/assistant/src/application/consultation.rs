@@ -59,3 +59,22 @@ pub fn result_of<T>(answer: &Result<T, UseCaseError>) -> &'static str {
         Err(_) => "failed",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_kind_of_answer_has_its_own_result() {
+        assert_eq!(result_of(&Ok(())), "read");
+        for (error, result) in [
+            (UseCaseError::NotFound("record"), "not_found"),
+            (UseCaseError::Forbidden, "refused"),
+            (UseCaseError::Unauthorized, "refused"),
+            (UseCaseError::validation("id", "Valor inválido."), "invalid"),
+            (UseCaseError::Internal("x".into()), "failed"),
+        ] {
+            assert_eq!(result_of(&Err::<(), _>(error)), result);
+        }
+    }
+}

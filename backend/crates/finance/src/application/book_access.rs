@@ -71,6 +71,21 @@ impl BookAccess {
         Ok(actor.channel() != Channel::Assistant || self.is_personal_on_in_chat(actor).await?)
     }
 
+    /// The books whose side of a transfer may tell about the other side, read from `book_id`.
+    /// The chat keeps what it read after the access to the other book ends, so there it is only
+    /// the book that was asked for.
+    pub async fn transfer_sides(
+        &self,
+        actor: &Actor,
+        book_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        if actor.channel() == Channel::Assistant {
+            return Ok(vec![book_id]);
+        }
+        let books = self.list(actor).await?;
+        Ok(books.iter().map(|book| book.id()).collect())
+    }
+
     pub async fn list_for_member(
         &self,
         workspace_id: Uuid,
@@ -243,6 +258,9 @@ mod tests {
             let chat = Actor::new(user_id, scene.workspace_id, permissions, Channel::Assistant);
             assert_eq!(access.list(&chat).await.unwrap().len(), listed);
             assert_eq!(access.open(&chat, scene.personal.id()).await.is_ok(), opens);
+            let company = scene.company.id();
+            let sides = access.transfer_sides(&chat, company).await.unwrap();
+            assert_eq!(sides, [company]);
         }
     }
 
