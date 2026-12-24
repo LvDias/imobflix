@@ -102,7 +102,7 @@ function AddressForm({
     defaultValues: { address: "", current_password: "" },
   });
   const password = useWatch({ control, name: "current_password" });
-  const earlier = formState.isSubmitted ? {} : problem;
+  const earlier = formState.isSubmitted || error ? {} : problem;
 
   const submit = handleSubmit(async (values) => {
     try {

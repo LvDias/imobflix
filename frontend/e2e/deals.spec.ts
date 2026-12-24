@@ -217,7 +217,11 @@ test("a card is dragged by mouse to the middle of another column, and a click st
   await expect(page).toHaveURL(`/negocios/${id("d", 1)}`);
 });
 
+// The board scrolls a step in each frame, and WebKit without a graphics card draws less than ten in a second.
+const scrolled = 30_000;
+
 test("the drag scrolls near the edge, Esc gives up, and Fechado takes no card without deal:close", async ({ page }) => {
+  test.slow();
   const { places } = await serve(page);
   await withoutClosing(page);
   await open(page, "/negocios", 1280);
@@ -225,7 +229,7 @@ test("the drag scrolls near the edge, Esc gives up, and Fechado takes no card wi
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(1270, from.y, { steps: 5 });
-  await expect(page.getByRole("heading", { name: "Perdido" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { name: "Perdido" })).toBeInViewport({ ratio: 1, timeout: scrolled });
   await page.keyboard.press("Escape");
   await expect(page.getByText(/Movimento cancelado/)).toBeAttached();
   await page.mouse.up();
@@ -238,21 +242,25 @@ test("the drag scrolls near the edge, Esc gives up, and Fechado takes no card wi
   await page.mouse.down();
   await page.mouse.move(1270, again.y, { steps: 5 });
   await expect
-    .poll(() =>
-      stage(page, "Fechado").evaluate((column) => {
-        const area = column.closest(".overflow-x-auto");
-        return area && area.scrollWidth - area.clientWidth - area.scrollLeft;
-      }),
+    .poll(
+      () =>
+        stage(page, "Fechado").evaluate((column) => {
+          const area = column.closest(".overflow-x-auto");
+          return area && area.scrollWidth - area.clientWidth - area.scrollLeft;
+        }),
+      { timeout: scrolled },
     )
     .toBeLessThan(2);
   const closed = await stage(page, "Fechado").boundingBox();
   await page.mouse.move((closed?.x ?? 0) + 100, (closed?.y ?? 0) + 60, { steps: 5 });
+  await expect(page.getByText("Não aceita este cartão.", { exact: true })).toBeVisible();
   await page.mouse.up();
   await expect(page.getByText("Só quem cuida do fechamento pode fechar negócios. Peça ao titular da conta.")).toBeVisible();
   expect(places).toEqual([]);
 });
 
-test("on a touch screen the card moves only after a long press", async ({ browser, baseURL }) => {
+test("on a touch screen the card moves only after a long press", async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test touch, hold and drag");
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 820, height: 800 } });
   const page = await context.newPage();
   await page.route("**/api/me", async (route) => {
@@ -417,7 +425,7 @@ test("a column that refuses the card comes whole into view and says so, by keybo
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(1270, from.y, { steps: 5 });
-  await expect(page.getByRole("heading", { name: "Fechado" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { name: "Fechado" })).toBeInViewport({ ratio: 1, timeout: scrolled });
   const closed = await stage(page, "Fechado").boundingBox();
   await page.mouse.move((closed?.x ?? 0) + 100, (closed?.y ?? 0) + 60, { steps: 5 });
   await expect(refusal).toBeVisible();
