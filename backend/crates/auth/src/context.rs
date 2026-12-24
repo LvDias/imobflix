@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use time::Duration;
 use uuid::Uuid;
 
+use crate::application::copy_slots::CopySlots;
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::limits::AuthLimits;
@@ -61,6 +62,7 @@ pub struct AuthContext {
     pub(crate) secrets: Arc<dyn Secrets>,
     pub(crate) password_hasher: Arc<dyn PasswordHasher>,
     pub(crate) rate_limiter: Arc<RateLimiter>,
+    pub(crate) copy_slots: Arc<CopySlots>,
     pub(crate) email_gateway: Arc<dyn EmailGateway>,
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub(crate) storage: Arc<dyn Storage>,
@@ -81,6 +83,7 @@ impl AuthContext {
                 Arc::new(PostgresRateLimitRepository::new(pool.clone())),
                 secrets.clone(),
             )),
+            copy_slots: Arc::default(),
             pool,
             config,
             secrets,

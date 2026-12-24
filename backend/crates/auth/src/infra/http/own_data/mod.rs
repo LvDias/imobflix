@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::header;
+use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -23,6 +23,7 @@ use crate::infra::database::{
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::finish_even_if_disconnected;
 
+mod sending;
 #[cfg(test)]
 mod tests;
 
@@ -56,6 +57,7 @@ pub fn router(context: &AuthContext) -> Router {
             codes: context.two_factor_codes(),
             rate_limiter: context.rate_limiter.clone(),
             copies_per_user: context.config.limits.data_copies_per_user,
+            slots: context.copy_slots.clone(),
         }),
     };
     Router::new()
@@ -117,7 +119,7 @@ async fn get_data_copy(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 422, description = "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)", body = ErrorBody),
-        (status = 429, description = "Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), or too many wrong attempts", body = ErrorBody),
+        (status = 429, description = "Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), too many copies open now (data_copy_busy, does not count in the day), or too many wrong attempts", body = ErrorBody),
         (status = 502, description = "The photo or the card could not be read", body = ErrorBody),
     )
 )]
@@ -128,7 +130,7 @@ async fn download_own_data(
     body: Result<Json<DownloadOwnDataBody>, JsonRejection>,
 ) -> Result<Response, UseCaseError> {
     let Json(body) = body?;
-    let archive = finish_even_if_disconnected(async move {
+    let copy = finish_even_if_disconnected(async move {
         let request = DownloadOwnDataRequest {
             current_password: body.current_password,
             code: body.code,
@@ -138,8 +140,15 @@ async fn download_own_data(
     })
     .await?;
     let headers = [
-        (header::CONTENT_TYPE, "application/zip"),
-        (header::CONTENT_DISPOSITION, FILE_NAME),
+        (
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/zip"),
+        ),
+        (
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static(FILE_NAME),
+        ),
+        (header::CONTENT_LENGTH, copy.archive.len().into()),
     ];
-    Ok((headers, archive).into_response())
+    Ok((headers, sending::body(copy, sending::SEND_LIMIT)).into_response())
 }
