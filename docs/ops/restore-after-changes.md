@@ -217,6 +217,18 @@ END $$;
 SQL
 ```
 
+**The same day, write to every broker who left and has a request asked again,** even if they had already answered: the answer given after the backup is lost, and without a new one the data is erased. The command lists them, with the day. Before a version with `customers.departure_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_requests r
+  JOIN customers.departures d ON d.id = r.departure_id JOIN auth.users u ON u.id = d.user_id
+ WHERE r.kind = 'erasure' AND r.erasure_request_id IS NULL AND r.answer IS NULL ORDER BY u.email;
+SQL
+```
+
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+
 **Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
 
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
