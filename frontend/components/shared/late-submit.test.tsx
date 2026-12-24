@@ -143,6 +143,8 @@ it("takes the notice away when the same form is saved again", async () => {
 });
 
 it("keeps the notice while another form is open, until that one is saved", async () => {
+  // The notice of the test before leaves a little after it is dismissed, and would take this one, of the same id, along.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
   const change = openForm({ arriving: true });
   await save();
   await change({ hidden: true });
