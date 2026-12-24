@@ -48,12 +48,13 @@ export async function erasure(member: Member, id: string) {
 export const noticesOf = ({ context }: Member) => get<Schemas["OwnerNoticeDto"][]>(context, "/owner-notices?per_page=100");
 
 /**
- * What the API does every hour, to the end. The routine takes the requests by `contest_until`, and the one made here has
- * the latest: when Davi is warned about it, every other was already looked at, also the ones that had to wait.
+ * What the API does every hour, to the end. The routine takes whole customers before items, and each by `contest_until`.
+ * The one made here is an item with the latest: when Davi is warned about it, every other was already looked at, also the
+ * ones that had to wait.
  */
 export async function runRoutines({ davi, caio }: { davi: Member; caio: Member }) {
-  const { id: last } = await register(caio, "Última da fila");
-  const request = await ask(davi, last);
+  const { id: last } = await register(caio, "Última da fila", { rg: "7654321" });
+  const request = await ask(davi, last, { block: "rg" });
   expect((await contest(caio, request)).status).toBe(204);
   endAttachTermToday(request);
   startRoutines();
