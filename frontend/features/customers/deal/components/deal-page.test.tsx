@@ -455,7 +455,12 @@ describe("releasing a held deal", () => {
     await userEvent.type(within(section).getByRole("textbox"), "x");
     expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
     release();
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
+        "/negocios",
+        "Negócio liberado. O cliente foi entregue ao corretor. O que você estava digitando não foi salvo.",
+      ),
+    );
     expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   });
 
