@@ -186,6 +186,8 @@ it("asks again when another deal was closed meanwhile, with nothing chosen", asy
   for (const radio of form.getAllByRole("radio")) expect(radio).not.toBeChecked();
   answer = () => new HttpResponse(null, { status: 204 });
   await userEvent.click(form.getByRole("radio", { name: /^Sim/ }));
+  expect(alert).toBeInTheDocument();
+  expect(form.getByText("Novo")).toBeInTheDocument();
   await send();
   await waitFor(() => expect(sent.at(-1)).toEqual({ keeps_data: true, closing_ids: ["a", "b"] }));
 });

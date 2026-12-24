@@ -133,6 +133,10 @@ export function AnswerClosingForm({
           asked={asked}
           isNew={(id) => hasChanged && judged !== undefined && !judged.includes(id)}
           toYes={toYes}
+          // The alert and "Novo" stay until the next answer is sent, so that nothing moves under the finger.
+          onChoose={() => {
+            if (!hasChanged) setJudged(ids);
+          }}
           onJudge={() => {
             setJudged(ids);
             setConflict(false);
@@ -161,6 +165,7 @@ function Answer({
   asked,
   isNew,
   toYes,
+  onChoose,
   onJudge,
   onSend,
   onRefused,
@@ -172,6 +177,7 @@ function Answer({
   asked: Closing[];
   isNew: (closingId: string) => boolean;
   toYes: boolean;
+  onChoose: () => void;
   onJudge: () => void;
   onSend: () => void;
   onRefused: (error: Error) => void;
@@ -314,7 +320,7 @@ function Answer({
                 legend={`Guardar os dados por causa ${many ? "destes negócios" : "deste negócio"}?`}
                 error={errors.answer?.message}
                 onValueChange={(value) => {
-                  onJudge();
+                  onChoose();
                   onChange(value);
                 }}
                 options={[
