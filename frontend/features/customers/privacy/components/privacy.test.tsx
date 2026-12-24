@@ -644,10 +644,10 @@ describe("anonymizing", () => {
     const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
     expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
     expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
-    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário/ });
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos/ });
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.* e fotos/);
   });
 
   it("does not speak of properties to who has none", async () => {

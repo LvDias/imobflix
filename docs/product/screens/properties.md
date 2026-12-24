@@ -226,8 +226,8 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
-- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características e anotações. Fica: código, finalidade, categoria, cidade, preços e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado."
-- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão. Confira se os textos citam quem pediu:" with links to each.
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, anotações e fotos. Fica: código, finalidade, categoria, cidade, preços e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado."
+- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem pediu:" with links to each.
 - **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária de um imóvel vendido em {data}." when that is the reason (†).
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.

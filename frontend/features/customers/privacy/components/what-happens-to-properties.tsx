@@ -24,7 +24,7 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
           </ul>
           <p>
             <strong className="font-semibold">Sai:</strong> endereço, bairro, matrícula, título, descrição, áreas,
-            características e anotações. <strong className="font-semibold">Fica:</strong> código, finalidade, categoria,
+            características, anotações e fotos. <strong className="font-semibold">Fica:</strong> código, finalidade, categoria,
             cidade, preços e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>
         </div>
@@ -32,7 +32,8 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
       {kept.length > 0 && (
         <div className="space-y-2">
           <p id={`${id}-kept`}>
-            Estes imóveis têm outro proprietário e continuam como estão. Confira se os textos citam quem pediu:
+            Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem
+            pediu:
           </p>
           <ul aria-labelledby={`${id}-kept`} className="list-disc space-y-2 pl-5">
             {kept.map((property) => (
