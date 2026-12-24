@@ -3503,6 +3503,10 @@ export interface components {
             read_only_reason: components["schemas"]["ReadOnlyReasonDto"] | null;
             status: components["schemas"]["ConversationStatusDto"];
         };
+        ConversationLinkDto: {
+            href: string;
+            label: string;
+        };
         ConversationListResponse: {
             data: components["schemas"]["ConversationDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -3511,8 +3515,14 @@ export interface components {
             author: components["schemas"]["MessageAuthorDto"];
             /** Format: date-time */
             created_at: string;
+            /** @description The answer has a contact or an address that did not come from a field of a record */
+            has_outside_contact: boolean;
             /** Format: uuid */
             id: string;
+            /** @description The person stopped the answer */
+            is_interrupted: boolean;
+            /** @description Screens and records of the answer, built by the server */
+            links: components["schemas"]["ConversationLinkDto"][];
             text: string;
         };
         ConversationResponse: {

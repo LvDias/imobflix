@@ -2,16 +2,54 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::records::{AssistantRecords, RecordsLock};
 use crate::application::repositories::traits::{ConversationRepository, Stored, Writer};
-use crate::enterprise::entities::{Author, Conversation, LinkedRecord, Message, RecordKind};
+use crate::enterprise::entities::{
+    Author, Conversation, LinkedRecord, Message, RecordKind, ScreenLink,
+};
 
 const ATTEMPTS: usize = 5;
+
+#[derive(Serialize, Deserialize)]
+struct LinkRow {
+    label: String,
+    href: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct MessageRow {
+    id: Uuid,
+    author: String,
+    body: String,
+    created_at: OffsetDateTime,
+    links: Json<Vec<LinkRow>>,
+    has_outside_contact: bool,
+    is_interrupted: bool,
+}
+
+impl MessageRow {
+    fn into_message(self) -> Result<Message, UseCaseError> {
+        let links = self.links.0.into_iter();
+        Ok(Message {
+            id: self.id,
+            author: stored("messages.author", Author::parse(&self.author))?,
+            body: self.body,
+            created_at: self.created_at,
+            links: links
+                .map(|LinkRow { label, href }| ScreenLink { label, href })
+                .collect(),
+            has_outside_contact: self.has_outside_contact,
+            is_interrupted: self.is_interrupted,
+        })
+    }
+}
 
 pub struct PostgresConversationRepository {
     pool: PgPool,
@@ -127,9 +165,14 @@ async fn insert_message(
     conversation_id: Uuid,
     message: &Message,
 ) -> Result<(), UseCaseError> {
+    let links = message.links.iter().cloned();
+    let links: Vec<_> = links
+        .map(|ScreenLink { label, href }| LinkRow { label, href })
+        .collect();
     sqlx::query(
-        "INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, \
+         created_at, links, has_outside_contact, is_interrupted) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(message.id)
     .bind(workspace_id)
@@ -137,6 +180,9 @@ async fn insert_message(
     .bind(message.author.as_str())
     .bind(&message.body)
     .bind(message.created_at)
+    .bind(Json(links))
+    .bind(message.has_outside_contact)
+    .bind(message.is_interrupted)
     .execute(conn)
     .await?;
     Ok(())
@@ -190,8 +236,9 @@ impl ConversationRepository for PostgresConversationRepository {
     }
 
     async fn messages(&self, writer: Writer, id: Uuid) -> Result<Vec<Message>, UseCaseError> {
-        let rows: Vec<(Uuid, String, String, OffsetDateTime)> = sqlx::query_as(
-            "SELECT m.id, m.author, m.body, m.created_at FROM assistant.messages m \
+        let rows: Vec<MessageRow> = sqlx::query_as(
+            "SELECT m.id, m.author, m.body, m.created_at, m.links, m.has_outside_contact, \
+             m.is_interrupted FROM assistant.messages m \
              JOIN assistant.conversations c ON c.workspace_id = m.workspace_id \
              AND c.id = m.conversation_id \
              WHERE c.workspace_id = $1 AND c.member_id = $2 AND c.id = $3 \
@@ -202,16 +249,7 @@ impl ConversationRepository for PostgresConversationRepository {
         .bind(id)
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|(id, author, body, created_at)| {
-                Ok(Message {
-                    id,
-                    author: stored("messages.author", Author::parse(&author))?,
-                    body,
-                    created_at,
-                })
-            })
-            .collect()
+        rows.into_iter().map(MessageRow::into_message).collect()
     }
 
     async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError> {

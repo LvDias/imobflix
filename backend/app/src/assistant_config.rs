@@ -1,7 +1,5 @@
-use assistant::{AssistantConfig, Workspaces};
+use assistant::{AssistantConfig, MODEL, Workspaces};
 use uuid::Uuid;
-
-const MODEL_OF_THE_TEXT: &str = "claude-opus-5-6";
 
 pub fn assistant_config(
     read: impl Fn(&str) -> Option<String>,
@@ -29,7 +27,7 @@ pub fn assistant_config(
             return Err(wrong);
         }
     }
-    if value("ASSISTANT_MODEL").as_deref() != Some(MODEL_OF_THE_TEXT) {
+    if value("ASSISTANT_MODEL").as_deref() != Some(MODEL) {
         return Err("ASSISTANT_MODEL must be the model the accepted text speaks of");
     }
     let workspaces = value("ASSISTANT_WORKSPACES").and_then(|value| workspaces(&value));
@@ -55,7 +53,7 @@ mod tests {
         ("ANTHROPIC_API_KEY", "invented"),
         ("ASSISTANT_MONTHLY_BUDGET_USD", "50"),
         ("ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD", "5"),
-        ("ASSISTANT_MODEL", MODEL_OF_THE_TEXT),
+        ("ASSISTANT_MODEL", MODEL),
         ("ASSISTANT_WORKSPACES", ID),
     ];
 

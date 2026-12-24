@@ -28,6 +28,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Anonymizing someone in a deal closed less than 5 years ago (`retention_period`): `error.closed_on` and `error.allowed_on` | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
+| A limit with a code and a text of its own (`LimitReached`) | 429 with `retry_after`; 409 without it, when waiting does not help |
 | External service failed | 502 |
 
 Every 429 variant takes `retry_after` (`time::Duration`) and the response carries `Retry-After` in whole seconds, rounded up, never below 1.
