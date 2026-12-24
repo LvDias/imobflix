@@ -144,9 +144,10 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 ## 6. Update
 
 1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
-2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy and stop.
-3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
-   - `imobflix-migrate` with `lock timeout`: a table was busy. Press **Deploy** again, on the same version.
+2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update.
+3. Press **Deploy**. The site is unavailable for about 30 seconds while the containers change, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+   - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
+   - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
    - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database (`VersionMissing`).
 

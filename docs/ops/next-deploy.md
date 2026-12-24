@@ -28,7 +28,7 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 | What comes on | "Baixar meus dados", in Configurações → Segurança, which has no variable. After the deploy, download the file with a test account and see that the e-mail about it arrives |
 | Volumes | The same four |
 | Containers | **All of them are created again, once**, because the limit of the logs changed, the one of the WhatsApp (Evolution) included. Both Postgres also start with `init: true` from now on. The volumes and the data stay |
-| Time down | About 30 seconds in the rehearsal, with little data and the images ready. EasyPanel builds them first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
+| Time down | About 30 seconds, or up to some 3 minutes if a table is busy. The 30 seconds are from the rehearsal, with little data and the images ready. EasyPanel builds them first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Notice in the site form | Publish only a commit that has both the API and the screen of L1 (`docs/delivery/decisions.md`). With the API alone, the proof of consent is wrong and cannot be corrected |
@@ -62,9 +62,9 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
    **It must answer `0`.** It counts the deals held after a broker left that have no term: one of the new migrations refuses them. It also answers `0` when the version on the air does not have that table yet. **With any other number, or an `ERROR`, do not press Deploy: stop and ask for help.** The site goes on working as it is.
 
-   **Two more conditions.** The backup of step 2 has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy and stop.
+   **Two more conditions.** The backup of step 2 has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy, which keeps the site down for longer or stops the update.
 
-   Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
+   Then press **Deploy**. The site is down for about 30 seconds after the images are built, or up to some 3 minutes if a table is busy: the update tries again by itself for up to 2 minutes, with the site down, and the log shows one line for each attempt. **While the log shows `attempt N: a table is busy`, nobody presses Deploy again.** `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 7. Check, in this order:
    0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
@@ -92,7 +92,8 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
 **If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database (`VersionMissing`), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
 
-- **`lock timeout`:** a table was busy. Press **Deploy** again, on the same version.
+- **`attempt N: a table is busy`, and still running:** wait. It tries again by itself for up to 2 minutes. Do not press **Deploy**.
+- **Stopped with `lock timeout`:** the table stayed busy. Only now press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
 - **Any other error:** do not try again. Save the log and ask for help.
 
 Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
@@ -128,4 +129,4 @@ From then on, every update starts with a backup.
 
 - **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away.
 - Back up right before, and check the date of the file.
-- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. **The site stays down until a deploy works:** press **Deploy** again, on the same version. Do not go back to the previous code, which may refuse the database. With any other error, do not try again: save the log and ask for help.
+- With a table busy, `imobflix-migrate` tries again by itself for up to 2 minutes: while the log shows `attempt N: a table is busy`, do not press **Deploy**. If it stops with `lock timeout`, the table stayed busy: that migration changed nothing, but the ones before it stay applied. **The site stays down until a deploy works:** press **Deploy** again, on the same version. Do not go back to the previous code, which may refuse the database. With any other error, do not try again: save the log and ask for help.

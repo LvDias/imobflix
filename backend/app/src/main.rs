@@ -68,9 +68,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
         Some("migrate") => {
-            let url = std::env::var("MIGRATION_DATABASE_URL")
-                .map_err(|_| "MIGRATION_DATABASE_URL is required")?;
-            migration::run(&url.parse()?, &migration::PATIENCE).await?;
+            if let Err(error) = migration::command().await {
+                // Never with `?`: Debug also prints the detail, which may show a value of a row.
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
             println!("migrations applied");
             return Ok(());
         }

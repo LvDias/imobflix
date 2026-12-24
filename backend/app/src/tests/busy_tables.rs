@@ -180,8 +180,7 @@ async fn the_command_gives_up_on_a_table_that_stays_busy(pool: PgPool) {
     let started = Instant::now();
     let stopped = run(&pool.connect_options(), &patience).await.unwrap_err();
 
-    // Two attempts of 3 seconds each.
-    assert!(started.elapsed() >= Duration::from_secs(6));
+    assert!(started.elapsed() >= patience.limit - patience.wait);
     assert!(started.elapsed() < Duration::from_secs(20));
     assert!(stopped.to_string().contains("lock timeout"), "{stopped}");
     assert_eq!(settlements(&pool).await, 0);

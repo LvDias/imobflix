@@ -21,6 +21,12 @@ pub const PATIENCE: Patience = Patience {
     limit: Duration::from_secs(120),
 };
 
+pub async fn command() -> Result<(), Box<dyn Error>> {
+    let url = std::env::var("MIGRATION_DATABASE_URL")
+        .map_err(|_| "MIGRATION_DATABASE_URL is required")?;
+    run(&url.parse()?, &PATIENCE).await
+}
+
 /// Applies what is pending. Only a busy table is tried again: any other error stops at once.
 pub async fn run(options: &PgConnectOptions, patience: &Patience) -> Result<(), Box<dyn Error>> {
     let started = Instant::now();
