@@ -67,7 +67,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    Remove only the four Imobflix volumes (`postgres-data`, `rustfs-data`, `evolution-postgres-data`, `evolution-instances`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. If another name shows up, stop and ask.
 3. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
 4. Create the service again (`deploy.md`, sections 2 and 3), from `main`, with **new secrets**: do not reuse the ones of the test. Then sections 4 and 5.
-5. Turn on the daily backup, encrypted and copied off the server (`backup.md`).
-6. Restore one backup on another machine ("Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
+5. Turn on the daily backup ("Turn it on", in `backup.md`). The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
+6. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.

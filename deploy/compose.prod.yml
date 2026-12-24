@@ -10,6 +10,8 @@ x-hardened: &hardened
   security_opt: ["no-new-privileges:true"]
 
 x-postgres: &postgres
+  # Without it Postgres is process 1, adopts a health check that timed out, and restarts as if it had crashed.
+  init: true
   user: postgres
   command: ["-c", "log_error_verbosity=terse"]
   tmpfs:
