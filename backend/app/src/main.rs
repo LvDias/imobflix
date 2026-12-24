@@ -80,10 +80,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let stopping = shutdown::on_signal()?;
-    let chat = assistant_config::chat(|name| std::env::var(name).ok()).unwrap_or_else(|wrong| {
-        tracing::error!(%wrong, "the chat stays off");
-        None
-    });
+    let chat = assistant_config::chat(|name| std::env::var(name).ok(), stopping.clone())
+        .unwrap_or_else(|wrong| {
+            tracing::error!(%wrong, "the chat stays off");
+            None
+        });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(

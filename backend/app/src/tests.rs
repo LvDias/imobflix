@@ -231,6 +231,7 @@ fn assistant_on() -> Option<Chat> {
         },
         model: assistant_chat::two_lines(false),
         alert_email: None,
+        stopping: tokio::sync::watch::channel(false).1,
     })
 }
 

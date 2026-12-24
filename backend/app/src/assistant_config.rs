@@ -5,11 +5,15 @@ use auth::Email;
 use uuid::Uuid;
 
 use crate::assistant_chat::{Chat, definitions};
+use crate::shutdown::Stopping;
 
 const MICROS: i64 = 1_000_000;
 
 /// What is wrong never says the value of a variable, least of all of the key.
-pub fn chat(read: impl Fn(&str) -> Option<String>) -> Result<Option<Chat>, String> {
+pub fn chat(
+    read: impl Fn(&str) -> Option<String>,
+    stopping: Stopping,
+) -> Result<Option<Chat>, String> {
     let Some(config) = assistant_config(&read)? else {
         return Ok(None);
     };
@@ -26,6 +30,7 @@ pub fn chat(read: impl Fn(&str) -> Option<String>) -> Result<Option<Chat>, Strin
         config,
         model: Arc::new(model),
         alert_email,
+        stopping,
     }))
 }
 
@@ -75,6 +80,8 @@ fn workspaces(value: &str) -> Option<Workspaces> {
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::watch;
+
     use super::*;
 
     const ID: &str = "019b0000-0000-7000-8000-000000000001";
@@ -120,13 +127,16 @@ mod tests {
     #[test]
     fn a_key_that_does_not_fit_a_header_is_refused_without_showing_it() {
         let with_key = |key: &str| {
-            chat(|asked| {
-                let found = COMPLETE.iter().find(|(name, _)| *name == asked);
-                found.map(|(name, value)| match *name {
-                    "ANTHROPIC_API_KEY" => key.to_string(),
-                    _ => value.to_string(),
-                })
-            })
+            chat(
+                |asked| {
+                    let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                    found.map(|(name, value)| match *name {
+                        "ANTHROPIC_API_KEY" => key.to_string(),
+                        _ => value.to_string(),
+                    })
+                },
+                watch::channel(false).1,
+            )
         };
         assert!(with_key(" invented ").unwrap().is_some());
         assert!(with_key("").unwrap().is_none());
@@ -137,13 +147,16 @@ mod tests {
     #[test]
     fn the_address_of_the_alert_may_be_missing_but_not_wrong() {
         let with_address = |address: Option<&str>| {
-            chat(|asked| {
-                if asked == "ASSISTANT_ALERT_EMAIL" {
-                    return address.map(str::to_string);
-                }
-                let found = COMPLETE.iter().find(|(name, _)| *name == asked);
-                found.map(|(_, value)| value.to_string())
-            })
+            chat(
+                |asked| {
+                    if asked == "ASSISTANT_ALERT_EMAIL" {
+                        return address.map(str::to_string);
+                    }
+                    let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                    found.map(|(_, value)| value.to_string())
+                },
+                watch::channel(false).1,
+            )
         };
         for (value, expected) in [
             (None, None),

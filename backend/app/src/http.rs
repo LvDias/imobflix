@@ -75,7 +75,13 @@ pub fn closed_api(
 
 /// `api` is what the tools read: already closed, and without the route that asks.
 fn asking(pool: PgPool, auth: &AuthContext, chat: Option<Chat>, api: Router) -> Router {
-    let Some(Chat { config, model, .. }) = chat else {
+    let Some(Chat {
+        config,
+        model,
+        stopping,
+        ..
+    }) = chat
+    else {
         return Router::new();
     };
     let finance = finance_context(&pool, auth);
@@ -86,6 +92,7 @@ fn asking(pool: PgPool, auth: &AuthContext, chat: Option<Chat>, api: Router) -> 
             api: Router::new().nest("/api", api),
         }),
         model,
+        stopping,
     )
 }
 

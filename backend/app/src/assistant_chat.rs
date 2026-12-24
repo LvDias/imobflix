@@ -12,12 +12,15 @@ use serde_json::{Value, json};
 use shared_kernel::{Actor, SignedInUser, UseCaseError};
 use uuid::Uuid;
 
+use crate::shutdown::Stopping;
+
 /// The chat of this server. Without it every route of the chat answers 404.
 #[derive(Clone)]
 pub struct Chat {
     pub config: AssistantConfig,
     pub model: Arc<dyn Model>,
     pub alert_email: Option<Email>,
+    pub stopping: Stopping,
 }
 
 pub struct SignedInSessions(pub AuthContext);
