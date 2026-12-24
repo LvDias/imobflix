@@ -89,12 +89,12 @@ async fn search_departed_customers(
     params(("id" = Uuid, Path), ("contact_id" = Uuid, Path)),
     request_body = RecordCustomerRequestBody,
     responses(
-        (status = 204, description = "Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"),
+        (status = 204, description = "Recorded, and who left is told. A correction asked for again joins the one still open. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a customer who left in this departure, or one who already asked to be erased", body = ErrorBody),
         (status = 422, description = "Field note or current_password", body = ErrorBody),
-        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords, or more than 30 requests in a day, with Retry-After", body = ErrorBody),
     )
 )]
 async fn record_customer_request(
@@ -125,7 +125,7 @@ async fn record_customer_request(
     operation_id = "listCustomerRequests",
     params(("id" = Uuid, Path)),
     responses(
-        (status = 200, description = "What the customers who left with this person asked the agency for, the ones to answer first. At most 500", body = CustomerRequestListResponse),
+        (status = 200, description = "What the customers who left with this person asked the agency for, the ones with a term first and the answered ones last. At most 500. answer_until is the real last day: it is later than 10 days when the e-mail went out late", body = CustomerRequestListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 404, description = "Not a departure of this person", body = ErrorBody),
     )
@@ -151,7 +151,7 @@ async fn list_customer_requests(
         (status = 204, description = "Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 404, description = "Not a departure of this person, or not a request of it", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest", body = ErrorBody),
         (status = 422, description = "Field answer, reason or current_password", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )

@@ -1824,6 +1824,14 @@ async fn owner_reviews_hands_over_and_is_told_of_repeated_customers_and_the_brok
         let same = json!([{ "id": older, "name": "Da casa", "is_removed": is_removed }]);
         assert_eq!(shown["data"]["same_person"], same);
     }
+    for (left, shown) in [(true, 0), (false, 1)] {
+        let sql = "UPDATE customers.contacts SET transferred_at = CASE WHEN $2 THEN now() END WHERE id = $1";
+        let leaving = sqlx::query(sql).bind(older).bind(left);
+        leaving.execute(&pool).await.unwrap();
+        let answer = api(&of_ana, "GET", &preview, Value::Null, 200).await;
+        let same = answer["data"]["same_person"].as_array().unwrap().len();
+        assert_eq!(same, shown, "who left with a broker is not told of");
+    }
     let hidden = api(&of_bia, "GET", &uri, Value::Null, 200).await;
     assert!(
         hidden["data"]["origin"].get("repeated").is_none(),

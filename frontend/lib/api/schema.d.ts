@@ -12234,7 +12234,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What the customers who left with this person asked the agency for, the ones to answer first. At most 500 */
+            /** @description What the customers who left with this person asked the agency for, the ones with a term first and the answered ones last. At most 500. answer_until is the real last day: it is later than 10 days when the e-mail went out late */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12304,7 +12304,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest */
+            /** @description refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19767,7 +19767,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
+            /** @description Recorded, and who left is told. A correction asked for again joins the one still open. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -19810,7 +19810,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Too many wrong passwords */
+            /** @description Too many wrong passwords, or more than 30 requests in a day, with Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;

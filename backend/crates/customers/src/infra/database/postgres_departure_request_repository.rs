@@ -17,6 +17,11 @@ use crate::enterprise::entities::DataBlock;
 
 /// [to confirm: LGPD, art. 18, § 6]
 const DAYS_TO_ANSWER: i64 = 10;
+/// Who left has at least this long after the e-mail.
+const DAYS_AFTER_TELLING: i64 = 3;
+/// How much longer the term gets while the e-mail does not go out: the customer never waits past the
+/// fifteenth day [to confirm: LGPD, art. 18].
+const MORE_DAYS_WITHOUT_TELLING: i64 = 5;
 // shortcut: one page has the first 500 requests of a departure; page them if there are ever more.
 const MAX_REQUESTS: i64 = 500;
 
@@ -33,6 +38,17 @@ impl PostgresDepartureRequestRepository {
 
 fn name_context(request_id: Uuid) -> String {
     format!("customers.departure_request:{request_id}")
+}
+
+/// The last day to answer the request `r`: what the page and the e-mail show and what the routine
+/// applies. While the e-mail does not go out it counts as going out `today`, so the day a person read
+/// never comes earlier.
+fn last_day(today: &str) -> String {
+    format!(
+        "least(greatest(r.answer_until, \
+         coalesce((r.told_at AT TIME ZONE 'America/Sao_Paulo')::date, {today}::date) + {DAYS_AFTER_TELLING}), \
+         r.answer_until + {MORE_DAYS_WITHOUT_TELLING})"
+    )
 }
 
 fn refused(message: &str) -> UseCaseError {
@@ -228,7 +244,11 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         sqlx::query(
             "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
              customer_name, note, recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+             ON CONFLICT (departure_id, contact_id) WHERE kind = 'correction' AND answer IS NULL \
+             DO UPDATE SET note = CASE WHEN strpos(departure_requests.note, EXCLUDED.note) > 0 \
+             THEN departure_requests.note \
+             ELSE right(concat_ws(chr(10), departure_requests.note, EXCLUDED.note), 2000) END",
         )
         .bind(id)
         .bind(departed.workspace_id)
@@ -243,6 +263,8 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(clock::business_date(now) + Duration::days(DAYS_TO_ANSWER))
         .execute(&mut *tx)
         .await?;
+        // A new id also when it joined an open correction: the agency reads the audit, and the same id
+        // twice would tell that the broker did not answer yet.
         let audit = customer_request_recorded(actor, departed.contact_id, id, new.kind)?;
         outbox::publish(&mut tx, &audit).await?;
         let storage_keys = match new.kind {
@@ -259,6 +281,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
+        today: Date,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError> {
         let is_theirs: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM customers.departures WHERE user_id = $1 AND id = $2)",
@@ -271,18 +294,23 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             return Ok(None);
         }
         // One without words and without an answer was about somebody who was already erased.
-        let rows: Vec<RequestRow> = sqlx::query_as(
-            "SELECT r.id, r.kind, r.customer_name, r.note, r.created_at, r.answer_until, r.answer, r.answered_at, \
+        // The ones with a term first, so that no other pushes them out of the page.
+        let last_day = last_day("$3");
+        let rows: Vec<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT r.id, r.kind, r.customer_name, r.note, r.created_at, {last_day} AS answer_until, r.answer, r.answered_at, \
              r.contest_reason, p.arrived_at IS NOT NULL AS has_arrived, there.id AS arrived_contact_id \
              FROM customers.departure_requests r \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = p.id \
              LEFT JOIN customers.contacts there ON there.id = a.contact_id AND there.deleted_at IS NULL \
              WHERE r.departure_id = $1 AND (r.answer IS NOT NULL OR r.customer_name IS NOT NULL) \
-             ORDER BY r.answer IS NOT NULL, r.created_at DESC, r.id LIMIT $2",
-        )
+             ORDER BY r.answer IS NOT NULL, \
+             CASE WHEN r.kind = 'erasure' AND r.answer IS NULL AND p.arrived_at IS NULL THEN {last_day} END, \
+             r.created_at DESC, r.id LIMIT $2"
+        )))
         .bind(departure_id)
         .bind(MAX_REQUESTS)
+        .bind(today)
         .fetch_all(&self.pool)
         .await?;
         let rows = rows.into_iter();
@@ -333,23 +361,27 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             contact_id,
         };
         let has_arrived = hold(&mut tx, departed).await?;
-        let (kind, answer_until, is_open): (String, Date, bool) = sqlx::query_as(
-            "SELECT kind, answer_until, answer IS NULL AND customer_name IS NOT NULL \
-             FROM customers.departure_requests WHERE id = $1 FOR UPDATE",
-        )
-        .bind(key.request_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let today = clock::business_date(now);
+        let (kind, last_day, is_open): (String, Date, bool) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT r.kind, {}, r.answer IS NULL AND r.customer_name IS NOT NULL \
+                 FROM customers.departure_requests r WHERE r.id = $1 FOR UPDATE",
+                last_day("$2")
+            )))
+            .bind(key.request_id)
+            .bind(today)
+            .fetch_one(&mut *tx)
+            .await?;
         let is_erasure = kind == CustomerRequestKind::Erasure.as_str();
         if !is_open {
             return Err(refused("Este pedido já foi respondido."));
         }
-        if is_erasure && has_arrived {
-            return Err(refused(
-                "Este cliente já está na sua conta. Responda a ele e, se for o caso, anonimize no cadastro.",
-            ));
-        }
         let (answer, reason) = match &reply {
+            CustomerRequestReply::Done if is_erasure && has_arrived => {
+                return Err(refused(
+                    "Este cliente já está na sua conta. Responda a ele e, se for o caso, anonimize no cadastro.",
+                ));
+            }
             CustomerRequestReply::Done => (CustomerRequestAnswer::Done, None),
             CustomerRequestReply::Contested { .. } if !is_erasure => {
                 return Err(UseCaseError::validation(
@@ -357,7 +389,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                     "Um pedido para corrigir dados não é contestado.",
                 ));
             }
-            CustomerRequestReply::Contested { .. } if clock::business_date(now) > answer_until => {
+            CustomerRequestReply::Contested { .. } if !has_arrived && today > last_day => {
                 return Err(refused("O prazo para contestar terminou."));
             }
             CustomerRequestReply::Contested { reason } => {
@@ -373,19 +405,32 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         Ok(())
     }
 
-    async fn untold(&self) -> Result<Vec<UntoldRequest>, UseCaseError> {
-        // The term leaves the text when the customer arrives, and another text needs another id.
-        let rows: Vec<UntoldRow> = sqlx::query_as(
-            "SELECT r.id, md5(concat_ws(' ', r.id, p.arrived_at IS NOT NULL))::uuid AS email_id, e.user_id, \
-             e.workspace_id, e.member_id, e.id AS departure_id, \
-             CASE WHEN r.kind = 'erasure' AND p.arrived_at IS NULL THEN r.answer_until END AS answer_until \
+    async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError> {
+        // Another day, or none after the customer arrives, is another text, which needs another id.
+        let rows: Vec<UntoldRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT md5(concat_ws(' ', u.id, u.answer_until))::uuid AS email_id, u.* FROM ( \
+             SELECT r.id, r.created_at, e.user_id, e.workspace_id, e.member_id, e.id AS departure_id, \
+             CASE WHEN r.kind = 'erasure' AND p.arrived_at IS NULL THEN {} END AS answer_until \
              FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
-             WHERE r.told_at IS NULL AND r.answer IS NULL AND r.customer_name IS NOT NULL ORDER BY r.created_at, r.id",
-        )
+             WHERE r.told_at IS NULL AND r.answer IS NULL AND r.customer_name IS NOT NULL) u \
+             ORDER BY u.created_at, u.id",
+            last_day("$1")
+        )))
+        .bind(today)
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn is_someone_unreached(&self, since: OffsetDateTime) -> Result<bool, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.departure_requests WHERE told_at IS NULL \
+             AND created_at <= $1 AND answer IS NULL AND customer_name IS NOT NULL)",
+        )
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError> {
@@ -411,13 +456,14 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     }
 
     async fn due(&self, today: Date) -> Result<Vec<DueRequest>, UseCaseError> {
-        let rows: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(
+        let rows: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.workspace_id, r.departure_id, r.contact_id FROM customers.departure_requests r \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
              WHERE r.kind = 'erasure' AND (r.answer IS NULL OR r.copy_erased_at IS NULL) \
-             AND (r.copy_erased_at IS NULL OR (r.answer_until < $1 AND p.arrived_at IS NULL)) \
+             AND (r.copy_erased_at IS NULL OR ({} < $1 AND p.arrived_at IS NULL)) \
              ORDER BY r.answer_until, r.id",
-        )
+            last_day("$1")
+        )))
         .bind(today)
         .fetch_all(&self.pool)
         .await?;
@@ -443,15 +489,18 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     ) -> Result<Vec<String>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let has_arrived = hold(&mut tx, due.departed).await?;
-        let (is_open, answer_until, has_copy, recorded_by): (bool, Date, bool, Uuid) =
-            sqlx::query_as(
-                "SELECT answer IS NULL, answer_until, copy_erased_at IS NULL, recorded_by_user_id \
-                 FROM customers.departure_requests WHERE id = $1 FOR UPDATE",
-            )
+        let today = clock::business_date(now);
+        let (is_open, last_day, has_copy, recorded_by): (bool, Date, bool, Uuid) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT r.answer IS NULL, {}, r.copy_erased_at IS NULL, r.recorded_by_user_id \
+                 FROM customers.departure_requests r WHERE r.id = $1 FOR UPDATE",
+                last_day("$2")
+            )))
             .bind(due.request_id)
+            .bind(today)
             .fetch_one(&mut *tx)
             .await?;
-        if is_open && !has_arrived && clock::business_date(now) > answer_until {
+        if is_open && !has_arrived && today > last_day {
             erase_what_waits(&mut tx, due.departed, now).await?;
             let answer = CustomerRequestAnswer::Expired;
             close(&mut tx, due.request_id, answer, None, now).await?;
