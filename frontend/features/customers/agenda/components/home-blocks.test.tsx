@@ -58,6 +58,25 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("counts every late one and today's, and the next one takes the place of who was completed", async () => {
+    let rows = [...Array.from({ length: 105 }, (_, index) => followUp(`velho-${index}`, -2)), followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups/:id/complete", ({ params }) => {
+        rows = rows.filter(({ id }) => id !== params.id);
+        return HttpResponse.json({ data: followUp("velho-0", -2) });
+      }),
+    );
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (106)" });
+    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
+    expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);
+    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(today).getByText("Ação velho-5")).toBeInTheDocument();
+  });
+
   it("shows who arrived only when there is somebody, and never asks in an agency", async () => {
     const asked: string[] = [];
     let total = 0;

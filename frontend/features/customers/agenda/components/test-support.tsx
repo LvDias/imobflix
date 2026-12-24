@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { businessDate } from "@/components/shared/business-date";
+import { isLate } from "@/features/customers/shared/components/dates";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 
@@ -44,6 +45,12 @@ export const stoppedDeal = (id: string, days: number): Schemas["DealCardDto"] =>
   version: 1,
 });
 
+function isWhen(row: Schemas["FollowUpDto"], when: string | null) {
+  if (!when) return true;
+  if (when === "next") return row.due_on > businessDate();
+  return row.due_on <= businessDate() && (when === "until_today" || isLate(row) === (when === "late"));
+}
+
 export function pageOf<Row>(request: Request, rows: Row[]) {
   const query = new URL(request.url).searchParams;
   const page = Number(query.get("page") ?? 1);
@@ -64,7 +71,7 @@ export function serveFollowUps(rows: () => Schemas["FollowUpDto"][]) {
       return pageOf(
         request,
         rows()
-          .filter(({ due_on }) => !when || (when === "next") === due_on > businessDate())
+          .filter((row) => isWhen(row, when))
           .filter((row) => {
             if (!assignee) return true;
             if (assignee === "nobody") return !row.assignee;

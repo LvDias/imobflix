@@ -45,12 +45,13 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
-async function serve(page: Page, { contacts = 1 } = {}) {
+async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
     followUp("proposta", "Enviar a proposta", 0),
     followUp("caio", "Levar as chaves", 0, { assignee: caio }),
     followUp("sobrou", "Retomar a conversa", -3, { assignee: null, deal: null }),
+    ...Array.from({ length: late }, (_, index) => followUp(`velho-${index}`, `Retorno ${index}`, -1)),
     ...Array.from({ length: 23 }, (_, index) => followUp(`novo-${index}`, `Conversa ${index}`, 2)),
   ];
   const list = (url: URL, rows: unknown[]) => {
@@ -82,7 +83,11 @@ async function serve(page: Page, { contacts = 1 } = {}) {
       const [when, assignee] = [url.searchParams.get("when"), url.searchParams.get("assignee")];
       const wanted = { me: ana.id, nobody: undefined }[assignee ?? ""] ?? (assignee === "nobody" ? undefined : assignee);
       const rows = followUps
-        .filter(({ due_on }) => !when || (when === "next") === due_on > businessDate())
+        .filter(({ due_on }) => {
+          if (!when) return true;
+          if (when === "until_today") return due_on <= businessDate();
+          return when === (due_on < businessDate() ? "late" : due_on > businessDate() ? "next" : "today");
+        })
         .filter((row) => !assignee || row.assignee?.id === wanted);
       return route.fulfill({ json: list(url, rows) });
     }
@@ -181,6 +186,53 @@ test("switching the view keeps the focus and the person, and more items take the
   await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("todos");
   await page.getByRole("button", { name: "Carregar mais" }).press("Enter");
   await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
+});
+
+for (const width of [360, 1280]) {
+  test(`late ones come 20 at a time, with today in sight and none skipped at ${width}px`, async ({ page }) => {
+    await serve(page, { late: 44 });
+    await open(page, "/agenda", width);
+    const late = region(page, "Atrasados (45)");
+    await expect(late.getByRole("listitem")).toHaveCount(20);
+    await expect(region(page, "Hoje (1)")).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Concluir: Retorno 3", exact: true }).press("Enter");
+    await page.getByRole("dialog", { name: "Concluir follow-up" }).getByRole("button", { name: "Concluir" }).press("Enter");
+    const left = region(page, "Atrasados (44)");
+    await expect(left.getByRole("listitem")).toHaveCount(20);
+    await expect(left.getByRole("listitem").filter({ hasText: "Retorno 4" })).toBeFocused();
+    await page.getByRole("button", { name: "Carregar mais atrasados" }).press("Enter");
+    await expect(left.getByRole("listitem").nth(20)).toBeFocused();
+    await expect(left.getByRole("listitem")).toHaveCount(40);
+    await page.getByRole("button", { name: "Carregar mais atrasados" }).press("Enter");
+    await expect(left.getByRole("listitem")).toHaveCount(44);
+    const shown = await left.getByRole("button", { name: /^Concluir: Retorno/ }).evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")));
+    expect(shown).toEqual(Array.from({ length: 44 }, (_, index) => `Concluir: Retorno ${index}`).filter((name) => !name.endsWith(" 3")));
+  });
+}
+
+test("a failure to bring more keeps the focus of who uses the keyboard, until the first new one", async ({ page }) => {
+  await serve(page);
+  const secondPage = /\/api\/follow-ups\?(.*&)?page=2(&|$)/;
+  let fails = true;
+  await page.route(secondPage, (route) =>
+    fails ? route.fulfill({ status: 404, json: {} }) : route.fallback(),
+  );
+  await open(page, "/agenda", 360);
+  const more = page.getByRole("button", { name: "Carregar mais" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const again = page.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
+  await expect(again).toBeFocused();
+  await expectAccessible(page, 360);
+  const refused = page.waitForResponse((response) => secondPage.test(response.url()));
+  await page.keyboard.press("Enter");
+  await refused;
+  await expect(again).toBeFocused();
+  fails = false;
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
+  await expect(again).toBeHidden();
 });
 
 test("the agenda is closed to who cannot read customers", async ({ page }) => {

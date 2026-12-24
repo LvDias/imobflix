@@ -24,9 +24,8 @@ import { localDateTime, nearDay } from "./dates";
 import { DealLink, type DealRef } from "./deal-link";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
-import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
-import { useLoadMore } from "./use-load-more";
+import { LoadMore } from "./load-more";
 
 type RecordEntry = ActivityRecord & { type: "record"; version: number; can_edit: boolean };
 type HistoryEntry = { type: "history"; occurred_at: string; change: HistoryChange };
@@ -46,6 +45,8 @@ const recordIcons: Record<RecordKind, LucideIcon> = {
   proposal: FileText,
   note: StickyNote,
 };
+
+const rowSelector = "[data-entry]";
 
 function describe(entry: TimelineEntry, place: TimelinePlace) {
   if (entry.type === "history") return { Icon: History, title: historyText(entry.change), text: undefined };
@@ -98,8 +99,7 @@ export function Timeline({
   const [reloads, setReloads] = useState(0);
   const [open, setOpen] = useState(false);
   const sheet = useRef(0);
-  const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
-  const loadMore = useLoadMore(query, rows);
+  const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])];
   const rowOf = (id: string) => document.getElementById(`${listId}-${id}`);
 
   if (!entries) {
@@ -178,19 +178,9 @@ export function Timeline({
           </ol>
         </section>
       ))}
-      {query.isFetchNextPageError && !query.isFetchingNextPage && (
-        <LoadFailure onRetry={() => void loadMore()}>Não foi possível carregar mais.</LoadFailure>
-      )}
-      {query.hasNextPage && (!query.isFetchNextPageError || query.isFetchingNextPage) && (
-        <Button
-          variant="outline"
-          className="h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto"
-          aria-disabled={query.isFetchingNextPage}
-          onClick={query.isFetchingNextPage ? undefined : () => void loadMore()}
-        >
-          {query.isFetchingNextPage ? "Carregando…" : "Carregar mais"}
-        </Button>
-      )}
+      <LoadMore query={query} listRef={listRef} rowSelector={rowSelector}>
+        Carregar mais
+      </LoadMore>
       {editing && (
         <ActivitySheet
           key={reloads}
