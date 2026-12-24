@@ -1,0 +1,120 @@
+import { File as NodeFile } from "node:buffer";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { FilesSection } from "./files-section";
+
+type PropertyFile = components["schemas"]["PropertyDocumentDto"];
+const everything = ["customer:document", "property:read", "property:write"];
+const deed: PropertyFile = {
+  id: "escritura",
+  kind: "registry_record",
+  file_name: "matricula.pdf",
+  content_type: "application/pdf",
+  size_bytes: 2048,
+  created_at: "2026-12-20T12:00:00Z",
+};
+const path = "*/api/properties/imovel/documents";
+
+let files: PropertyFile[];
+let reads: number;
+
+beforeEach(() => {
+  files = [deed];
+  reads = 0;
+  server.use(
+    http.get(path, () => {
+      reads++;
+      return HttpResponse.json({ data: files });
+    }),
+  );
+});
+
+const open = (permissions = everything) =>
+  renderSignedIn(
+    <>
+      <FilesSection id="arquivos" title="Arquivos" property={{ id: "imovel", version: 1 }} />
+      <Toaster />
+    </>,
+    permissions,
+    "individual",
+    true,
+  );
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+
+describe("the files of a property", () => {
+  it("is neither shown nor read without the permission for documents", async () => {
+    const { client } = open(["property:read", "property:write"]);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(reads).toBe(0);
+  });
+
+  it("only opens them for who does not change the property", async () => {
+    open(["customer:document", "property:read"]);
+    expect(await screen.findByRole("button", { name: /^Abrir/ })).toBeInTheDocument();
+    expect(screen.getByText("Matrícula")).toBeInTheDocument();
+    expect(screen.getByText("Cada abertura fica registrada na auditoria.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
+  });
+
+  it("sends a file with its kind, its name out of the address, and shows it", async () => {
+    files = [];
+    const sent: { kind: string | null; address: string; name: string | null }[] = [];
+    server.use(
+      http.post(path, ({ request }) => {
+        const url = new URL(request.url);
+        sent.push({ kind: url.searchParams.get("kind"), address: request.url, name: request.headers.get("X-File-Name") });
+        files = [{ ...deed, id: "planta", kind: "floor_plan", file_name: "planta térrea.pdf" }];
+        return HttpResponse.json({ data: files[0] }, { status: 201 });
+      }),
+    );
+    open();
+    expect(await screen.findByText("Nenhum arquivo.")).toBeInTheDocument();
+    const kind = screen.getByLabelText("Tipo do documento");
+    expect(within(kind).getAllByRole("option").map(({ textContent }) => textContent).slice(-4)).toEqual([
+      "Matrícula",
+      "IPTU",
+      "Planta",
+      "Outro",
+    ]);
+    await userEvent.selectOptions(kind, "Planta");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "planta térrea.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText("planta térrea.pdf", { selector: "p" })).toBeInTheDocument();
+    expect(sent).toEqual([{ kind: "floor_plan", address: expect.not.stringContaining("planta"), name: "planta%20t%C3%A9rrea.pdf" }]);
+  });
+
+  it("opens the address of the file of this property", async () => {
+    const replace = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({ location: { replace }, close: vi.fn() } as unknown as Window);
+    server.use(http.post(`${path}/escritura/reveals`, () => HttpResponse.json({ data: { url: "https://arquivos.test/x" } })));
+    open();
+    await press(/^Abrir/);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("https://arquivos.test/x"));
+  });
+
+  it("removes one after a question, and lands on the title when it was the last", async () => {
+    server.use(
+      http.delete(`${path}/escritura`, () => {
+        files = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    await press(/^Remover/);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum arquivo.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Arquivos" })).toHaveFocus());
+  });
+});

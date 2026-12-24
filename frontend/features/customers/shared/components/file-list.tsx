@@ -14,19 +14,27 @@ import { documentKindLabels, sizeText } from "./document-upload";
 import { useFileTab } from "./use-file-tab";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 
-export function FileList({
+// Also of a property, which is nobody's to ask for the erasure of.
+type ListedFile = Pick<CustomerFile, "id" | "file_name" | "size_bytes" | "created_at" | "contact_id"> & { kind: string };
+
+type RowProps<Listed> = {
+  headingRef: React.RefObject<HTMLElement | null>;
+  kinds?: Record<string, string>;
+  addressOf?: (id: string) => Promise<string>;
+  onRemove?: (id: string) => Promise<unknown>;
+  onGone: () => Promise<unknown>;
+  // Whose file it is, to ask for the erasure of one that only its sender may remove.
+  nameOf?: (file: Listed) => string | undefined;
+};
+
+export function FileList<Listed extends ListedFile>({
   files,
   details,
   ...row
 }: {
-  files: CustomerFile[];
-  details?: (file: CustomerFile) => React.ReactNode;
-  headingRef: React.RefObject<HTMLElement | null>;
-  onRemove?: (id: string) => Promise<unknown>;
-  onGone: () => Promise<unknown>;
-  // Whose file it is, to ask for the erasure of one that only its sender may remove.
-  nameOf?: (file: CustomerFile) => string | undefined;
-}) {
+  files: Listed[];
+  details?: (file: Listed) => React.ReactNode;
+} & RowProps<Listed>) {
   if (files.length === 0) return <p className="text-sm text-muted-foreground">Nenhum arquivo.</p>;
   return (
     <>
@@ -40,36 +48,33 @@ export function FileList({
   );
 }
 
-function FileRow({
+function FileRow<Listed extends ListedFile>({
   file,
   details,
   headingRef,
+  kinds = documentKindLabels,
+  addressOf = fileAddress,
   onRemove,
   onGone,
   nameOf,
 }: {
-  file: CustomerFile;
+  file: Listed;
   details: React.ReactNode;
-  headingRef: React.RefObject<HTMLElement | null>;
-  onRemove?: (id: string) => Promise<unknown>;
-  onGone: () => Promise<unknown>;
-  // Whose file it is, to ask for the erasure of one that only its sender may remove.
-  nameOf?: (file: CustomerFile) => string | undefined;
-}) {
+} & RowProps<Listed>) {
   const { id, kind, file_name, size_bytes, created_at, contact_id } = file;
   const askErasure = useAskErasure();
   const name = nameOf?.(file);
   const [refusal, setRefusal] = useState<string>();
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const { opening, open } = useFileTab(() => fileAddress(id), onGone);
+  const { opening, open } = useFileTab(() => addressOf(id), onGone);
   const { date } = localDateTime(created_at);
   const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
   const item = (contactId: string, contactName: string) => ({
     contact: { id: contactId, name: contactName },
     target: { document_id: id },
-    documentKind: kind,
+    documentKind: kind as CustomerFile["kind"],
   });
 
   async function confirmRemoval() {
@@ -94,7 +99,7 @@ function FileRow({
   return (
     <li ref={rowRef} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
-        <p className="font-semibold">{documentKindLabels[kind]}</p>
+        <p className="font-semibold">{kinds[kind]}</p>
         <p className="wrap-anywhere">{file_name}</p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
           <span>{sizeText(size_bytes)}</span>

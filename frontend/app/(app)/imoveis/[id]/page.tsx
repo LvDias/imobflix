@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
@@ -21,6 +22,13 @@ const extra: ExtraSection[] = [
     place: { after: "location" },
     permission: "customer:document",
     Content: RegistryNumberSection,
+  },
+  {
+    id: "arquivos",
+    title: "Arquivos",
+    place: { after: "location" },
+    permission: "customer:document",
+    Content: FilesSection,
   },
 ];
 

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useFiles, type CustomerFile } from "@/features/customers/shared/api/use-files";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
-import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
+import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -44,7 +44,7 @@ export function FilesSection({ deal, ...section }: { id: string; title: string; 
                 }}
               />
               <div className="border-t pt-4">
-                <DocumentUpload savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
+                <DocumentUpload kinds={documentKindLabels} savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
                   <FormField label="De quem é?">
                     {(control) => (
                       <NativeSelect {...control} value={owner ?? ""} onChange={(event) => setChosen(event.target.value)}>

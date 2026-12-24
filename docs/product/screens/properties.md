@@ -165,6 +165,15 @@ The first section. Not designed before the build: the choices below are of the b
 - An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
 - Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 
+### "Arquivos" (P2b)
+
+After "Matrícula", only with `customer:document`; sending and removing also need `property:write`. Not designed before the build: the choices below are of the build, for review †.
+
+- The list and the sending are the ones of a customer's files: kind, name, size, day, "Abrir" in a new tab, "Remover" ("Ele será apagado de vez."), one file at a time, PDF, JPG, PNG or WebP, up to 20 MB and 50 files. Kinds: "Matrícula", "IPTU", "Planta", "Outro".
+- "A planta que você quer mostrar com as fotos vai em Fotos, como imagem." †
+- "Cada abertura fica registrada na auditoria." Empty: "Nenhum arquivo."
+- Not read nor shown after the owner was anonymized: the API keeps no file of it.
+
 ### Possible duplicate
 
 On saving "Localização" with the same CEP, number and complement, or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.

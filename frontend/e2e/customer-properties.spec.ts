@@ -84,6 +84,10 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
       return reply({ property_version: version, owners });
     }
     if (path === "properties/imovel/registry-number") return reply({ property_version: version, masked: "••.•45" });
+    if (path === "properties/imovel/documents") {
+      const file = { kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf`, content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at };
+      return reply([{ ...file, id: "a" }, { ...file, id: "b", kind: "floor_plan" }]);
+    }
     if (path === "properties/matches/registry-number") {
       return reply([{ id: "outro", code: "IM-0031", title: longTitle, district: "Centro", reason: "address" }]);
     }
@@ -137,6 +141,9 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await open(page, "/imoveis/imovel", width, colorScheme);
       await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
       await expect(region(page, "Matrícula").getByRole("button", { name: /^Mostrar/ })).toBeVisible();
+      await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
+      await region(page, "Arquivos").getByRole("button", { name: "Escolher arquivo" }).press("Enter");
+      await expect(page.getByText("Escolha o tipo do documento.")).toBeVisible();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Adicionar proprietário" }).press("Enter");
       const adding = page.getByRole("dialog", { name: "Adicionar proprietário" });
@@ -166,7 +173,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByText(/foram apagados a pedido do proprietário/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
     await expectAccessible(page, width);
-    expect(addresses.filter((address) => /owners|registry-number/.test(address))).toEqual([]);
+    expect(addresses.filter((address) => /owners|registry-number|documents/.test(address))).toEqual([]);
   });
 }
 
