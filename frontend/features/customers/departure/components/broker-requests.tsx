@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useErasures } from "@/features/customers/shared/api/use-erasures";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
@@ -91,6 +92,32 @@ const places: Record<BrokerRequest["place"], string> = {
   removed: "O corretor tinha removido este cliente.",
 };
 
+// With a request already open, Clientes removidos has no button for this customer.
+function RemovedCustomer({ contactId, isErasure }: { contactId: string; isErasure: boolean }) {
+  const { data, isPending, isEnabled } = useErasures({ status: "open", contact_id: contactId });
+  if (isEnabled && isPending) return null;
+  const hasOpenRequest = data?.data.some(({ block, document_id }) => !block && !document_id);
+  if (isErasure && hasOpenRequest) {
+    return (
+      <p>
+        Já existe um pedido aberto para este cliente. Acompanhe em{" "}
+        <Link href="/clientes/apagamentos" className="text-primary underline">
+          Pedidos para apagar dados
+        </Link>
+        .
+      </p>
+    );
+  }
+  return (
+    <>
+      {isErasure && <p>Para atender, apague em Clientes removidos. Este pedido se encerra sozinho.</p>}
+      <Link href="/clientes/removidos" className={linkClass}>
+        Abrir Clientes removidos
+      </Link>
+    </>
+  );
+}
+
 function Item({
   request,
   onAct,
@@ -128,20 +155,13 @@ function Item({
         </p>
         <p>{places[place]}</p>
         {note && <p className="whitespace-pre-line">O que corrigir: {note}</p>}
-        {isErasure && place === "removed" && (
-          <p>Para atender, apague em Clientes removidos. Este pedido se encerra sozinho.</p>
-        )}
       </div>
       {place === "held" && (
         <Link href={`/clientes/${contact_id}`} className={linkClass}>
           Abrir cadastro
         </Link>
       )}
-      {place === "removed" && (
-        <Link href="/clientes/removidos" className={linkClass}>
-          Abrir Clientes removidos
-        </Link>
-      )}
+      {place === "removed" && <RemovedCustomer contactId={contact_id} isErasure={isErasure} />}
       <div className="flex flex-col gap-2 md:flex-row">
         {!isErasure && button("solve", "Já resolvi")}
         {isErasure && place !== "removed" && button("erase", "Apagar dados")}

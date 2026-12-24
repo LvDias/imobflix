@@ -68,6 +68,7 @@ async function serve(page: Page) {
   );
   await page.route("**/api/departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
   let open = brokerRequests;
+  await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
   await page.route("**/api/broker-requests/*/answer", (route) => {
     open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
@@ -99,7 +100,7 @@ for (const width of [320, 360, 1280]) {
 
       test("the person reads their departure and contests a deal", async ({ page }) => {
         await page.goto("/configuracoes/seguranca/saidas");
-        await expect(page.getByText("1 coisa esperando você")).toBeVisible();
+        await expect(page.getByText("4 coisas esperando você")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("link", { name: /^Ver saída de/ }).click();
         await page.getByRole("button", { name: "Comissão para responder: Bia I." }).click();

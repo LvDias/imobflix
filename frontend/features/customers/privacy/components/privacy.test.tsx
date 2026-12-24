@@ -669,24 +669,59 @@ describe("anonymizing", () => {
       await waitFor(() => expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]));
     });
 
+    it("asks nothing of the agency for another name", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type("Bianca");
+      await submit();
+      expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+      expect(sent).toEqual([]);
+      await userEvent.clear(screen.getByLabelText(/^Digite/));
+      await type("  BÍA   inventada ");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(2));
+    });
+
+    const notSent = "Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado.";
     it.each([
-      ["404", () => refuse(404), "Veja a página da sua saída."],
-      ["a lost answer", () => HttpResponse.error() as Response, "Não foi possível concluir."],
-    ])("anonymizes nothing when the agency was not told (%s), and says why", async (_, failing, reason) => {
+      [404, `${notSent} Veja a página da sua saída. Para continuar, desmarque a caixa.`],
+      [409, "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa."],
+      [429, /^Não foi possível enviar .* Tente de novo ou desmarque a caixa\.$/],
+      [500, /^Não deu para confirmar se o pedido chegou à imobiliária\. Nada foi anonimizado aqui\. Pode tentar de novo: o pedido não se repete\.$/],
+      [0, /^Não deu para confirmar se o pedido chegou à imobiliária\./],
+    ])("anonymizes nothing when the agency was not told (%s), and says why", async (status, text) => {
       open();
       await press("Anonimizar");
       await userEvent.click(await screen.findByRole("checkbox", { name: label }));
       await type();
-      answer = failing;
+      answer = () => (status ? refuse(status) : (HttpResponse.error() as Response));
       await submit();
-      const alert = await screen.findByText(/^Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado\./);
-      expect(alert).toHaveTextContent(reason);
+      const alert = await screen.findByText(text);
       expect(alert.closest("[tabindex='-1']")).toHaveFocus();
       expect(sent).toHaveLength(1);
       expect(replaceDocument).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole("checkbox", { name: label }));
       await submit();
       await waitFor(() => expect(sent.at(-1)).toEqual({ name: "bia inventada" }));
+    });
+
+    it.each([
+      [429, /O pedido à imobiliária já foi enviado\. Os dados daqui ainda não foram apagados\./],
+      [500, /^O pedido à imobiliária já foi enviado\.$/],
+    ])("says that the agency was told when anonymizing fails after it (%s), and does not ask twice", async (status, text) => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(status), { once: true }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await within(await screen.findByRole("alert")).findByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]);
     });
   });
 

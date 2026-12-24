@@ -26,17 +26,23 @@ let rows: BrokerRequest[];
 let sent: { id: unknown; body: unknown }[];
 let respond: () => Response | Promise<Response>;
 let reads: number;
+let erasures: { block?: string }[];
 
 beforeEach(() => {
   rows = [waiting];
   sent = [];
   reads = 0;
+  erasures = [];
   respond = () => {
     rows = rows.slice(1);
     return new HttpResponse(null, { status: 204 });
   };
   server.use(
     http.get("*/api/member-departures", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.get("*/api/erasure-requests", ({ request }) => {
+      const isAsked = request.url.includes("contact_id=bia") && request.url.includes("status=open");
+      return HttpResponse.json({ data: isAsked ? erasures : [], meta: { page: 1, per_page: 20, total: erasures.length } });
+    }),
     http.get("*/api/broker-requests", () => {
       reads++;
       return HttpResponse.json({ data: rows });
@@ -80,7 +86,7 @@ describe("what who left recorded for a customer", () => {
     expect(items[0]).toHaveTextContent("Registrado por Caio Teste em 21/12/2026. Saiu da imobiliária em 20/12/2026.");
     expect(items[1]).not.toHaveTextContent("Atrasado");
     expect(within(items[1]!).getByRole("link", { name: "Abrir cadastro" })).toHaveAttribute("href", "/clientes/bia");
-    expect(within(items[2]!).getByRole("link")).toHaveAttribute("href", "/clientes/removidos");
+    expect(await within(items[2]!).findByRole("link")).toHaveAttribute("href", "/clientes/removidos");
     expect(items[3]).toHaveTextContent("O que corrigir: O endereço.");
     const names = (item: HTMLElement) => within(item).getAllByRole("button").map(({ textContent }) => textContent);
     expect(items.map(names)).toEqual([["Apagar dados", "Recusar"], ["Apagar dados", "Recusar"], ["Recusar"], ["Já resolvi"]]);
@@ -88,13 +94,13 @@ describe("what who left recorded for a customer", () => {
 
   it.each([
     ["left", "A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com Caio Teste não mudam. Não dá para desfazer."],
-    ["held", "Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Não dá para desfazer."],
+    ["held", "Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer."],
   ] as const)("erases with the password, says what goes (%s) and lands on the page after the last one", async (place, effect) => {
     rows = [{ ...waiting, place }];
     open();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    expect(form.getByText("Não dá para desfazer.").parentElement).toHaveTextContent(effect);
+    expect(form.getByText(/^(Não|Depois, não) dá para desfazer\.$/).parentElement).toHaveTextContent(effect);
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(sent).toEqual([]);
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
@@ -137,8 +143,40 @@ describe("what who left recorded for a customer", () => {
     };
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
-    expect(await form.findByText("Este pedido já foi respondido.")).toBeInTheDocument();
     expect(await form.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
+    expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    expect(form.queryByRole("button", { name: "Apagar dados" })).not.toBeInTheDocument();
+    expect(form.getByText("Este pedido já foi respondido.").closest("[tabindex='-1']")).toHaveFocus();
+    // The other one is the X of the sheet.
+    await userEvent.click(form.getAllByRole("button", { name: "Fechar" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("offers only to close when somebody else answered with the sheet open", async () => {
+    const { client } = open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    rows = [];
+    await client.invalidateQueries({ queryKey: ["customers"] });
+    const over = await form.findByText("Este pedido não está mais aberto.");
+    expect(over.closest("[tabindex='-1']")).toHaveFocus();
+    expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    expect(form.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Fechar", "Fechar"]);
+  });
+
+  it.each([
+    ["the whole customer", {}, "/clientes/apagamentos"],
+    ["only one item", { block: "address" }, "/clientes/removidos"],
+  ])("sends a removed customer with an open request for %s to where it can be handled", async (_, erasure, href) => {
+    rows = [{ ...waiting, place: "removed" }];
+    erasures = [erasure];
+    open();
+    const item = within(await screen.findByRole("region", { name: "Pedidos de clientes" })).getByRole("listitem");
+    expect(await within(item).findByRole("link")).toHaveAttribute("href", href);
+    const says = "Já existe um pedido aberto para este cliente. Acompanhe em Pedidos para apagar dados.";
+    if (href.endsWith("apagamentos")) expect(item).toHaveTextContent(says);
+    else expect(item).not.toHaveTextContent(says);
   });
 
   it("does not lose the focus nor close another sheet when the answer is late", async () => {

@@ -5,12 +5,15 @@ import { useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
@@ -69,7 +72,8 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
   return (
     <>
       Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
-      retenção. Não há prazo para contestar. {final}
+      retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
+      <strong className="font-semibold">Depois, não dá para desfazer.</strong>
     </>
   );
 }
@@ -79,6 +83,7 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   const id = useId();
   const isLate = useLateFailure(unsure);
   const [failure, setFailure] = useState<Error>();
+  const [isDone, setDone] = useState(false);
   const form = useForm({
     resolver: zodResolver(schemaOf(action)),
     defaultValues: { reason: "", current_password: "" },
@@ -104,15 +109,31 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
       if (error instanceof Error) setFailure(error);
       return;
     }
+    setDone(true);
     toast.success(words[action].done);
     await reload();
     // An answer that is late must not close the sheet of another request.
     if (document.getElementById(id)) onDone();
   });
 
+  if (isOver && !isSubmitting && !isDone) {
+    return (
+      <div className="space-y-6">
+        {failure && <UnsureFailure error={failure} unsure={unsure} />}
+        <div ref={failure ? undefined : focusOnMount} tabIndex={-1}>
+          <FormAlert>Este pedido não está mais aberto.</FormAlert>
+        </div>
+        <SheetClose asChild>
+          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto">
+            Fechar
+          </Button>
+        </SheetClose>
+      </div>
+    );
+  }
+
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {isOver && !isSubmitting && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
       {failure && <UnsureFailure error={failure} unsure={unsure} />}
       <p id={`${id}-effect`} className="text-sm wrap-anywhere">
         <Effect action={action} request={request} />

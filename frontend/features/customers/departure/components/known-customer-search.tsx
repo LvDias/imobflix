@@ -12,7 +12,7 @@ export function KnownCustomerSearch({ departureId }: { departureId: string }) {
   return (
     <CustomerSearch
       title="Registrar pedido de um cliente"
-      intro="Se um cliente que ficou na imobiliária, ou que você tinha removido, pedir para corrigir ou apagar os dados, registre aqui. A imobiliária recebe o aviso."
+      intro="Se um cliente que você trouxe pedir para corrigir ou apagar os dados que estão na imobiliária, registre aqui. Ela recebe o aviso."
       nobody="Nenhum cliente seu tem este número."
       recordedText={
         <>

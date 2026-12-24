@@ -284,6 +284,19 @@ test("a removed customer is found and anonymized without leaving the name in the
   await expect(page.getByText("final 0000")).toHaveCount(0);
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`anonymizing who came from an agency fits at 320px ${colorScheme}`, async ({ page, context }) => {
+    await serve(context);
+    await open(page, record, 320, colorScheme);
+    await start(page, "Anonimizar");
+    const box = page.getByRole("checkbox", { name: "O cliente pediu para apagar também na imobiliária" });
+    await box.click();
+    await expect(box).toBeChecked();
+    await expectNothingCut(page);
+    await expectAccessible(page, 320);
+  });
+}
+
 for (const width of [768, 1024]) {
   test(`everything fits at ${width}px`, async ({ page, context }) => {
     await serve(context);

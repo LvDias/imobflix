@@ -296,7 +296,7 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - The top of the page says that the agency reads the answers about deals and commissions, and that each request says whether it reads that one †.
     - The customer arrives with the sheet open (409, or a new read): "Este cliente chegou à sua conta enquanto esta página estava aberta. Nada foi apagado." † with the focus, the password emptied and another click. Who arrived whole has only "Fechar". "done" always says the arrival that the page showed (`saw_arrival`).
     - "Suas saídas" counts the requests (`open_requests`) with the commissions, and says the nearest last day (`requests_until`) †.
-    - Contesting after they recorded a request to erase the same customer (`has_own_erasure_request`): the sheet says first that the data may be erased all the same, and does not promise that it stays.
+    - Contesting after they recorded a request to erase the same customer (`has_own_erasure_request`), who is held or was removed: the sheet says first that the data may be erased all the same. For who left or arrived it says nothing of it, because a yes erases only the copy of the agency.
     - A lost answer: "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.", and the request is read again.
     - Known limit: another tab keeps the first name and the initial of who was erased here until it reads again.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.
@@ -315,7 +315,8 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - 409: the text of the API, and the requests of the page are read again.
   - **"Pedidos de clientes"**, first in "Quem saiu" and only when there is one: what who left recorded, for who has `customer:manage`. "Atrasado" comes from the API (`is_late`, from the 10th day).
     - Correction: "Já resolvi". Erasure: "Apagar dados" with the password, or "Recusar" with a reason.
-    - Who left: only the copy of the agency. Who is held: everything, without a term to contest. Who had been removed: no "Apagar dados", a link to Clientes removidos instead.
+    - Who left: only the copy of the agency. Who is held: everything, without a term to contest. Held, the sheet says that it can be cancelled in Pedidos para apagar dados until it is applied. Who had been removed: no "Apagar dados", a link to Clientes removidos instead; with a request already open, which has no button there, "Já existe um pedido aberto para este cliente. Acompanhe em Pedidos para apagar dados."
+    - A request that is over while its sheet is open: "Este pedido não está mais aberto." and only "Fechar".
     - The answer takes the request out of the list, with the focus on the title of the section, or of the page after the last one †.
   - **A request to erase that was open when the customer left** (`is_only_agency_copy`), in Pedidos para apagar dados: no term, no link to the customer, "Este pedido apaga só a cópia que ficou na imobiliária" †. A no about a closed deal says "A cópia que ficou na imobiliária é apagada em seguida. Não dá para desfazer." †, unless another deal keeps the data.
 - **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
