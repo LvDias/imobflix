@@ -20,13 +20,13 @@ mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod property_members;
+mod shutdown;
 mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
 
 use std::error::Error;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use assistant::SpendMailer;
@@ -79,6 +79,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
+    let stopping = shutdown::on_signal()?;
     let chat = assistant_config::chat(|name| std::env::var(name).ok()).unwrap_or_else(|wrong| {
         tracing::error!(%wrong, "the chat stays off");
         None
@@ -150,12 +151,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
     let router = http::router(pool, auth, customers, chat, config.upload_limits);
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
-    Ok(())
+    shutdown::serve(listener, router, stopping, shutdown::LIMIT).await?;
+    // Returning would wait, without a limit, for the blocking work of a request that was cut.
+    std::process::exit(0)
 }
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
