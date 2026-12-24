@@ -78,6 +78,10 @@ test("an account without the chat sees nothing, not even at its address", async 
   await expect(page.getByText("Ajuda com IA")).toHaveCount(0);
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page).toHaveTitle("Página não encontrada · Imobflix");
+  await page.getByRole("link", { name: "Ir para o Início" }).click();
+  await expect(page).toHaveTitle("Início · Imobflix");
 });
 
 test("the entry is right above Configurações, and Esc gives the focus back to it", async ({ page }) => {
@@ -108,4 +112,8 @@ test("the whole text opens from the notice, on the phone, and the sheet leaves",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Ajuda com IA" })).toBeFocused();
   await expect(button(page, "Desligar")).toHaveCount(0);
+  await expect(page).toHaveTitle("Ajuda com IA · Imobflix");
+  await page.getByRole("main").getByRole("link", { name: "Configurações" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
+  await expect(page).toHaveTitle("Configurações · Imobflix");
 });

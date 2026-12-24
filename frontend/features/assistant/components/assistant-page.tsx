@@ -14,6 +14,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
+import { useTabTitle } from "@/components/shared/use-tab-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,22 +28,20 @@ export function AssistantPage() {
   const { data: assistant, isError, isFetching, refetch } = useAssistant();
   if (assistant) {
     if (assistant.status !== "on" && !assistant.can_manage) notFound();
-    return (
-      <Frame key="content">
-        <Content assistant={assistant} />
-      </Frame>
-    );
+    return <Content assistant={assistant} />;
   }
   if (assistant === null) notFound();
+  // Nobody knows yet if this account has the chat, so its name does not appear.
   if (isError) {
     return (
-      <Frame key="error">
+      <div className="max-w-2xl space-y-6">
+        <PageHeader title="Algo deu errado" before={<SettingsBackLink />} />
         <ErrorState
           description="Verifique sua conexão e tente de novo."
           retrying={isFetching}
           onRetry={() => void refetch()}
         />
-      </Frame>
+      </div>
     );
   }
   return (
@@ -56,7 +55,17 @@ export function AssistantPage() {
   );
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Content({ assistant }: { assistant: Assistant }) {
+  useTabTitle("Ajuda com IA");
+  const textRef = useRef<HTMLHeadingElement>(null);
+  const turnedOnRef = useRef(false);
+  const landing = useCallback((heading: HTMLElement | null) => {
+    if (!heading || !turnedOnRef.current || document.activeElement !== document.body) return;
+    turnedOnRef.current = false;
+    heading.focus();
+  }, []);
+  const isOn = assistant.status === "on";
+  const outdated = assistant.text_version !== assistantTextVersion;
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader
@@ -64,23 +73,6 @@ function Frame({ children }: { children: React.ReactNode }) {
         description="Tire dúvidas sobre o Imobflix e sobre os dados da sua conta."
         before={<SettingsBackLink />}
       />
-      {children}
-    </div>
-  );
-}
-
-function Content({ assistant }: { assistant: Assistant }) {
-  const textRef = useRef<HTMLHeadingElement>(null);
-  const turnedOnRef = useRef(false);
-  const landing = useCallback((heading: HTMLElement | null) => {
-    if (!heading || !turnedOnRef.current) return;
-    turnedOnRef.current = false;
-    heading.focus();
-  }, []);
-  const isOn = assistant.status === "on";
-  const outdated = assistant.text_version !== assistantTextVersion;
-  return (
-    <>
       {assistant.status === "new_text" && !outdated && (
         <Alert role={undefined}>
           <TriangleAlert className="text-warning!" aria-hidden />
@@ -116,7 +108,7 @@ function Content({ assistant }: { assistant: Assistant }) {
           {assistant.can_manage && <TurnOff textRef={textRef} />}
         </Card>
       )}
-    </>
+    </div>
   );
 }
 
@@ -137,11 +129,11 @@ function TurnOn({ turnedOnRef }: { turnedOnRef: React.RefObject<boolean> }) {
       boxRef.current?.focus();
       return;
     }
+    // Stays after a failure: the answer may be lost and the chat on, which a later read tells.
     turnedOnRef.current = true;
     try {
       await choose.mutateAsync(true);
     } catch {
-      turnedOnRef.current = false;
       return;
     }
     toast.success("Ajuda com IA ligada.");

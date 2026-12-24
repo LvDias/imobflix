@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { moreItemClass, sidebarItemClass } from "@/components/shared/app-shell";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusOnMount } from "@/components/shared/failure-text";
@@ -13,7 +15,7 @@ import { SettingsRow } from "@/components/shared/settings-list";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useAcceptAssistantText, useAssistant } from "../api/use-assistant";
+import { assistantKey, useAcceptAssistantText, useAssistant, type Assistant } from "../api/use-assistant";
 import { assistantTextVersion } from "../text-version";
 import { PersonText, TextToReload } from "./acceptance-text";
 
@@ -25,6 +27,7 @@ const OpenerContext = createContext<Opener | null>(null);
 
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const client = useQueryClient();
   const { data: assistant } = useAssistant();
   const [open, setOpen] = useState(false);
   const [lastPathname, setLastPathname] = useState(pathname);
@@ -48,10 +51,13 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
           className="w-full gap-0 pb-[env(safe-area-inset-bottom)] sm:max-w-none md:max-w-[30rem]"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            // Read now: when the chat stops, this sheet leaves with what it last drew.
+            const now = client.getQueryData<Assistant | null>(assistantKey);
+            if (now && now.status !== "on") toast.warning(stoppedText(now));
             // A link of the sheet opened another page, which already has the focus.
             if (document.activeElement !== document.body) return;
             // The row of "Mais" is gone with its sheet: the button of the top bar does the same.
-            (opener.current?.isConnected ? opener.current : barRef.current)?.focus();
+            (opener.current?.isConnected ? opener.current : (barRef.current ?? document.querySelector("h1")))?.focus();
           }}
         >
           <SheetHeader className="pr-14">
@@ -80,6 +86,11 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       </Sheet>
     </OpenerContext>
   );
+}
+
+function stoppedText({ status, can_manage }: Assistant) {
+  if (status === "off") return "A Ajuda com IA está desligada nesta conta.";
+  return `A Ajuda com IA está parada até ${can_manage ? "você" : "o titular"} aceitar o texto novo.`;
 }
 
 function FirstUse({ outdated, onSamePage }: { outdated: boolean; onSamePage: () => void }) {
