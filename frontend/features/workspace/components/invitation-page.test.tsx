@@ -1,8 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { replaceDocument } from "@/lib/session";
+import { createQueryClient } from "@/components/shared/providers";
+import { currentUserKey, replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import type { OpenedInvitation } from "../api/use-opened-invitation";
 import { InvitationPage } from "./invitation-page";
@@ -20,7 +22,7 @@ vi.mock("@/lib/session", async (original) => ({
 const url = "*/api/opened-invitation";
 const invitation = (changes: Partial<OpenedInvitation> = {}) =>
   HttpResponse.json({
-    data: { workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
+    data: { id: "convite-a", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
   });
 const accept = (respond: () => Response) => http.post(`${url}/accept`, respond);
 const title = "Convite para Corretora Exemplo";
@@ -120,7 +122,7 @@ describe("InvitationPage", () => {
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledWith(path, "Agora você participa da conta Corretora Exemplo."),
     );
-    expect(accepted.mock.calls).toEqual([[""]]);
+    expect(accepted.mock.calls).toEqual([['{"invitation_id":"convite-a"}']]);
   });
 
   it("forgets the invitation with Agora não", async () => {
@@ -132,15 +134,95 @@ describe("InvitationPage", () => {
     expect(dismissed).toHaveBeenCalledOnce();
   });
 
-  it("says that the person already has an account only when accepting", async () => {
+  it.each([
+    [500, 0],
+    [404, 1],
+    [409, 1],
+  ])("reads the kept invitation before forgetting it: %i", async (status, forgotten) => {
+    const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.delete(url, dismissed));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name: "Agora não" });
+    server.use(http.get(url, () => fail(status)));
+    await userEvent.click(button);
+    if (forgotten) await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    else expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(dismissed).toHaveBeenCalledTimes(forgotten);
+  });
+
+  it("says that the person is already in this account only when accepting", async () => {
     server.use(signedIn({ id: "outra", role: "owner", permissions: [] }), accept(() => fail(409)));
     renderPage(<InvitationPage />);
     const button = await screen.findByRole("button", { name: "Aceitar convite" });
     expect(screen.queryByText(/já participa/)).not.toBeInTheDocument();
     await userEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só.",
+      "Você já participa desta conta. Ela aparece na sua lista de contas.",
     );
+    expect(screen.queryByRole("button", { name: "Agora não" })).not.toBeInTheDocument();
+    const home = screen.getByRole("button", { name: "Ir para o Início" });
+    expect(home).toHaveFocus();
+    await userEvent.click(home);
+    expect(replaceDocument).toHaveBeenCalledWith("/");
+  });
+
+  it.each([
+    ["with one open", "outra", ["Abrir a conta", "Ficar na conta atual"]],
+    ["with none open", null, ["Abrir a conta"]],
+  ])("keeps the current account of who has another, %s", async (_, active, buttons) => {
+    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner" } as const;
+    server.use(
+      signedIn(active ? { id: active, role: "owner", permissions: [] } : null, [other]),
+      accept(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } })),
+    );
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Convite aceito" })).toHaveFocus();
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(buttons);
+    expect(screen.getByRole("button", { name: "Abrir a conta" })).toHaveAccessibleDescription(
+      "Corretora Exemplo Conta individual · Assistente",
+    );
+    expect(screen.queryByText(/Você continua na conta atual até trocar\./) !== null).toBe(active !== null);
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("says so to who opens the link of an invitation they have already accepted", async () => {
+    server.use(http.post(url, () => fail(409, null, "Erro", "conflict")));
+    window.history.replaceState(null, "", "/convite#token=usado");
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Você já aceitou este convite" })).toBeInTheDocument();
+    expect(screen.getByText("Você já participa da conta, e ela aparece na sua lista.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ir para o Início" }));
+    expect(replaceDocument).toHaveBeenCalledWith("/");
+  });
+
+  it("goes on as a first account when the person is read again after joining", async () => {
+    let joined = false;
+    const account = { id: "conta", name: "Corretora Exemplo", kind: "individual", role: "assistant" } as const;
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspaces: joined ? [account] : [] } }),
+      ),
+      accept(() => {
+        joined = true;
+        return HttpResponse.json({ data: { id: account.id, name: account.name, role: account.role } });
+      }),
+    );
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <InvitationPage />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", "Agora você participa da conta Corretora Exemplo."));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: currentUserKey });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(client.getQueryData(currentUserKey)).toMatchObject({ workspaces: [account] });
+    expect(screen.getByRole("button", { name: "Aceitando…" })).toBeInTheDocument();
   });
 
   it("uses one text for every invitation that no longer works, also when it dies while open", async () => {
@@ -190,7 +272,7 @@ describe("InvitationPage", () => {
       await userEvent.click(await box());
       await click("Aceitar convite");
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-      expect(bodies).toEqual([{ rule: { accepted: true, text_version: 1, hold_days: 90 } }]);
+      expect(bodies).toEqual([{ invitation_id: "convite-a", rule: { accepted: true, text_version: 1, hold_days: 90 } }]);
     });
 
     it("shows the new deadline, unticked, when it changed while the page was open", async () => {
@@ -212,7 +294,106 @@ describe("InvitationPage", () => {
       await userEvent.click(await box("30\u00a0dias"));
       await click("Aceitar convite");
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-      expect(bodies.at(-1)).toEqual({ rule: { accepted: true, text_version: 1, hold_days: 30 } });
+      expect(bodies.at(-1)).toEqual({ invitation_id: "convite-a", rule: { accepted: true, text_version: 1, hold_days: 30 } });
+    });
+
+    const other = { id: "convite-b", workspace_name: "Imobiliária Outra", workspace_kind: "agency", role: "broker" } as const;
+    const terms = { text_version: 1, hold_days: 90 };
+    const moved = (start: string, verb: string) =>
+      `${start} Você abriu outro convite neste navegador, e esta página agora mostra o da conta Imobiliária Outra. Para ${verb} o anterior, abra o link dele de novo.`;
+
+    it("accepts nothing when another tab opened another invitation, and shows that one unticked", async () => {
+      const { bodies, record } = sent();
+      const opened: string[] = [];
+      server.use(
+        http.post(url, () => {
+          opened.push("link");
+          return invitation({ workspace_kind: "agency", role: "broker", rule: terms });
+        }),
+        http.get(url, () => {
+          opened.push("kept");
+          return invitation({ ...other, rule: terms });
+        }),
+        record(() => {
+          server.use(record(joined));
+          return fail(409, null, "Erro", "invitation_changed");
+        }),
+      );
+      window.history.replaceState(null, "", "/convite#token=a");
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      expect(await screen.findByRole("heading", { level: 1, name: "Convite para Imobiliária Outra" })).toBeInTheDocument();
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(moved("Nada foi aceito.", "aceitar"));
+      expect(alert.parentElement).toHaveFocus();
+      expect(opened).toEqual(["link", "kept"]);
+      expect(await box()).not.toBeChecked();
+      await click("Aceitar convite");
+      expect(bodies).toHaveLength(1);
+      expect(screen.getByText("Marque a caixa para aceitar o convite.")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Nada foi aceito.");
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(bodies).toEqual([
+        { invitation_id: "convite-a", rule: { accepted: true, ...terms } },
+        { invitation_id: "convite-b", rule: { accepted: true, ...terms } },
+      ]);
+    });
+
+    it.each([
+      ["already accepted", () => fail(409)],
+      ["no longer valid", () => fail(404)],
+      ["to another e-mail", () => invitation({ ...other, viewer: "other_email" })],
+    ])("never says that the one asked about was accepted when the other is %s", async (_, kept) => {
+      server.use(
+        agency(),
+        accept(() => {
+          server.use(http.get(url, kept));
+          return fail(409, null, "Erro", "invitation_changed");
+        }),
+      );
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      expect(await screen.findByRole("heading", { level: 1, name: "Nada foi aceito" })).toHaveFocus();
+      expect(
+        screen.getByText(
+          "Você abriu outro convite neste navegador. Para aceitar o da conta Corretora Exemplo, abra o link dele de novo.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/já aceitou|não vale mais|outro e-mail/)).not.toBeInTheDocument();
+      await click("Ir para o Início");
+      expect(replaceDocument).toHaveBeenCalledWith("/");
+    });
+
+    it("keeps the invitation of another e-mail when refusing the one the page shows", async () => {
+      const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+      server.use(agency(), http.delete(url, dismissed));
+      renderPage(<InvitationPage />);
+      await box();
+      server.use(http.get(url, () => invitation({ ...other, viewer: "other_email" })));
+      await click("Agora não");
+      expect(await screen.findByRole("heading", { level: 1, name: "Nada foi recusado" })).toBeInTheDocument();
+      expect(screen.getByText(/Para recusar o da conta Corretora Exemplo, abra o link dele de novo\./)).toBeInTheDocument();
+      expect(dismissed).not.toHaveBeenCalled();
+    });
+
+    it("does not refuse the invitation of another tab, only what the page shows", async () => {
+      const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+      server.use(agency(), http.delete(url, dismissed));
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      server.use(http.get(url, () => invitation({ ...other, rule: terms })));
+      await click("Agora não");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(moved("Nada foi recusado.", "recusar"));
+      expect(await box()).not.toBeChecked();
+      expect(dismissed).not.toHaveBeenCalled();
+      await click("Agora não");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+      expect(dismissed).toHaveBeenCalledOnce();
     });
 
     it("asks to reload, and accepts nothing, when the API wants a text this page does not have", async () => {

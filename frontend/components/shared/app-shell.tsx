@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { brandName } from "@/lib/brand";
 import { useCurrentUser } from "@/lib/session";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { newAccountsFor } from "./account-kind";
 import { AccountSwitcher } from "./account-switcher";
 import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
 
@@ -24,7 +25,9 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
 
   const accounts = user?.workspaces ?? [];
   const switcher = (side: "left" | "bottom") =>
-    user?.workspace && <AccountSwitcher accounts={accounts} activeId={user.workspace.id} side={side} />;
+    user?.workspace && (
+      <AccountSwitcher accounts={accounts} activeId={user.workspace.id} creatable={newAccountsFor(user)} side={side} />
+    );
 
   if (user && !user.workspace) {
     return (

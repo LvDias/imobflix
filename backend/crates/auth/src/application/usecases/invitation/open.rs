@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::{InvitationToken, workspace_of};
 use crate::application::ports::Secrets;
 use crate::application::repositories::traits::{
-    InvitationRepository, UserRepository, WorkspaceRepository,
+    InvitationRepository, MembershipRepository, UserRepository, WorkspaceRepository,
 };
 use crate::enterprise::entities::{Invitation, User, Workspace};
 
@@ -38,6 +38,7 @@ pub struct OpenInvitationUseCase {
     pub invitation_repository: Arc<dyn InvitationRepository>,
     pub workspace_repository: Arc<dyn WorkspaceRepository>,
     pub user_repository: Arc<dyn UserRepository>,
+    pub membership_repository: Arc<dyn MembershipRepository>,
     pub secrets: Arc<dyn Secrets>,
 }
 
@@ -46,19 +47,20 @@ impl OpenInvitationUseCase {
         &self,
         request: OpenInvitationRequest,
     ) -> Result<OpenInvitationResponse, UseCaseError> {
-        let invalid = || UseCaseError::NotFound("invitation");
-        let id = request.token.invitation_id().ok_or_else(invalid)?;
-        let invitation = self
+        let id = request
+            .token
+            .invitation_id()
+            .ok_or(UseCaseError::NotFound("invitation"))?;
+        let pending = self
             .invitation_repository
             .find_pending_in_any_workspace(id)
             .await?
             .filter(|invitation| {
-                request
-                    .token
-                    .matches(self.secrets.as_ref(), invitation.token_hash())
-                    && !invitation.is_expired(clock::now())
-            })
-            .ok_or_else(invalid)?;
+                self.is_token_of(&request.token, invitation) && !invitation.is_expired(clock::now())
+            });
+        let Some(invitation) = pending else {
+            return Err(self.why_unusable(&request.token, request.user_id).await?);
+        };
         let workspace = workspace_of(
             self.workspace_repository.as_ref(),
             invitation.workspace_id(),
@@ -84,6 +86,48 @@ impl OpenInvitationUseCase {
             },
         })
     }
+
+    // Accepting twice is common (two tabs, a lost answer). Only the person who joined learns it;
+    // everyone else gets the answer of a link that never existed.
+    pub(super) async fn why_unusable(
+        &self,
+        token: &InvitationToken,
+        user_id: Option<Uuid>,
+    ) -> Result<UseCaseError, UseCaseError> {
+        let unknown = UseCaseError::NotFound("invitation");
+        let (Some(id), Some(user_id)) = (token.invitation_id(), user_id) else {
+            return Ok(unknown);
+        };
+        let Some(invitation) = self
+            .invitation_repository
+            .find_accepted(id)
+            .await?
+            .filter(|invitation| self.is_token_of(token, invitation))
+        else {
+            return Ok(unknown);
+        };
+        let user = self.user_repository.find_by_id(user_id).await?;
+        let is_member = self
+            .membership_repository
+            .find(invitation.workspace_id(), user_id)
+            .await?
+            .is_some();
+        Ok(
+            if is_member && user.is_some_and(|user| is_recipient(&user, &invitation)) {
+                already_member()
+            } else {
+                unknown
+            },
+        )
+    }
+
+    fn is_token_of(&self, token: &InvitationToken, invitation: &Invitation) -> bool {
+        token.matches(self.secrets.as_ref(), invitation.token_hash())
+    }
+}
+
+pub(super) fn already_member() -> UseCaseError {
+    UseCaseError::Conflict("user already belongs to this account".into())
 }
 
 fn is_recipient(user: &User, invitation: &Invitation) -> bool {
