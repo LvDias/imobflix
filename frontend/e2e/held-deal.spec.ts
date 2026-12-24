@@ -402,6 +402,22 @@ for (const width of [360, 1280]) {
     expect(questions).toEqual([]);
   });
 
+  test(`a text being written where nobody who left was shown stays at ${width}px`, async ({ page, context }) => {
+    await serveLeaving(context);
+    const tab = await context.newPage();
+    const { questions, before } = await visit(tab, `/negocios/${otherDeal.id}`, width);
+    await describe(tab);
+    await page.bringToFront();
+    await visit(page, dealPath, width);
+    await end(page, "release");
+    await expect(page).toHaveURL("/negocios");
+    await expect(page.getByText(done.release)).toBeVisible();
+    await page.waitForTimeout(1_000);
+    expect(await loadedAt(tab)).toBe(before);
+    await expect(tab.getByRole("region", { name: "Descrição" }).getByRole("textbox")).toHaveValue("Texto que ainda não foi salvo");
+    expect(questions).toEqual([]);
+  });
+
   for (const place of ["the list", "a hidden record", "a record being edited", "the board", "the deal", "a description being written"]) {
     test(`${place} in another tab forgets who left at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);
@@ -423,6 +439,7 @@ for (const width of [360, 1280]) {
       await end(page, "release");
       await expect(page).toHaveURL("/negocios");
       await expectForgotten(tab, before);
+      await expect(tab.getByText("O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.")).toHaveCount(place.includes("being") ? 1 : 0);
       expect(questions).toEqual([]);
     });
   }
