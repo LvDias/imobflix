@@ -23,7 +23,7 @@ Rust workspace, modular monolith. Rules live in `docs/conventions/`; this file i
 
 **A channel other than the web reads only what is listed in `app/src/channel_routes.rs`**, and the chat with Claude never writes: read `docs/conventions/assistant.md` before adding a write.
 
-A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app migrate` runs them in order, as the owner role, then applies `app/src/grants.sql`. The API connects as `imobflix_app` and never migrates. **A new table needs its line in `grants.sql`**: a test fails without it.
+A module crate follows `docs/conventions/backend-architecture.md` (`enterprise` / `application` / `infra`). Each crate owns its migrations in `<crate>/migrations` and its migration table `<schema>._sqlx_migrations`; `app migrate` runs them in order, as the owner role, then applies `app/src/grants.sql`. The API connects as `imobflix_app` and never migrates. **A new table needs its line in `grants.sql`**: a test fails without it. A migration that changes a table in use begins with `SET LOCAL lock_timeout = '3s';`: only that error (a busy table) is tried again, every 5 seconds for up to 2 minutes (`app/src/migration.rs`).
 
 ## Key flows
 

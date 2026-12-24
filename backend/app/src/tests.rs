@@ -1467,8 +1467,7 @@ async fn send(
     (cookies, serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn app_role_pool(pool: &PgPool) -> PgPool {
-    migrate(pool).await.unwrap();
+async fn create_app_role(pool: &PgPool) {
     sqlx::raw_sql(
         "DO $$ BEGIN CREATE ROLE imobflix_app; \
          EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
@@ -1476,6 +1475,11 @@ async fn app_role_pool(pool: &PgPool) -> PgPool {
     .execute(pool)
     .await
     .unwrap();
+}
+
+async fn app_role_pool(pool: &PgPool) -> PgPool {
+    migrate(pool).await.unwrap();
+    create_app_role(pool).await;
     grant_app_role(pool).await.unwrap();
     let options = (*pool.connect_options())
         .clone()

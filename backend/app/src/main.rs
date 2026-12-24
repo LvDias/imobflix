@@ -17,6 +17,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod migration;
 mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
@@ -69,9 +70,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some("migrate") => {
             let url = std::env::var("MIGRATION_DATABASE_URL")
                 .map_err(|_| "MIGRATION_DATABASE_URL is required")?;
-            let pool = PgPool::connect(&url).await?;
-            migrate(&pool).await?;
-            grant_app_role(&pool).await?;
+            migration::run(&url.parse()?, &migration::PATIENCE).await?;
             println!("migrations applied");
             return Ok(());
         }
