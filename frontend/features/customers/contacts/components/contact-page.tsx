@@ -25,6 +25,7 @@ import { FollowUpsBlock } from "@/features/customers/shared/components/follow-up
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
@@ -53,6 +54,11 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
     ? "Ele pode ter sido removido, unido a outro cadastro ou passado para outra pessoa."
     : "Ele pode ter sido removido ou unido a outro cadastro.";
 
+  function retry() {
+    shownTitle()?.focus();
+    void query.refetch();
+  }
+
   return (
     <SheetPage value={id}>
       <div className="space-y-6">
@@ -78,11 +84,13 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
           <ErrorState
             description="Não foi possível carregar este cliente."
             retrying={query.isFetching}
-            onRetry={() => {
-              shownTitle()?.focus();
-              void query.refetch();
-            }}
+            onRetry={retry}
           />
+        )}
+        {contact && (query.isRefetchError || query.isPaused) && (
+          <LoadFailure retrying={query.isFetching} onRetry={retry}>
+            Não foi possível atualizar.
+          </LoadFailure>
         )}
         {query.isPending && !refusal && <LoadingRows rows={8} />}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}

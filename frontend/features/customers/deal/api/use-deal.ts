@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving } from "@/features/customers/shared/components/hold";
 import { api, ApiError } from "@/lib/api/client";
@@ -17,6 +18,7 @@ export const dealKey = (id: string) => ["customers", "deal", id];
 
 export function useDeal(id: string) {
   return useQuery({
+    ...keptForReturn,
     queryKey: dealKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal })),
   });

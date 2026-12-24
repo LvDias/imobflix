@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -23,6 +24,7 @@ const readContact = (id: string, signal?: AbortSignal) =>
 function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
   const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
+    ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) => read(signal),
     refetchOnMount: "always",

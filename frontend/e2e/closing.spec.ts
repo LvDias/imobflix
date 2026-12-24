@@ -437,16 +437,43 @@ test.describe("the page left behind", () => {
     });
   }
 
-  test("closing keeps the data typed for who buys", async ({ page }) => {
-    await serve(page);
-    await open(page, `/negocios/${id}`, 1280);
-    await button(page, "Fechar negócio").click();
-    const buyer = page.getByRole("form", { name: `Dados de ${bia.name}` });
-    const typed = { CPF: "529.982.247-25", RG: "1234567", CEP: "74000-000", Rua: "Rua Inventada", Cidade: "Goiânia" };
-    for (const [label, value] of Object.entries(typed)) await buyer.getByLabel(label, { exact: true }).fill(value);
-    await leaveAndReturn(page, `/negocios/${id}`);
-    for (const [label, value] of Object.entries(typed)) await expect(buyer.getByLabel(label, { exact: true })).toHaveValue(value);
-  });
+  for (const minutes of [0, 4, 6]) {
+    test(`closing keeps the data typed for who buys, ${minutes} minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page);
+      await open(page, `/negocios/${id}`, 1280);
+      await button(page, "Fechar negócio").click();
+      const buyer = page.getByRole("form", { name: `Dados de ${bia.name}` });
+      const typed = { CPF: "529.982.247-25", RG: "1234567", CEP: "74000-000", Rua: "Rua Inventada", Cidade: "Goiânia" };
+      for (const [label, value] of Object.entries(typed)) await buyer.getByLabel(label, { exact: true }).fill(value);
+      await sheet(page).getByLabel("Honorários em reais").fill("9100");
+      await goTo(page, "/configuracoes/perfil");
+      await page.clock.runFor(minutes * 60_000 + 500);
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.pathname === `/negocios/${id}`);
+      await page.clock.runFor(1_000);
+      for (const [label, value] of Object.entries(typed)) await expect(buyer.getByLabel(label, { exact: true })).toHaveValue(value);
+      await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+    });
+  }
+
+  for (const [stage, field] of [["Perdido", "Outro"], ["mover", "Novo"]] as const) {
+    test(`board: ${stage === "mover" ? "moving" : "losing"} keeps the choice, 6 minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page);
+      await open(page, "/negocios", 1280);
+      if (stage === "mover") await mover(page).click();
+      else await sendTo(page, stage);
+      const choice = sheet(page).getByRole("radio", { name: field, exact: true });
+      await choice.click();
+      await goTo(page, "/configuracoes/perfil");
+      await page.clock.runFor(6 * 60_000);
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.pathname === "/negocios");
+      await page.clock.runFor(1_000);
+      await expect(choice).toBeChecked();
+    });
+  }
 
   test("two deals left behind keep each its own sheet, with the focus in it", async ({ page }) => {
     await serve(page);

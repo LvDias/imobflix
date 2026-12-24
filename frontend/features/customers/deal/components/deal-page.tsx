@@ -115,7 +115,7 @@ export function DealPage({
             onRetry={retry}
           />
         )}
-        {deal && query.isRefetchError && (
+        {deal && (query.isRefetchError || query.isPaused) && (
           <LoadFailure retrying={query.isFetching} onRetry={retry}>
             Não foi possível atualizar.
           </LoadFailure>

@@ -671,8 +671,15 @@ test.describe("a record that the API does not give any more on the way back", ()
   async function serveRefusing(page: Page, path: string, status: 403 | 404) {
     let isRefused = false;
     const json = { error: { code: refusals[status].code, field: null, message: "x" } };
-    await serve(page, { special: (asked) => (isRefused && asked === path ? { status, json } : undefined) });
-    return () => (isRefused = true);
+    const other = Promise.withResolvers<void>();
+    await serve(page, {
+      special: async (asked) => {
+        if (!isRefused) return;
+        if (asked === path) return { status, json };
+        if (asked === `contacts/${uuid("b2")}`) await other.promise;
+      },
+    });
+    return Object.assign(() => (isRefused = true), { answerTheOther: other.resolve });
   }
   async function edit(page: Page, name: string, text?: string) {
     await toContact(page, name);
@@ -697,7 +704,14 @@ test.describe("a record that the API does not give any more on the way back", ()
       await expect(lost(page)).toHaveCount(typedIn === "Bia Teste" ? 1 : 0);
       if (typedIn === "Bia Teste") return;
       await page.getByRole("link", { name: "Ver clientes" }).click();
-      await toContact(page, "Leo Teste");
+      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).click();
+      await expect(title(page, "Cliente")).toBeVisible();
+      await page.waitForTimeout(200);
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+      await expect(page.getByText("Leo Teste").filter({ visible: true })).toHaveCount(0);
+      await expect(editing(page)).toHaveCount(0);
+      refuse.answerTheOther();
+      await expect(title(page, "Leo Teste")).toBeVisible();
       await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
       await expect(lost(page)).toHaveCount(typedIn ? 1 : 0);
     });
@@ -714,6 +728,7 @@ test.describe("a record that the API does not give any more on the way back", ()
     }, `/clientes/${uuid("b1")}`);
     await expect(title(page, "Bia Teste")).toBeVisible();
     refuse();
+    refuse.answerTheOther();
     await page.goBack();
     await expect(title(page, "Acesso não permitido")).toBeFocused();
     await expect(lost(page)).toHaveCount(1);
@@ -754,4 +769,142 @@ test.describe("a record that the API does not give any more on the way back", ()
     await expect(lost(page)).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Ver negócios" })).toBeVisible();
   });
+});
+
+test.describe("what was typed is there after more minutes than the cache keeps", () => {
+  const away = 6 * 60_000;
+  const typed = "Texto digitado";
+  const sheet = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  const press = (page: Page, name: string | RegExp) =>
+    page.getByRole("button", { name, exact: typeof name === "string" }).filter({ visible: true }).first().click();
+  const followUp: Schemas["FollowUpDto"] = {
+    id: uuid("a1"),
+    action: "Ligar amanhã",
+    contact: { id: uuid("b1"), name: "Bia Teste" },
+    deal: null,
+    assignee: { id: caio.id, name: caio.name },
+    due_on: "2026-12-30",
+    due_time: null,
+    completed_at: null,
+    result: null,
+    possible_duplicate: false,
+  } as Schemas["FollowUpDto"];
+  const lead = { id: uuid("a2"), version: 1, intent: "buy", source: "site", received_at: "2026-12-20T15:00:00Z", contact_id: uuid("b1") };
+  const special: Special = (path, method) => {
+    if (method !== "GET") return;
+    if (path === "follow-ups") return { json: { data: [followUp], meta: { page: 1, per_page: 20, total: 1 } } };
+    if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), leads: [lead] } } };
+  };
+  type Panel = { list: string; name: string | RegExp; field: string | RegExp };
+  const panels: Panel[] = [
+    { list: "/clientes", name: "Registrar contato", field: /^Detalhes/ },
+    { list: "/clientes", name: "Novo follow-up", field: "O que fazer?" },
+    { list: "/clientes", name: "Concluir: Ligar amanhã", field: "Como foi? (opcional)" },
+    { list: "/clientes", name: "Editar: Ligar amanhã", field: "O que fazer?" },
+    { list: "/clientes", name: "Editar Contato", field: "Nome" },
+    { list: "/clientes", name: "Editar Documentos pessoais", field: /^Órgão emissor/ },
+    { list: "/clientes", name: "Editar Sobre a pessoa", field: "Profissão (opcional)" },
+    { list: "/clientes", name: "Editar Endereço", field: /^Bairro/ },
+    { list: "/clientes", name: "Editar Perfil e origem", field: "Anotações (opcional)" },
+    { list: "/negocios", name: "Novo follow-up", field: "O que fazer?" },
+    { list: "/negocios", name: "Concluir: Ligar amanhã", field: "Como foi? (opcional)" },
+    { list: "/negocios", name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+    { list: "/negocios", name: /^Editar interesse|^Editar .*interesse/i, field: "Campanha (opcional)" },
+    { list: "/negocios", name: /^Adicionar descrição/, field: "Descrição" },
+    { list: "/negocios", name: /omentar/, field: "Escreva um comentário" },
+  ];
+  for (const { list, name, field } of panels) {
+    test(`${list}: ${name}`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, { special });
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await press(page, name);
+      const box = page.getByRole("textbox", { name: field, exact: typeof field === "string" }).filter({ visible: true }).first();
+      await box.fill(typed);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await page.clock.runFor(away);
+      await page.goForward();
+      await expect(box).toHaveValue(typed);
+      await page.clock.runFor(1_000);
+      await expect(box).toHaveValue(typed);
+    });
+  }
+
+  for (const [kind, path, list] of [["customer", `contacts/${uuid("b1")}`, "/clientes"], ["deal", `deals/${uuid("d1")}`, "/negocios"]] as const) {
+    const panel = kind === "customer" ? { name: "Editar Contato", field: "Nome" } : { name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" };
+    for (const failure of ["500", "no network"]) {
+      test(`${kind}, ${failure} on the way back: the data and the text stay, a notice says so and trying again works, at 320px`, async ({ page, context }) => {
+        await page.clock.install();
+        await page.setViewportSize({ width: 320, height: 800 });
+        let isFailing = false;
+        await serve(page, {
+          special: (asked, method, query) =>
+            isFailing && asked === path
+              ? { status: 500, json: { error: { code: "internal", field: null, message: "x" } } }
+              : special(asked, method, query),
+        });
+        await page.goto(list);
+        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+        await press(page, panel.name);
+        const box = sheet(page).getByLabel(panel.field, { exact: true });
+        await box.fill(typed);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${list}$`));
+        await page.clock.runFor(away);
+        if (failure === "500") isFailing = true;
+        else await context.setOffline(true);
+        await page.goForward();
+        await page.clock.runFor(10_000);
+        const notice = page.getByText("Não foi possível atualizar.").filter({ visible: true });
+        await expect(notice).toHaveCount(1);
+        await expect(box).toHaveValue(typed);
+        isFailing = false;
+        await context.setOffline(false);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Continuar editando" }).click();
+        await expect(box).toHaveValue(typed);
+        if (failure === "500") {
+          await page.evaluate(() => [...document.querySelectorAll("button")].find((one) => one.checkVisibility() && one.textContent === "Tentar novamente")?.click());
+        }
+        await page.clock.runFor(1_000);
+        await expect(notice).toHaveCount(0);
+        await expect(box).toHaveValue(typed);
+      });
+    }
+  }
+
+  for (const reason of ["anonymized", "merged", "delivered"]) {
+    test(`a customer ${reason} meanwhile: nothing of the page left behind shows before it is read again`, async ({ page }) => {
+      let isErased = false;
+      const answer = Promise.withResolvers<void>();
+      await serve(page, {
+        special: async (path) => {
+          if (isErased && path === `contacts/${uuid("b2")}`) await answer.promise;
+          return undefined;
+        },
+      });
+      await page.goto("/clientes");
+      await toContact(page, "Leo Teste");
+      await press(page, "Editar Contato");
+      await sheet(page).getByLabel("Nome", { exact: true }).fill(typed);
+      await page.goBack();
+      await expect(title(page, "Clientes")).toBeVisible();
+      isErased = true;
+      await page.evaluate(([id, reason]) => new BroadcastChannel("customer-erasure").postMessage({ id, reason }), [uuid("b2"), reason]);
+      await page.waitForTimeout(500);
+      await expect(title(page, "Clientes")).toBeVisible();
+      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(new RegExp(uuid("b2")));
+      await page.waitForTimeout(500);
+      await expect(title(page, "Leo Teste")).toHaveCount(0);
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+      expect(await page.evaluate((typed) => [...document.querySelectorAll("input")].some(({ value }) => value === typed), typed)).toBe(false);
+      answer.resolve();
+      await expect(title(page, "Leo Teste")).toBeVisible();
+      await expect(sheet(page)).toHaveCount(0);
+    });
+  }
 });
