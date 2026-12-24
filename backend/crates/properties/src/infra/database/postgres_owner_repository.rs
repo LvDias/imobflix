@@ -5,7 +5,7 @@ use shared_kernel::{Actor, PageRequest, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::postgres_property_repository::insert_event;
+use super::postgres_property_repository::{insert_event, touch};
 use super::property_row::{PropertyRow, columns};
 use crate::application::repositories::traits::{OwnerRepository, OwnersUpdate, StoredProperty};
 use crate::enterprise::value_objects::{HistoryKind, Section};
@@ -67,19 +67,7 @@ impl OwnerRepository for PostgresOwnerRepository {
         let mut tx = self.pool.begin().await?;
         let held = self.owner_lock.hold(&mut tx, update.actor, &change.added);
         held.await.map_err(gone)?;
-        let written = sqlx::query(
-            "UPDATE properties.properties SET version = $4, updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
-        )
-        .bind(record.workspace_id)
-        .bind(record.id)
-        .bind(update.before.record().version)
-        .bind(record.version)
-        .execute(&mut *tx)
-        .await?;
-        if written.rows_affected() == 0 {
-            return Err(UseCaseError::Conflict("property".into()));
-        }
+        touch(&mut tx, update.before.record().version, record).await?;
         sqlx::query(
             "DELETE FROM properties.owners \
              WHERE workspace_id = $1 AND property_id = $2 AND contact_id = ANY ($3)",

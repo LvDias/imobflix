@@ -75,18 +75,18 @@ pub fn router(context: &CustomersContext) -> Router {
         get: Arc::new(GetDealUseCase::new(
             query,
             members.clone(),
-            context.properties.clone(),
+            context.property_directory.clone(),
             stopped_after,
         )),
         register: Arc::new(RegisterDealUseCase::new(
             stages.clone(),
             deals.clone(),
-            context.properties.clone(),
+            context.property_directory.clone(),
         )),
         update: Arc::new(UpdateDealUseCase::new(
             deals.clone(),
             members.clone(),
-            context.properties.clone(),
+            context.property_directory.clone(),
         )),
         place: Arc::new(PlaceDealUseCase::new(stages.clone(), deals.clone())),
         remove: Arc::new(RemoveDealUseCase::new(stages, deals)),

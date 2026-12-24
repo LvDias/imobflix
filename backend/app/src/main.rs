@@ -18,6 +18,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
@@ -45,6 +46,7 @@ use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::storage::PublicUrlStorage;
@@ -119,9 +121,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         is_enabled: auth.properties_enabled(),
     });
     let customers = CustomersContext {
-        properties: properties.clone(),
+        property_directory: properties.clone(),
         property_lock: properties,
         pool: pool.clone(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),

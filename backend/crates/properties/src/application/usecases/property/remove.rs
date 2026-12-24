@@ -35,7 +35,7 @@ impl RemovePropertyUseCase {
         if !can_manage(actor, member_id, &before) {
             return Err(UseCaseError::Forbidden);
         }
-        let after = before.touched(version)?;
+        let after = before.removed(version)?;
         let changes = AuditChanges::new();
         let audit = audit::property_event(actor, AuditAction::Deleted, &after, changes)?;
         let change = PropertyChange {

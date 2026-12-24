@@ -10,12 +10,13 @@ use crate::application::repositories::traits::{
     PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::enterprise::entities::{Property, PropertyRecord};
-use crate::enterprise::value_objects::{HistoryKind, PriceKind};
+use crate::enterprise::value_objects::{HistoryKind, PriceKind, RegistryNumber};
 
 pub(super) struct Row {
     action_id: Uuid,
     pub(super) stored: StoredProperty,
     pub(super) owners: Vec<Uuid>,
+    pub(super) registry_number: Option<RegistryNumber>,
     removed: Option<(OffsetDateTime, Uuid)>,
     history: Vec<HistoryLine>,
 }
@@ -149,6 +150,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 updated_at: now,
             },
             owners: Vec::new(),
+            registry_number: None,
             removed: None,
             history: lines(events, record.registered_by_member_id),
         });

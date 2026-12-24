@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use crate::application::ports::{
     Limits, MemberDirectory, PasswordCheck, PropertyDirectory, SiteFormLimits,
 };
-use crate::infra::database::{AccountManagers, PropertyLock};
+use crate::infra::database::{AccountManagers, OwnedProperties, PropertyLock};
 
 #[derive(Clone)]
 pub struct CustomersContext {
@@ -14,9 +14,10 @@ pub struct CustomersContext {
     pub encryption: Encryption,
     pub members: Arc<dyn MemberDirectory>,
     pub managers: Arc<dyn AccountManagers>,
+    pub properties: Arc<dyn OwnedProperties>,
     pub limits: Arc<dyn Limits>,
     pub passwords: Arc<dyn PasswordCheck>,
-    pub properties: Arc<dyn PropertyDirectory>,
+    pub property_directory: Arc<dyn PropertyDirectory>,
     pub property_lock: Arc<dyn PropertyLock>,
     pub deal_stopped_after_days: i64,
     pub storage: Arc<dyn Storage>,

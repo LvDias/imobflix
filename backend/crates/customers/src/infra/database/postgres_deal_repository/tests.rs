@@ -419,7 +419,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
     let ana_member = member("Ana Inventada", true);
     let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
     let context = CustomersContext {
-        properties: Arc::new(
+        property_directory: Arc::new(
             crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
         ),
         property_lock: Arc::new(
@@ -432,6 +432,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };

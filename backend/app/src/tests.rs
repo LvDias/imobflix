@@ -29,6 +29,7 @@ use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
@@ -49,6 +50,7 @@ mod person_record;
 mod properties;
 mod property_owners;
 mod restore;
+mod restore_owners;
 mod site_forms;
 mod terms;
 mod uploads;
@@ -213,11 +215,15 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
     });
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
-        properties: properties.clone(),
+        property_directory: properties.clone(),
         property_lock: properties,
         pool: pool.clone(),
-        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
+        encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),

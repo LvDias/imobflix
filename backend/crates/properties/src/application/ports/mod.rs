@@ -26,6 +26,12 @@ pub struct OwnerContact {
     pub is_removed: bool,
 }
 
+/// Counted together with what the person reveals of customers.
+#[async_trait]
+pub trait RevealLimit: Send + Sync {
+    async fn reserve(&self, actor: &Actor) -> Result<(), UseCaseError>;
+}
+
 #[async_trait]
 pub trait OwnerDirectory: Send + Sync {
     /// Only the ones the actor sees, by name. An anonymized or merged one is never here.

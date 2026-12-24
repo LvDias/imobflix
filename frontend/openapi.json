@@ -17331,6 +17331,76 @@
         }
       }
     },
+    "/api/properties/matches/registry-number": {
+      "post": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listRegistryNumberMatches",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryNumberMatchesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "At most 5 properties with the same registry number, without the number. Saving is never refused by it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyMatchListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field registry_number: longer than 40 characters or without a digit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/of-owner/{contact_id}": {
       "get": {
         "tags": [
@@ -18106,6 +18176,227 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/registry-number": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "getPropertyRegistryNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Masked; null when it was not informed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryNumberResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "setPropertyRegistryNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRegistryNumberBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with the new version of the property",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryNumberResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document, or without property:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved the property first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field registry_number: longer than 40 characters or without a digit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/registry-number/reveals": {
+      "post": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "revealPropertyRegistryNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plain value; writes an audit record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedRegistryNumberResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or without a registry number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 reveals in an hour, counted with the ones of customers",
             "content": {
               "application/json": {
                 "schema": {
@@ -20109,7 +20400,8 @@
       "AnonymizationPreviewDto": {
         "type": "object",
         "required": [
-          "deals_with_other_people"
+          "deals_with_other_people",
+          "properties"
         ],
         "properties": {
           "contest_until": {
@@ -20125,6 +20417,13 @@
             "items": {
               "$ref": "#/components/schemas/SharedDealDto"
             }
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedPropertyDto"
+            },
+            "description": "What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand."
           }
         }
       },
@@ -23117,6 +23416,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportedPreviousContactDto"
+            }
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedDto_ExportedPropertyDto"
             }
           }
         }
@@ -26135,6 +26440,168 @@
           }
         ]
       },
+      "ExportedDto_ExportedPropertyDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "What the person owns. status, purpose, category and property_tax_period have the values of PropertyDto",
+            "required": [
+              "code",
+              "linked_at",
+              "title",
+              "status",
+              "purpose",
+              "category",
+              "state",
+              "city",
+              "district",
+              "reference_points"
+            ],
+            "properties": {
+              "block": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string",
+                "example": "IM-0042"
+              },
+              "complement": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "condominium_fee_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "condominium_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "district": {
+                "type": "string"
+              },
+              "linked_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "private_notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "property_tax_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "property_tax_period": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "reference_points": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "registry_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rent_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "sale_price_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "zip_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
       "ExportedDto_LabelTagDto": {
         "allOf": [
           {
@@ -27933,6 +28400,25 @@
           }
         }
       },
+      "MaskedRegistryNumberDto": {
+        "type": "object",
+        "required": [
+          "property_version"
+        ],
+        "properties": {
+          "masked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "••.•45"
+          },
+          "property_version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MaskedRgDto": {
         "type": "object",
         "description": "The ending is null when the number is too short to show part of it",
@@ -28561,6 +29047,35 @@
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
+      "OwnedPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "is_removed",
+          "has_other_owners"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "has_other_owners": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -29511,7 +30026,7 @@
       },
       "PropertyDto": {
         "type": "object",
-        "description": "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed",
+        "description": "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty",
         "required": [
           "id",
           "version",
@@ -29546,6 +30061,13 @@
               "boolean",
               "null"
             ]
+          },
+          "anonymized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "automatic_title": {
             "type": "string"
@@ -30235,7 +30757,8 @@
           "location",
           "description",
           "private_notes",
-          "owners"
+          "owners",
+          "registry_number"
         ]
       },
       "PropertyStatusDto": {
@@ -31753,6 +32276,37 @@
           }
         }
       },
+      "RegistryNumberMatchesBody": {
+        "type": "object",
+        "description": "except_id is the property being edited",
+        "properties": {
+          "except_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "registry_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          }
+        }
+      },
+      "RegistryNumberResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MaskedRegistryNumberDto"
+          }
+        }
+      },
       "RemovedContactDto": {
         "type": "object",
         "required": [
@@ -32223,6 +32777,28 @@
           }
         }
       },
+      "RevealedRegistryNumberDto": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "RevealedRegistryNumberResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RevealedRegistryNumberDto"
+          }
+        }
+      },
       "ReviewOwnershipBody": {
         "type": "object",
         "description": "is_repeated is what the list showed. If it is no longer so, the contact comes back to the list",
@@ -32626,6 +33202,26 @@
         "properties": {
           "status": {
             "$ref": "#/components/schemas/PropertyStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SetRegistryNumberBody": {
+        "type": "object",
+        "description": "null or empty clears it. version is the one of the property",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "registry_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
           },
           "version": {
             "type": "integer",

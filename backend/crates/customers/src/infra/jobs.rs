@@ -34,7 +34,10 @@ pub fn erasure_emails(
     mailer: Arc<dyn OwnerNoticeMailer>,
 ) -> SendErasureEmailsUseCase {
     SendErasureEmailsUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(context.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
+        )),
         mailer,
     }
 }
@@ -55,7 +58,10 @@ pub async fn send_owner_notices(context: CustomersContext, mailer: Arc<dyn Owner
 
 pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     SettleErasuresUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(context.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
+        )),
         members: context.members.clone(),
         storage: context.storage.clone(),
     }
@@ -75,6 +81,7 @@ pub async fn clean_up(context: CustomersContext) {
     let kept_values = EraseKeptValuesUseCase::new(Arc::new(PostgresPrivacyRepository::new(
         context.pool.clone(),
         context.encryption,
+        context.properties,
     )));
     let cleanup = CleanUpContactDocumentsUseCase::new(
         Arc::new(PostgresContactDocumentRepository::new(context.pool)),

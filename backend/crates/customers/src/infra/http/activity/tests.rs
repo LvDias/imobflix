@@ -44,7 +44,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         members = members.with(person.workspace_id(), member);
     }
     super::router(&CustomersContext {
-        properties: Arc::new(
+        property_directory: Arc::new(
             crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
         ),
         property_lock: Arc::new(
@@ -52,6 +52,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         ),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),

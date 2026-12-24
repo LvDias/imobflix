@@ -23,7 +23,7 @@ use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::AuthPropertyMembers;
-use crate::property_owners::CustomersAsOwners;
+use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -86,6 +86,8 @@ fn routes(
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
 ) -> Router {
+    let encryption = customers.encryption.clone();
+    let reveal_limit = Arc::new(RevealsOfCustomers(customers.limits.clone()));
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
@@ -113,6 +115,8 @@ fn routes(
                 members: Arc::new(AuthPropertyMembers(auth.clone())),
                 owners: owners.clone(),
                 owner_lock: owners,
+                reveal_limit,
+                encryption,
             })
         }
         false => Router::new(),

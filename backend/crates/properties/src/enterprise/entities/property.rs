@@ -1,6 +1,6 @@
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::{
@@ -11,6 +11,8 @@ const MAX_CENTS: i64 = 99_999_999_999;
 const MAX_COUNT: i16 = 999;
 const MAX_AREA: Decimal = Decimal::from_parts(1_000_000_000, 0, 0, false, 0);
 const REFERENCE_POINTS: usize = 3;
+const ANONYMIZED: &str =
+    "Os dados deste imóvel foram apagados com os do proprietário. Ele não muda mais.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyData {
@@ -351,7 +353,10 @@ impl PropertyData {
 
     pub fn automatic_title(&self) -> String {
         let category = self.category.label();
-        let district = &self.district;
+        let district = match self.district.is_empty() {
+            true => &self.city,
+            false => &self.district,
+        };
         match self.bedrooms {
             Some(1) => format!("{category} de 1 quarto, {district}"),
             Some(count) if count > 1 => format!("{category} de {count} quartos, {district}"),
@@ -502,6 +507,7 @@ pub struct PropertyRecord {
     pub registered_by_member_id: Uuid,
     pub status: Status,
     pub version: i64,
+    pub anonymized_at: Option<OffsetDateTime>,
     pub data: PropertyData,
 }
 
@@ -522,6 +528,7 @@ impl Property {
             registered_by_member_id,
             status: Status::Available,
             version: 1,
+            anonymized_at: None,
             data: data.checked(today)?,
         }))
     }
@@ -588,6 +595,14 @@ impl Property {
     }
 
     pub fn touched(&self, expected_version: i64) -> Result<Self, UseCaseError> {
+        if self.0.anonymized_at.is_some() {
+            return Err(UseCaseError::Refused(ANONYMIZED.into()));
+        }
+        self.removed(expected_version)
+    }
+
+    /// The only change that an anonymized property still takes.
+    pub fn removed(&self, expected_version: i64) -> Result<Self, UseCaseError> {
         if self.0.version != expected_version {
             return Err(UseCaseError::Conflict("property".into()));
         }
@@ -595,6 +610,23 @@ impl Property {
             version: expected_version + 1,
             ..self.0.clone()
         }))
+    }
+
+    /// Nobody else owns it. A field that is not listed here is erased, a new one too.
+    pub fn anonymized(&self, now: OffsetDateTime) -> Self {
+        let data = &self.0.data;
+        let place = [data.state.clone(), data.city.clone(), String::new()];
+        Self(PropertyRecord {
+            status: Status::OffMarket,
+            version: self.0.version + 1,
+            anonymized_at: Some(now),
+            data: PropertyData {
+                sale_price_cents: data.sale_price_cents,
+                rent_cents: data.rent_cents,
+                ..PropertyData::new(data.purpose, data.category, place)
+            },
+            ..self.0.clone()
+        })
     }
 
     pub fn code(&self) -> String {

@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
-use properties::{OwnerContact, OwnerDirectory, OwnerLock};
+use customers::{Limits, REVEALS_PER_PERSON};
+use properties::{OwnerContact, OwnerDirectory, OwnerLock, RevealLimit};
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -31,5 +34,15 @@ impl OwnerLock for CustomersAsOwners {
         ids: &[Uuid],
     ) -> Result<(), UseCaseError> {
         customers::hold_contacts(conn, actor, ids).await
+    }
+}
+
+pub struct RevealsOfCustomers(pub Arc<dyn Limits>);
+
+#[async_trait]
+impl RevealLimit for RevealsOfCustomers {
+    async fn reserve(&self, actor: &Actor) -> Result<(), UseCaseError> {
+        let person = actor.user_id().to_string();
+        self.0.reserve(&[(REVEALS_PER_PERSON, &person)]).await
     }
 }

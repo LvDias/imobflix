@@ -60,7 +60,7 @@ DECLARE
     names text;
 BEGIN
     SELECT string_agg(format('%1$I = CASE WHEN w.%1$I IS NULL THEN NULL ELSE t.%1$I END', name), ', ') INTO names
-      FROM unnest(columns) name;
+      FROM unnest(columns) name JOIN pg_attribute ON attrelid = target AND attname = name AND NOT attisdropped;
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
 END $$;
 
@@ -296,21 +296,41 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 
--- Properties: the removed ones as they are now, with their history, what was emptied, and who owns each one. A code is never given twice.
+-- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. A code is never given twice.
+CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
 DO $$ BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
-        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL');
+        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
-            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes}');
+            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
         INSERT INTO properties.price_changes
-        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
+        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
         INSERT INTO properties.history
-        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
+        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
         IF to_regclass('properties.owners') IS NOT NULL THEN
+            CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;
             CALL pg_temp.replace_rows('properties.owners', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
                 AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
+            -- A merge made after the backup is undone, so what it moved goes back to who owned it in the backup.
+            CREATE TEMP TABLE moved_owners ON COMMIT DROP AS
+            WITH RECURSIVE undone AS (
+                SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
+                 WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
+                UNION
+                SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
+            SELECT b.*, u.kept_id FROM backup_owners b JOIN undone u ON u.merged_id = b.contact_id
+              JOIN was_properties.owners w ON w.property_id = b.property_id AND w.contact_id = u.kept_id;
+            DELETE FROM properties.owners t USING moved_owners m
+             WHERE t.property_id = m.property_id AND t.contact_id = m.kept_id AND NOT EXISTS (
+                SELECT 1 FROM backup_owners b WHERE b.property_id = t.property_id AND b.contact_id = t.contact_id);
+            INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
+            SELECT workspace_id, property_id, contact_id, linked_by_member_id, linked_at FROM moved_owners ON CONFLICT DO NOTHING;
+            INSERT INTO ownerless_properties
+            SELECT p.id FROM properties.properties p
+             WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.property_id = p.id);
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
@@ -370,7 +390,9 @@ SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM cu
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id)
 UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
- WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
+ WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id)
+UNION ALL
+SELECT 'property left without an owner', id FROM ownerless_properties;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

@@ -12,7 +12,7 @@ use crate::application::repositories::traits::{
 use crate::enterprise::entities::{PriceChange, Property, PropertyRecord, property_code};
 use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
 
-const MATCH_LIMIT: i64 = 5;
+pub(super) const MATCH_LIMIT: i64 = 5;
 const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_price_cents END";
 const AREA: &str = "coalesce(p.private_area, p.total_area * \
      CASE WHEN p.category IN ('smallholding', 'country_place', 'farm') THEN 10000 ELSE 1 END)";
@@ -40,7 +40,7 @@ impl PostgresPropertyRepository {
     ) -> Result<Option<StoredProperty>, UseCaseError> {
         let sql = format!(
             "SELECT {} FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
-             AND (p.deleted_at IS NOT NULL) = $3",
+             AND (p.deleted_at IS NOT NULL) = $3 AND NOT ($3 AND p.anonymized_at IS NOT NULL)",
             columns()
         );
         let row: Option<PropertyRow> = sqlx::query_as(AssertSqlSafe(sql))
@@ -143,6 +143,28 @@ async fn record_event(
     let statuses = (kind == HistoryKind::StatusChanged)
         .then(|| [before, after].map(|property| property.record().status));
     insert_event(conn, kind, statuses, &sections, after.record(), member_id).await
+}
+
+/// Locks the property and takes the next version, or refuses when someone else took it.
+pub(super) async fn touch(
+    conn: &mut PgConnection,
+    expected_version: i64,
+    after: &PropertyRecord,
+) -> Result<(), UseCaseError> {
+    let written = sqlx::query(
+        "UPDATE properties.properties SET version = $4, updated_at = now() \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+    )
+    .bind(after.workspace_id)
+    .bind(after.id)
+    .bind(expected_version)
+    .bind(after.version)
+    .execute(conn)
+    .await?;
+    match written.rows_affected() {
+        0 => Err(UseCaseError::Conflict("property".into())),
+        _ => Ok(()),
+    }
 }
 
 pub(super) async fn insert_event(
@@ -372,7 +394,7 @@ impl PropertyRepository for PostgresPropertyRepository {
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
         const REMOVED: &str = "FROM properties.properties WHERE workspace_id = $1 \
-             AND deleted_at IS NOT NULL \
+             AND deleted_at IS NOT NULL AND anonymized_at IS NULL \
              AND ($2::uuid IS NULL OR registered_by_member_id = $2)";
         let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {REMOVED}")))
             .bind(workspace_id)
