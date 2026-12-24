@@ -1,13 +1,12 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowLeft, Building2 } from "lucide-react";
-import Link from "next/link";
+import { Building2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsInteger, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useBackToList } from "@/components/shared/back-to-list";
+import { BackLink } from "@/components/shared/back-link";
 import { formatDay, localDateTime } from "@/components/shared/dates";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -32,7 +31,6 @@ const focusTitle = () => headingRef.current?.focus();
 
 export function RemovedPropertiesPage() {
   const [pagina, setPagina] = useQueryState("pagina", parseAsInteger.withDefault(1));
-  const back = useBackToList("/imoveis");
   const page = Math.max(1, pagina);
   const query = useRemovedProperties(page);
   const total = query.data?.meta.total ?? 0;
@@ -60,16 +58,7 @@ export function RemovedPropertiesPage() {
       <PageHeader
         title="Imóveis removidos"
         description="Eles saíram da lista, mas continuam guardados."
-        before={
-          <Link
-            href="/imoveis"
-            onClick={back.onClick}
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Imóveis
-          </Link>
-        }
+        before={<BackLink href="/imoveis">Imóveis</BackLink>}
       />
       {(query.isPending || (total > 0 && properties.length === 0)) && <LoadingRows rows={6} />}
       {query.isLoadingError && (
