@@ -112,6 +112,7 @@ struct RequestRow {
     was_applied: bool,
     is_attached: bool,
     contested_before: bool,
+    has_own_erasure_request: bool,
 }
 
 /// Locked to be answered or applied.
@@ -249,6 +250,7 @@ impl RequestRow {
             was_applied: self.was_applied,
             is_attached: self.is_attached,
             contested_before: self.contested_before,
+            has_own_erasure_request: self.has_own_erasure_request,
         })
     }
 }
@@ -398,6 +400,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             return Ok(None);
         }
         // One without words and without an answer was about somebody who was already erased.
+        // What ended because the agency agreed to erase the customer would tell that it agreed.
         // The ones with a term first, so that no other pushes them out of the page.
         let last_day = last_day("r", "$3");
         let rows: Vec<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -406,14 +409,20 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
              (SELECT f.kind FROM customers.contact_documents f WHERE f.workspace_id = r.workspace_id AND f.id = r.document_id) AS document_kind, \
              l.contact_id IS NOT NULL AND l.left_at IS NULL AS is_held, \
              l.contact_id IS NULL AS was_removed, \
-             (o.status = 'applied' AND o.departed_at IS NULL) IS TRUE AS was_applied, \
-             (o.attached_at IS NOT NULL AND o.departed_at IS NULL) AS is_attached, r.contested_before FROM customers.departure_requests r \
+             (o.status = 'applied' AND o.departed_at IS NULL \
+             AND (yes.agreed_at IS NULL OR o.closed_at < yes.agreed_at)) IS TRUE AS was_applied, \
+             (o.attached_at IS NOT NULL AND o.departed_at IS NULL) AS is_attached, r.contested_before, \
+             EXISTS (SELECT FROM customers.broker_requests b WHERE b.departure_id = r.departure_id \
+             AND b.contact_id = r.contact_id AND b.kind = 'erasure') AS has_own_erasure_request FROM customers.departure_requests r \
              LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
+             LEFT JOIN LATERAL (SELECT max(g.agreed_at) AS agreed_at FROM customers.erasure_requests g \
+             WHERE g.workspace_id = r.workspace_id AND g.contact_id = r.contact_id AND g.status <> 'cancelled') yes ON true \
              LEFT JOIN customers.departure_contacts l ON l.departure_id = r.departure_id AND l.contact_id = r.contact_id \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = p.id \
              LEFT JOIN customers.contacts there ON there.id = a.contact_id AND there.deleted_at IS NULL \
              WHERE r.departure_id = $1 AND (r.answer IS NOT NULL OR (r.customer_name IS NOT NULL AND NOT r.waits_for_hold)) \
+             AND (r.answer IS DISTINCT FROM 'expired' OR yes.agreed_at IS NULL OR r.answered_at < yes.agreed_at) \
              ORDER BY r.answer IS NOT NULL, \
              CASE WHEN r.kind = 'erasure' AND r.answer IS NULL AND p.arrived_at IS NULL THEN {last_day} END, \
              r.created_at DESC, r.id LIMIT $2"

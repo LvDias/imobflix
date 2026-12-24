@@ -527,7 +527,7 @@ async fn who_was_already_erased_in_the_other_account_is_answered_as_done(pool: P
     assert_eq!(status, 204, "{answer}");
 
     asked.ask_to_erase(CPFS[0]).await;
-    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let done = json!({ "answer": "done", "current_password": PASSWORD, "saw_arrival": true });
     let (status, answer) = asked.answer(bia, done).await;
     assert_eq!(status, 204, "{answer}");
     let read = asked.read(bia).await;

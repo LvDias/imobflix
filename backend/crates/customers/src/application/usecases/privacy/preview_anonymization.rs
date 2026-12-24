@@ -5,7 +5,9 @@ use time::Date;
 use uuid::Uuid;
 
 use super::authorize;
-use crate::application::repositories::traits::{PrivacyRepository, SamePerson, SharedDeal};
+use crate::application::repositories::traits::{
+    ArrivedFrom, PrivacyRepository, SamePerson, SharedDeal,
+};
 use crate::enterprise::entities::ErasureTerms;
 
 pub struct PreviewAnonymizationRequest {
@@ -17,6 +19,8 @@ pub struct PreviewAnonymizationResponse {
     pub same_person: Vec<SamePerson>,
     /// The last day to contest a request made today; None when erasing needs no request.
     pub contest_until: Option<Date>,
+    /// Where this person may tell the agency that the customer asked it too.
+    pub arrived_from: Vec<ArrivedFrom>,
 }
 
 pub struct PreviewAnonymizationUseCase {
@@ -49,12 +53,22 @@ impl PreviewAnonymizationUseCase {
             .privacy_repository
             .takes_a_request(actor.into(), request.id)
             .await?;
-        let terms = ErasureTerms::starting(clock::now(), false);
+        let now = clock::now();
+        let arrived_from = match actor.agency_member_id() {
+            Some(_) => Vec::new(),
+            None => {
+                self.privacy_repository
+                    .list_arrived_from(actor.into(), actor.user_id(), request.id, now)
+                    .await?
+            }
+        };
+        let terms = ErasureTerms::starting(now, false);
 
         Ok(PreviewAnonymizationResponse {
             deals,
             same_person,
             contest_until: takes_a_request.then_some(terms.contest_until),
+            arrived_from,
         })
     }
 }
