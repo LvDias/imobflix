@@ -60,6 +60,11 @@ fn command_of(guide: &str) -> &str {
     &guide[start..end]
 }
 
+fn command_between(start: &str, end: &str) -> &'static str {
+    let start = BACKUP.find(start).unwrap();
+    &BACKUP[start..start + BACKUP[start..].find(end).unwrap()]
+}
+
 async fn empty_database(pool: &PgPool) -> (String, PgPool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
@@ -540,6 +545,33 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
         run(database, include_str!("restore/term_backup.sql")).await;
     }
     run(&pool, include_str!("restore/term_after.sql")).await;
+
+    // The plain restore: only who asked is hidden, and only the files of who did not are put back.
+    let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
+    let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
+    let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
+    let asked: Vec<Uuid> = sqlx::query_scalar("SELECT id('c', n) FROM unnest(ARRAY[36, 38, 54]) n")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hidden.len(), asked.len(), "{hidden:?}");
+    for id in asked {
+        assert!(
+            hidden.iter().any(|line| line.contains(&id.to_string())),
+            "{hidden:?}"
+        );
+    }
+    let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
+    let files = run(&pool, files).await;
+    let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
+    files.sort();
+    let expected: Vec<String> = sqlx::query_scalar(
+        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[31, 32, 33, 34, 35, 37]) n",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(files, expected);
 
     let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
     let mut listed: Vec<(String, Uuid)> = Vec::new();

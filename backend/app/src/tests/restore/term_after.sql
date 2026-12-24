@@ -15,10 +15,10 @@ UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', rg = NULL
  WHERE id IN (SELECT id('c', n) FROM generate_series(31, 38) n);
 UPDATE customers.deals SET description = NULL, version = 2 WHERE id IN (SELECT id('d', n) FROM generate_series(31, 38) n);
 UPDATE customers.activities SET body = NULL, version = 2 WHERE id IN (SELECT id('v', n) FROM generate_series(31, 38) n);
-UPDATE customers.contact_documents SET file_name = '', deleted_at = now() WHERE id IN (SELECT id('b', n) FROM generate_series(31, 38) n);
 DELETE FROM customers.departure_fields;
 DELETE FROM customers.departure_files;
 UPDATE customers.departure_contacts SET original_erased_at = now();
+UPDATE customers.contact_documents SET file_name = '', deleted_at = now() WHERE id IN (SELECT id('b', n) FROM generate_series(31, 38) n);
 -- In the individual account 34 was erased and 35 was removed. The broker passed on that 36 asked to be erased.
 UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = id('c', 54);
 UPDATE customers.contacts SET deleted_at = now() WHERE id = id('c', 55);
