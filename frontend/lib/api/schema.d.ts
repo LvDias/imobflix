@@ -13046,7 +13046,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the book already has 500 open charges (refused) */
             409: {
                 headers: {
                     [name: string]: unknown;
