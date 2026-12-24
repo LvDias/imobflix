@@ -2,19 +2,55 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude inside Imobflix
+
+Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is closed; D2 (writing with confirmation) is read again by `security-qa` before its code.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The chat sees what the person already sees in the active account,** with CPF, CNPJ, RG and bank data hidden. Attachments are in the first delivery.
+- **One key for everybody, in EasyPanel.** Nothing else is built for now.
+- **Ceilings of USD 50 a month in total and USD 5 per account,** in variables.
+- **Only his account, with invented data, until the legal reading.**
+- **No conversation or file of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
+- **The owner may erase by hand, without reading, the conversations linked to a customer,** also of whoever left the account (criterion 65). Never automatic. Built only before real accounts, and the legal reading still looks at it.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **Claude Opus 5.6 in his account,** changed by a variable, until cost and quality are measured.
+- **In the chat, only the owner turns on personal finance, for their own conversations.** For everybody else a personal book never enters it. Changes section 10 of the brief for this channel.
+- **A new version of the text stops the chat for the whole account** until the owner accepts it.
+- **WhatsApp, e-mail, address, birth date, marital status and profession go to Anthropic in the open.** [confirmar] before real accounts.
+## 2026-12-23 — Properties and the captor
+
+Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
+
+- **Properties of an agency (P3) are a condition to turn agencies on,** besides T6, the legal review and his GO.
+- **The owner of a property is a customer record,** not a second registry, so CPF, RG, export and anonymization follow the rules that exist.
+- **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
+- **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
+- **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
 
 - **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **Both conditions of Luan are met** (2026-12-23, relayed by the Maestro): he published `9bbec372`, whose backend is the one of `158c66e7`, the version of the live switch tests; and he said yes to a person taking part in more than one account, already with agencies turned off.
 - **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
 - **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
 - **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+- **A person sends at most 40 invitation e-mails a day, across all their accounts,** besides the 20 of each account. With several accounts, the limit per account alone would let one person send hundreds from our domain.
 
 **For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
 
 Taken by the developer of the task; reversible:
 
+- **The 10 accounts of criterion 78 count agencies only,** closed ones included. The individual account is limited to one by itself.
+- **One 500 without a known cause, accepted by the Maestro.** On 2026-12-23, running the suites of the previous version (`90dc4de`) on the database without `members_user_key`, the test `what_the_broker_brought_is_not_merged_emptied_or_left_by_others` got a 500 once, when registering a customer. The reason was not recorded.
+  - Discarded: a defect that repeats (10 runs alone and 4 whole runs of `auth` and `app` without it); a dependence on the index (no query names it or uses it in `ON CONFLICT`); a pause of the tests under load (a run frozen for 70 seconds passed).
+  - Not proved: a connection cut by the test environment, seen once in another test.
+  - What decides is the live swap with the real image: any 500 in the log of the API stops T4b. Since then a failing test prints the reason of its internal errors.
 - **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
 - **Any member of an agency reads its rule;** only the owner changes the deadline.
 
@@ -298,7 +334,7 @@ All reversible. frontend-dev.
 Taken by the developer of the task; all reversible.
 
 - **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
-- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched. After a name, a CPF is held from the digit after its first point on ("Bia 529.9"): the first three digits, and one typed without points up to eight digits, look like any other number. So does the start of a CNPJ ("Bia 12.345"). "Lote 250.000" is held too, because it is the same as the start of a CPF; "Casa 1.500.000" is not.
 - **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
 - **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
 - **A search by document ignores the filters,** because the API takes none there, and the page says so.
@@ -310,6 +346,12 @@ Taken by the developer of the task; all reversible.
 ## 2026-12-23 — E2E on the real stack in CI
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
+
+## 2026-12-23 — Backend job in parallel parts in CI
+
+- **`backend` is now the result of `backend-checks` (format, clippy, cargo-deny) and three `backend-tests` parts:** `app`, `customers` with `finance`, and every other crate. Maestro. The single job took 7 to 10 minutes. A new crate falls into the last part by itself.
+- **The CI also runs on push to `main` when the backend changes,** which replaces "pull requests only" (2026-12-21): the repository is public, so the minutes are free. Only `main` saves the Rust cache. Before, each pull request saved its own 520 MB, which no other could read, and its first run compiled everything.
+- **The Postgres of the CI does not wait for the disk** (`fsync=off`), because its data is thrown away. Never copy this to another environment.
 
 ## 2026-12-23 — Simulated E2E in three parts in CI
 
@@ -783,3 +825,8 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - A removed card stays selectable in the debt that already uses it, because the API accepts it.
 - The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
 - The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
+
+### Several accounts screens (T4b). Assumed by Maestro; Luan may revisit
+
+- After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
+- "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".

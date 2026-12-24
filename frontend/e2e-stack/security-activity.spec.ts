@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
-import { databaseDump, newCpf, serviceLogs } from "./stack";
+import { databaseDump, newCnpj, newCpf, serviceLogs } from "./stack";
 import {
   auditRecords,
   button,
@@ -11,6 +11,7 @@ import {
   heading,
   joinAccount,
   newPerson,
+  postAgency,
   region,
   send,
   signIn,
@@ -54,6 +55,16 @@ function inAccounts(personId: string) {
 const people = {
   "no account": signUp,
   "an account": (context: BrowserContext, person: Person) => signUpOwner(context, person.name.split(" ")[0]),
+  "several accounts and none active": async (context: BrowserContext, person: Person) => {
+    const ana = await signUpOwner(context, person.name.split(" ")[0]);
+    const { status, body } = await postAgency(context, "Imobiliária Inventada", newCnpj());
+    expect(status, JSON.stringify(body)).toBe(201);
+    // A new session of who has several accounts starts with none.
+    await send(context, "POST", "/sign-out");
+    await send(context, "POST", "/sign-in", { email: ana.email, password: ana.password });
+    expect(await get(context, "/me")).toMatchObject({ workspace: null, workspaces: [{}, {}] });
+    return ana;
+  },
 };
 
 async function register(who: keyof typeof people, context: BrowserContext) {
@@ -61,7 +72,7 @@ async function register(who: keyof typeof people, context: BrowserContext) {
   return (await people[who](context, person)) ?? person;
 }
 
-for (const who of ["no account", "an account"] as const) {
+for (const who of ["no account", "an account", "several accounts and none active"] as const) {
   test(`with ${who}, a changed password ends the other session and only the person's record says so`, async ({
     page,
     context,
@@ -69,20 +80,22 @@ for (const who of ["no account", "an account"] as const) {
   }) => {
     const ana = await register(who, context);
     const id = await idOf(context);
+    const already = await events(context);
     const other = await openOnAnotherDevice(newContext, ana);
     const before = inAccounts(id);
     // With an account the creation of it is there, so the search does find this person.
-    expect(before.length > 0).toBe(who === "an account");
+    expect(before.length > 0).toBe(who !== "no account");
     const password = "Outra-senha-longa-2!";
 
-    if (who === "no account") {
+    if (who !== "an account") {
       await page.goto("/");
-      await expect(page).toHaveURL("/criar-conta");
+      if (who === "no account") await expect(page).toHaveURL("/criar-conta");
+      else await expect(heading(page, "Escolha uma conta")).toBeVisible();
       await link(page, "Segurança do seu acesso").click();
       await expect(heading(page, "Segurança")).toBeVisible();
       await expect(page.getByRole("navigation")).toHaveCount(0);
       await link(page, "Ver atividade").click();
-      await expect(rows(page)).toHaveCount(2);
+      await expect(rows(page)).toHaveCount(already.length + 1);
       await link(page, "Alterar senha").click();
       await expect(heading(page, "Senha", 2)).toBeFocused();
     } else await page.goto("/configuracoes/seguranca");
@@ -97,15 +110,16 @@ for (const who of ["no account", "an account"] as const) {
 
     await link(page, "Ver atividade").click();
     await expect(heading(page, "Atividade de segurança")).toBeVisible();
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(already.length + 2);
     await expect(rows(page).first()).toContainText("Senha alterada");
     await expect(rows(page).first()).toContainText("Nesta sessão");
     expect((await events(context)).map(({ event, is_current_session }) => [event, is_current_session])).toEqual([
       ["password_changed", true],
       ["session_started", false],
-      ["session_started", true],
+      ...already.map(({ event, is_current_session }) => [event, is_current_session]),
     ]);
-    expect(linesOf(/^INSERT INTO auth\.person_events /, id)).toHaveLength(3);
+    expect(already.at(0)).toMatchObject({ event: "session_started", is_current_session: true });
+    expect(linesOf(/^INSERT INTO auth\.person_events /, id)).toHaveLength(already.length + 2);
     expect(inAccounts(id)).toEqual(before);
   });
 
@@ -115,8 +129,9 @@ for (const who of ["no account", "an account"] as const) {
     newContext,
   }) => {
     const ana = await register(who, context);
+    const ended = (await kinds(context)).filter((event) => event === "session_ended").length;
     await page.goto(activityPath);
-    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText("Nesta sessão");
     const other = await (await openOnAnotherDevice(newContext, ana)).newPage();
     await other.goto("/configuracoes/seguranca");
     await button(other, /^Encerrar sessão: /).click();
@@ -147,7 +162,7 @@ for (const who of ["no account", "an account"] as const) {
 
     await signIn(page, ana);
     await expect(page).toHaveURL(activityPath);
-    await expect(rows(page).filter({ hasText: "Sessão encerrada" })).toHaveCount(1);
+    await expect(rows(page).filter({ hasText: "Sessão encerrada" })).toHaveCount(ended + 1);
   });
 }
 
@@ -228,25 +243,28 @@ test("changed bank details have a text of their own and leave no value anywhere"
   expect(inAccounts(id)).toEqual(before);
 });
 
-test("with no account, only Segurança opens in Configurações", async ({ page, context }) => {
-  await signUp(context, newPerson("Ana"));
-  const asked = new Set<string>();
-  page.on("request", (request) => {
-    const { pathname } = new URL(request.url());
-    if (pathname.startsWith("/api/")) asked.add(pathname);
+for (const who of ["no account", "several accounts and none active"] as const) {
+  test(`with ${who}, only Segurança opens in Configurações`, async ({ page, context }) => {
+    await register(who, context);
+    const [url, title] = who === "no account" ? ["/criar-conta", "Criar sua conta"] : [undefined, "Escolha uma conta"];
+    const asked = new Set<string>();
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/api/")) asked.add(pathname);
+    });
+    const closed = readdirSync(settings, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== "seguranca")
+      .map(({ name }) => `/configuracoes/${name}`);
+    expect(closed.length).toBeGreaterThan(4);
+    for (const path of ["/configuracoes", ...closed]) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(url ?? path);
+      await expect(heading(page, title)).toBeVisible();
+    }
+    expect([...asked].filter((path) => path !== "/api/opened-invitation")).toEqual(["/api/me"]);
+    for (const [path, title] of [["/configuracoes/seguranca", "Segurança"], [activityPath, "Atividade de segurança"]]) {
+      await page.goto(path);
+      await expect(heading(page, title)).toBeVisible();
+    }
   });
-  const closed = readdirSync(settings, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== "seguranca")
-    .map(({ name }) => `/configuracoes/${name}`);
-  expect(closed.length).toBeGreaterThan(4);
-  for (const path of ["/configuracoes", ...closed]) {
-    await page.goto(path);
-    await expect(page, path).toHaveURL("/criar-conta");
-    await expect(heading(page, "Criar sua conta")).toBeVisible();
-  }
-  expect([...asked].toSorted()).toEqual(["/api/me", "/api/opened-invitation"]);
-  for (const [path, title] of [["/configuracoes/seguranca", "Segurança"], [activityPath, "Atividade de segurança"]]) {
-    await page.goto(path);
-    await expect(heading(page, title)).toBeVisible();
-  }
-});
+}
