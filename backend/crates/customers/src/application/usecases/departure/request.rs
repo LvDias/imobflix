@@ -129,7 +129,7 @@ impl CustomerRequestUseCase {
                 if number.documents.is_empty() {
                     "Digite também o nome da pessoa, ou procure pelo CPF ou CNPJ inteiro."
                 } else {
-                    "Este número também pode ser um WhatsApp. Digite o nome da pessoa."
+                    "Este número também pode ser um celular. Digite o nome da pessoa."
                 },
             ));
         }
