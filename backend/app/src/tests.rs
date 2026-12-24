@@ -28,6 +28,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
@@ -207,9 +208,13 @@ fn limited_router(
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
         pool: pool.clone(),
-        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
+        encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),

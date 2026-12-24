@@ -11,7 +11,7 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/merge-comparison` | the same as the merge; also needs `customer:document` | `different`: `document`, `rg` or none. What both have and is not equal, never a number nor its ending. In an agency, refused like the merge, first when one is in a held deal and then by origin, before comparing |
 | `POST /contacts/{id}/merge` | `version`, `other_id`, `other_version` | `{ id, version }` of the one that stays (`{id}`) |
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
-| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
+| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`) and `properties` (`id`, `code`, `title`, `is_removed`, `has_other_owners`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 | `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
 
@@ -25,6 +25,8 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 The export also brings what was removed and is still stored, with `is_removed: true` (the name of a removed file is already empty). "Nobody else" below means nobody else who was not anonymized; **a removed deal is erased whoever is in it.**
 
 The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fails when a table or column is created. Decide the three columns below, change the repository, this list and the list of the test.
+
+**The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`).
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|

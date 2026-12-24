@@ -259,3 +259,215 @@ async fn revealing_customers_and_registry_numbers_counts_together(pool: PgPool) 
     .await;
     assert_eq!(refused.0, 429, "{}", refused.1);
 }
+
+fn flat_of_the_owner(unit: &str) -> Value {
+    json!({
+        "title": "Título reservado", "zip_code": "74000001", "street": "Rua Reservada",
+        "number": "987", "unit": unit, "condominium_name": "Condomínio Reservado",
+        "district": "Bairro Reservado", "description": "Descrição reservada",
+        "private_notes": "Nota reservada", "reference_points": ["Ponto reservado"],
+        "bedrooms": 3, "private_area": "82.5",
+    })
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let api =
+        async |method: &str, uri: &str, body| call(&router, &session, method, uri, body).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let rui = contact(&router, &session, person("Rui Inventado")).await;
+    let twin = contact(&router, &session, person("Rui Repetido")).await;
+    let lia = json!({ "name": "Lia Vizinha", "whatsapp": "62911112222" });
+    let lia = contact(&router, &session, lia).await;
+    let mut ids = Vec::new();
+    for (unit, owners) in [
+        ("1", vec![rui.as_str()]),
+        ("2", vec![&rui, &lia]),
+        ("3", vec![&twin]),
+        ("4", vec![&rui, &twin]),
+    ] {
+        let id = property(&router, &session, flat_of_the_owner(unit)).await;
+        let number = json!({ "version": 1, "registry_number": format!("55.443.{unit}") });
+        let uri = format!("/api/properties/{id}/registry-number");
+        assert_eq!(api("PUT", &uri, number).await.0, 200);
+        let set = set_owners(&router, &session, &id, (2, &owners)).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        ids.push(id);
+    }
+    let [alone, shared, removed, both] = ids.try_into().unwrap();
+    let uri = |id: &str| format!("/api/properties/{id}");
+    let removal = format!("{}?version=3", uri(&removed));
+    assert_eq!(api("DELETE", &removal, Value::Null).await.0, 204);
+
+    let refused = api("DELETE", &format!("/api/contacts/{rui}"), Value::Null).await;
+    assert_eq!(refused.0, 409);
+    let message = refused.1["error"]["message"].as_str().unwrap().to_string();
+    assert!(message.contains("proprietário de um imóvel"), "{message}");
+
+    let body = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+    let merged = api("POST", &format!("/api/contacts/{rui}/merge"), body).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+    let (_, owners) = get_as(&router, &session, &format!("{}/owners", uri(&both))).await;
+    assert_eq!(owners["data"]["property_version"], 4);
+    assert_eq!(owners["data"]["owners"].as_array().unwrap().len(), 1);
+
+    let (status, export) = api("POST", &format!("/api/contacts/{rui}/exports"), json!({})).await;
+    assert_eq!(status, 200, "{export}");
+    let exported = export["data"]["properties"].as_array().unwrap();
+    let got: Vec<_> = exported
+        .iter()
+        .map(|one| (&one["code"], &one["is_removed"], &one["registry_number"]))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (&json!("IM-0001"), &json!(false), &json!("55.443.1")),
+            (&json!("IM-0002"), &json!(false), &json!("55.443.2")),
+            (&json!("IM-0003"), &json!(true), &json!("55.443.3")),
+            (&json!("IM-0004"), &json!(false), &json!("55.443.4")),
+        ]
+    );
+    assert_eq!(exported[0]["private_notes"], "Nota reservada");
+    for of_lia in ["Vizinha", "911112222", &lia] {
+        assert!(!export.to_string().contains(of_lia), "{of_lia}");
+    }
+
+    let anonymization = format!("/api/contacts/{rui}/anonymize");
+    let (status, preview) = get_as(&router, &session, &anonymization).await;
+    assert_eq!(status, 200, "{preview}");
+    let previewed = preview["data"]["properties"].as_array().unwrap();
+    let others: Vec<_> = previewed
+        .iter()
+        .map(|one| &one["has_other_owners"])
+        .collect();
+    assert_eq!(others, [false, true, false, false]);
+    let old_form = get_as(&router, &session, &uri(&alone)).await.1["data"]["version"].clone();
+    let name = json!({ "name": "Rui Inventado" });
+    let done = api("POST", &format!("/api/contacts/{rui}/anonymize"), name).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+
+    let (_, shown) = get_as(&router, &session, &uri(&alone)).await;
+    assert_eq!(shown["data"]["title"], "Apartamento, Goiânia");
+    assert_eq!(shown["data"]["status"], "off_market");
+    assert_eq!(shown["data"]["sale_price_cents"], 100);
+    assert!(shown["data"]["anonymized_at"].is_string());
+    let version = shown["data"]["version"].as_i64().unwrap();
+    for version in [old_form.as_i64().unwrap(), version] {
+        let edit = json!({ "version": version, "street": "Rua Reservada" });
+        assert_eq!(api("PATCH", &uri(&alone), edit).await.0, 409);
+        let status = json!({ "version": version, "status": "available" });
+        assert_eq!(
+            api("PUT", &format!("{}/status", uri(&alone)), status)
+                .await
+                .0,
+            409
+        );
+        let set = set_owners(&router, &session, &alone, (version, &[&lia])).await;
+        assert_eq!(set.0, 409);
+        let number = json!({ "version": version, "registry_number": "1" });
+        let of_number = format!("{}/registry-number", uri(&alone));
+        assert_eq!(api("PUT", &of_number, number).await.0, 409);
+    }
+    let removal = format!("{}?version={version}", uri(&alone));
+    assert_eq!(api("DELETE", &removal, Value::Null).await.0, 204);
+    let (_, listed) = get_as(&router, &session, "/api/properties/removed").await;
+    assert!(listed["data"].as_array().unwrap().is_empty());
+    for id in [&alone, &removed] {
+        let restored = api("POST", &format!("{}/restoration", uri(id)), Value::Null).await;
+        assert_eq!(restored.0, 404);
+    }
+    let set = set_owners(&router, &session, &shared, (4, &[&rui])).await;
+    assert_eq!(
+        (set.0, &set.1["error"]["field"]),
+        (422, &json!("contact_ids"))
+    );
+    let (_, kept) = get_as(&router, &session, &uri(&shared)).await;
+    assert_eq!(kept["data"]["street"], "Rua Reservada");
+    let revealed = format!("{}/registry-number/reveals", uri(&shared));
+    let (_, revealed) = api("POST", &revealed, Value::Null).await;
+    assert_eq!(revealed["data"]["value"], "55.443.2");
+
+    dispatch_all(&pool).await;
+    let stored: String = sqlx::query_scalar(
+        "SELECT concat((SELECT string_agg(t::text, ' ') FROM properties.properties t WHERE id <> $1::uuid), \
+         (SELECT string_agg(t::text, ' ') FROM properties.owners t), \
+         (SELECT string_agg(t::text, ' ') FROM properties.history t), \
+         (SELECT string_agg(payload::text, ' ') FROM kernel.outbox), \
+         (SELECT string_agg(changes::text, ' ') FROM audit.records))",
+    )
+    .bind(&shared)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for original in [
+        "eservad",
+        "74000001",
+        "987",
+        "Inventado",
+        "900000008",
+        "443",
+    ] {
+        assert!(!stored.contains(original), "{original}");
+    }
+    let audited: Value = sqlx::query_scalar(
+        "SELECT changes -> 'property_ids' FROM audit.records WHERE changes ? 'anonymized'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited.as_array().unwrap().len(), 3);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_becomes_an_owner_while_being_removed_merged_or_anonymized(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let kept = json!({ "name": "Fica Inventada", "whatsapp": "62900000003" });
+    let kept = contact(&router, &session, kept).await;
+    let mut version = 1;
+    for round in 0..12 {
+        let body = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+        let rui = contact(&router, &session, body).await;
+        let id = property(&router, &session, flat_of_the_owner("1")).await;
+        let of_rui = format!("/api/contacts/{rui}");
+        let (method, uri, body) = match round % 3 {
+            0 => ("DELETE", of_rui, Value::Null),
+            1 => (
+                "POST",
+                format!("/api/contacts/{kept}/merge"),
+                json!({ "version": version, "other_id": rui, "other_version": 1 }),
+            ),
+            _ => (
+                "POST",
+                format!("{of_rui}/anonymize"),
+                json!({ "name": "Rui Inventado" }),
+            ),
+        };
+        let owners = [rui.as_str()];
+        let (linked, left) = tokio::join!(
+            set_owners(&router, &session, &id, (1, &owners)),
+            call(&router, &session, method, &uri, body)
+        );
+        assert!([200, 422].contains(&linked.0), "{round} {linked:?}");
+        let has_left = [200, 204].contains(&left.0);
+        version += i64::from(round % 3 == 1 && has_left);
+        assert!(
+            has_left || (method == "DELETE" && left.0 == 409),
+            "{round} {left:?}"
+        );
+        let wrong: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.owners o JOIN customers.contacts c ON c.id = o.contact_id \
+             WHERE c.deleted_at IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(wrong, 0, "{round} {linked:?} {left:?}");
+    }
+    app.close().await;
+}

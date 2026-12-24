@@ -40,7 +40,7 @@ impl PostgresPropertyRepository {
     ) -> Result<Option<StoredProperty>, UseCaseError> {
         let sql = format!(
             "SELECT {} FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
-             AND (p.deleted_at IS NOT NULL) = $3",
+             AND (p.deleted_at IS NOT NULL) = $3 AND NOT ($3 AND p.anonymized_at IS NOT NULL)",
             columns()
         );
         let row: Option<PropertyRow> = sqlx::query_as(AssertSqlSafe(sql))
@@ -394,7 +394,7 @@ impl PropertyRepository for PostgresPropertyRepository {
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
         const REMOVED: &str = "FROM properties.properties WHERE workspace_id = $1 \
-             AND deleted_at IS NOT NULL \
+             AND deleted_at IS NOT NULL AND anonymized_at IS NULL \
              AND ($2::uuid IS NULL OR registered_by_member_id = $2)";
         let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {REMOVED}")))
             .bind(workspace_id)

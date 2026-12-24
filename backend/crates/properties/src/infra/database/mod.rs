@@ -1,3 +1,4 @@
+pub mod ownership;
 mod postgres_owner_repository;
 mod postgres_property_repository;
 mod postgres_registry_number_repository;

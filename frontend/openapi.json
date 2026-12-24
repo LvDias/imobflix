@@ -20391,7 +20391,8 @@
       "AnonymizationPreviewDto": {
         "type": "object",
         "required": [
-          "deals_with_other_people"
+          "deals_with_other_people",
+          "properties"
         ],
         "properties": {
           "contest_until": {
@@ -20407,6 +20408,13 @@
             "items": {
               "$ref": "#/components/schemas/SharedDealDto"
             }
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedPropertyDto"
+            },
+            "description": "What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand."
           }
         }
       },
@@ -23399,6 +23407,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportedPreviousContactDto"
+            }
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedDto_ExportedPropertyDto"
             }
           }
         }
@@ -26400,6 +26414,168 @@
           }
         ]
       },
+      "ExportedDto_ExportedPropertyDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "What the person owns. status, purpose, category and property_tax_period have the values of PropertyDto",
+            "required": [
+              "code",
+              "linked_at",
+              "title",
+              "status",
+              "purpose",
+              "category",
+              "state",
+              "city",
+              "district",
+              "reference_points"
+            ],
+            "properties": {
+              "block": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string",
+                "example": "IM-0042"
+              },
+              "complement": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "condominium_fee_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "condominium_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "district": {
+                "type": "string"
+              },
+              "linked_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "private_notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "property_tax_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "property_tax_period": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "reference_points": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "registry_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rent_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "sale_price_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "state": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "zip_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
       "ExportedDto_LabelTagDto": {
         "allOf": [
           {
@@ -28827,6 +29003,35 @@
           }
         }
       },
+      "OwnedPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "is_removed",
+          "has_other_owners"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "has_other_owners": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "OwnerNoticeDto": {
         "type": "object",
         "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal",
@@ -29774,7 +29979,7 @@
       },
       "PropertyDto": {
         "type": "object",
-        "description": "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed",
+        "description": "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty",
         "required": [
           "id",
           "version",
@@ -29809,6 +30014,13 @@
               "boolean",
               "null"
             ]
+          },
+          "anonymized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "automatic_title": {
             "type": "string"

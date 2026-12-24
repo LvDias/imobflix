@@ -209,6 +209,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
             "1 new removed new new old 200 registered,removed 2 1",
             "2 old here - - - 100 registered 1 0",
             "3 old here old old old 100 registered 1 1",
+            "4 Casa, Cidade here - - - 100 0 0",
         ]
     );
     let last_code: i32 = sqlx::query_scalar("SELECT last_number FROM properties.code_counters")

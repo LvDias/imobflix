@@ -5,7 +5,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::authorize;
-use crate::application::repositories::traits::{PrivacyRepository, SharedDeal};
+use crate::application::repositories::traits::{OwnedProperty, PrivacyRepository, SharedDeal};
 use crate::enterprise::entities::ErasureTerms;
 
 pub struct PreviewAnonymizationRequest {
@@ -14,6 +14,7 @@ pub struct PreviewAnonymizationRequest {
 
 pub struct PreviewAnonymizationResponse {
     pub deals: Vec<SharedDeal>,
+    pub properties: Vec<OwnedProperty>,
     /// The last day to contest a request made today; None when erasing needs no request.
     pub contest_until: Option<Date>,
 }
@@ -39,6 +40,11 @@ impl PreviewAnonymizationUseCase {
             .list_shared_deals(actor.into(), request.id)
             .await?;
 
+        let properties = self
+            .privacy_repository
+            .list_owned_properties(actor.into(), request.id)
+            .await?;
+
         let takes_a_request = self
             .privacy_repository
             .takes_a_request(actor.into(), request.id)
@@ -47,6 +53,7 @@ impl PreviewAnonymizationUseCase {
 
         Ok(PreviewAnonymizationResponse {
             deals,
+            properties,
             contest_until: takes_a_request.then_some(terms.contest_until),
         })
     }

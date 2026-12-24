@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -13,6 +15,7 @@ use super::erasure::{
 };
 use super::erasure_closings::{self, last_confirmed};
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
 use super::scope::sees_contact;
@@ -50,11 +53,12 @@ pub(super) fn refuse<T>(message: &str) -> Result<T, UseCaseError> {
 
 pub struct PostgresErasureRequestRepository {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresErasureRequestRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
     }
 }
 
@@ -1075,6 +1079,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             ErasureTarget::Contact => {
                 erase(
                     &mut tx,
+                    self.properties.as_ref(),
                     workspace_id,
                     contact_id,
                     &deal_ids,
