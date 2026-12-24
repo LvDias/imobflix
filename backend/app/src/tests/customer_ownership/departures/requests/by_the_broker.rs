@@ -633,3 +633,128 @@ async fn a_yes_erases_who_was_removed_with_a_contested_request_open(pool: PgPool
     let erased = "SELECT count(anonymized_at)::text FROM customers.contacts";
     assert_eq!(text(&asked.pool, erased).await, "1");
 }
+
+/// Bia opened her account and her customer arrived there.
+async fn arrived(asked: &Asked) -> (String, Uuid) {
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    let contact = text(
+        &asked.pool,
+        "SELECT contact_id::text FROM customers.arrivals",
+    )
+    .await;
+    (bia.sign_in(&asked.router).await, contact.parse().unwrap())
+}
+
+async fn arrived_from(asked: &Asked, session: &str, contact: Uuid) -> Value {
+    let uri = format!("/api/contacts/{contact}/anonymize");
+    let (status, preview) = get_as(&asked.router, session, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    preview["data"]["arrived_from"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_anonymizes_here_may_tell_the_agency_that_never_learns_of_the_account(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    let (of_bia, contact) = arrived(&asked).await;
+    let from = arrived_from(&asked, &of_bia, contact).await;
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let there = found["data"][0]["contact_id"].as_str().unwrap().to_owned();
+    let page = asked.departure_of(bia).await;
+    let departure = page.split('/').nth(3).unwrap();
+    let expected = json!([{ "departure_id": departure, "contact_id": there }]);
+    assert_eq!(from, expected);
+    assert_eq!(asked.passed_on().await.len(), 0, "reading tells nothing");
+
+    assert_eq!(asked.passes_on(bia, &there, erasure()).await, SENT);
+    let told = json!(asked.passed_on().await).to_string();
+    assert!(!told.contains(&contact.to_string()), "{told}");
+    assert!(!told.contains("Conta Inventada"), "{told}");
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(
+        arrived_from(&asked, &of_bia, contact).await,
+        expected,
+        "the same without the copy of the agency"
+    );
+
+    let name = json!({ "name": "Cliente Inventada" });
+    let uri = format!("/api/contacts/{contact}/anonymize");
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, name).await;
+    assert_eq!(status, 204, "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_who_left_reads_where_a_customer_arrived_from(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let (of_bia, contact) = arrived(&asked).await;
+    let nobody = json!([]);
+    let own = register(&asked.router, &of_bia, "Outra Inventada", None).await;
+    assert_eq!(arrived_from(&asked, &of_bia, own).await, nobody);
+    let uri = format!("/api/contacts/{contact}/anonymize");
+    let (status, _) = get_as(&asked.router, &asked.of_ana, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let closed = sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, amount_cents, occurred_at, \
+         created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, 'deal_closed', 1, \
+         now(), now(), now() FROM customers.deal_parties WHERE contact_id = $1",
+    )
+    .bind(contact)
+    .execute(&asked.pool)
+    .await
+    .unwrap();
+    assert_eq!(closed.rows_affected(), 1);
+    assert_eq!(
+        arrived_from(&asked, &of_bia, contact).await,
+        nobody,
+        "it cannot be erased here yet"
+    );
+    sqlx::query("DELETE FROM customers.activities WHERE occurred_at > now() - interval '1 hour' AND kind = 'deal_closed'")
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    assert_ne!(arrived_from(&asked, &of_bia, contact).await, nobody);
+    sqlx::query("UPDATE customers.departures SET user_id = $1")
+        .bind(asked.people[2].user_id)
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    assert_eq!(arrived_from(&asked, &of_bia, contact).await, nobody);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_who_arrived_and_were_merged_come_from_two_places(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let (of_bia, contact) = arrived(&asked).await;
+    let other = register(&asked.router, &of_bia, "Outra Inventada", None).await;
+    // As if both had been of Bia.
+    for sql in [
+        "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, \
+         files_may_name_others) SELECT c.workspace_id, c.id, p.id, now(), '{}', '{}', false \
+         FROM customers.contacts c, customers.departure_packages p WHERE c.id = $1 AND p.arrived_at IS NULL",
+        "UPDATE customers.departures SET user_id = (SELECT m.user_id FROM auth.members m \
+         JOIN customers.contacts c ON c.workspace_id = m.workspace_id WHERE c.id = $1)",
+    ] {
+        sqlx::query(sql)
+            .bind(other)
+            .execute(&asked.pool)
+            .await
+            .unwrap();
+    }
+    let version = async |contact: Uuid| {
+        let uri = format!("/api/contacts/{contact}");
+        with_version(&asked.router, &of_bia, &uri, json!({})).await["version"].clone()
+    };
+    let merge = json!({
+        "version": version(contact).await, "other_id": other, "other_version": version(other).await,
+    });
+    let uri = format!("/api/contacts/{contact}/merge");
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, merge).await;
+    assert_eq!(status, 200, "{answer}");
+    let from = arrived_from(&asked, &of_bia, contact).await;
+    assert_eq!(from.as_array().unwrap().len(), 2, "{from}");
+}

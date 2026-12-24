@@ -151,6 +151,13 @@ struct SamePersonDto {
     is_removed: bool,
 }
 
+/// Of the page of a departure of this person: `POST /departures/{departure_id}/customers/{contact_id}/requests`.
+#[derive(Serialize, ToSchema)]
+struct ArrivedFromDto {
+    departure_id: Uuid,
+    contact_id: Uuid,
+}
+
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
@@ -160,6 +167,8 @@ struct AnonymizationPreviewDto {
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
     contest_until: Option<Date>,
+    /// In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy.
+    arrived_from: Vec<ArrivedFromDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -183,11 +192,16 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
             name: other.name,
             is_removed: other.is_removed,
         });
+        let arrived_from = preview.arrived_from.into_iter().map(|from| ArrivedFromDto {
+            departure_id: from.departure_id,
+            contact_id: from.contact_id,
+        });
         Self {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
                 same_person: same_person.collect(),
                 contest_until: preview.contest_until,
+                arrived_from: arrived_from.collect(),
             },
         }
     }

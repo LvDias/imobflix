@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
     PrivacyRepository, RemovedContact, SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
@@ -152,6 +152,16 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         id: Uuid,
     ) -> Result<Vec<SamePerson>, UseCaseError> {
         self.require(scope.workspace_id(), id)?;
+        Ok(Vec::new())
+    }
+
+    async fn list_arrived_from(
+        &self,
+        _: Scope,
+        _: Uuid,
+        _: Uuid,
+        _: OffsetDateTime,
+    ) -> Result<Vec<ArrivedFrom>, UseCaseError> {
         Ok(Vec::new())
     }
 
