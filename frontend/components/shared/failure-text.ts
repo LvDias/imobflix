@@ -1,8 +1,12 @@
 import { ApiError } from "@/lib/api/client";
-import { actionForbidden, checkConnection, ourFailure, recordGone, serverFailed, submitFailed, tooManyAttempts } from "./messages";
+import { actionForbidden, checkConnection, ourFailure, recordGone, serverFailed, submitFailed, termsChanged, tooManyAttempts } from "./messages";
+
+export const isTermsOutdated = (error: unknown) =>
+  error instanceof ApiError && error.detail?.code === "terms_outdated";
 
 export function failureText(error: Error) {
   if (!(error instanceof ApiError)) return submitFailed;
+  if (isTermsOutdated(error)) return termsChanged;
   if (error.status === 403) return actionForbidden;
   if (error.status === 404) return recordGone;
   if (error.status === 422 || error.detail?.code === "refused") return error.detail?.message ?? serverFailed;

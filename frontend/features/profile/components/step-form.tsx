@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { get, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { staleVersion } from "@/components/shared/messages";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { TermsChanged, TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useSaveStep, type Profile, type StepChange } from "../api/use-profile";
@@ -74,7 +75,8 @@ export function StepForm<Values extends FieldValues>({
   return (
     <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!interactive} className="min-w-0 space-y-8">
-        {failure && (
+        {failure && isTermsOutdated(failure) && <TermsRefusal />}
+        {failure && !isTermsOutdated(failure) && (
           <div ref={focusOnMount} tabIndex={-1}>
             <FormAlert>
               {failure instanceof ApiError && failure.status === 409 ? (
@@ -86,6 +88,7 @@ export function StepForm<Values extends FieldValues>({
           </div>
         )}
         {children}
+        <TermsChanged dirty={isDirty} />
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="md:w-52">
             <SubmitButton pending={isPending} pendingLabel="Salvando…">

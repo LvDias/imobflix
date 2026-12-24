@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/shared/app-shell";
 import { PagePermission } from "@/components/shared/page-permission";
+import { TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { FinanceMenuCount } from "@/features/finance/shared/components/finance-menu-count";
@@ -7,21 +8,23 @@ import { SessionGuard } from "@/features/session/components/session-guard";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <AssistantProvider>
-      <AppShell
-        counters={{ "/financeiro": <FinanceMenuCount /> }}
-        help={{
-          sidebar: <AssistantEntry place="sidebar" />,
-          bar: <AssistantEntry place="bar" />,
-          more: <AssistantEntry place="more" />,
-        }}
-      >
-        <SessionGuard>
-          <PagePermission>
-            <ErasureWatch>{children}</ErasureWatch>
-          </PagePermission>
-        </SessionGuard>
-      </AppShell>
-    </AssistantProvider>
+    <TermsWatch>
+      <AssistantProvider>
+        <AppShell
+          counters={{ "/financeiro": <FinanceMenuCount /> }}
+          help={{
+            sidebar: <AssistantEntry place="sidebar" />,
+            bar: <AssistantEntry place="bar" />,
+            more: <AssistantEntry place="more" />,
+          }}
+        >
+          <SessionGuard>
+            <PagePermission>
+              <ErasureWatch>{children}</ErasureWatch>
+            </PagePermission>
+          </SessionGuard>
+        </AppShell>
+      </AssistantProvider>
+    </TermsWatch>
   );
 }

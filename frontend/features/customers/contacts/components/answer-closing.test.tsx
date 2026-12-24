@@ -170,6 +170,21 @@ it("warns that a no erases soon after, and asks for the password", async () => {
   expect(sent.at(-1)).toEqual({ keeps_data: false, closing_ids: ["a"], current_password: "senha-certa" });
 });
 
+it("keeps the answer and asks for the password again when the terms changed", async () => {
+  rows = [{ ...waiting, ...over }];
+  answer = () =>
+    HttpResponse.json({ error: { code: "terms_outdated", message: "Erro", field: null } }, { status: 403 });
+  open();
+  const form = await sheet();
+  await userEvent.click(await form.findByRole("radio", { name: /^Não/ }));
+  await userEvent.type(form.getByLabelText("Senha atual"), "senha-inventada");
+  await send("Responder e apagar");
+  expect((await form.findByText("Nada foi salvo.")).closest("[data-terms-refusal]")).toHaveFocus();
+  expect(form.getByText("Digite a senha de novo.")).toBeInTheDocument();
+  expect(form.getByLabelText("Senha atual")).toHaveValue("");
+  expect(form.getByRole("radio", { name: /^Não/ })).toBeChecked();
+});
+
 it("asks again when another deal was closed meanwhile, with nothing chosen", async () => {
   answer = () => {
     rows = [{ ...waiting, closings: [closing("a"), closing("b")] }];

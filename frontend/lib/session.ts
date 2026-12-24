@@ -17,12 +17,15 @@ export function useCurrentUser() {
     queryKey: currentUserKey,
     // PersonWatch does it, with a read that starts after the person came back.
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal, client }) => {
       const { data, error, response } = await api.GET("/api/me");
       signal.throwIfAborted();
       if (!data) throw new ApiError(response, error);
       confirmPerson(data.data);
-      return data.data;
+      const { pending_terms } = data.data;
+      const before = client.getQueryData<typeof data.data>(currentUserKey);
+      // The account was not lost, only left out: what is on the screen, and typed in it, stays until TermsWatch decides.
+      return pending_terms?.outdated && before?.workspace ? { ...before, pending_terms } : data.data;
     },
   });
 }

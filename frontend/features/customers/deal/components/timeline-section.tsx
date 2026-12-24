@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
@@ -91,7 +92,7 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
 function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
-  const { errors, isSubmitting } = form.formState;
+  const { errors, isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async ({ text }) => {
     setFailure(undefined);
@@ -120,6 +121,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
       <FormField label="Escreva um comentário" error={errors.text?.message}>
         {(control) => <Textarea {...control} {...form.register("text")} readOnly={isSubmitting} />}
       </FormField>
+      <TermsChanged dirty={isDirty} />
       <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
         {isSubmitting ? "Comentando…" : "Comentar"}
       </Button>

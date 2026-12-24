@@ -6,7 +6,7 @@ import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
 import { PageHeader } from "@/components/shared/page-header";
-import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
+import { opensBeforeTerms, useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { AccountChoice } from "./account-choice";
@@ -17,9 +17,10 @@ import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/
 const opensWithoutAccount = /^\/(configuracoes\/seguranca|novos-termos)(\/|$)/;
 
 export function SessionGuard({ children }: { children: React.ReactNode }) {
-  const open = opensWithoutAccount.test(usePathname());
+  const pathname = usePathname();
+  const open = opensWithoutAccount.test(pathname);
   const { data: user, error, refetch } = useCurrentUser();
-  const termsFirst = useNewTermsFirst(!open);
+  const termsFirst = useNewTermsFirst(!opensBeforeTerms(pathname));
   const accounts = user?.workspaces ?? [];
   const choosing = Boolean(user && !user.workspace) && accounts.length > 0;
   const entry = useAccountEntry(Boolean(user && !user.workspace) && !choosing && !open && !termsFirst);
@@ -45,7 +46,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       </>
     );
   }
-  if (user && open && !signedOut) return children;
+  if (user && open && !termsFirst && !signedOut) return children;
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;
   if (!signedOut && (user ? entry.error : error)) {
     return (

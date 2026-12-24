@@ -11,13 +11,16 @@ const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
 type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
-type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void };
+type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
 
 export class AccountChangedError extends Error {}
+// A reading refused until the person accepts the new terms. Not an ApiError: the pages take its 403 for a lost permission,
+// and would drop what is on the screen with what was typed in it.
+export class TermsOutdatedError extends Error {}
 
 const stopped = new AbortController();
 let page: { personId: string; account?: { id: string; name?: string } } | undefined;
-let watch: PageWatch = { leave: () => {}, stop: () => {} };
+let watch: PageWatch = { leave: () => {}, stop: () => {}, recheck: () => {} };
 
 export function watchPage(next: PageWatch) {
   const listener = ({ data }: MessageEvent) => {
@@ -71,13 +74,18 @@ export async function checkPage() {
   return true;
 }
 
-async function confirmAccount(response: Response) {
+async function confirmAccount(response: Response, isRead: boolean) {
   if (!page?.account || (response.status !== 409 && response.status !== 403)) return;
   const body: components["schemas"]["ErrorBody"] | undefined = await response.clone().json().catch(() => undefined);
   const code = body?.error?.code;
   if (code === "workspace_changed") {
     if (await checkPage()) stopPage();
     throw new Error("The person left the account of this page");
+  }
+  if (code === "terms_outdated") {
+    watch.recheck();
+    if (isRead) throw new TermsOutdatedError("The person has to accept the new terms");
+    return;
   }
   if (code !== "workspace_choice_required" && code !== "workspace_required") return;
   const { account, personId } = page;
@@ -177,7 +185,7 @@ async function sendThrough(request: Request, transport: Transport) {
   const attempt = async (copy: Request) => {
     if (switching) return changeSession(copy);
     const response = await (copy.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport));
-    await confirmAccount(response);
+    await confirmAccount(response, copy.method === "GET");
     return response;
   };
   const refreshedAt = localStorage.getItem(refreshedAtKey);

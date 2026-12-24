@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -114,6 +115,7 @@ function DescriptionForm({
       <FormField label={title} error={errors.description?.message}>
         {(control) => <Textarea {...control} {...form.register("description")} autoFocus className="min-h-32" />}
       </FormField>
+      <TermsChanged dirty={isDirty} />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
           {isSubmitting ? "Salvando…" : "Salvar"}

@@ -7,6 +7,7 @@ import { ThemeProvider } from "next-themes";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
+import { TermsOutdatedError } from "@/lib/api/send";
 import { currentUserKey, takeArrivalNotice } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { lastingNotice } from "./lasting-notice";
@@ -23,7 +24,10 @@ export function createQueryClient() {
     queryCache: new QueryCache({ onError: recheckUser }),
     mutationCache: new MutationCache({ onError: recheckUser }),
     defaultOptions: {
-      queries: { retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2 },
+      queries: {
+        retry: (count, error) =>
+          !((error instanceof ApiError && error.status < 500) || error instanceof TermsOutdatedError) && count < 2,
+      },
     },
   });
   return queryClient;

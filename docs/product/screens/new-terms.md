@@ -21,3 +21,12 @@ With `outdated`, the API leaves the accounts out of `/me`. `useNewTermsFirst` lo
 ## Notice on Início
 
 Above everything, neutral. A version that asks for acceptance: "Os Termos de uso e a Política de privacidade mudam em {data}." and "Ver o que mudou"; it cannot be dismissed. A version that only tells also has "Entendi" (`POST /api/me/terms-notices`), and goes away on every device.
+
+## A page open when the terms become required
+
+`TermsWatch` (`components/shared/terms-watch.tsx`) holds what the page had when `/me` says `outdated`.
+
+- Nothing typed: any reading or change of page goes to `/novos-termos`, and comes back after the acceptance.
+- Something typed: the page stays and stops reading by itself. The form says "Os Termos de uso mudaram. Aceite a versão nova para salvar.", politely, with "Ver e aceitar" in a new tab. New forms outside `FormSheet` need `<TermsChanged dirty={…} />` above their button.
+- A refused save: `SaveFailure` says "Nada foi salvo. …", with the focus. When the other tab accepts and the person comes back: "Aceite registrado. Agora salve de novo." Only the click sends, with the same account and version. A password is cleared: "Digite a senha de novo."
+- A refused reading is a `TermsOutdatedError`, not an `ApiError`: a page that takes 403 for a lost permission would drop what was typed.
