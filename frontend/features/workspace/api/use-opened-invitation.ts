@@ -54,7 +54,8 @@ export function useDismissInvitation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (shownId: string) => {
-      const { data: kept } = await api.GET("/api/opened-invitation");
+      const { data: kept, error: failure, response: read } = await api.GET("/api/opened-invitation");
+      if (!kept && read.status !== 404 && read.status !== 409) throw new ApiError(read, failure);
       if (kept && kept.data.id !== shownId) {
         queryClient.setQueriesData({ queryKey: ["opened-invitation"] }, kept.data);
         return kept.data;
