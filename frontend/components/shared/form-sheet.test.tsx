@@ -254,4 +254,59 @@ describe("useAfterSuccess", () => {
     expect(onShown).not.toHaveBeenCalled();
     expect(onReturn).not.toHaveBeenCalled();
   });
+
+  describe("in a sheet that is in the address", () => {
+    const onOpenChange = vi.fn();
+    const inAddress = (isLeft = false) => (
+      <Activity mode={isLeft ? "hidden" : "visible"}>
+        <FormSheet title="Contato" open onOpenChange={onOpenChange}>
+          <NameForm onDone={() => undefined} />
+          <Saving />
+        </FormSheet>
+      </Activity>
+    );
+    beforeEach(() => {
+      onOpenChange.mockClear();
+      window.history.replaceState(null, "", "/clientes?novo=1");
+      return () => window.history.replaceState(null, "", "/");
+    });
+
+    async function saveWithThePageLeft(isAsking = false) {
+      const { rerender } = render(inAddress());
+      await wait();
+      await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+      if (isAsking) {
+        await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+        await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+      } else await userEvent.tab();
+      rerender(inAddress(true));
+      act(() => saving.finish());
+      return () => rerender(inAddress());
+    }
+
+    it("starts over empty when a link asks for it", async () => {
+      const comeBack = await saveWithThePageLeft();
+      comeBack();
+      await wait();
+      expect(screen.getByLabelText("Nome")).toHaveValue("");
+      expect(onReturn).not.toHaveBeenCalled();
+    });
+
+    it("ends when the button of the browser brings the page back", async () => {
+      const comeBack = await saveWithThePageLeft();
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      comeBack();
+      await wait();
+      expect(onReturn).toHaveBeenCalledOnce();
+    });
+
+    it("does not keep the question about discarding what was saved", async () => {
+      const comeBack = await saveWithThePageLeft(true);
+      comeBack();
+      await wait();
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(screen.getByLabelText("Nome")).toHaveValue("");
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+  });
 });

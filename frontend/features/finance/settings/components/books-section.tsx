@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Wallet } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -11,6 +12,7 @@ import { focusHeadingIfLost, RecordSheet, type HeadingRef } from "../../shared/c
 import { ManageBookForm } from "./manage-book-form";
 import { NewBookForm } from "./new-book-form";
 import { NewButton, Rows } from "../../shared/components/rows";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
 
 function accessText(memberIds: string[]) {
   if (memberIds.length === 0) return "Só você";
@@ -28,6 +30,12 @@ export function BooksSection({
 }) {
   const [creating, setCreating] = useQueryState("novo", parseAsString);
   const closeNew = () => void setCreating(null);
+  const { livro, setAddress } = useFinanceAddress();
+  const isGone = livro !== null && !books.some(({ id }) => id === livro);
+  // Also on the way back to this page, when the book was removed after the person left it.
+  useEffect(() => {
+    if (isGone) void setAddress({ livro: null }, { history: "replace" });
+  }, [isGone, setAddress]);
   return (
     <div className="space-y-4">
       {managesBooks && (

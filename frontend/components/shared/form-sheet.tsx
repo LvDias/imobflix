@@ -182,7 +182,10 @@ export function FormSheet({
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
   const [turn, setTurn] = useState(0);
-  const startOver = useCallback(() => setTurn((last) => last + 1), []);
+  const startOver = useCallback(() => {
+    setAsking(false);
+    setTurn((last) => last + 1);
+  }, []);
   // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
   const wasLeftOpen = useRef(false);
   useLayoutEffect(() => {

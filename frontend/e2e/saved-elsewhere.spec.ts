@@ -92,15 +92,20 @@ type Reply = { status?: number; json?: unknown };
 async function serve(page: Page) {
   const answer = Promise.withResolvers<Reply>();
   const sent: string[] = [];
+  const removed: string[] = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/", "");
     if (path === "assistant") return route.fulfill(failure(404, "not_found"));
+    if (path === "finance/books" && request.method() === "GET") {
+      const data = financeBooks.filter(({ id }) => !removed.includes(id));
+      return route.fulfill({ json: { data } });
+    }
     if (request.method() === "GET" || path === "contacts/matches") return route.fulfill({ json: answerOf(path) });
     sent.push(path);
     return route.fulfill(await answer.promise);
   });
-  return { sent, answer };
+  return { sent, answer, removed };
 }
 
 const go = (page: Page, url: string) =>
@@ -365,30 +370,64 @@ for (const { name, url, isInAddress, open, fill, field, text, reply, said } of c
     await page.waitForTimeout(500);
     await expect(form).toHaveCount(1);
     if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
+    if (field === value) await expect(form.getByRole("button", { name: /Bia Teste/ })).toHaveCount(0);
     await expect(form.locator("button[type=submit]")).toBeEnabled();
     expect(sent).toHaveLength(1);
   });
 }
 
-test("a book that was removed: the address of another page keeps its own book, and what is typed there stays", async ({ page }) => {
-  const { sent, answer } = await serve(page);
-  await page.goto("/financeiro/ajustes?secao=livros&livro=empresa");
+async function removeFirstBook(page: Page) {
   await press(page, "Gerenciar Empresa");
   await press(page, "Excluir livro");
   await page.getByRole("alertdialog").getByRole("button", { name: "Excluir livro" }).click();
+}
+
+test("a book that was removed: the address of another page keeps its own book, and what is typed there stays", async ({ page }) => {
+  const { sent, answer, removed } = await serve(page);
+  await page.goto("/financeiro/ajustes?secao=livros&livro=empresa");
+  await removeFirstBook(page);
   await expect.poll(() => sent.length).toBe(1);
   await go(page, "/financeiro/lancamentos?livro=pessoal&novo=1");
   const text = sheet(page, "Novo lançamento").getByLabel("Descrição");
   await text.fill("Mercado");
+  removed.push("empresa");
   answer.resolve({ json: { data: null } });
   await expect(page.getByText("Livro excluído.")).toHaveCount(1);
   await page.waitForTimeout(500);
   await expect(page).toHaveURL((now) => now.searchParams.get("livro") === "pessoal" && now.searchParams.get("novo") === "1");
   await expect(text).toHaveValue("Mercado");
   await page.goBack();
-  await expect(page).toHaveURL((now) => now.pathname === "/financeiro/ajustes" && !now.searchParams.has("livro"));
+  await expect(page).toHaveURL((now) => now.pathname === "/financeiro/ajustes" && now.searchParams.get("livro") !== "empresa");
   await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Gerenciar Pessoal" })).toBeVisible();
+  await expect(page.getByText("Livro não encontrado").filter({ visible: true })).toHaveCount(0);
 });
+
+for (const isSlow of [false, true]) {
+  test(`the first book, removed with the page in sight, does not come back to the address${isSlow ? " of a page opened before the list is read again" : ""}`, async ({ page }) => {
+    const { sent, answer, removed } = await serve(page);
+    await page.goto("/financeiro/ajustes?secao=livros&livro=empresa");
+    await removeFirstBook(page);
+    await expect.poll(() => sent.length).toBe(1);
+    const reading = Promise.withResolvers<void>();
+    if (isSlow) {
+      await page.route("**/api/finance/books", async (route) => {
+        await reading.promise;
+        return route.fallback();
+      });
+    }
+    removed.push("empresa");
+    answer.resolve({ json: { data: null } });
+    await expect(page).toHaveURL((now) => !now.searchParams.has("livro"));
+    await go(page, "/financeiro/lancamentos");
+    await expect(page).toHaveURL(/lancamentos/);
+    await page.waitForTimeout(500);
+    reading.resolve();
+    await expect(page).toHaveURL((now) => now.searchParams.get("livro") === "pessoal");
+    await expect(page.getByText("Livro excluído.")).toHaveCount(1);
+    await expect(page.getByText("Livro não encontrado").filter({ visible: true })).toHaveCount(0);
+  });
+}
 
 test("a customer that could not be removed is said on another page, and on the record on the way back", async ({ page }) => {
   const { sent, answer } = await serve(page);
