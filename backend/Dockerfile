@@ -3,14 +3,16 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY app/Cargo.toml app/
 COPY crates/shared_kernel/Cargo.toml crates/shared_kernel/
+COPY crates/assistant/Cargo.toml crates/assistant/
+COPY crates/assistant_tools/Cargo.toml crates/assistant_tools/
 COPY crates/audit/Cargo.toml crates/audit/
 COPY crates/auth/Cargo.toml crates/auth/
 COPY crates/billing/Cargo.toml crates/billing/
 COPY crates/customers/Cargo.toml crates/customers/
 COPY crates/finance/Cargo.toml crates/finance/
-RUN mkdir app/src crates/shared_kernel/src crates/audit/src crates/auth/src crates/billing/src crates/customers/src crates/finance/src \
+RUN mkdir app/src crates/shared_kernel/src crates/assistant/src crates/assistant_tools/src crates/audit/src crates/auth/src crates/billing/src crates/customers/src crates/finance/src \
     && echo 'fn main() {}' > app/src/main.rs \
-    && touch crates/shared_kernel/src/lib.rs crates/audit/src/lib.rs crates/auth/src/lib.rs crates/billing/src/lib.rs crates/customers/src/lib.rs crates/finance/src/lib.rs \
+    && touch crates/shared_kernel/src/lib.rs crates/assistant/src/lib.rs crates/assistant_tools/src/lib.rs crates/audit/src/lib.rs crates/auth/src/lib.rs crates/billing/src/lib.rs crates/customers/src/lib.rs crates/finance/src/lib.rs \
     && cargo build --release --locked -p app
 COPY app app
 COPY crates crates

@@ -22,6 +22,7 @@ import { FileField } from "@/features/customers/shared/components/file-field";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
+import { AnswerClosingForm } from "./answer-closing-form";
 import { type ActOnErasure, type ErasureAction } from "./erasure-request";
 
 const heading = () => document.querySelector("h1");
@@ -66,16 +67,27 @@ export function ErasureSheet({
   if (!acting) return null;
   const { action, request } = acting;
   const current = rows.find(({ id }) => id === request.id);
-  const Form = action === "contest" ? ContestForm : AttachForm;
+  const isOver = current?.status !== "open";
+  const { title, Form } = forms[action];
   return (
-    <FormSheet title={action === "contest" ? "Contestar o pedido" : "Anexar pedido escrito"} startsAtTitle {...sheet}>
-      {current?.status !== "open" && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
-      <Form key={request.id} request={current ?? request} onDone={onDone} />
+    <FormSheet title={title} startsAtTitle {...sheet}>
+      {isOver && action !== "answer" && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
+      <Form key={request.id} request={current ?? request} isOver={isOver} onDone={onDone} />
     </FormSheet>
   );
 }
 
-type FormProps = { request: ErasureRequest; onDone: (id: string) => void };
+type FormProps = { request: ErasureRequest; isOver: boolean; onDone: (id: string) => void };
+
+const forms: Record<ErasureAction, { title: string; Form: React.ComponentType<FormProps> }> = {
+  contest: { title: "Contestar o pedido", Form: ContestForm },
+  attach: { title: "Anexar pedido escrito", Form: AttachForm },
+  answer: { title: "Responder sobre o negócio fechado", Form: AnswerForm },
+};
+
+function AnswerForm({ onDone, ...props }: FormProps) {
+  return <AnswerClosingForm {...props} {...useFinish(onDone)} />;
+}
 
 // A save that ends after the sheet was discarded must not close the one that was opened later.
 function useFinish(onDone: FormProps["onDone"]) {

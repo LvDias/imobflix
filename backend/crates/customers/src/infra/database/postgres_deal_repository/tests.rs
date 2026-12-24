@@ -407,6 +407,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
     let ana_member = member("Ana Inventada", true);
     let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
     let context = CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(members),
@@ -583,6 +584,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             },
             checked_contacts: Vec::new(),
             events: &events,
+            requests: None,
         };
         scene
             .repository

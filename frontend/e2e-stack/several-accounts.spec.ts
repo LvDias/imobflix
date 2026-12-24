@@ -439,18 +439,35 @@ function readings({ ids, book, personal }: Account) {
       return [];
     }
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
-    return [{ template, path: `${path}?${query}${owner}`, byAddress: template.includes("{") }];
+    const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
+    return [{ template, path: `${path}?${query}${owner}${group}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
 
-const ofAnAgency = ["/api/agency-rule", "/api/contacts/ownership-reviews"];
+const ofAnAgency = [
+  "/api/agency-rule",
+  "/api/contacts/ownership-reviews",
+  "/api/erasure-requests",
+  "/api/owner-notices",
+  "/api/ownership-requests",
+];
+
+/** Refused to the owner, who leaves no account. */
+const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customers"];
+/** Without the key, the chat does not exist: `assistant-conversations.spec.ts` keeps its accounts apart. */
+const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
+
+function statusOf(template: string, { kind }: Account) {
+  if (ofTheChat.includes(template)) return 404;
+  return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
+}
 
 async function readAll(context: BrowserContext, account: Account) {
   const { found } = readings(account);
   const answers = await Promise.all(found.map(({ path }) => call(context, "GET", path)));
   expect(found.map(({ template }, index) => [template, answers[index].status])).toEqual(
-    found.map(({ template }) => [template, account.kind === "individual" && ofAnAgency.includes(template) ? 403 : 200]),
+    found.map(({ template }) => [template, statusOf(template, account)]),
   );
   return Object.fromEntries(found.map(({ template }, index) => [template, answers[index]]));
 }
@@ -527,6 +544,8 @@ test("nothing of one account shows or changes in another of the same person", as
   await open(context, body.data.id);
   const agency = await fillAccount(context, "Boreal");
   expect(readings(own).missing).toEqual([
+    "/api/assistant/conversations/{id}",
+    "/api/departure-preview/customers/{id}",
     "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}",
     "/api/finance/books/{book_id}/entries/{id}/invoice",
     "/api/finance/books/{book_id}/loans/{id}/payments",

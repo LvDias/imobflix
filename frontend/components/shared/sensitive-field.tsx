@@ -48,7 +48,8 @@ type SensitiveFieldProps = {
   reveal: () => Promise<string>;
   saved: Masked | null | undefined;
   editing: boolean;
-  onEdit: () => void;
+  // Without it, the value can only be read.
+  onEdit?: () => void;
   onCancel: () => void;
   help?: string;
   tooManyReveals?: (retryAfterSeconds?: number) => string;
@@ -129,19 +130,21 @@ function RecordField({
             {shown ? "Ocultar" : "Mostrar"}
             {" "}<span className="sr-only">{label}</span>
           </Button>
-          <Button
-            variant="outline"
-            type="button"
-            name={name}
-            className="h-11 md:h-9"
-            autoFocus={returning}
-            onClick={() => {
-              reset();
-              onEdit();
-            }}
-          >
-            Alterar{" "}<span className="sr-only">{label}</span>
-          </Button>
+          {onEdit && (
+            <Button
+              variant="outline"
+              type="button"
+              name={name}
+              className="h-11 md:h-9"
+              autoFocus={returning}
+              onClick={() => {
+                reset();
+                onEdit();
+              }}
+            >
+              Alterar{" "}<span className="sr-only">{label}</span>
+            </Button>
+          )}
         </div>
       </div>
       {error && <FieldProblem>{revealFailure(error, tooManyReveals)}</FieldProblem>}

@@ -1,3 +1,4 @@
+mod closing_questions;
 mod departures;
 mod erasure_requests;
 mod owner_notices;
@@ -77,7 +78,7 @@ async fn wait_for_locks(pool: &PgPool, expected: i64) {
     panic!("fewer than {expected} waited for a lock");
 }
 
-async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
+pub(super) async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
         .fetch_one(pool)
@@ -257,6 +258,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/erasure-requests/{id}/attachment/reveals",
             at("/api/erasure-requests/{id}/attachment/reveals", erasure),
             none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/closing-answer",
+            at("/api/erasure-requests/{id}/closing-answer", erasure),
+            json!({ "keeps_data": true, "closing_ids": [] }),
         ),
         (
             "POST",
@@ -699,7 +706,12 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             (200, "GET") => answer.1["data"] == json!([]),
             (403, _) => {
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
-                let manager_only = ["/erasure-requests", "/attachment", "/reveals"];
+                let manager_only = [
+                    "/erasure-requests",
+                    "/attachment",
+                    "/reveals",
+                    "/closing-answer",
+                ];
                 ends.iter()
                     .chain(&manager_only)
                     .any(|end| route.ends_with(end))
@@ -1123,6 +1135,43 @@ async fn who_only_attends_never_learns_that_a_colleague_has_a_document(pool: PgP
         "saving the same number is not a change: {answer}"
     );
 
+    let uri = attended(&of_bia, "me").await;
+    let rest = json!({
+        "rg": "1234567", "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+        "district": "Centro", "city": "Goiânia", "state": "GO",
+    });
+    let (status, answer) = patch(&of_bia, &uri, rest).await;
+    assert_eq!(status, 200, "{answer}");
+    let contact = uri.rsplit('/').next().unwrap();
+    let sale = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
+    let sale = create(&router, &of_bia, "/api/deals", sale).await;
+    let sale_uri = format!("/api/deals/{sale}");
+    let people = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let share = json!({ "assignee_ids": people });
+    let (status, answer) = patch(&of_bia, &sale_uri, share).await;
+    assert_eq!(status, 200, "{answer}");
+    let close = json!({
+        "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+    });
+    let body = with_version(&router, &of_caio, &sale_uri, close.clone()).await;
+    let close_uri = format!("{sale_uri}/close");
+    let (status, answer) = call(&router, &of_caio, "POST", &close_uri, body).await;
+    let missing = &answer["error"]["missing"]["contacts"][0]["fields"];
+    assert_eq!((status, missing), (422, &json!(["document"])), "{answer}");
+    let document = json!({ "document": cpf(of_nobody) });
+    let (status, answer) = patch(&of_caio, &uri, document.clone()).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let of_admin = ana.sign_in(&router).await;
+    let (status, answer) = patch(&of_admin, &uri, document).await;
+    assert_eq!(status, 200, "{answer}");
+    on_deal(&router, &of_caio, sale, "close", close).await;
+
     let of_house = attended(&of_ana, "agency").await;
     let (status, answer) = patch(
         &of_caio,
@@ -1417,8 +1466,18 @@ async fn a_deal_opens_only_itself_and_a_customer_only_the_deals_the_broker_sees(
         (&json!("deal"), &json!("Cliente"))
     );
     let text = shown.to_string().to_lowercase();
-    for secret in ["sigil", "1980", "5299", "\"ending\""] {
-        assert!(!text.contains(secret), "{secret}");
+    // Whole values: a few digits also turn up inside an id or a time.
+    for secret in [
+        "sigil",
+        "52998224725",
+        "529.982.247-25",
+        "1980-05-17",
+        "17/05/1980",
+        "\"document\":",
+        "\"birth_date\":",
+        "\"ending\"",
+    ] {
+        assert!(!text.contains(secret), "{secret}: {shown}");
     }
     let close = json!({ "version": 2, "sale_value_cents": 100 });
     let close_uri = format!("{uri}/close");

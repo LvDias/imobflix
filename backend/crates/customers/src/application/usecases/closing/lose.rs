@@ -104,6 +104,7 @@ impl LoseDealUseCase {
             },
             checked_contacts: Vec::new(),
             events: &events,
+            requests: None,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

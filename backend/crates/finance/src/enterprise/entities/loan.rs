@@ -17,7 +17,7 @@ pub struct LoanData {
     pub total_installments: u16,
     pub paid_installments: u16,
     pub next_due_on: Date,
-    pub due_day: BillingDay,
+    pub due_day: Option<BillingDay>,
     pub monthly_rate: Option<MonthlyRate>,
     pub external_reference: Option<String>,
 }
@@ -33,6 +33,11 @@ pub struct LoanPayment {
 
 impl LoanData {
     pub const MAX_INSTALLMENTS: u16 = 600;
+
+    pub fn due_day(&self) -> BillingDay {
+        self.due_day
+            .unwrap_or_else(|| BillingDay::of(self.next_due_on))
+    }
 }
 
 impl BookRecordData for LoanData {
@@ -55,7 +60,15 @@ impl BookRecordData for LoanData {
                 "Informe uma data válida.",
             ));
         }
+        let due_day = self.due_day();
+        if Month::of(self.next_due_on).on(due_day) != self.next_due_on {
+            return Err(UseCaseError::validation(
+                "due_day",
+                "O dia não combina com o vencimento da próxima parcela.",
+            ));
+        }
         Ok(Self {
+            due_day: Some(due_day),
             name: text::required("name", &self.name, text::NAME_MAX)?,
             external_reference: text::optional(
                 "external_reference",
@@ -148,7 +161,7 @@ impl Loan {
 
     fn moved(&self, paid_installments: u16, months: i32) -> Self {
         let data = self.data();
-        let next_due_on = Month::of(data.next_due_on).plus(months).on(data.due_day);
+        let next_due_on = Month::of(data.next_due_on).plus(months).on(data.due_day());
         Self::restore(
             self.id(),
             self.workspace_id(),
@@ -245,6 +258,32 @@ mod tests {
     }
 
     #[test]
+    fn the_typed_day_comes_back_after_a_short_month_and_has_to_fit_the_date() {
+        let catalog = Catalog::new();
+        let on = |next_due_on, day| LoanData {
+            next_due_on,
+            due_day: Some(BillingDay::new("due_day", day).unwrap()),
+            ..loan_data()
+        };
+        for (day, expected) in [
+            (28, date!(2027 - 03 - 28)),
+            (30, date!(2027 - 03 - 30)),
+            (31, date!(2027 - 03 - 31)),
+        ] {
+            let loan = loan(&catalog, on(date!(2027 - 02 - 28), day));
+            assert_eq!(loan.moved(31, 1).data().next_due_on, expected);
+        }
+        for (date, day) in [
+            (date!(2027 - 02 - 28), 27),
+            (date!(2027 - 02 - 27), 31),
+            (date!(2027 - 03 - 30), 31),
+        ] {
+            let error = on(date, day).validated().err().unwrap().body().error;
+            assert_eq!(error.field.as_deref(), Some("due_day"));
+        }
+    }
+
+    #[test]
     fn a_payment_and_its_undoing_keep_the_original_day_and_the_values() {
         let catalog = Catalog::new();
         let category = catalog.category(EntryGroup::Expense);
@@ -252,7 +291,7 @@ mod tests {
             &catalog,
             LoanData {
                 next_due_on: date!(2026 - 01 - 31),
-                due_day: BillingDay::new("next_due_on", 31).unwrap(),
+                due_day: None,
                 ..loan_data()
             },
         );

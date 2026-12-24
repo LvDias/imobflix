@@ -24,7 +24,7 @@ use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
+    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
     PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
 };
 
@@ -59,6 +59,7 @@ pub struct AuthContext {
     pub(crate) email_gateway: Arc<dyn EmailGateway>,
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub(crate) storage: Arc<dyn Storage>,
+    pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
 }
 
 impl AuthContext {
@@ -82,7 +83,13 @@ impl AuthContext {
             email_gateway,
             whatsapp_gateway,
             storage,
+            manager_guard: None,
         }
+    }
+
+    pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
+        self.manager_guard = Some(guard);
+        self
     }
 
     pub fn rate_limiter(&self) -> Arc<RateLimiter> {
