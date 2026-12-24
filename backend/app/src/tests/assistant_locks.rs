@@ -356,6 +356,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
+        (
+            "broker-requests",
+            json!({ "answer": "done", "saw_held": false }),
+        ),
         ("search", json!({ "number": "52998224725" })),
         (
             "requests",
