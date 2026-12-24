@@ -94,6 +94,7 @@ function answerOf(path: string, query: URLSearchParams) {
 const press = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name }).filter({ visible: true }).first().click();
 const book = "?livro=empresa&ano=2026&mes=12";
+const unsaved = "Nada foi salvo: você saiu antes de a página terminar de carregar.";
 const personalCatalog = (path: string) => path === "finance/books/pessoal/catalog";
 
 type Form = {
@@ -232,21 +233,38 @@ for (const form of forms) {
         await leaveAndReturn();
         await leaveAndReturn();
         expect(sent).toHaveLength(1);
+        await expect(page.getByText(unsaved)).toHaveCount(0);
         await saveAgain();
       });
     }
 
     for (const when of ["while away", "after coming back"]) {
-      test(`the click still waits: the list arrives ${when}, and nothing is sent`, async ({ page }) => {
+      test(`the click still waits: the list arrives ${when}, nothing is sent and a notice says so`, async ({ page }) => {
         const { sent, list, reply, leaveAndReturn, saveAgain } = await openForm(page, form);
         reply.resolve();
         await leaveAndReturn(when === "while away" ? list.resolve : undefined);
         list.resolve();
         await page.waitForTimeout(500);
         expect(sent).toEqual([]);
+        const notice = page.getByText(unsaved);
+        await expect(notice).toBeVisible();
         await saveAgain();
+        if (form.closes) await page.getByRole("button", { name: "Fechar", exact: true }).click();
+        await expect(notice).toHaveCount(0);
       });
     }
+
+    test("closing the sheet with a click that waits says nothing", async ({ page }) => {
+      const { sheet, sent } = await openForm(page, form);
+      await page.keyboard.press("Escape");
+      const discard = page.getByRole("button", { name: "Descartar", exact: true });
+      await expect(discard.or(page.locator("body:not(:has([role=dialog]))"))).toBeVisible();
+      if (await discard.isVisible()) await discard.click();
+      await expect(sheet).toHaveCount(0);
+      await page.waitForTimeout(500);
+      await expect(page.getByText(unsaved)).toHaveCount(0);
+      expect(sent).toEqual([]);
+    });
 
     test("still sending when the page is left: coming back does not send again", async ({ page }) => {
       const { sent, list, reply, leaveAndReturn } = await openForm(page, form);
