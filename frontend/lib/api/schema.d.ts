@@ -2383,7 +2383,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getSignUpAvailability"];
         put?: never;
         post: operations["createSignUp"];
         delete?: never;
@@ -5216,6 +5216,12 @@ export interface components {
         };
         /** @enum {string} */
         SignInStatusDto: "signed_in" | "verification_required" | "second_step_required";
+        SignUpAvailabilityDto: {
+            open: boolean;
+        };
+        SignUpAvailabilityResponse: {
+            data: components["schemas"]["SignUpAvailabilityDto"];
+        };
         SignUpDto: {
             completed: boolean;
             email: components["schemas"]["ChannelStatusDto"];
@@ -17773,6 +17779,26 @@ export interface operations {
             };
         };
     };
+    getSignUpAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether anyone may sign up; when false, only whoever opened an invitation in this browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpAvailabilityResponse"];
+                };
+            };
+        };
+    };
     createSignUp: {
         parameters: {
             query?: never;
@@ -17795,7 +17821,7 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpResponse"];
                 };
             };
-            /** @description Not from the same origin */
+            /** @description Not from the same origin, or sign_up_closed: it needs an invitation opened in this browser */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -72,6 +72,17 @@ struct InvitationState {
     accept: Arc<AcceptInvitationUseCase>,
 }
 
+pub(super) fn open_use_case(context: &AuthContext) -> OpenInvitationUseCase {
+    let pool = &context.pool;
+    OpenInvitationUseCase {
+        invitation_repository: Arc::new(PostgresInvitationRepository::new(pool.clone())),
+        workspace_repository: Arc::new(PostgresWorkspaceRepository::new(pool.clone())),
+        user_repository: Arc::new(PostgresUserRepository::new(pool.clone())),
+        membership_repository: Arc::new(PostgresMembershipRepository::new(pool.clone())),
+        secrets: context.secrets.clone(),
+    }
+}
+
 pub fn router(context: &AuthContext) -> Router {
     let pool = &context.pool;
     let invitations = Arc::new(PostgresInvitationRepository::new(pool.clone()));
@@ -79,13 +90,7 @@ pub fn router(context: &AuthContext) -> Router {
     let workspaces = Arc::new(PostgresWorkspaceRepository::new(pool.clone()));
     let emails_per_workspace = context.config.limits.invitation_emails_per_workspace;
     let emails_per_user = context.config.limits.invitation_emails_per_user;
-    let open = Arc::new(OpenInvitationUseCase {
-        invitation_repository: invitations.clone(),
-        workspace_repository: workspaces.clone(),
-        user_repository: Arc::new(PostgresUserRepository::new(pool.clone())),
-        membership_repository: memberships.clone(),
-        secrets: context.secrets.clone(),
-    });
+    let open = Arc::new(open_use_case(context));
     let state = InvitationState {
         list: Arc::new(ListInvitationsUseCase::new(invitations.clone())),
         register: Arc::new(RegisterInvitationUseCase {
@@ -279,10 +284,12 @@ fn forget_invitation() -> Result<SetCookie, UseCaseError> {
     Ok([(header::SET_COOKIE, set_cookie(COOKIE, "", Duration::ZERO)?)])
 }
 
+pub(super) fn remembered_token(headers: &HeaderMap) -> Option<InvitationToken> {
+    read_cookie(headers, COOKIE).map(|token| InvitationToken::received(token.to_string()))
+}
+
 fn token_from(headers: &HeaderMap) -> Result<InvitationToken, UseCaseError> {
-    read_cookie(headers, COOKIE)
-        .map(|token| InvitationToken::received(token.to_string()))
-        .ok_or(UseCaseError::NotFound("invitation"))
+    remembered_token(headers).ok_or(UseCaseError::NotFound("invitation"))
 }
 
 fn user_id(user: Option<Extension<SignedInUser>>) -> Option<Uuid> {

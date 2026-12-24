@@ -141,6 +141,18 @@ Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-rev
 - **Who referred is a customer record,** so that protecting, exporting and erasing work as they already do.
 - **A review taken by link is never published,** because the link does not prove who answered.
 
+## 2026-12-23 — A switch for new sign-ups
+
+Asked by the Maestro; Luan may revisit:
+
+- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open. Closed, a sign-up needs an invitation opened in the same browser.
+
+Taken by the developer of the task; reversible:
+
+- **The sign-up uses the e-mail that received the invitation,** or one link would open the sign-up to anyone. Another e-mail is 422 on `email`.
+- **The refusal comes before any look at the logins,** so it is the same for an e-mail with a login and one without.
+- **Only the creation of a login is closed.** Whoever signs up by invitation may still create an account of their own instead of accepting it.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**

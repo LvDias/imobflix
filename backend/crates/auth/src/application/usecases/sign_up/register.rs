@@ -7,8 +7,12 @@ use super::Verification;
 use super::code_delivery::CodeDelivery;
 use super::verification::load_verification;
 use crate::application::ports::PasswordHasher;
+use crate::application::usecases::invitation::InvitationToken;
+use crate::application::usecases::invitation::open::{
+    OpenInvitationRequest, OpenInvitationUseCase,
+};
 use crate::enterprise::entities::{SignUp, SignUpData};
-use crate::enterprise::value_objects::{ContactAddress, Password};
+use crate::enterprise::value_objects::{ContactAddress, Email, Password};
 
 pub struct RegisterSignUpRequest {
     pub name: String,
@@ -20,6 +24,7 @@ pub struct RegisterSignUpRequest {
     pub marketing_consent: bool,
     pub marketing_consent_version: String,
     pub ip: String,
+    pub invitation: Option<InvitationToken>,
 }
 
 pub struct RegisterSignUpResponse {
@@ -30,6 +35,7 @@ pub struct RegisterSignUpResponse {
 pub struct RegisterSignUpUseCase {
     delivery: Arc<CodeDelivery>,
     password_hasher: Arc<dyn PasswordHasher>,
+    only_invited: Option<OpenInvitationUseCase>,
 }
 
 impl RegisterSignUpUseCase {
@@ -37,6 +43,14 @@ impl RegisterSignUpUseCase {
         Self {
             delivery,
             password_hasher,
+            only_invited: None,
+        }
+    }
+
+    pub fn only_invited(self, invitations: OpenInvitationUseCase) -> Self {
+        Self {
+            only_invited: Some(invitations),
+            ..self
         }
     }
 
@@ -46,6 +60,10 @@ impl RegisterSignUpUseCase {
     ) -> Result<RegisterSignUpResponse, UseCaseError> {
         let delivery = &self.delivery;
         let now = clock::now();
+        let invited = match &self.only_invited {
+            Some(invitations) => Some(invited_email(invitations, request.invitation).await?),
+            None => None,
+        };
         let sign_up = SignUp::new(
             SignUpData {
                 name: &request.name,
@@ -58,6 +76,12 @@ impl RegisterSignUpUseCase {
             },
             now,
         )?;
+        if invited.is_some_and(|email| email.normalized() != sign_up.email().normalized()) {
+            return Err(UseCaseError::validation(
+                "email",
+                "Use o e-mail que recebeu o convite.",
+            ));
+        }
         let password = Password::new(request.password)?;
         let email = ContactAddress::Email(sign_up.email().clone());
         let phone = ContactAddress::Phone(sign_up.phone().clone());
@@ -116,6 +140,22 @@ impl RegisterSignUpUseCase {
             )
             .await?,
         })
+    }
+}
+
+async fn invited_email(
+    invitations: &OpenInvitationUseCase,
+    token: Option<InvitationToken>,
+) -> Result<Email, UseCaseError> {
+    let token = token.ok_or(UseCaseError::SignUpClosed)?;
+    let request = OpenInvitationRequest {
+        token,
+        user_id: None,
+    };
+    match invitations.handle(request).await {
+        Ok(opened) => Ok(opened.data.invitation.email().clone()),
+        Err(UseCaseError::NotFound(_)) => Err(UseCaseError::SignUpClosed),
+        Err(error) => Err(error),
     }
 }
 
