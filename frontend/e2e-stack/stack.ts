@@ -12,9 +12,13 @@ const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api
 const docker = (...args: string[]) =>
   execFileSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
-/** Every test signs people up from the same IP, so the daily limits start over before each one. */
+/**
+ * Every test signs people up from the same IP, so the daily limits start over before each one.
+ * Not the ones of files: they are of a person and of an account, and another test would start them over halfway.
+ */
 export const resetLimits = () =>
-  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
+    "DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'");
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
