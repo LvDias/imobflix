@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -230,6 +230,29 @@ it("loads 20 at a time and moves to the first new one", async () => {
   await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(21));
   await waitFor(() => expect(screen.getAllByRole("listitem")[20]).toHaveFocus());
   expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+});
+
+it.each([
+  ["goes to the first new conversation from the sheet around the list", () => screen.getByRole("dialog"), 20],
+  ["stays where the person went meanwhile", () => screen.getAllByRole("listitem")[0], 0],
+])("the focus %s", async (_, place, expected) => {
+  conversations = Array.from({ length: 21 }, (_, index) => conversation(String(index + 1).padStart(2, "0")));
+  await openEntry();
+  await button("Carregar mais");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.get(url, async () => {
+      await held;
+      return HttpResponse.json({ data: conversations.slice(20), meta: { page: 2, per_page: 20, total: 21 } });
+    }),
+  );
+  await press("Carregar mais");
+  act(() => place().focus());
+  release();
+  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(21));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getAllByRole("listitem")[expected]).toHaveFocus();
 });
 
 it("recovers from a list and a conversation that did not load", async () => {

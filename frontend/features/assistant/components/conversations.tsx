@@ -130,7 +130,7 @@ export function ConversationList({ currentId, onOpen, onErased, onNew, notice }:
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
-  const moreRef = useKeptFocus();
+  const { buttonRef: moreRef, moveOn } = useKeptFocus();
   const { data, isError, isFetching, refetch, ...more } = useConversations();
   useEffect(() => headingRef.current?.focus(), []);
   const loadMore = async () => {
@@ -139,7 +139,7 @@ export function ConversationList({ currentId, onOpen, onErased, onNew, notice }:
     if (failed) return;
     afterRedraw(() => {
       const row = listRef.current?.children[shown];
-      if (row instanceof HTMLElement) row.focus();
+      if (row instanceof HTMLElement) moveOn(row);
     });
   };
   return (

@@ -20,8 +20,9 @@ export function LoadMore({
   children: string;
 }) {
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError } = query;
-  const load = useLoadMore(query, () => [...(listRef.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])]);
-  const buttonRef = useKeptFocus();
+  const { buttonRef, moveOn } = useKeptFocus();
+  const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])];
+  const load = useLoadMore(query, rows, moveOn);
 
   if (!hasNextPage) return null;
   if (isFetchNextPageError && !isFetchingNextPage) {
