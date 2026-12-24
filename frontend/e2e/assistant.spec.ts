@@ -198,8 +198,10 @@ const expectFree = (target: Locator) =>
   expect
     .poll(() =>
       target.evaluate((node) => {
-        const { left, top, bottom, width } = node.getBoundingClientRect();
-        return [top + 2, bottom - 2].every((y) => node.contains(document.elementFromPoint(left + width / 2, y)));
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        return [top + 2, bottom - 2].every((y) =>
+          [left + 6, (left + right) / 2, right - 6].every((x) => node.contains(document.elementFromPoint(x, y))),
+        );
       }),
     )
     .toBe(true);
@@ -274,23 +276,46 @@ test("on a low screen the whole sheet scrolls, and Enviar stays in reach", async
   await expectAccessible(page, 320);
 });
 
-test("the keyboard of the phone leaves the field and the end of a long conversation in view", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
+const long = { ...answer, text: "Uma linha comprida da resposta.\n\n".repeat(60), has_outside_contact: false };
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`the keyboard of the phone leaves the field and the end of a long conversation in view (reduced motion: ${reducedMotion})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ reducedMotion });
+    await serveChat(page, [started, { ...done, answer: long }]);
+    await page.goto("/");
+    await button(page, "Ajuda com IA").click();
+    const field = page.getByRole("textbox", { name: "Sua pergunta" });
+    await field.fill("Quem ligar hoje?");
+    await button(page, "Enviar").click();
+    const link = page.getByRole("link", { name: "Ver em Clientes" });
+    await expectFree(link);
+    await field.focus();
+    for (const height of [400, 800]) {
+      await page.setViewportSize({ width: 360, height });
+      await expectFree(field);
+      await expectFree(link);
+      await expectFree(button(page, "Enviar"));
+    }
+  });
+}
+
+test("who is reading further up stays there when the conversation changes its size", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 400 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const long = { ...answer, text: "Uma linha comprida da resposta.\n\n".repeat(60), has_outside_contact: false };
   await serveChat(page, [started, { ...done, answer: long }]);
   await page.goto("/");
   await button(page, "Ajuda com IA").click();
-  const field = page.getByRole("textbox", { name: "Sua pergunta" });
-  await field.fill("Quem ligar hoje?");
+  await page.getByRole("textbox", { name: "Sua pergunta" }).fill("Quem ligar hoje?");
   await button(page, "Enviar").click();
-  const link = page.getByRole("link", { name: "Ver em Clientes" });
-  await expectFree(link);
-  await field.focus();
-  for (const height of [400, 800]) {
-    await page.setViewportSize({ width: 360, height });
-    await expectFree(field);
-    await expectFree(link);
-    await expectFree(button(page, "Enviar"));
-  }
+  await expectFree(page.getByRole("link", { name: "Ver em Clientes" }));
+  const list = page.getByRole("region", { name: "Conversa", exact: true });
+  const position = () => list.evaluate((node) => node.parentElement!.scrollTop);
+  await list.evaluate((node) => node.parentElement!.scrollTo(0, 100));
+  await expect(button(page, "Ir para o fim")).toBeVisible();
+  const before = await list.boundingBox();
+  await page.setViewportSize({ width: 320, height: 400 });
+  await expect.poll(async () => (await list.boundingBox())!.width).toBeLessThan(before!.width);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await position()).toBe(100);
 });

@@ -18,6 +18,9 @@ import { joinTurns, Messages } from "./messages";
 
 const longest = 4_000;
 const mistakesText = "A IA pode errar. Confira antes de usar.";
+const scrollToEnd = (...areas: (HTMLElement | null)[]) => {
+  for (const area of areas) if (area) area.scrollTop = area.scrollHeight;
+};
 const isAtEnd = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) => scrollHeight - scrollTop - clientHeight < 40;
 
 export function ChatView({
@@ -53,16 +56,23 @@ export function ChatView({
   const toEnd = () => {
     follows.current = true;
     setIsAway(false);
-    for (const { current } of [listRef, pageRef]) if (current) current.scrollTop = current.scrollHeight;
+    scrollToEnd(listRef.current, pageRef.current);
   };
   useLayoutEffect(() => {
     // The keyboard opened: the field is now at the end of the page that scrolls.
     if (isLow && document.activeElement === fieldRef.current) follows.current = true;
   }, [isLow]);
   useLayoutEffect(() => {
-    if (!follows.current) return;
-    for (const { current } of [listRef, pageRef]) if (current) current.scrollTop = current.scrollHeight;
+    if (follows.current) scrollToEnd(listRef.current, pageRef.current);
   }, [arrived, shown.length, isAnswering, failure, height, isLow]);
+  useEffect(() => {
+    // With reduced motion the list takes its new size only after the effect above.
+    const observer = new ResizeObserver(() => {
+      if (follows.current) scrollToEnd(listRef.current, pageRef.current);
+    });
+    observer.observe(listRef.current!);
+    return () => observer.disconnect();
+  }, []);
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     follows.current = isAtEnd(event.currentTarget);
@@ -84,7 +94,7 @@ export function ChatView({
     chat.send(question);
   };
   return (
-    <div ref={pageRef} onScroll={onScroll} className={`flex min-h-0 flex-1 flex-col group-data-low/chat:overflow-y-auto ${isAway ? "scroll-pb-30" : "scroll-pb-18"}`}>
+    <div ref={pageRef} onScroll={onScroll} className={`flex min-h-0 flex-1 flex-col group-data-low/chat:overflow-y-auto ${isAway ? "scroll-pb-27" : "scroll-pb-18"}`}>
       <div
         ref={listRef}
         onScroll={onScroll}
@@ -148,7 +158,7 @@ export function ChatView({
           variant="outline"
           // On a low screen it stays over the fixed bar of "Enviar".
           className={`mx-auto mb-2 h-11 group-data-low/chat:sticky group-data-low/chat:z-10 md:h-9 dark:bg-background ${
-            closed || !canAsk ? "group-data-low/chat:bottom-2" : "group-data-low/chat:bottom-17"
+            closed || !canAsk ? "group-data-low/chat:bottom-2" : "group-data-low/chat:bottom-16"
           }`}
           onClick={() => {
             toEnd();
