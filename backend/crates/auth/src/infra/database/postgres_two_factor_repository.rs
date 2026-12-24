@@ -19,7 +19,7 @@ impl PostgresTwoFactorRepository {
     }
 }
 
-async fn consume(
+pub(super) async fn consume(
     conn: &mut PgConnection,
     id: Uuid,
     factor: SecondFactor,

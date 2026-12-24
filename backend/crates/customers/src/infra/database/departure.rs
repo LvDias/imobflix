@@ -63,7 +63,7 @@ pub async fn depart(
     conn: &mut PgConnection,
     encryption: &Encryption,
     leaving: Leaving<'_>,
-) -> Result<(), UseCaseError> {
+) -> Result<Uuid, UseCaseError> {
     let Leaving {
         actor,
         member,
@@ -191,7 +191,8 @@ pub async fn depart(
             event
         });
     }
-    outbox::publish_all(conn, &events).await
+    outbox::publish_all(conn, &events).await?;
+    Ok(departure_id)
 }
 
 /// The order of every other write: the customers, the stages and then the deals, each by id. Who

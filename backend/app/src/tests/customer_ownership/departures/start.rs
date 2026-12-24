@@ -1,0 +1,409 @@
+use super::*;
+use crate::tests::person_record::totp;
+
+const START: &str = "/api/member-departures/start";
+
+fn departing(pool: &PgPool, limits: AuthLimits) -> Router {
+    let auth = AuthContext::new(
+        pool.clone(),
+        AuthConfig {
+            departures_enabled: true,
+            limits,
+            ..auth_config()
+        },
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+        Arc::new(InMemoryStorage::default()),
+    )
+    .with_manager_guard(Arc::new(ManagersOfAccount));
+    let customers = customers_context(pool, &auth);
+    showing_the_active_account(http::router(
+        pool.clone(),
+        auth,
+        customers,
+        assistant_on(),
+        UploadLimits::default(),
+    ))
+}
+
+fn body(member: Option<Uuid>, version: &str, password: &str, code: Option<&str>) -> Value {
+    json!({ "member_id": member, "version": version, "current_password": password, "code": code })
+}
+
+/// The status, the code of the error and the field it is about.
+async fn refused(router: &Router, session: &str, body: Value) -> (u16, String, Option<String>) {
+    let (status, answer) = call(router, session, "POST", START, body).await;
+    let error = &answer["error"];
+    let code = error["code"].as_str().unwrap_or_default().to_owned();
+    (status, code, error["field"].as_str().map(str::to_owned))
+}
+
+fn refusal(status: u16, code: &str, field: Option<&str>) -> (u16, String, Option<String>) {
+    (status, code.to_owned(), field.map(str::to_owned))
+}
+
+async fn started(router: &Router, session: &str, body: Value) -> Uuid {
+    let (status, answer) = call(router, session, "POST", START, body).await;
+    assert_eq!(status, 201, "{answer}");
+    id_of(&answer)
+}
+
+async fn is_active(pool: &PgPool, member_id: Uuid) -> bool {
+    sqlx::query_scalar("SELECT deleted_at IS NULL FROM auth.members WHERE id = $1")
+        .bind(member_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn departures(pool: &PgPool) -> Vec<(Uuid, Uuid, Uuid)> {
+    sqlx::query_as("SELECT id, member_id, ended_by_member_id FROM customers.departures ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// The recovery codes.
+async fn turn_on_second_step(router: &Router, session: &str) -> Vec<String> {
+    let secret = second_step_secret(router, session).await;
+    confirm_second_step(router, session, &secret).await
+}
+
+async fn second_step_secret(router: &Router, session: &str) -> String {
+    let body = json!({ "current_password": PASSWORD });
+    let (status, answer) = call(router, session, "POST", "/api/two-factor", body).await;
+    assert_eq!(status, 200, "{answer}");
+    answer["data"]["secret"].as_str().unwrap().to_owned()
+}
+
+async fn confirm_second_step(router: &Router, session: &str, secret: &str) -> Vec<String> {
+    let body = json!({ "code": totp(secret) });
+    let (status, answer) = call(router, session, "POST", "/api/two-factor/confirm", body).await;
+    assert_eq!(status, 200, "{answer}");
+    serde_json::from_value(answer["data"]["recovery_codes"].clone()).unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_who_may_end_a_membership_starts_a_departure(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let switched_off = router(app.clone());
+    let router = departing(&app, AuthLimits::default());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [ana_id, bia_id, caio_id] = [
+        member_of(&pool, &ana).await,
+        member_of(&pool, &bia).await,
+        member_of(&pool, &caio).await,
+    ];
+    let mine = preview(&router, &of_bia, "").await;
+    let mine = version(&mine);
+
+    let leaves = body(None, mine, PASSWORD, None);
+    let off = refused(&switched_off, &of_bia, leaves.clone()).await;
+    assert_eq!(off, refusal(409, "refused", None));
+    let nobody = Uuid::now_v7();
+    for (session, member, expected) in [
+        (&of_caio, Some(bia_id), refusal(403, "forbidden", None)),
+        (&of_ana, None, refusal(403, "forbidden", None)),
+        (&of_ana, Some(ana_id), refusal(403, "forbidden", None)),
+        (&of_ana, Some(nobody), refusal(404, "not_found", None)),
+    ] {
+        let asked = body(member, mine, PASSWORD, None);
+        assert_eq!(refused(&router, session, asked).await, expected);
+    }
+    let wrong = body(None, mine, "outrasenha2?", None);
+    assert_eq!(
+        refused(&router, &of_bia, wrong).await,
+        refusal(422, "validation_error", Some("current_password"))
+    );
+    let outdated = body(None, "outra", PASSWORD, None);
+    assert_eq!(
+        refused(&router, &of_bia, outdated).await,
+        refusal(409, "conflict", None)
+    );
+    assert!(departures(&pool).await.is_empty());
+
+    let of_bia_departure = started(&router, &of_bia, leaves).await;
+    let of_leaver = preview(&router, &of_ana, &format!("?member_id={caio_id}")).await;
+    let removes = body(Some(caio_id), version(&of_leaver), PASSWORD, None);
+    let of_caio_departure = started(&router, &of_ana, removes.clone()).await;
+    assert_eq!(
+        departures(&pool).await,
+        [
+            (of_bia_departure, bia_id, bia_id),
+            (of_caio_departure, caio_id, ana_id)
+        ]
+    );
+    assert!(!is_active(&pool, bia_id).await && !is_active(&pool, caio_id).await);
+    let again = refused(&router, &of_ana, removes).await;
+    assert_eq!(again, refusal(404, "not_found", None));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_code_is_spent_only_with_the_departure(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let mine = version(&mine);
+    let codes = turn_on_second_step(&router, &of_bia).await;
+    let code = Some(codes[0].as_str());
+
+    for (code, expected) in [
+        (None, "validation_error"),
+        (Some(" "), "validation_error"),
+        (Some("000000000000"), "code_invalid"),
+    ] {
+        assert_eq!(
+            refused(&router, &of_bia, body(None, mine, PASSWORD, code)).await,
+            refusal(422, expected, Some("code"))
+        );
+    }
+    let outdated = body(None, "outra", PASSWORD, code);
+    assert_eq!(
+        refused(&router, &of_bia, outdated).await,
+        refusal(409, "conflict", None)
+    );
+    let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
+    let told = "SELECT count(*)::text FROM auth.person_events WHERE kind = 'recovery_code_used'";
+    assert_eq!(
+        (text(&pool, used).await, text(&pool, told).await),
+        ("0".into(), "0".into())
+    );
+
+    started(&router, &of_bia, body(None, mine, PASSWORD, code)).await;
+    assert_eq!(
+        (text(&pool, used).await, text(&pool, told).await),
+        ("1".into(), "1".into())
+    );
+    let audit = text(
+        &pool,
+        "SELECT string_agg(payload::text, ' ') FROM kernel.outbox",
+    )
+    .await;
+    assert!(!audit.contains(&codes[0]) && !audit.contains(PASSWORD));
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_was_confirmed_must_still_hold_when_the_wait_ends(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let mine = version(&mine);
+    let hold = async || {
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(contact)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held
+    };
+
+    let held = hold().await;
+    let password_changes = async {
+        wait_for_locks(&pool, 1).await;
+        sqlx::query("UPDATE auth.users SET password_hash = 'outra' WHERE id = $1")
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let leaving = refused(&router, &of_bia, body(None, mine, PASSWORD, None));
+    let (answer, ()) = tokio::join!(leaving, password_changes);
+    assert_eq!(
+        answer,
+        refusal(422, "validation_error", Some("current_password"))
+    );
+    sqlx::query("UPDATE auth.users SET password_hash = $2 WHERE id = $1")
+        .bind(bia.user_id)
+        .bind(PASSWORD_HASH)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let secret = second_step_secret(&router, &of_bia).await;
+    let held = hold().await;
+    let second_step_turns_on = async {
+        wait_for_locks(&pool, 1).await;
+        let codes = confirm_second_step(&router, &of_bia, &secret).await;
+        held.commit().await.unwrap();
+        codes
+    };
+    let leaving = refused(&router, &of_bia, body(None, mine, PASSWORD, None));
+    let (answer, codes) = tokio::join!(leaving, second_step_turns_on);
+    assert_eq!(answer, refusal(422, "validation_error", Some("code")));
+
+    let held = hold().await;
+    let code_is_used = async {
+        wait_for_locks(&pool, 1).await;
+        sqlx::query("UPDATE auth.recovery_codes SET used_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let leaving = refused(
+        &router,
+        &of_bia,
+        body(None, mine, PASSWORD, Some(&codes[0])),
+    );
+    let (answer, ()) = tokio::join!(leaving, code_is_used);
+    assert_eq!(answer, refusal(422, "code_invalid", Some("code")));
+
+    assert!(departures(&pool).await.is_empty());
+    assert!(is_active(&pool, bia_id).await);
+    let gone = "SELECT count(*)::text FROM customers.contacts WHERE transferred_at IS NOT NULL";
+    assert_eq!(text(&pool, gone).await, "0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_the_locks_in_time_nothing_changes_and_the_code_still_serves(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let codes = turn_on_second_step(&router, &of_bia).await;
+    let leaves = body(None, version(&mine), PASSWORD, Some(&codes[0]));
+
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let waited = refused(&router, &of_bia, leaves.clone());
+    let waited = tokio::time::timeout(Duration::from_secs(20), waited).await;
+    assert_eq!(waited.unwrap(), refusal(409, "refused", None));
+    assert!(departures(&pool).await.is_empty());
+
+    held.rollback().await.unwrap();
+    started(&router, &of_bia, leaves).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_admin_removes_only_so_many_in_a_day_and_the_owner_has_no_ceiling(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let limits = AuthLimits {
+        removals_per_admin: RateLimit::daily("removals_per_admin", 1),
+        departures_per_user: RateLimit::rolling("departures_per_user", 3, time::Duration::HOUR),
+        ..AuthLimits::default()
+    };
+    let router = departing(&app, limits);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let role = json!({ "role": "admin" });
+    let (status, answer) = call(
+        &router,
+        &of_ana,
+        "PATCH",
+        &format!("/api/members/{caio_id}"),
+        role,
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+
+    for expected in [422, 422, 422, 429] {
+        let wrong = body(None, "outra", "outrasenha2?", None);
+        assert_eq!(refused(&router, &of_bia, wrong).await.0, expected);
+    }
+
+    let of_leaver = preview(&router, &of_caio, &format!("?member_id={bia_id}")).await;
+    let outdated = body(Some(bia_id), "outra", PASSWORD, None);
+    assert_eq!(refused(&router, &of_caio, outdated).await.0, 409);
+    let removes = body(Some(bia_id), version(&of_leaver), PASSWORD, None);
+    started(&router, &of_caio, removes).await;
+
+    // Who comes back has a new membership.
+    let back = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'broker', 'agency', now(), now())",
+    )
+    .bind(back)
+    .bind(workspace_id)
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, \
+         text_version, hold_days, accepted_at) \
+         VALUES ($1, $2, $3, 'Imobiliária Inventada', 1, 90, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(back)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let query = format!("?member_id={back}");
+    let of_leaver = preview(&router, &of_caio, &query).await;
+    let removes = body(Some(back), version(&of_leaver), PASSWORD, None);
+    assert_eq!(
+        refused(&router, &of_caio, removes).await,
+        refusal(429, "daily_limit_reached", None)
+    );
+    assert!(is_active(&pool, back).await);
+    // The ceiling is about removing others.
+    let mine = preview(&router, &of_caio, "").await;
+    let of_leaver = preview(&router, &of_ana, &query).await;
+    let removes = body(Some(back), version(&of_leaver), PASSWORD, None);
+    started(&router, &of_ana, removes).await;
+    let fourth = refused(
+        &router,
+        &of_caio,
+        body(None, version(&mine), PASSWORD, None),
+    )
+    .await;
+    assert_eq!(fourth, refusal(429, "rate_limited", None));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_change_of_role_and_a_departure_at_the_same_instant_never_half_happen(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM auth.members ORDER BY id FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let uri = format!("/api/members/{bia_id}");
+    let leaves = body(None, version(&mine), PASSWORD, None);
+    let (left, promoted, ()) = tokio::join!(
+        call(&router, &of_bia, "POST", START, leaves),
+        call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })),
+        release
+    );
+    let has_left = !is_active(&pool, bia_id).await;
+    assert_eq!(left.0 == 201, has_left, "{}", left.1);
+    assert!([201, 409].contains(&left.0), "{}", left.1);
+    assert!([200, 404, 409].contains(&promoted.0), "{}", promoted.1);
+    assert!(left.0 == 201 || promoted.0 == 200, "one of them happens");
+    assert_eq!(departures(&pool).await.len(), usize::from(has_left));
+}

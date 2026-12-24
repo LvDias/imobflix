@@ -185,7 +185,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## The preview of a departure
 
-`GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
+`GET /departure-preview` and its two customer routes only read.
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
 - `agency_copy_days`, in the summary and in the sheet of one customer, is how long the agency keeps its copy after a customer leaves. It comes from the same `CustomersContext::departures` that starts the routine, and is null while the routine is off: then no page may promise a term. It is the least, not the day: a closed deal, an open request to erase and a file not checked outside keep the copy for longer. A page says "depois de 30 dias", never "em 30 dias" nor a date.
@@ -196,6 +196,15 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
+
+## Starting a departure
+
+`POST /member-departures/start`, in `app/src/departures.rs` and not in a module, because it crosses two (ADR 0003). Off without `DEPARTURES_ENABLED`; `departures_enabled` in `/me` tells the pages.
+
+- **Order:** the role, then 10 attempts in an hour, the password, the code, the 10 removals in a day of an admin, and only then the transaction. The role is read again under the locks.
+- **`auth::confirm_identity` spends nothing.** `auth::spend_identity`, at the end of the transaction, checks the password and the second step again and spends the code. `finish_identity` counts a wrong attempt only when the code no longer served. Any other write that cannot be undone may use the three.
+- **A wait that ran out** (`55P03`) is 409 `refused`, with a message to try again, wherever `lock_timeout` limits the wait.
+- **Known limit:** the 5 seconds are for each lock, not for the whole departure.
 
 ## The end of a hold
 

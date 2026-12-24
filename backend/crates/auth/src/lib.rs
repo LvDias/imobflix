@@ -7,6 +7,7 @@ pub use application::gateways::{EmailGateway, EmailMessage, SmsGateway, WhatsApp
 pub use application::gateways::{
     InMemoryEmailGateway, InMemorySmsGateway, InMemoryWhatsAppGateway,
 };
+pub use application::identity::ConfirmedIdentity;
 pub use application::limits::AuthLimits;
 pub use application::phone_code_budget::PhoneCodeBudget;
 pub use application::rate_limiter::{RateLimiter, Reservation};
@@ -15,7 +16,7 @@ pub use enterprise::entities::TermsSchedule;
 pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
 pub use infra::database::ManagerGuard;
-pub use infra::database::departure::end_membership;
+pub use infra::database::departure::{end_membership, may_end_membership, spend_identity};
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };

@@ -1,4 +1,5 @@
 mod requests;
+mod start;
 
 use customers::WaitingMailer;
 
@@ -544,7 +545,10 @@ async fn leave(
     let actor =
         Actor::new(author.user_id, workspace_id, permissions, Channel::Web).in_agency(author_id);
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
-    crate::departures::depart(pool, &encryption, &actor, member_id, version).await
+    let mut tx = pool.begin().await?;
+    crate::departures::depart(&mut tx, &encryption, &actor, member_id, version).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 fn version(preview: &Value) -> &str {

@@ -8,8 +8,6 @@ mod charge_mailer;
 mod config;
 mod deals;
 mod departure_route;
-// The route that calls it comes with the page of the departure.
-#[cfg(test)]
 mod departures;
 mod dispatcher;
 mod finance_members;

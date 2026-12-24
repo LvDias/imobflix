@@ -12,7 +12,7 @@ struct Stack {
     whatsapp: Arc<InMemoryWhatsAppGateway>,
 }
 
-fn totp(secret: &str) -> String {
+pub(super) fn totp(secret: &str) -> String {
     let mut bits = 0_u64;
     let mut key = Vec::new();
     for (index, character) in secret.bytes().enumerate() {

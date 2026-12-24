@@ -86,6 +86,7 @@ fn routes(
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
 ) -> Router {
+    let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
@@ -121,7 +122,7 @@ fn routes(
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
         .merge(customers)
-        .merge(departure_route::router(auth))
+        .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)
 }
