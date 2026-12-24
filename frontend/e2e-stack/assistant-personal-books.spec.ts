@@ -104,18 +104,24 @@ for (const { kind, signUpWith } of [
       await expectOnlyTheOwnerHas(false);
     });
 
-    await test.step("with the chat off they can be turned off, not on", async () => {
+    await test.step("turning the chat off turns them off, and with the chat on again the owner chooses again", async () => {
       await turnPersonal(context, true);
+      await expectOnlyTheOwnerHas(true);
       await turn(context, false, text_version);
-      await turnPersonal(context, false);
+      await expectOnlyTheOwnerHas(false);
       expect((await choosePersonal(context, true)).status).toBe(409);
-      expect(await personalOf(context)).toEqual({ exists: true, enabled: false });
+      await turnPersonal(context, false);
+      await turn(context, true, text_version);
+      await expectOnlyTheOwnerHas(false);
+      await turnPersonal(context, true);
+      await expectOnlyTheOwnerHas(true);
     });
 
     await test.step("the owner reads each choice in the audit, and the admin does not learn that there was one", async () => {
       const recorded = async () => (await auditRecords(context)).filter((record) => record.entity === entity);
       await expect.poll(async () => (await recorded()).length).toBeGreaterThanOrEqual(4);
-      expect((await recorded()).map(({ changes }) => changes).toReversed()).toEqual([true, false, true, false].map((enabled) => ({ enabled })));
+      // What ended with the chat has only the record of the chat.
+      expect((await recorded()).map(({ changes }) => changes).toReversed()).toEqual([true, false, true, true].map((enabled) => ({ enabled })));
       const [{ id }] = await recorded();
       expect((await ask(withTheKey, context, "GET", `/audit-records/${id}`)).status).toBe(200);
 
