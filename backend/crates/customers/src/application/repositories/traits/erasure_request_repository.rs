@@ -111,6 +111,8 @@ pub struct ListedErasure {
     pub attached_by: Option<Uuid>,
     pub retained_until: Option<Date>,
     pub question_since: Option<OffsetDateTime>,
+    /// While it waits for an answer: what another closed deal does even if the answer is no.
+    pub kept_anyway_until: Option<Date>,
     pub refused_at: Option<OffsetDateTime>,
     pub refused_by: Option<Uuid>,
     pub closings: Vec<ListedClosing>,

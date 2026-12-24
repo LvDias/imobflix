@@ -194,7 +194,10 @@ async fn a_no_becomes_a_yes_and_never_undoes_what_a_manager_already_confirmed(po
             assert_eq!(seen["waits_for_answer"], json!(false));
         }
         close(&router, &of_bia, second).await;
-        let ids = unanswered(&read(&router, &of_ana).await);
+        let seen = read(&router, &of_ana).await;
+        let kept_anyway = (!turns_into_yes).then_some("2031-01-10");
+        assert_eq!(seen["kept_anyway_until"], json!(kept_anyway));
+        let ids = unanswered(&seen);
         assert_eq!(ids.len(), 1);
         let no = json!({ "keeps_data": false, "closing_ids": ids, "current_password": PASSWORD });
         assert_eq!(answer(&router, &of_ana, request, no.clone()).await.0, 204);
@@ -433,4 +436,62 @@ async fn the_last_person_who_can_answer_is_never_demoted_before_the_answer(pool:
     );
     assert_eq!(answered.0, 204, "{}", answered.1);
     assert!([200, 409].contains(&demoted), "{demoted}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let [earlier, later] = [
+        sale_of(&router, &of_bia, contact).await,
+        sale_of(&router, &of_bia, contact).await,
+    ];
+    ask(&router, &of_ana, contact).await;
+    close(&router, &of_bia, earlier).await;
+    // As if it had closed before the request, which the API would then not open.
+    let closed_at = async |at: &str| {
+        sqlx::query(
+            "UPDATE customers.activities SET occurred_at = $2::timestamptz \
+             WHERE deal_id = $1 AND kind = 'deal_closed'",
+        )
+        .bind(earlier)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    closed_at("2026-06-01T12:00:00Z").await;
+    for sql in [
+        "DELETE FROM customers.erasure_closings",
+        "UPDATE customers.erasure_requests SET question_since = NULL, question_told_on = NULL",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    assert_eq!(
+        read(&router, &of_ana).await["kept_anyway_until"],
+        Value::Null,
+        "only while there is a question"
+    );
+
+    close(&router, &of_bia, later).await;
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(unanswered(&seen).len(), 1);
+    assert_eq!(seen["kept_anyway_until"], json!("2031-01-10"));
+    let of_broker = read(&router, &of_bia).await;
+    assert_eq!(of_broker["waits_for_answer"], json!(true));
+    assert_eq!(of_broker["kept_anyway_until"], Value::Null);
+
+    reopen(&router, &of_bia, earlier).await;
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(
+        seen["kept_anyway_until"],
+        json!("2031-06-01"),
+        "reopened, it still holds from its last closing"
+    );
+    closed_at("2020-06-01T12:00:00Z").await;
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(seen["kept_anyway_until"], Value::Null);
 }

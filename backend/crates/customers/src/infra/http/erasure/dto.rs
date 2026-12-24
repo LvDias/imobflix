@@ -155,7 +155,7 @@ pub struct ErasureListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, is_late, refused_at and refused_by_id are only for who can answer"
+    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer"
 )]
 struct ErasureDto {
     id: Uuid,
@@ -200,6 +200,10 @@ struct ErasureDto {
     waits_for_answer: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     waiting_since: Option<OffsetDateTime>,
+    /// While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    kept_anyway_until: Option<Date>,
     /// 15 days or more without an answer.
     is_late: bool,
     /// Nobody of the account can answer: another admin has to be invited.
@@ -288,6 +292,7 @@ impl ErasureListResponse {
                     can_open_document: view.can_open_document,
                     waits_for_answer: view.waits_for_answer,
                     waiting_since: listed.question_since,
+                    kept_anyway_until: listed.kept_anyway_until,
                     is_late: view.is_late,
                     nobody_can_answer: view.nobody_can_answer,
                     can_answer_closing: view.can_answer_closing,

@@ -3990,7 +3990,7 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, is_late, refused_at and refused_by_id are only for who can answer */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -4032,6 +4032,11 @@ export interface components {
             is_contact_removed: boolean;
             /** @description 15 days or more without an answer. */
             is_late: boolean;
+            /**
+             * Format: date
+             * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
+             */
+            kept_anyway_until?: string | null;
             /** @description Nobody of the account can answer: another admin has to be invited. */
             nobody_can_answer: boolean;
             reason?: string | null;

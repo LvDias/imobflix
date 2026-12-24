@@ -18,17 +18,32 @@ pub const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties 
      WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
      AND c.anonymized_at IS NULL)";
 
+const DEALS_OF_CONTACT: &str = "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
+     AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+     WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
+     ORDER BY d.id";
+
+/// Only to show: what decides to erase locks them.
+pub async fn deals_of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(DEALS_OF_CONTACT)
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?)
+}
+
 pub async fn lock_deals(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<Uuid>, UseCaseError> {
-    Ok(sqlx::query_scalar(
-        "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
-         AND EXISTS (SELECT 1 FROM customers.deal_parties p \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
-         ORDER BY d.id FOR UPDATE",
-    )
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{DEALS_OF_CONTACT} FOR UPDATE"
+    )))
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(conn)

@@ -8,7 +8,9 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
-use super::erasure::{Closings, erase, erase_block, erase_file, last_closing, lock_deals};
+use super::erasure::{
+    Closings, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
+};
 use super::erasure_closings::{self, last_confirmed};
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
@@ -270,6 +272,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             attached_by: shown.attached_by_member_id,
             retained_until: shown.retained_until,
             question_since: shown.question_since,
+            kept_anyway_until: None,
             refused_at: shown.closing_refused_at,
             refused_by: shown.closing_refused_by_member_id,
             closings: Vec::new(),
@@ -406,6 +409,26 @@ fn columns_of(target: ErasureTarget) -> (Option<&'static str>, Option<Uuid>) {
         ErasureTarget::Block(block) => (Some(block.as_str()), None),
         ErasureTarget::File(id) => (None, Some(id)),
     }
+}
+
+/// Until what day a closed deal keeps the data from this request, without what it still asks about.
+async fn kept_until(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    deal_ids: &[Uuid],
+    (request_id, asked_at): (Uuid, OffsetDateTime),
+    now: OffsetDateTime,
+) -> Result<Option<Date>, UseCaseError> {
+    let which = Closings::Before {
+        request_id,
+        asked_at,
+    };
+    let before = last_closing(conn, workspace_id, contact_id, deal_ids, which).await?;
+    let closed_on = before.max(last_confirmed(conn, request_id).await?);
+    Ok(closed_on
+        .map(retention::may_erase_from)
+        .filter(|from| clock::business_date(now) < *from))
 }
 
 /// Holds the contact, so two requests for the same thing wait for each other here.
@@ -764,6 +787,16 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 erasure.closings.push(closing.into());
             }
         }
+        let waits = |erasure: &&mut ListedErasure| {
+            erasure.status == ErasureStatus::Open && erasure.question_since.is_some()
+        };
+        for erasure in listed.iter_mut().filter(waits) {
+            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
+            let deal_ids = deals_of(&mut conn, workspace_id, contact_id).await?;
+            let request = (erasure.id, erasure.created_at);
+            erasure.kept_anyway_until =
+                kept_until(&mut conn, workspace_id, contact_id, &deal_ids, request, now).await?;
+        }
         Ok((listed, total as u64))
     }
 
@@ -950,15 +983,10 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let asked = Closings::Before {
-                request_id: id,
-                asked_at: row.created_at,
-            };
-            let before = last_closing(&mut tx, workspace_id, contact_id, &deal_ids, asked).await?;
-            let closed_on = before.max(last_confirmed(&mut tx, id).await?);
-            if let Some(from) = closed_on.map(retention::may_erase_from)
-                && clock::business_date(now) < from
-            {
+            let request = (id, row.created_at);
+            let kept =
+                kept_until(&mut tx, workspace_id, contact_id, &deal_ids, request, now).await?;
+            if let Some(from) = kept {
                 sqlx::query(
                     "UPDATE customers.erasure_requests SET retained_until = $3 \
                      WHERE workspace_id = $1 AND id = $2",

@@ -58,6 +58,7 @@ impl ListErasuresUseCase {
                 if !is_manager {
                     listed.closings.clear();
                     listed.question_since = None;
+                    listed.kept_anyway_until = None;
                     listed.refused_at = None;
                     listed.refused_by = None;
                 }
