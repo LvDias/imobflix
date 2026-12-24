@@ -64,7 +64,7 @@ async function edit(page: Page, book: Book, name: string, change: (form: Locator
 
 test("a loan due on the 31st, typed when February is next, comes back to the 31st after each shorter month", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
-  const book = await createBook(context, "Empresa", "business");
+  const book = await createBook(context, "Pessoal", "personal");
   await page.goto(place("/dividas", book));
 
   await test.step("the form asks the day, guesses none and saves nothing without it", async () => {
@@ -121,7 +121,7 @@ test("a loan due on the 31st, typed when February is next, comes back to the 31s
 
 test("each day that 28/02 may stand for gives its own dates, and one that does not fit is refused", async ({ context }) => {
   await signUpOwner(context, "Ana");
-  const book = await createBook(context, "Empresa", "business");
+  const book = await createBook(context, "Pessoal", "personal");
   for (const [day, ...dates] of [
     [28, "2027-03-28", "2027-04-28", "2027-05-28"],
     [29, "2027-03-29", "2027-04-29", "2027-05-29"],
@@ -144,7 +144,7 @@ test("each day that 28/02 may stand for gives its own dates, and one that does n
 
 test("a loan of before stays on the day it had until the person chooses another", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
-  const book = await createBook(context, "Empresa", "business");
+  const book = await createBook(context, "Pessoal", "personal");
   const { id } = await register(context, book, "Antigo", february);
   const due = () => dueOf(context, book, id);
 
