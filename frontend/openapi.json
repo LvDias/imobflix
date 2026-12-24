@@ -14838,7 +14838,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -23755,6 +23755,9 @@
           "phone": {
             "type": "string"
           },
+          "properties_enabled": {
+            "type": "boolean"
+          },
           "terms_notice": {
             "oneOf": [
               {
@@ -23780,9 +23783,6 @@
             "items": {
               "$ref": "#/components/schemas/OwnWorkspaceDto"
             }
-          },
-          "properties_enabled": {
-            "type": "boolean"
           }
         }
       },

@@ -95,7 +95,15 @@ describe("switcher", () => {
     [[b], false, ["individual"]],
     [[{ ...a, role: "assistant" as const }, b], true, ["agency", "individual"]],
   ])("knows what each person may create (%#)", (workspaces, agency_creation_enabled, kinds) => {
-    const person = { id: "ana", name: "Ana", email: "", phone: "", workspaces, agency_creation_enabled };
+    const person = {
+      id: "ana",
+      name: "Ana",
+      email: "",
+      phone: "",
+      workspaces,
+      agency_creation_enabled,
+      properties_enabled: false,
+    };
     expect(newAccountsFor(person)).toEqual(kinds);
   });
 

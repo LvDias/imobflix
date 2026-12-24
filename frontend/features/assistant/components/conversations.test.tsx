@@ -29,9 +29,18 @@ const conversation = (id: string, changes: Partial<Conversation> = {}): Conversa
   ...changes,
 });
 const hidden = { status: "unavailable", created_at: null, last_message_at: null } as const;
+const complete = { answer_to: null, has_outside_contact: false, is_interrupted: false, links: [] };
 const messages: components["schemas"]["ConversationMessageDto"][] = [
-  { id: "1", author: "person", text: "Quem ligar hoje?", created_at: "2026-12-23T17:05:00Z" },
-  { id: "2", author: "assistant", text: "<b>Bia</b>\nhttps://exemplo.com 11912345678", created_at: "2026-12-23T17:05:09Z" },
+  { ...complete, id: "1", author: "person", text: "Quem ligar hoje?", created_at: "2026-12-23T17:05:00Z" },
+  {
+    ...complete,
+    id: "2",
+    author: "assistant",
+    text: "<b>Bia</b>\nhttps://exemplo.com 11912345678",
+    created_at: "2026-12-23T17:05:09Z",
+    answer_to: "1",
+    has_outside_contact: true,
+  },
 ];
 let assistant: Assistant;
 let conversations: Conversation[];
