@@ -24,8 +24,6 @@ mod property_members;
 mod storage;
 mod terms_routes;
 mod uploads;
-// Nothing starts the notices of who waits yet.
-#[cfg(test)]
 mod waiting_mailer;
 
 use std::error::Error;
@@ -48,6 +46,7 @@ use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::storage::PublicUrlStorage;
+use crate::waiting_mailer::EmailWaitingMailer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -106,6 +105,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    let alert_email = &config.auth.phone_code_budget.alert_email;
+    let waiting_mailer = EmailWaitingMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+        alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -133,6 +139,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(customers::send_owner_notices(
         customers.clone(),
         Arc::new(owner_notice_mailer),
+    ));
+    tokio::spawn(customers::follow_departures(
+        customers.clone(),
+        Arc::new(waiting_mailer),
+        config.departure_packages_enabled,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     tokio::spawn(finance::clean_up(finance.clone()));

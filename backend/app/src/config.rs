@@ -27,6 +27,7 @@ pub struct Config {
     pub gateways: Gateways,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
+    pub departure_packages_enabled: bool,
 }
 
 impl Config {
@@ -43,7 +44,7 @@ impl Config {
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
-        refuse_departure_routines(
+        let departure_packages_enabled = departure_packages_enabled(
             env::var("DEPARTURE_PACKAGES_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
@@ -94,6 +95,7 @@ impl Config {
             gateways,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
+            departure_packages_enabled,
         })
     }
 }
@@ -261,21 +263,19 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
-/// Both erase for good, and neither may be on yet. The documents that wait never go before the original:
-/// the CPF would leave the package and stay hidden in the agency.
-fn refuse_departure_routines(
+/// The two terms erase for good, and neither may be on yet. The documents that wait never go before the
+/// original: the CPF would leave the package and stay hidden in the agency.
+fn departure_packages_enabled(
     packages: Option<&str>,
     wait: Option<&str>,
     originals: Option<&str>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let is_on = |name: &str, value: Option<&str>| match value {
         None | Some("" | "false") => Ok(false),
         Some("true") => Ok(true),
         Some(_) => Err(format!("{name} must be true or false")),
     };
-    if is_on("DEPARTURE_PACKAGES_ENABLED", packages)? {
-        return Err("DEPARTURE_PACKAGES_ENABLED: this version cannot copy who left yet".into());
-    }
+    let packages = is_on("DEPARTURE_PACKAGES_ENABLED", packages)?;
     let wait = is_on("DEPARTURE_WAIT_TERM_ENABLED", wait)?;
     if is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)? {
         return Err(
@@ -287,7 +287,7 @@ fn refuse_departure_routines(
             "DEPARTURE_WAIT_TERM_ENABLED needs DEPARTURE_ORIGINALS_TERM_ENABLED".to_string(),
         );
     }
-    Ok(())
+    Ok(packages)
 }
 
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
@@ -540,17 +540,18 @@ mod tests {
     #[test]
     fn the_terms_of_a_departure_cannot_be_turned_on_yet() {
         for off in [None, Some(""), Some("false")] {
-            assert_eq!(refuse_departure_routines(off, off, off), Ok(()));
+            assert_eq!(departure_packages_enabled(off, off, off), Ok(false));
+            assert_eq!(departure_packages_enabled(Some("true"), off, off), Ok(true));
         }
         let refused =
-            |wait, originals| refuse_departure_routines(None, wait, originals).unwrap_err();
+            |wait, originals| departure_packages_enabled(None, wait, originals).unwrap_err();
         assert!(refused(Some("true"), None).contains("needs"));
         assert!(refused(Some("true"), Some("true")).contains("cannot"));
         assert!(refused(None, Some("true")).contains("cannot"));
         assert!(refused(Some("1"), None).contains("true or false"));
-        for (value, reason) in [("true", "cannot copy"), ("1", "true or false")] {
-            let error = refuse_departure_routines(Some(value), None, None).unwrap_err();
-            assert!(error.contains(reason), "{error}");
+        for value in ["1", "TRUE", " true"] {
+            let error = departure_packages_enabled(Some(value), None, None).unwrap_err();
+            assert!(error.contains("true or false"), "{error}");
         }
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),

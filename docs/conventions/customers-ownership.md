@@ -152,7 +152,9 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## The arrival in the individual account
 
-`usecases/departure::ArriveUseCase` delivers each package. Nothing starts it yet.
+`usecases/departure::ArriveUseCase` delivers each package.
+
+**The routines of a departure** run once an hour (`infra/jobs.rs::DepartureRoutines`). Copying, arriving and ending a hold by its term wait for `DEPARTURE_PACKAGES_ENABLED`, off unless `true`: after a restore they would deliver again who was erased since the copy. The notices, the requests of the customers and the ones who left passes on always run.
 
 - **Whole or not at all, and once.** The files are copied and compared first; the customer, the deals, the history and the end of the package are one transaction, which locks the package. Who has no individual account goes on waiting. The account comes from `MemberDirectory::individual_account_of`, never from a request.
 - **The CPF or CNPJ does not repeat.** When the account already has it, the customer arrives without it, and `arrivals.repeated_document_of` says where it is. A removed or merged record does not count.
@@ -196,7 +198,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## The end of a hold
 
-`infra/database/departure_hold.rs`, turned off: nobody leaves an agency yet, and nothing starts the routine.
+`infra/database/departure_hold.rs`. Nobody leaves an agency yet, and the routine only runs with `DEPARTURE_PACKAGES_ENABLED`.
 
 - A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
 - Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.

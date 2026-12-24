@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use shared_kernel::clock;
+use time::OffsetDateTime;
 use tokio::time::sleep;
 
 use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
@@ -28,6 +29,7 @@ use crate::infra::database::{
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
 const ERASURE_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const DEPARTURE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn owner_notice_emails(
@@ -77,7 +79,6 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
-/// Nothing starts this one and the next five: nobody leaves an agency yet.
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
@@ -96,14 +97,12 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
     }
 }
 
-/// Starts with the route of the departure.
 pub fn departure_holds(context: &CustomersContext) -> ExpireHoldsUseCase {
     ExpireHoldsUseCase {
         holds: Arc::new(PostgresHoldRepository::new(context.pool.clone())),
     }
 }
 
-/// Starts with the route of the departure.
 pub fn departure_notices(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
@@ -115,7 +114,6 @@ pub fn departure_notices(
     }
 }
 
-/// Starts with the route of the departure.
 pub fn departure_requests(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
@@ -131,7 +129,6 @@ pub fn departure_requests(
     }
 }
 
-/// Starts with the route of the departure.
 pub fn broker_requests(context: &CustomersContext) -> BrokerRequestUseCase {
     BrokerRequestUseCase {
         requests: Arc::new(PostgresBrokerRequestRepository::new(
@@ -158,6 +155,73 @@ pub fn departure_waits(
         members: context.members.clone(),
         mailer,
         storage: context.storage.clone(),
+    }
+}
+
+/// What follows a departure.
+pub struct DepartureRoutines {
+    packages: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
+    notices: TellWhoLeftUseCase,
+    requests: SettleCustomerRequestsUseCase,
+    broker_requests: BrokerRequestUseCase,
+}
+
+/// Without `delivers_packages` no customer is copied, arrives or leaves a hold by its term. After a restore,
+/// who was erased since the copy would go again.
+pub fn departure_routines(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+    delivers_packages: bool,
+) -> DepartureRoutines {
+    DepartureRoutines {
+        packages: delivers_packages.then(|| {
+            (
+                departure_holds(context),
+                departure_copies(context),
+                departure_arrivals(context),
+            )
+        }),
+        notices: departure_notices(context, mailer.clone()),
+        requests: departure_requests(context, mailer),
+        broker_requests: broker_requests(context),
+    }
+}
+
+impl DepartureRoutines {
+    /// One that fails does not stop the others.
+    pub async fn handle(&self, now: OffsetDateTime) {
+        if let Some((holds, copies, arrivals)) = &self.packages {
+            if let Err(error) = holds.handle(now).await {
+                tracing::error!(%error, "holds were not ended, will run again");
+            }
+            if let Err(error) = copies.handle(now).await {
+                tracing::error!(%error, "who left was not copied, will run again");
+            }
+            if let Err(error) = arrivals.handle(now).await {
+                tracing::error!(%error, "nobody arrived, will run again");
+            }
+        }
+        if let Err(error) = self.notices.handle(now).await {
+            tracing::error!(%error, "who left was not told, will run again");
+        }
+        if let Err(error) = self.requests.handle(now).await {
+            tracing::error!(%error, "requests of customers who left were not settled, will run again");
+        }
+        if let Err(error) = self.broker_requests.handle(now).await {
+            tracing::error!(%error, "requests of who left were not settled, will run again");
+        }
+    }
+}
+
+pub async fn follow_departures(
+    context: CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+    delivers_packages: bool,
+) {
+    let routines = departure_routines(&context, mailer, delivers_packages);
+    loop {
+        routines.handle(clock::now()).await;
+        sleep(DEPARTURE_INTERVAL).await;
     }
 }
 
