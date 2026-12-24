@@ -6,9 +6,10 @@ export function isFocusAround(place: Element | null) {
   return document.activeElement?.contains(place) ?? false;
 }
 
-// Only from where the person was: in the row, or in what is around the target.
+// Only from where the person was: in the row, or in what is around it or the target. The row is needed
+// when something between it and the target may take the focus of a click, such as a block of the finance.
 export function focusNext(row: HTMLElement | null, target: HTMLElement | null) {
-  if (row?.contains(document.activeElement) || isFocusAround(target)) target?.focus();
+  if (row?.contains(document.activeElement) || isFocusAround(row) || isFocusAround(target)) target?.focus();
 }
 
 export function rowAfter(row: HTMLElement) {

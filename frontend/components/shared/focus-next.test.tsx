@@ -80,6 +80,20 @@ test.each([
   expect(moves ? screen.getByRole("heading") : from()).toHaveFocus();
 });
 
+test("the target outside the block takes the focus that a click left on the block of the row", () => {
+  render(
+    <main>
+      <h1 tabIndex={-1}>Cartões</h1>
+      <div data-testid="block" tabIndex={-1}>
+        <p>Lista</p>
+      </div>
+    </main>,
+  );
+  screen.getByTestId("block").focus();
+  focusNext(screen.getByText("Lista"), screen.getByRole("heading"));
+  expect(screen.getByRole("heading")).toHaveFocus();
+});
+
 test("after a removal the next row takes the focus from the page", async () => {
   const { rerender } = render(<main tabIndex={-1}>{list(["Ana", "Bia"])}</main>);
   const user = userEvent.setup();

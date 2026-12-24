@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CircleAlert, CreditCard } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
@@ -102,12 +102,21 @@ function CardNotFound() {
 }
 
 function CardList({ cards, moved }: { cards: CardUsage[]; moved: boolean }) {
-  const { href } = useFinanceAddress();
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (moved) focusNext(null, document.querySelector("h1"));
+    if (moved) focusNext(ref.current, document.querySelector("h1"));
   }, [moved]);
 
+  return (
+    <div ref={ref}>
+      <Cards cards={cards} />
+    </div>
+  );
+}
+
+function Cards({ cards }: { cards: CardUsage[] }) {
+  const { href } = useFinanceAddress();
   if (cards.length === 0) {
     return (
       <EmptyState

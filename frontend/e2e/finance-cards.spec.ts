@@ -172,8 +172,9 @@ test("the keyboard walks the invoices, opens the payment and gets its focus back
 
 test("the title of the cards takes the focus that Safari leaves on the page", async ({ page }) => {
   await visit(page, view, 1280);
-  await page.locator("#conteudo").focus();
-  await page.getByRole("link", { name: "Todos os cartões" }).dispatchEvent("click");
+  const back = page.getByRole("link", { name: "Todos os cartões" });
+  await back.evaluate((link) => link.closest<HTMLElement>("[tabindex]")?.focus());
+  await back.dispatchEvent("click");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
