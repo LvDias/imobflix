@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { DateField } from "@/components/shared/date-field";
@@ -17,6 +17,7 @@ import { AddressFields } from "@/features/customers/shared/components/address-fi
 import { RgField, RgIssuerField, TaxDocumentField } from "@/features/customers/shared/components/identity-fields";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
+import { useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
 import { addressSchema, type AddressValues } from "@/features/customers/shared/schemas/identity";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, revealField, useContactWrites, type Contact } from "../api/use-contacts";
@@ -69,8 +70,7 @@ export function DocumentsForm({
   first?: NumberField;
   locked?: boolean;
   onMerge?: (other: Person) => void;
-  // What would be lost if the sheet went away now. What is being sent says by itself what came of it.
-  onTyped: (isTyped: boolean) => void;
+  onTyped: OnTyped;
 }) {
   const { contact } = props;
   const type = taxDocumentType(contact);
@@ -84,8 +84,7 @@ export function DocumentsForm({
       rg_issuer: contact.rg_issuer ?? "",
     },
   });
-  const { isDirty, isSubmitting } = form.formState;
-  useLayoutEffect(() => onTyped(isDirty && !isSubmitting), [isDirty, isSubmitting, onTyped]);
+  useTyped(form.formState, onTyped);
   const document = useWatch({ control: form.control, name: "document" });
   const taken = owner?.document === document ? owner : undefined;
 

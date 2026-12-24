@@ -984,34 +984,88 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     expect(sent).toHaveLength(1);
   });
 
+  // Answers `lose`: from then on the person does not see documents.
+  async function seeDocuments(page: Page) {
+    let isAllowed = true;
+    await page.route("**/api/me", async (route) => {
+      if (isAllowed) return route.fallback();
+      const workspace = { ...owner.workspace, name: "Imobiliária Exemplo", kind: "agency", role: caio.role, permissions: ["customer:read", "customer:write"] };
+      const workspaces = [{ id: workspace.id, name: workspace.name, kind: "agency", role: caio.role }];
+      return route.fulfill({ json: { data: { ...owner, workspaces, workspace } } });
+    });
+    return async () => {
+      isAllowed = false;
+      const read = page.waitForResponse("**/api/me");
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await read;
+    };
+  }
+  const noAccess = "Você não tem mais acesso aos documentos.";
+  const link = "https://exemplo.com/contrato";
+  const holders = [
+    { list: "/clientes", name: "Editar Documentos pessoais", field: /^Órgão emissor/, text: typed, isLost: true },
+    { list: "/negocios", name: "Editar link do contrato", field: /^Link do contrato/, text: link, isLost: true },
+    { list: "/clientes", name: "Editar Contato", field: "Nome", text: typed, isLost: false },
+  ];
   for (const how of ["with the page in sight", "on the way back"]) {
-    for (const [name, field, isLost] of [["Editar Documentos pessoais", /^Órgão emissor/, true], ["Editar Contato", "Nome", false]] as const) {
-      test(`documents are not seen any more ${how}: ${name} ${isLost ? "goes away" : "stays"}`, async ({ page }) => {
-        const documents = { isAllowed: true };
-        await serve(page, { special });
-        await page.route("**/api/me", async (route) => {
-          if (documents.isAllowed) return route.fallback();
-          const workspace = { ...owner.workspace, name: "Imobiliária Exemplo", kind: "agency", role: caio.role, permissions: ["customer:read", "customer:write"] };
-          const workspaces = [{ id: workspace.id, name: workspace.name, kind: "agency", role: caio.role }];
-          return route.fulfill({ json: { data: { ...owner, workspaces, workspace } } });
+    for (const { list, name, field, text, isLost } of holders) {
+      for (const isTyped of isLost ? [true, false] : [true]) {
+        test(`documents are not seen any more ${how}: ${name}, ${isTyped ? "typed" : "untouched"}, ${isLost ? "goes away" : "stays"}`, async ({ page }) => {
+          if (how === "on the way back") await page.setViewportSize({ width: 320, height: 800 });
+          await serve(page, { special });
+          const lose = await seeDocuments(page);
+          await page.goto(list);
+          await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+          await expect(title(page, "Bia Teste")).toBeVisible();
+          await press(page, name);
+          const box = sheet(page).getByLabel(field);
+          await expect(box).toBeVisible();
+          if (isTyped) await box.fill(text);
+          if (how === "on the way back") {
+            await page.goBack();
+            await expect(page).toHaveURL(new RegExp(`${list}$`));
+          }
+          await lose();
+          if (how === "on the way back") await page.goForward();
+          const notice = page.getByText(noAccess);
+          if (isLost) {
+            await expect(sheet(page)).toHaveCount(0);
+            await expect(notice).toHaveText(isTyped ? `${noAccess} O que você digitou não foi salvo.` : noAccess);
+            await expect(title(page, "Bia Teste")).toBeFocused();
+          } else await expect(box).toHaveValue(text);
+          await expect(page.locator("#arquivos")).toHaveCount(0);
+          if (!isLost) await expect(notice).toHaveCount(0);
         });
-        const box = await openPanel(page, name, field);
-        if (how === "on the way back") await leave(page);
-        documents.isAllowed = false;
-        const read = page.waitForResponse("**/api/me");
-        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-        await read;
-        if (how === "on the way back") await page.goForward();
-        const notice = page.getByText("O que você digitou não foi salvo.");
-        if (isLost) {
-          await expect(sheet(page)).toHaveCount(0);
-          await expect(notice).toHaveCount(1);
-          await expect(title(page, "Bia Teste")).toBeFocused();
-        } else await expect(box).toHaveValue(typed);
-        await expect(page.locator("#arquivos")).toHaveCount(0);
-        if (!isLost) await expect(notice).toHaveCount(0);
-      });
+      }
     }
+  }
+
+  test("documents are not seen any more after they were saved: nothing was lost", async ({ page }) => {
+    await serve(page, { special });
+    const lose = await seeDocuments(page);
+    await openPanel(page, "Editar Documentos pessoais", /^Órgão emissor/);
+    await sheet(page).getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Dados salvos.")).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0);
+    await lose();
+    await expect(page.locator("#arquivos")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(page.getByText(/não foi salvo|não tem mais acesso/)).toHaveCount(0);
+  });
+
+  for (const width of [320, 1280]) {
+    test(`Mover: the choice has the focus on the way back, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await serve(page, { special });
+      await page.goto("/clientes");
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/negocios"));
+      await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
+      await sheet(page).getByRole("radio").last().click();
+      await page.goBack();
+      await expect(title(page, "Clientes")).toBeVisible();
+      await page.goForward();
+      await expect(sheet(page).getByRole("radio", { checked: true }).first()).toBeFocused();
+    });
   }
 
   for (const [kind, path, list] of [["customer", `contacts/${uuid("b1")}`, "/clientes"], ["deal", `deals/${uuid("d1")}`, "/negocios"]] as const) {

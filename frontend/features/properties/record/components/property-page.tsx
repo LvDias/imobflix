@@ -62,6 +62,8 @@ export type ExtraSection = {
   place: "side" | { after: SectionName };
   // Without it the section is neither shown nor listed in "Ir para".
   permission?: string;
+  // Without the permission it draws nothing, but stays mounted, to say what was lost with it.
+  hidesItself?: boolean;
   // It stays when the data of the property was erased.
   staysErased?: boolean;
   // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
@@ -197,9 +199,9 @@ function Sections({
     setSolutions((before) => ({ ...before, [section]: solve }));
   }, []);
 
-  const allowed = extra.filter(
-    ({ permission, staysErased }) => (!anonymized_at || staysErased) && (!permission || permissions.includes(permission)),
-  );
+  const isAllowed = ({ permission }: ExtraSection) => !permission || permissions.includes(permission);
+  const kept = extra.filter(({ staysErased }) => !anonymized_at || staysErased);
+  const allowed = kept.filter(isAllowed);
   const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {
     const { section, field } = placeOf(missingField, property);
@@ -222,7 +224,7 @@ function Sections({
     .map(([name, content]) => ({
       name,
       content,
-      following: allowed.filter(({ place }) => place !== "side" && place.after === name),
+      following: kept.filter((section) => section.hidesItself || isAllowed(section)).filter(({ place }) => place !== "side" && place.after === name),
     }));
   const missing = missingOrder.flatMap((name): MissingItem[] => [
     ...allowed.flatMap(({ id, missing }) => {
@@ -237,7 +239,7 @@ function Sections({
   const jumps = [
     ...(hasMissing ? [sections.missing] : []),
     ...side,
-    ...rows.flatMap(({ name, following }) => [sections[name], ...following]),
+    ...rows.flatMap(({ name, following }) => [sections[name], ...following.filter(isAllowed)]),
   ];
   const draw = ({ Content, id, title }: ExtraSection) => (
     <Content key={id} id={id} title={title} property={property} onMissing={onMissing} />

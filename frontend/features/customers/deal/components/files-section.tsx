@@ -17,10 +17,21 @@ import { useDealWrites, type Deal } from "../api/use-deal";
 import { contractSchema } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useLostDocuments, useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
+import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 
-export function FilesSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+type Section = { id: string; title: string; deal: Deal };
+type ContractProps = { headingRef: React.RefObject<HTMLHeadingElement | null>; edit: SheetControl; onTyped: OnTyped };
+
+export function FilesSection(section: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const edit = useSheet(headingRef);
+  const onTyped = useLostDocuments(edit.sheet);
+  return useCanSeeDocuments() ? <Files {...section} headingRef={headingRef} edit={edit} onTyped={onTyped} /> : null;
+}
+
+function Files({ deal, headingRef, edit, onTyped, ...section }: Section & ContractProps) {
   const [chosen, setChosen] = useState("");
   const { query, uploadTo, reload, remove } = useFiles({ deal_id: deal.id });
   const owner = deal.parties.find(({ contact_id }) => contact_id === chosen)?.contact_id;
@@ -28,7 +39,7 @@ export function FilesSection({ deal, ...section }: { id: string; title: string; 
   return (
     <AskErasureProvider headingRef={headingRef}>
       <RecordSection {...section} headingRef={headingRef}>
-        <Contract deal={deal} headingRef={headingRef} />
+        <Contract deal={deal} edit={edit} onTyped={onTyped} />
         <RecordBlock query={query} headingRef={headingRef}>
           {(files) => (
             <>
@@ -67,8 +78,7 @@ export function FilesSection({ deal, ...section }: { id: string; title: string; 
   );
 }
 
-function Contract({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<HTMLElement | null> }) {
-  const edit = useSheet(headingRef);
+function Contract({ deal, edit, onTyped }: { deal: Deal } & Omit<ContractProps, "headingRef">) {
   const { contract_url } = deal;
   return (
     <div className="space-y-2 border-b pb-4 text-sm">
@@ -88,19 +98,20 @@ function Contract({ deal, headingRef }: { deal: Deal; headingRef: React.RefObjec
       )}
       <EditButton of="link do contrato" onClick={(event) => edit.show(event.currentTarget)} />
       <DealSheet title="Editar link do contrato" deal={deal} control={edit}>
-        {(props) => <ContractForm {...props} />}
+        {(props) => <ContractForm {...props} onTyped={onTyped} />}
       </DealSheet>
     </div>
   );
 }
 
-function ContractForm(props: DealFormProps) {
+function ContractForm({ onTyped, ...props }: DealFormProps & { onTyped: OnTyped }) {
   const { deal } = props;
   const { update } = useDealWrites(deal.id);
   const form = useForm({
     resolver: zodResolver(contractSchema),
     defaultValues: { contract_url: deal.contract_url ?? "" },
   });
+  useTyped(form.formState, onTyped);
   return (
     <DealForm
       {...props}

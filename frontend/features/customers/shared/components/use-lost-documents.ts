@@ -1,16 +1,24 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import type { FormState } from "react-hook-form";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
 import { useCanSeeDocuments } from "./identity-fields";
 
-// The page stays when the person does not see documents any more, but the documents and the files leave it, with a sheet that
-// may be open. `onLost` answers whether that sheet had something typed.
-export function useLostDocuments(onLost?: () => boolean) {
+export type OnTyped = (isTyped: boolean) => void;
+
+// For a component that stays on the page when the person does not see documents any more, and whose sheet does not. The answer
+// is for the form in that sheet to say, with `useTyped`, whether it holds something.
+export function useLostDocuments(sheet: { open: boolean; onOpenChange: (open: boolean) => void }): OnTyped {
   const canSee = useCanSeeDocuments();
   const couldSee = useRef(false);
+  const [isTyped, setTyped] = useState(false);
   const lose = useEffectEvent(() => {
-    if (onLost?.()) toast.warning("O que você digitou não foi salvo.", lastingNotice);
+    // A sheet that is closing may still say that it holds something.
+    if (!sheet.open) return;
+    const lost = "Você não tem mais acesso aos documentos.";
+    toast.warning(isTyped ? `${lost} O que você digitou não foi salvo.` : lost, lastingNotice);
+    sheet.onOpenChange(false);
   });
   useEffect(() => {
     const isLost = couldSee.current && !canSee;
@@ -23,4 +31,10 @@ export function useLostDocuments(onLost?: () => boolean) {
     });
     return () => clearTimeout(timer);
   }, [canSee]);
+  return setTyped;
+}
+
+// What would be lost if the sheet went away now. What is being sent says by itself what came of it.
+export function useTyped({ isDirty, isSubmitting }: Pick<FormState<object>, "isDirty" | "isSubmitting">, onTyped: OnTyped) {
+  useLayoutEffect(() => onTyped(isDirty && !isSubmitting), [isDirty, isSubmitting, onTyped]);
 }

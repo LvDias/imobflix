@@ -21,7 +21,6 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
-import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
@@ -185,7 +184,6 @@ function OpenDeal({
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
-  useLostDocuments();
   const propertyRef = useRef<HTMLHeadingElement>(null);
   const partiesRef = useRef<HTMLHeadingElement>(null);
   const propertySheet = useSheet(propertyRef);
@@ -262,7 +260,7 @@ function OpenDeal({
           />
           <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
           <LeadsSection {...sections.leads} deal={deal} />
-          {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
+          <FilesSection {...sections.files} deal={deal} />
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
           <DescriptionSection key={erasedDescriptions} {...sections.description} deal={deal} askFirst={askFirst} />

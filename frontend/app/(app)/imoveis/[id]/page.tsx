@@ -31,6 +31,7 @@ const extra: ExtraSection[] = [
     title: "Matrícula",
     place: { after: "location" },
     permission: "customer:document",
+    hidesItself: true,
     Content: RegistryNumberSection,
   },
 ];

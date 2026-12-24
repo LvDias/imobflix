@@ -38,17 +38,18 @@ function EditableSection({
   contact,
   form,
   onEdit,
-  onClosed,
+  sheet,
   headingRef,
   children,
 }: Section & {
   form: (props: SectionFormProps) => React.ReactNode;
   onEdit?: () => void;
-  onClosed?: () => void;
+  sheet?: { open: boolean; onOpenChange: (open: boolean) => void };
   headingRef?: React.Ref<HTMLHeadingElement>;
   children: React.ReactNode | ((edit: (opener: HTMLElement) => void) => React.ReactNode);
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const { open, onOpenChange: setOpen } = sheet ?? { open: ownOpen, onOpenChange: setOwnOpen };
   const editRef = useRef<HTMLButtonElement>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
 
@@ -81,10 +82,7 @@ function EditableSection({
         title={`Editar ${title}`}
         contact={contact}
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) onClosed?.();
-        }}
+        onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           // The sheet to ask for an erasure may have opened in its place.
@@ -119,11 +117,9 @@ export function DocumentsSection(section: Section) {
   const { isLocked } = useDocumentLock(contact.origin);
   const [first, setFirst] = useState<NumberField>();
   const [saves, setSaves] = useState(0);
-  const [isTyped, setTyped] = useState(false);
-  useLostDocuments(() => {
-    setTyped(false);
-    return isTyped;
-  });
+  const [open, setOpen] = useState(false);
+  const sheet = { open, onOpenChange: setOpen };
+  const onTyped = useLostDocuments(sheet);
   const company = contact.contact_type === "company";
   const documentLabel = documentLabels[taxDocumentType(contact)];
   const numbers = [
@@ -150,13 +146,13 @@ export function DocumentsSection(section: Section) {
     <EditableSection
       {...section}
       onEdit={() => setFirst(undefined)}
-      onClosed={() => setTyped(false)}
+      sheet={sheet}
       form={(props) => (
         <DocumentsForm
           {...props}
           first={first}
           locked={isLocked}
-          onTyped={setTyped}
+          onTyped={onTyped}
           onSaved={() => {
             setSaves(saves + 1);
             props.onSaved();
