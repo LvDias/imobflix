@@ -15,6 +15,7 @@ mod postgres_contact_document_repository;
 mod postgres_contact_repository;
 mod postgres_deal_query;
 mod postgres_deal_repository;
+mod postgres_departure_repository;
 mod postgres_erasure_request_repository;
 mod postgres_follow_up_repository;
 mod postgres_label_repository;
@@ -37,6 +38,7 @@ pub use postgres_contact_document_repository::PostgresContactDocumentRepository;
 pub use postgres_contact_repository::PostgresContactRepository;
 pub use postgres_deal_query::PostgresDealQuery;
 pub use postgres_deal_repository::PostgresDealRepository;
+pub use postgres_departure_repository::PostgresDepartureRepository;
 pub use postgres_erasure_request_repository::PostgresErasureRequestRepository;
 pub use postgres_follow_up_repository::PostgresFollowUpRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
@@ -55,5 +57,7 @@ fn stored<T>(column: &str, value: Option<T>) -> Result<T, UseCaseError> {
     value.ok_or_else(|| UseCaseError::Internal(format!("invalid {column} in the database")))
 }
 
+#[cfg(test)]
+mod departure_columns;
 #[cfg(test)]
 mod ownership_tests;

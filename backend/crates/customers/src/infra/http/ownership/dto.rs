@@ -52,6 +52,8 @@ pub struct ReviewOwnershipBody {
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListOwnershipReviewsQuery {
+    /// Id of the member who brought the contacts.
+    pub owner_id: Option<Uuid>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }

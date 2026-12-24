@@ -93,6 +93,7 @@ impl OwnershipRepository for InMemoryOwnershipRepository {
     async fn list_reviews(
         &self,
         _scope: Scope,
+        _owner_member_id: Option<Uuid>,
         _page: PageRequest,
     ) -> Result<(Vec<OwnershipReview>, u64), UseCaseError> {
         Ok((self.reviews.clone(), self.reviews.len() as u64))

@@ -2,6 +2,42 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Departure of a broker (T6, plan)
+
+No code yet. **Answered by Luan, relayed to the Maestro:**
+
+- **The customers of a broker without an individual account wait for 90 days,** with notices by e-mail.
+- **What goes with the broker** is only what they recorded; the contract stays; a value the agency changed in the 30 days before goes with the value of the broker.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The departure writes in `auth` and `customers` in one transaction,** the only exception to events between modules, and not a precedent (`docs/adr/0003-departure-transaction.md`).
+- **One path for everyone:** each customer who leaves is copied to an encrypted package, and from there to the individual account. Who has no account only stops at the package. The files are copied twice for it.
+- **"Entregue ao corretor" appears at the departure,** or when the hold ends, and not when the copy ends. The original is only erased with the copy checked.
+- **The other deals of a held customer** leave the agency at the departure and arrive together with the customer. The preview tells the broker.
+- **A customer the broker had already removed from the list stays** among the removed. The preview and the departure page say how many they are and that they stay. The broker cannot bring them back, but can record a request of the person concerned (criterion 73).
+- **A name, WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data. The three get a data fact and a kept value, as in criterion 76, because a notice does not say who wrote the previous value.
+  - These three always go. The fact only decides which value goes; without a fact, the current one goes.
+  - Emptying the e-mail stays allowed, and keeps the value of the broker.
+  - The three do not become an item of an erasure request.
+  - The kept value is in the export for the person concerned, and goes with the anonymization, like the others.
+- **The terms are in one place each,** easy to change.
+- **After 90 days without an account** the documents, the other protected data and the files are erased from the package, in every form; the name, the contacts and the history go on waiting. It is built turned off, with a key of its own, until the legal review [confirmar].
+  - The term does not run for who already owns an individual account.
+  - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
+  - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
+  - Turning it on erases nothing at once. The backups keep the documents until they expire.
+
+From the security review:
+
+- **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
+- **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
+- **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
+
+- **The customers the broker had removed get the clock of criterion 74,** built turned off, with a configuration key of its own. Nothing is erased by a term without Luan's OK, and he has not been asked about this case yet. Until then they stay in the agency.
+
+**Open for Luan:** holding a deal for up to 90 days, with the commission; the term of the customers the broker had removed; and whether the name, the contacts and the history of who never creates an account are erased on day 180, as the security review recommends. These and the legal review block turning agencies on, not building.
+
 ## 2026-12-23 — Protection of the broker's customer (T5)
 
 **Assumed by the Maestro; Luan may revisit:**
@@ -108,6 +144,9 @@ Spec: `docs/product/accounts-and-team.md`.
 
 - **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
+- **After the departure, a held deal only stops being held** when it closes, is marked Perdido, is released or reaches the deadline. Moving it between stages ends nothing, and removing it is refused (42, 45, 46).
+- **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
+- **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.

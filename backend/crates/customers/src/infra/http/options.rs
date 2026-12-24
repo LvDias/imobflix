@@ -2,7 +2,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
-use crate::enterprise::entities::{DataBlock, ErasureStatus, OwnerNoticeKind, RequestStatus};
+use crate::application::usecases::departure::customers::DepartureGroup;
+use crate::application::usecases::departure::preview::{ContestReason, HoldEnd};
+use crate::enterprise::entities::{
+    DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
+};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
@@ -71,6 +75,11 @@ option_dtos! {
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
     MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
     MissingPartyFieldDto = MissingPartyField { Document, Rg, Address, Restricted }
+    DepartureGroupDto = DepartureGroup { Goes, Stays }
+    HoldReasonDto = HoldReason { Proposal, Documentation }
+    HoldEndDto = HoldEnd { Withdrawn, Lost, Removed }
+    ContestReasonDto = ContestReason { Lost, LeftDocumentation }
+    StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
