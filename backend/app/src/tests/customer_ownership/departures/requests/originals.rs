@@ -43,6 +43,11 @@ impl Storage for UnreadableStorage {
 impl Asked {
     /// The term of the copy of the agency, this many days after leaving.
     async fn originals(&self, days: i64) {
+        self.originals_at(clock::now() + time::Duration::days(days))
+            .await;
+    }
+
+    async fn originals_at(&self, now: time::OffsetDateTime) {
         let mailer = EmailWaitingMailer {
             pool: self.app.clone(),
             email_gateway: self.emails.clone(),
@@ -50,7 +55,6 @@ impl Asked {
             alert_email: Some(ALERTS.into()),
         };
         let originals = customers::departure_originals(&self.context, Arc::new(mailer));
-        let now = clock::now() + time::Duration::days(days);
         originals.handle(now).await.unwrap();
     }
 
@@ -186,6 +190,31 @@ async fn the_copy_waits_while_something_still_needs_it(pool: PgPool) {
     }
     asked.originals(40).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+/// At 23:30 in São Paulo it is already the next day in UTC.
+#[sqlx::test(migrations = false)]
+async fn the_days_are_the_ones_of_sao_paulo(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    asked
+        .run(
+            "UPDATE customers.departure_contacts SET left_at = \
+             ((now() AT TIME ZONE 'America/Sao_Paulo')::date + time '23:30') AT TIME ZONE 'America/Sao_Paulo'",
+        )
+        .await;
+    for (days, time, kept) in [(30, "23:50", true), (31, "00:10", false)] {
+        let now: time::OffsetDateTime = sqlx::query_scalar(
+            "SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + $1::int + $2::time) AT TIME ZONE 'America/Sao_Paulo'",
+        )
+        .bind(days)
+        .bind(time)
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+        asked.originals_at(now).await;
+        assert_eq!(asked.copies().await, format!("agency {kept}, waits 1"));
+    }
 }
 
 /// The request erases it, and not the term: the mark would say that nobody asked.

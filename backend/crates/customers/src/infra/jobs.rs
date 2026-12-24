@@ -149,11 +149,11 @@ pub fn departure_originals(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
 ) -> EraseOriginalsUseCase {
-    EraseOriginalsUseCase {
-        originals: Arc::new(PostgresOriginalTermRepository::new(context.pool.clone())),
+    EraseOriginalsUseCase::new(
+        Arc::new(PostgresOriginalTermRepository::new(context.pool.clone())),
         mailer,
-        storage: context.storage.clone(),
-    }
+        context.storage.clone(),
+    )
 }
 
 /// Starts only together with `departure_originals`.
