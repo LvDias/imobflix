@@ -322,7 +322,7 @@ DO $$ BEGIN
                  WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL))
             RETURNING p.departure_id, p.contact_id)
             -- They had read that there was no term: until the new arrival there is one, and it starts now.
-            UPDATE customers.departure_requests r SET answer_until = current_date + 10, told_at = NULL, next_tell_at = NULL
+            UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
               FROM again WHERE r.departure_id = again.departure_id AND r.contact_id = again.contact_id
                AND r.kind = 'erasure' AND r.answer IS NULL;
         END IF;

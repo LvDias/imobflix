@@ -42,7 +42,7 @@ async fn scene(pool: PgPool, ownership: Ownership) -> Scene {
         .await
         .unwrap();
     Scene {
-        repository: PostgresErasureRequestRepository::new(pool.clone()),
+        repository: PostgresErasureRequestRepository::new(pool.clone(), encryption()),
         contact_id: contact.id(),
         ana: manager(workspace_id),
         bia,
@@ -643,7 +643,10 @@ async fn one_file_leaves_the_record_and_the_bucket_and_the_others_stay(pool: PgP
     let target = ErasureTarget::File(sent);
     let id = scene.open(ana, target, None, now).await.unwrap();
     let routine = SettleErasuresUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            scene.pool.clone(),
+            encryption(),
+        )),
         members: Arc::new(InMemoryMemberDirectory::default()),
         storage: storage.clone(),
     };
@@ -689,7 +692,10 @@ async fn a_request_that_fails_does_not_hold_the_others(pool: PgPool) {
         .await
         .unwrap();
     let routine = SettleErasuresUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            scene.pool.clone(),
+            encryption(),
+        )),
         members: Arc::new(InMemoryMemberDirectory::default()),
         storage: Arc::new(InMemoryStorage::default()),
     };
@@ -706,7 +712,10 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     let id = scene.open(ana, whole, Some(file()), now).await.unwrap();
     let storage = Arc::new(InMemoryStorage::default());
     let use_case = AnswerErasureUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            scene.pool.clone(),
+            encryption(),
+        )),
         passwords: Arc::new(FakePasswordCheck),
         storage: storage.clone(),
     };
@@ -721,7 +730,10 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         assert_eq!(refused.status().as_u16(), status);
     }
     let use_case = RequestErasureUseCase {
-        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        requests: Arc::new(PostgresErasureRequestRepository::new(
+            scene.pool.clone(),
+            encryption(),
+        )),
         passwords: Arc::new(FakePasswordCheck),
         storage: storage.clone(),
         members: Arc::new(InMemoryMemberDirectory::default()),
@@ -783,7 +795,10 @@ impl Scene {
 
     async fn run_routine(&self, now: OffsetDateTime) {
         let routine = SettleErasuresUseCase {
-            requests: Arc::new(PostgresErasureRequestRepository::new(self.pool.clone())),
+            requests: Arc::new(PostgresErasureRequestRepository::new(
+                self.pool.clone(),
+                encryption(),
+            )),
             members: Arc::new(InMemoryMemberDirectory::default()),
             storage: Arc::new(InMemoryStorage::default()),
         };

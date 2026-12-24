@@ -6,6 +6,7 @@ pub mod deals;
 pub mod departure;
 mod departure_hold;
 mod departure_package;
+mod departure_requests;
 mod erasure;
 mod erasure_closings;
 mod hold_facts;

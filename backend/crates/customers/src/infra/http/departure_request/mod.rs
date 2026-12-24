@@ -148,10 +148,10 @@ async fn list_customer_requests(
     params(("id" = Uuid, Path), ("request_id" = Uuid, Path)),
     request_body = AnswerCustomerRequestBody,
     responses(
-        (status = 204, description = "Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone"),
+        (status = 204, description = "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 404, description = "Not a departure of this person, or not a request of it", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request arrived after the page was read", body = ErrorBody),
         (status = 422, description = "Field answer, reason or current_password", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )

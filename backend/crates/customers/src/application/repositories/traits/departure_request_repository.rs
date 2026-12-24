@@ -4,6 +4,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::Departed;
+use crate::enterprise::entities::DataBlock;
+use crate::enterprise::value_objects::DocumentKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CustomerRequestKind {
@@ -30,8 +32,10 @@ impl CustomerRequestKind {
 pub enum CustomerRequestAnswer {
     Done,
     Contested,
-    /// Nobody answered in time, and the system applied it.
+    /// It ended without an answer of its own, and what waited was erased.
     Expired,
+    /// The agency gave it up, or it fell, while the customer was held.
+    Cancelled,
 }
 
 impl CustomerRequestAnswer {
@@ -40,11 +44,12 @@ impl CustomerRequestAnswer {
             Self::Done => "done",
             Self::Contested => "contested",
             Self::Expired => "expired",
+            Self::Cancelled => "cancelled",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::Done, Self::Contested, Self::Expired]
+        [Self::Done, Self::Contested, Self::Expired, Self::Cancelled]
             .into_iter()
             .find(|answer| answer.as_str() == value)
     }
@@ -88,11 +93,24 @@ pub struct CustomerRequest {
     pub arrived_contact_id: Option<Uuid>,
     pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
     pub contest_reason: Option<String>,
+    /// Both None: the whole customer.
+    pub block: Option<DataBlock>,
+    pub document_kind: Option<DocumentKind>,
+    /// Still in the agency: the answer counts there too, and the agency reads it.
+    pub is_held: bool,
+    /// The agency has the written request, and contesting does not stop a held one.
+    pub is_attached: bool,
+    /// Contested before leaving, which does not count for what this person takes.
+    pub contested_before: bool,
 }
 
 pub enum CustomerRequestReply {
     Done,
-    Contested { reason: String },
+    Contested {
+        reason: String,
+        /// Whether the page showed that the agency has the written request.
+        saw_document: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +127,7 @@ pub struct UntoldRequest {
     pub member_id: Uuid,
     pub departure_id: Uuid,
     pub answer_until: Option<Date>,
+    pub contested_before: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
