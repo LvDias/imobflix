@@ -27,9 +27,9 @@ Marks: **[M]** asked by the Maestro, Luan may revisit · **[R]** our recommendat
 3. The form gains an optional field, "Link da sua política de privacidade": only `https://`, up to 500 characters, shown as "Política de privacidade de {nome}". `{nome}` is the public name that the visitor already sees in the form or in the broker's profile; without one, the text is only "Política de privacidade". **Never the name of the form,** which is internal. It is kept with the number of the text, as the address is (5): changing the profile changes nothing in a code already pasted. The name of the link is escaped as the other texts are.
 4. The links open in a new tab, with `rel="noopener noreferrer"`, and tapping them never ticks the box.
 5. **Codes already pasted on sites go on working.** The notice and the address of the policy belong to the numbered text of the form (`consent_version`, which the pasted code already sends): changing either creates a new number. **A form already saved does not gain the notice alone,** because the code on its site does not show it: its number goes on saying that there was none. Any new number has the current notice, and the screen can ask for one without changing anything else. When any lead of the last 30 days came from an older code or with an unknown number, the form's screen says: "Nos últimos 30 dias, chegaram envios de um código antigo, sem o aviso atual de privacidade. Copie e cole o novo no seu site. O formulário continua recebendo."
-6. The proof keeps what that number showed. An unknown number never loses the lead: it enters without proof, and says so. The value is declared by the page of the site, not proven. **This changes criterion 62 of Phase 2,** which refuses an unknown version with 422; the box unticked is still refused.
+6. The proof keeps what that number showed. An unknown number never loses the lead: it enters without proof, and says so. Its legal basis is Procedimentos para contrato (`pre_contract`), not Consentimento: only to answer what the person asked, never for promotion **[confirmar]**. A customer who already existed keeps the basis they had. The value is declared by the page of the site, not proven. **This changes criterion 62 of Phase 2,** which refuses an unknown version with 422; the box unticked is still refused.
 
-Tests: old and new codes; a policy with `http:`, `javascript:` and quotes in the address, refused or escaped; the link with a public name and without one, and the internal name of the form nowhere in the code or in the answer; the proof of a lead does not change when the form changes.
+Tests: old and new codes; a policy with `http:`, `javascript:` and quotes in the address, refused or escaped; the link with a public name and without one, and the internal name of the form nowhere in the code or in the answer; the proof of a lead does not change when the form changes; an unknown number creates a customer with `pre_contract`, and does not change the basis of one who already existed.
 
 ## L2. New acceptance
 
@@ -98,7 +98,7 @@ The legal texts themselves; closing or transferring an agency; the copy of the w
 1. Which changes ask for a new acceptance, with how many days in advance, and whether blocking who does not accept is right (8 to 10).
 2. Whether the owner's refusal must stop the account (12).
 3. The wait before erasing and what stays (24, 28, 29).
-4. Whether the two texts of the form are enough, and whether the visitor needs the name of who operates Imobflix (1, 2).
+4. Whether Procedimentos para contrato is the right basis for a lead without proof (6), whether the two texts of the form are enough, and whether the visitor needs the name of who operates Imobflix (1, 2).
 5. The term to answer a request, and how to check who is asking (32).
 6. Who answers for the customers of closed deals after the account ends, and whether the download by the owner is enough (28).
 7. Whoever refuses the texts and still has requests of customers to answer (11).
