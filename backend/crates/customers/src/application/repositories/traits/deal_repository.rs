@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use super::ErasureRequestAudit;
+use super::{ErasureRequestAudit, HoldTakes};
 use crate::application::ports::AccountPeople;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
@@ -23,8 +23,8 @@ pub struct DealOutcome<'a> {
     pub checked_contacts: Vec<(Uuid, i64)>,
     pub events: &'a [OutboxEvent],
     pub requests: Option<RequestsToErase<'a>>,
-    /// Whoever asked read that the customer leaves the agency. Asked for only when one does.
-    pub confirms_departure: bool,
+    /// Asked for only when the end of a hold takes one of them out of the agency.
+    pub confirmed: HoldTakes,
 }
 
 /// Closing holds the open requests to erase the people of the deal, or asks about them.

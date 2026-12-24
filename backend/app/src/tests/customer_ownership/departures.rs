@@ -2302,8 +2302,10 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     assert_eq!(cards.len(), 3);
     assert!(cards.iter().all(|card| card["held_until"] == until));
     let lose = json!({ "reason": "gave_up" });
-    let confirmed = json!({ "reason": "gave_up", "confirms_departure": true });
-    let field = json!("confirms_departure");
+    let confirmed = json!({ "reason": "gave_up", "confirms_deal_leaves": true });
+    let read_before = format!("/api/deals/{two}");
+    let read_before = with_version(&router, &of_ana, &read_before, confirmed.clone()).await;
+    let field = json!("confirms_deal_leaves");
     let uri = format!("/api/deals/{one}");
     let before = snapshot(&pool).await;
     let body = with_version(&router, &of_ana, &uri, lose.clone()).await;
@@ -2334,15 +2336,23 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
 
     let uri = format!("/api/deals/{two}");
     let before = snapshot(&pool).await;
-    let body = with_version(&router, &of_ana, &uri, lose.clone()).await;
-    let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/lose"), body).await;
-    assert_eq!(
-        (status, &answer["error"]["field"]),
-        (422, &field),
-        "{answer}"
-    );
+    // The page of the second one was read before the first one ended.
+    let only_the_customer = json!({ "reason": "gave_up", "confirms_customer_leaves": true });
+    let only_the_customer = with_version(&router, &of_ana, &uri, only_the_customer).await;
+    assert_eq!(read_before["version"], only_the_customer["version"]);
+    for (body, field) in [
+        (read_before, "confirms_customer_leaves"),
+        (only_the_customer, "confirms_deal_leaves"),
+    ] {
+        let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/lose"), body).await;
+        let refused = (status, &answer["error"]["field"]);
+        assert_eq!(refused, (422, &json!(field)), "{answer}");
+    }
     assert_eq!(snapshot(&pool).await, before);
-    on_deal(&router, &of_ana, two, "lose", confirmed).await;
+    let both = json!({
+        "reason": "gave_up", "confirms_deal_leaves": true, "confirms_customer_leaves": true,
+    });
+    on_deal(&router, &of_ana, two, "lose", both).await;
     assert_eq!(text(&pool, WHO_LEFT).await, "Cliente retido true true");
     let (status, _) = get_as(&router, &of_ana, &format!("/api/contacts/{held}")).await;
     assert_eq!(status, 404);
@@ -2412,10 +2422,10 @@ async fn closing_takes_a_customer_and_never_the_deal(pool: PgPool) {
     let field = &answer["error"]["field"];
     assert_eq!(
         (status, field),
-        (422, &json!("confirms_departure")),
+        (422, &json!("confirms_customer_leaves")),
         "{answer}"
     );
-    let confirmed = json!({ "reason": "gave_up", "confirms_departure": true });
+    let confirmed = json!({ "reason": "gave_up", "confirms_customer_leaves": true });
     on_deal(&router, &of_ana, of_agency, "lose", confirmed).await;
 
     assert_eq!(text(&pool, WHO_LEFT).await, "Cliente true true");
@@ -2508,14 +2518,14 @@ async fn a_hold_ends_the_day_after_the_term_and_a_deal_closed_in_time_stays(pool
     let uri = format!("/api/deals/{in_time}");
     let unread = with_version(&router, &of_ana, &uri, body.clone()).await;
     let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/close"), unread).await;
-    let field = json!("confirms_departure");
+    let field = json!("confirms_customer_leaves");
     assert_eq!(
         (status, &answer["error"]["field"]),
         (422, &field),
         "{answer}"
     );
     assert_eq!(text(&pool, statuses).await, "held -, held -");
-    body["confirms_departure"] = json!(true);
+    body["confirms_customer_leaves"] = json!(true);
     on_deal(&router, &of_ana, in_time, "close", body.clone()).await;
     last_day(late, -1).await;
     let uri = format!("/api/deals/{late}");
@@ -2660,7 +2670,9 @@ async fn owner_and_admin_release_a_held_deal_and_only_that(pool: PgPool) {
 
     let release = async |session: &str, deal: Uuid, version: i64, confirms: bool| {
         let uri = format!("/api/deals/{deal}/release");
-        let body = json!({ "version": version, "confirms_departure": confirms });
+        let body = json!({
+            "version": version, "confirms_customer_leaves": confirms, "confirms_deal_leaves": true,
+        });
         call(&router, session, "POST", &uri, body).await
     };
     let (_, read) = get_as(&router, &of_ana, &format!("/api/deals/{sale}")).await;

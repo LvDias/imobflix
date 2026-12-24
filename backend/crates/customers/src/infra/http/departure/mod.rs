@@ -163,7 +163,7 @@ async fn get_departure_customer(
         (status = 403, description = "Only owner and admin", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "refused: no broker who left holds it; conflict: changed by someone else meanwhile", body = ErrorBody),
-        (status = 422, description = "The deal or a customer leaves and confirms_departure did not come", body = ErrorBody),
+        (status = 422, description = "A customer or the deal leaves and its confirmation did not come: the field says which", body = ErrorBody),
     )
 )]
 async fn release_deal(

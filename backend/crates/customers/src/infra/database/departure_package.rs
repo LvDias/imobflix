@@ -704,8 +704,19 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn an_erasure_reaches_the_file_without_a_name_in_the_package_of_another(pool: PgPool) {
-        for was_taken_out in [false, true] {
+        for (was_taken_out, was_merged) in [(false, false), (true, false), (true, true)] {
             let left = left(&pool).await;
+            for sql in [
+                "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, was_seen, \
+                 takes_commission) VALUES ($1, $2, $3, true, true)",
+                "INSERT INTO customers.departure_contests (workspace_id, departure_id, deal_id, reason, contested_at) \
+                 VALUES ($1, $2, $3, 'Ana Inventada quer ficar', now())",
+            ] {
+                let sql = sqlx::query(sql)
+                    .bind(left.workspace_id)
+                    .bind(left.departure_id);
+                sql.bind(left.deal.id()).execute(&pool).await.unwrap();
+            }
             left.copy(&pool, &left.bia).await;
             assert_eq!(left.copied(&pool).await, 1);
             if was_taken_out {
@@ -720,11 +731,29 @@ mod tests {
                     sql.execute(&pool).await.unwrap();
                 }
             }
+            let mut erased = left.ana.id();
+            if was_merged {
+                erased = insert_contact(&pool, left.workspace_id, "Ana Unida")
+                    .await
+                    .id();
+                sqlx::query("UPDATE customers.contacts SET merged_into_id = $2, deleted_at = now() WHERE id = $1")
+                    .bind(left.ana.id())
+                    .bind(erased)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
             let mut conn = pool.acquire().await.unwrap();
-            erase_contact(&mut conn, left.workspace_id, left.ana.id(), clock::now())
+            erase_contact(&mut conn, left.workspace_id, erased, clock::now())
                 .await
                 .unwrap();
-            assert_eq!(left.copied(&pool).await, 0, "{was_taken_out}");
+            assert_eq!(left.copied(&pool).await, 0, "{was_taken_out} {was_merged}");
+            let reasons: i64 =
+                sqlx::query_scalar("SELECT count(reason) FROM customers.departure_contests")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(reasons, 0, "{was_taken_out} {was_merged}");
             sqlx::query("DELETE FROM customers.contact_documents WHERE workspace_id = $1")
                 .bind(left.workspace_id)
                 .execute(&pool)
