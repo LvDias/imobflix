@@ -25,6 +25,8 @@ The order is the one of the rehearsal: 121, 116, 120, 123, 128, 132, 133, 114, 1
 | `5617ddd9` | #146, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `ofADeparture`, `group=goes`, and the customer of the preview in the list of missing readings | #146 |
 | `5617ddd9` | #140, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `terms` in `ofThePerson` | #140 |
 | `5617ddd9` | #135, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | the property of an individual account, its writes, and 404 in an agency | #135 |
+| `b6fa9e76` | #148, #122 | `phase-4-erasure-requests.md`, `phase-4-owner-notices.md` and `phase-4-ownership-requests.md` of `docs/product/screens` | the shared button of a failure, which #148 changes, says "Tentar novamente" | #148 |
+| `91394063` | #153, #148 | `docs/product/screens/phase-2-contacts.md` | the same, in the submissions of the site | #153 |
 | `ede11be8` | #140, #127 | `backend/app/src/terms_routes.rs`, tests `assistant_chat.rs` and `terms.rs`, `docs/delivery/decisions.md`, `docs/product/assistant-chat.md` | each person reads and erases their conversations while new terms wait | #140 |
 | `19541d74` | #140, #114 | `backend/app/src/tests/restore.rs` | going back to a backup keeps the acceptances and tells nobody twice | #140 |
 
