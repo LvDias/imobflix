@@ -22,13 +22,13 @@ pub use contact::{Address, Contact, ContactData};
 pub use contact_document::{ContactDocument, ContactDocumentData};
 pub use data_block::DataBlock;
 pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
-pub use erasure_request::{
-    ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms, is_question_late,
-    reminds_questions_told_until,
-};
 pub use departure::{
     BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
     HoldReason, StayReason, still_counts,
+};
+pub use erasure_request::{
+    ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms, is_question_late,
+    reminds_questions_told_until,
 };
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
 pub use label::{Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label};

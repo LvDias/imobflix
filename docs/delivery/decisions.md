@@ -209,6 +209,17 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 - **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
 - **Account name:** only what is a site address is refused: `://`, `www.`, a known ending like `.com` or `.com.br`, or a dot in a word followed by a slash. "S/A", "J.Silva" and "Dr.Ana" are valid.
 
+## 2026-12-23 — Properties, first part (P1a)
+
+Taken by the developer of the task; reversible:
+
+- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
+- **A price sent when registering is also a line of the price history,** so who set each price is always known.
+- **A text equal to the automatic title is not a manual title.** It keeps following the fields.
+- **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
+- **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

@@ -109,7 +109,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'properties') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -351,6 +351,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
+        (
+            "properties",
+            json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",
+                "city": "Goiânia", "district": "Centro", "status": "sold", "version": 1 }),
+        ),
         (
             "contacts",
             json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),

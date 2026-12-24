@@ -1,0 +1,3 @@
+mod in_memory_property_repository;
+
+pub use in_memory_property_repository::InMemoryPropertyRepository;

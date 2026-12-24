@@ -81,6 +81,7 @@ impl Config {
                     env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
                 )?,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
+                properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -261,6 +262,10 @@ fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
         Some("false") => Ok(false),
         Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
     }
+}
+
+fn is_on(value: Option<&str>) -> bool {
+    value == Some("true")
 }
 
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
@@ -495,6 +500,21 @@ mod tests {
         assert_eq!(agency_creation_enabled(Some("true")), Ok(true));
         for value in ["1", "TRUE", "on", " true"] {
             assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn properties_are_off_unless_turned_on_exactly() {
+        assert!(is_on(Some("true")));
+        for value in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("1"),
+            Some("TRUE"),
+            Some(" true"),
+        ] {
+            assert!(!is_on(value), "{value:?}");
         }
     }
 

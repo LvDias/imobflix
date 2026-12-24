@@ -77,12 +77,11 @@ pub fn router(context: &AuthContext) -> Router {
     let sign_up_repository = Arc::new(PostgresSignUpRepository::new(context.pool.clone()));
     let delivery = Arc::new(context.code_delivery(CodeFlow::SignUp));
     let is_open = context.config.sign_up_open;
-    let mut register =
-        RegisterSignUpUseCase::new(
-            delivery.clone(),
-            context.password_hasher.clone(),
-            context.config.terms.clone(),
-        );
+    let mut register = RegisterSignUpUseCase::new(
+        delivery.clone(),
+        context.password_hasher.clone(),
+        context.config.terms.clone(),
+    );
     if !is_open {
         register = register.only_invited(invitation::open_use_case(context));
     }

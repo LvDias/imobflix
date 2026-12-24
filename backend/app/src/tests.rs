@@ -43,6 +43,7 @@ mod customer_ownership;
 mod customer_privacy;
 mod old_data;
 mod person_record;
+mod properties;
 mod restore;
 mod site_forms;
 mod terms;
@@ -241,6 +242,7 @@ fn auth_config() -> AuthConfig {
         support_email: None,
         agency_creation_enabled: false,
         sign_up_open: true,
+        properties_enabled: true,
         person_event_retention: None,
     }
 }
@@ -1436,6 +1438,9 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
+        "DELETE FROM properties.properties",
+        "UPDATE properties.price_changes SET to_cents = 1",
+        "DELETE FROM properties.history",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
