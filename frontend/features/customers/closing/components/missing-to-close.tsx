@@ -12,7 +12,7 @@ import { isRestricted, RestrictedData } from "@/features/customers/shared/compon
 import type { Deal, Missing, Parties } from "../api/use-closing";
 import { BuyerBlock, type BuyerHandle } from "./buyer-block";
 
-export type MissingHandle = { focusFirst: () => void };
+export type MissingHandle = { focusFirst: () => void; takeTyped: () => boolean };
 type Person = { id: string; name: string };
 
 export function MissingToClose({
@@ -45,6 +45,8 @@ export function MissingToClose({
   const searchRef = useRef<HTMLInputElement>(null);
   const blocks = useRef(new Map<string, BuyerHandle>());
   const changing = useRef(false);
+  // Kept while the page is hidden, unlike `typing`: it may come back without the forms.
+  const typed = useRef(new Set<string>());
   const afterRedraw = useAfterRedraw();
   const [completed, setCompleted] = useState<string[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
@@ -73,6 +75,11 @@ export function MissingToClose({
       if (block) void block.check();
       else headingRef.current?.focus();
     },
+    takeTyped() {
+      const had = typed.current.size > 0;
+      typed.current.clear();
+      return had;
+    },
   }));
 
   const onTypingIn = useCallback(
@@ -80,6 +87,11 @@ export function MissingToClose({
       setTyping((ids) => [...ids.filter((other) => other !== contactId), ...(dirty ? [contactId] : [])]),
     [],
   );
+
+  const onTypedIn = useCallback((contactId: string, dirty: boolean) => {
+    if (dirty) typed.current.add(contactId);
+    else typed.current.delete(contactId);
+  }, []);
 
   // Whoever already went on to another field keeps the focus: what they type must not land on a button.
   function moveFocus(move: () => void) {
@@ -102,6 +114,7 @@ export function MissingToClose({
   }
 
   function saved({ id: contactId, name }: Person) {
+    typed.current.delete(contactId);
     setCompleted((ids) => [...ids, contactId]);
     const stillMissing = readMissing()?.contacts.some(({ contact_id }) => contact_id === contactId);
     setMessage(stillMissing ? `Dados de ${name} salvos.` : `${name}: dados completos.`);
@@ -116,11 +129,11 @@ export function MissingToClose({
   }
 
   async function changeParties(next: Parties, { id: contactId, name }: Person) {
-    if (changing.current) return;
+    if (changing.current) return false;
     changing.current = true;
     const changed = await onParties(next);
     changing.current = false;
-    if (!changed) return;
+    if (!changed) return false;
     setAdding(false);
     setMessage(`${name} agora participa do negócio.`);
     moveFocus(() => {
@@ -128,6 +141,7 @@ export function MissingToClose({
       if (block) block.focus();
       else goOn();
     });
+    return true;
   }
 
   const currentParties = () => parties.map(({ contact_id, role }) => ({ contact_id, role }));
@@ -222,14 +236,17 @@ export function MissingToClose({
                 participantIds={parties.map((party) => party.contact_id)}
                 onSaved={() => saved({ id: contact_id, name })}
                 onTyping={onTypingIn}
-                onReplace={(other) =>
-                  changeParties(
+                onTyped={onTypedIn}
+                takeTyped={() => typed.current.delete(contact_id)}
+                onReplace={async (other) => {
+                  const changed = await changeParties(
                     currentParties().map((party) =>
                       party.contact_id === contact_id ? { ...party, contact_id: other.id } : party,
                     ),
                     other,
-                  )
-                }
+                  );
+                  if (changed) typed.current.delete(contact_id);
+                }}
               />
             );
           })}

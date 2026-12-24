@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { toast } from "sonner";
+import { FormSheet, FormSheetFooter, lateText, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import type { Stage } from "../api/use-stages";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -19,6 +20,8 @@ export function MoveSheet({
   customer,
   current,
   waiting,
+  open,
+  onOpenChange,
   onClose,
   onCloseAutoFocus,
   ...form
@@ -26,23 +29,26 @@ export function MoveSheet({
   customer: string;
   current: Stage | undefined;
   waiting?: React.ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onClose: () => void;
   onCloseAutoFocus: () => void;
 }) {
-  const [open, setOpen] = useState(true);
   return (
     <FormSheet
       title={`Mover negócio de ${customer}`}
       open={open}
       startsAtTitle={!current}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
+        // Also when Next hides the page, with the sheet still open.
+        if (open) return;
         onCloseAutoFocus();
         onClose();
       }}
     >
-      {current ? <MoveForm {...form} current={current} onMoved={() => setOpen(false)} /> : waiting}
+      {current ? <MoveForm {...form} current={current} onMoved={() => onOpenChange(false)} /> : waiting}
     </FormSheet>
   );
 }
@@ -53,6 +59,7 @@ function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMove
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const placeOf = useSheetPlace();
   const stage = stages.find(({ id }) => id === stageId) ?? current;
 
   async function submit() {
@@ -60,9 +67,15 @@ function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMove
     setFailure(undefined);
     try {
       await onMove({ stage, place });
-      onMoved();
+      if (placeOf() !== "closed") onMoved();
     } catch (error) {
-      if (!saidLate(error) && error instanceof Error) setFailure(error);
+      const place = placeOf();
+      if (place === "closed") saidLate(error);
+      else if (error instanceof Error) {
+        // Still open on the page left behind: whoever comes back finds it there too.
+        if (place === "hidden") toast.error(lateText(error));
+        setFailure(error);
+      }
     }
     setPending(false);
   }

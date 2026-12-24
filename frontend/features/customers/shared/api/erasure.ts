@@ -3,6 +3,7 @@ import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
+import { dropLeftBehind } from "./drop-left-behind";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
@@ -105,7 +106,7 @@ export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, r
 export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reason"]) {
   const commissions = ["finance", "commissions"];
   for (const queryKey of [["customers"], ["properties"], commissions]) {
-    queryClient.removeQueries({ queryKey, type: "inactive" });
+    dropLeftBehind(queryClient, queryKey);
     void queryClient.invalidateQueries({ queryKey });
   }
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });

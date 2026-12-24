@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { departed, forgetHere } from "@/features/customers/shared/api/erasure";
@@ -15,6 +15,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
+import { AnonymizeSheet } from "./anonymize-sheet";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
 import { PrivacyActions } from "./privacy-actions";
@@ -988,6 +989,47 @@ describe("anonymizing", () => {
         { ...erased, erased_authorization_ids: ["0002"] },
         { ...erased, erased_authorization_ids: ["0004"] },
       ]);
+    });
+
+    it("still says that the agency was told after the person leaves the page and comes back, and does not ask twice", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429), { once: true }));
+      const place = (mode: "visible" | "hidden") => (
+        <ErasureWatch>
+          <Activity mode={mode}>
+            <Actions />
+          </Activity>
+        </ErasureWatch>
+      );
+      const { rerender } = renderSignedIn(place("visible"), owner);
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(place("hidden"));
+      rerender(place("visible"));
+      expect(await screen.findByLabelText(/^Digite/)).toHaveValue("");
+      expect(screen.getByText("O pedido à imobiliária já foi enviado.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    it("does not say of another customer that the agency was told", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429)));
+      const sheet = (contact: Person) => (
+        <AnonymizeSheet contact={contact} sheet={{ open: true, onOpenChange: () => {}, onCloseAutoFocus: () => {} }} />
+      );
+      const { rerender } = renderSignedIn(sheet(bia), owner);
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(sheet(beatriz));
+      expect(await screen.findByRole("checkbox", { name: label })).toBeInTheDocument();
+      expect(screen.queryByText(/O pedido à imobiliária já foi enviado/)).not.toBeInTheDocument();
     });
 
     it("closes without a question when the agency was told and nothing else was typed", async () => {

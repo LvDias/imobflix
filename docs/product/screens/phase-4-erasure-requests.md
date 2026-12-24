@@ -59,6 +59,9 @@ With an open request for the same item, the button is not there: the notice of s
 6. "Senha atual" (`PasswordField`).
 
 - Button "Enviar pedido" / "Enviando…". The name is not typed: the password confirms.
+- Leaving the page and coming back keeps only the reason: the file and the password are emptied, with no error on them. The term and what is erased are read again, and until then the button says "Verificando…". If they changed, "Mudou o prazo ou o que será apagado. Confira antes de enviar." (†, new text) takes the focus; for a single item, only the term counts. If they cannot be read, "Não foi possível conferir o prazo deste pedido." (†, new text) with "Tentar novamente", and nothing is sent. Without network there is no button to try again: "Sem conexão. Dá para enviar quando a internet voltar." (†, new text).
+- When the preview is refused, on the way back or with the page in sight, the form goes away: "Não encontramos este cliente", or "Acesso não permitido" with "Você não tem permissão para fazer este pedido." (†, new text) and nothing to try again. If something was typed: "O que você digitou não foi salvo."
+- **Limit in "Clientes removidos":** the limit of 1 hour of the pages left behind does not count for this sheet. The name and the reason stay in the hidden page until the reading answers.
 - **When an earlier request of this customer ended without the document,** the file is required from the start: no "(opcional)", and the help begins "O pedido anterior terminou sem apagar, então este precisa do documento." Known from the list with `contact_id`: a request that was contested and is `fallen` or `cancelled`, for any item.
 - Success: closes, the requests are read again, focus on the heading of the new notice, toast "Pedido enviado. Nada foi apagado ainda."
 

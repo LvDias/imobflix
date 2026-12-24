@@ -1,7 +1,7 @@
 import { Lock, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { focusOnMount } from "@/components/shared/failure-text";
-import { FormAlert } from "@/components/shared/form-alert";
+import { FormAlert, QuietAlert } from "@/components/shared/form-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api/client";
@@ -53,28 +53,64 @@ export function HoldNotice({ until, action, children }: { until: string; action?
 export const leavingKey = (hold: Hold | null | undefined) =>
   hold ? JSON.stringify([hold.customer_leaves, hold.deal_leaves, hold.leaves_outside_deal, hold.leaving_contact_ids.toSorted()]) : "";
 
-// Counts the times that what leaves changed after it was shown, by a read (`key`) or by a refusal of the API (`say`).
-export function useLeavingChanges(key: string | undefined) {
+type LeavingChanges = {
+  // The times that the warning is new and takes the focus.
+  changes: number;
+  // New after a failure, which has the focus.
+  isQuiet: boolean;
+};
+const unchanged: LeavingChanges = { changes: 0, isQuiet: false };
+
+// What leaves changed after it was shown, by a read (`key`) or by a refusal of the API (`say`). What was said is over when
+// the form is sent (`forget`). What a read brings while it is on its way is said only if the sending fails.
+export function useLeavingChanges(key: string | undefined, isSending: boolean) {
   const [seen, setSeen] = useState(key);
-  const [changes, setChanges] = useState(0);
-  if (key !== undefined && key !== seen) {
-    setSeen(key);
-    if (seen !== undefined) setChanges(changes + 1);
+  const [shown, setShown] = useState(unchanged);
+  const [waiting, setWaiting] = useState<"none" | "changed" | "said">("none");
+  if (isSending && waiting === "none" && key !== undefined && key !== seen) setWaiting("changed");
+  if (!isSending && (waiting !== "none" || (key !== undefined && key !== seen))) {
+    setWaiting("none");
+    if (key !== undefined && key !== seen) {
+      setSeen(key);
+      if (seen !== undefined && waiting === "none") setShown(({ changes }) => ({ changes: changes + 1, isQuiet: false }));
+      if (seen !== undefined && waiting === "changed") setShown({ changes: 0, isQuiet: true });
+    }
   }
-  return { changes, say: () => setChanges((turn) => turn + 1) };
+  const forget = () => setShown(unchanged);
+  // Whoever comes back to the page is told again only of what changed meanwhile.
+  const leave = useEffectEvent(forget);
+  useLayoutEffect(() => () => leave(), []);
+  return {
+    shown,
+    forget,
+    say() {
+      setShown(({ changes }) => ({ changes: changes + 1, isQuiet: false }));
+      setWaiting("said");
+    },
+  };
 }
 
-// With `changes` the warning is new, and takes the focus.
-export function LeavingWarning({ id, changes, children }: { id: string; changes: number; children?: React.ReactNode }) {
+export function LeavingWarning({
+  id,
+  shown: { changes, isQuiet },
+  children,
+}: {
+  id: string;
+  shown: LeavingChanges;
+  children?: React.ReactNode;
+}) {
   return (
-    <div key={changes} ref={changes > 0 ? focusOnMount : undefined} tabIndex={-1} className="space-y-3 empty:hidden">
-      {changes > 0 && <FormAlert>{leavingChanged}</FormAlert>}
-      {children && (
-        <Alert role="note" id={id}>
-          <TriangleAlert className="text-warning!" aria-hidden />
-          <AlertDescription className="block text-foreground wrap-anywhere">{children}</AlertDescription>
-        </Alert>
-      )}
-    </div>
+    <>
+      <QuietAlert>{isQuiet && leavingChanged}</QuietAlert>
+      <div key={changes} ref={changes > 0 ? focusOnMount : undefined} tabIndex={-1} className="space-y-3 empty:hidden">
+        {changes > 0 && <FormAlert>{leavingChanged}</FormAlert>}
+        {children && (
+          <Alert role="note" id={id}>
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertDescription className="block text-foreground wrap-anywhere">{children}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+    </>
   );
 }

@@ -69,6 +69,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     }
     if (path === "profile") return route.fulfill({ json: { data: newProfile } });
     if (path === "finance/books") return route.fallback();
+    if (path === `contacts/${contact.id}`) return route.fulfill({ json: { data: contact } });
     const data = path === "contacts" && !new URL(route.request().url()).searchParams.has("arrival") ? [contact] : [];
     return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, books: [] } });
   });
@@ -193,6 +194,34 @@ test("two tabs: switching in one stops the other, and nothing of the first accou
   await expect(page.getByText("Texto da conta 1")).toHaveCount(0);
   expect(session.created).toEqual([]);
   expect(session.seen.filter(({ shown }) => !shown)).toEqual([]);
+});
+
+test("two tabs: a customer page left behind with typed text shows nothing of the first account after the switch", async ({
+  page,
+  context,
+}) => {
+  const session = await serve(context);
+  await open(page, "/clientes");
+  await page.getByRole("link", { name: "Cliente da conta 1" }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "Editar Contato" }).click();
+  await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill("Texto da conta 1");
+  await page.goBack();
+  await expect(page).toHaveURL("/clientes");
+
+  const other = await context.newPage();
+  await open(other, "/clientes");
+  await switcher(other).click();
+  await account(other, third.name).click();
+  await expect(stopped(page)).toBeVisible();
+  await page.getByRole("button", { name: "Recarregar" }).click();
+  await expect(switcher(page)).toHaveAccessibleName(/Conta Três/);
+
+  await page.goto(`/clientes/${id("c1")}`);
+  await expect(customer(page, 3).first()).toBeVisible();
+  await expect(page.getByText("Cliente da conta 1")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(session.created).toEqual([]);
+  expect(session.seen.filter(({ method, accepted }) => method !== "GET" && accepted)).toEqual([]);
 });
 
 test("two tabs: a tab that missed the switch shows and saves nothing in the new account", async ({ page, context }) => {
