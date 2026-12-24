@@ -1,0 +1,467 @@
+use async_trait::async_trait;
+use shared_kernel::{Actor, Encryption, UseCaseError, clock, outbox};
+use sqlx::{PgConnection, PgPool};
+use time::{Date, Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use super::departure_package::request::{erase_copy, erase_what_waits, hold};
+use super::postgres_departure_record_repository::short_name;
+use super::{data_facts, membership, stored};
+use crate::application::audit::{customer_request_recorded, departed_customers_searched};
+use crate::application::repositories::traits::{
+    CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,
+    CustomerRequestReply, Departed, DepartedCustomer, DepartureRequestRepository, DueRequest,
+    NewCustomerRequest, SearchedNumber, UntoldRequest,
+};
+use crate::enterprise::entities::DataBlock;
+
+/// [to confirm: LGPD, art. 18, § 6]
+const DAYS_TO_ANSWER: i64 = 10;
+// shortcut: one page has the first 500 requests of a departure; page them if there are ever more.
+const MAX_REQUESTS: i64 = 500;
+
+pub struct PostgresDepartureRequestRepository {
+    pool: PgPool,
+    encryption: Encryption,
+}
+
+impl PostgresDepartureRequestRepository {
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
+    }
+}
+
+fn name_context(request_id: Uuid) -> String {
+    format!("customers.departure_request:{request_id}")
+}
+
+fn refused(message: &str) -> UseCaseError {
+    UseCaseError::Refused(message.into())
+}
+
+/// The name the broker knows them by, and not one the agency wrote later.
+async fn name_for_the_broker(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    departed: Departed,
+    current: &str,
+) -> Result<String, UseCaseError> {
+    let kept: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT value FROM customers.departure_fields WHERE workspace_id = $1 AND departure_id = $2 \
+         AND contact_id = $3 AND block = 'name' AND value IS NOT NULL",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some(kept) = kept else {
+        return Ok(short_name(current));
+    };
+    let kept = data_facts::decrypted(encryption, departed.contact_id, DataBlock::Name, &kept)?;
+    Ok(short_name(kept.as_str().unwrap_or(current)))
+}
+
+/// The answer ends the words: the name and what to correct are not needed any more.
+async fn close(
+    conn: &mut PgConnection,
+    request_id: Uuid,
+    answer: CustomerRequestAnswer,
+    reason: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.departure_requests SET answer = $2, answered_at = $3, contest_reason = $4, \
+         customer_name = NULL, note = NULL WHERE id = $1",
+    )
+    .bind(request_id)
+    .bind(answer.as_str())
+    .bind(now)
+    .bind(reason)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct RequestRow {
+    id: Uuid,
+    kind: String,
+    customer_name: Option<Vec<u8>>,
+    note: Option<String>,
+    created_at: OffsetDateTime,
+    answer_until: Date,
+    answer: Option<String>,
+    answered_at: Option<OffsetDateTime>,
+    contest_reason: Option<String>,
+    has_arrived: bool,
+    arrived_contact_id: Option<Uuid>,
+}
+
+impl RequestRow {
+    fn into_request(self, encryption: &Encryption) -> Result<CustomerRequest, UseCaseError> {
+        let parsed = CustomerRequestKind::parse(&self.kind);
+        let kind = stored("departure_requests.kind", parsed)?;
+        let answer = match (self.answer, self.answered_at) {
+            (Some(answer), Some(at)) => {
+                let answer = CustomerRequestAnswer::parse(&answer);
+                Some((stored("departure_requests.answer", answer)?, at))
+            }
+            _ => None,
+        };
+        let has_term =
+            kind == CustomerRequestKind::Erasure && answer.is_none() && !self.has_arrived;
+        let name = self.customer_name.as_deref();
+        Ok(CustomerRequest {
+            id: self.id,
+            kind,
+            customer_name: name
+                .map(|name| encryption.decrypt(&name_context(self.id), name))
+                .transpose()?,
+            note: self.note,
+            recorded_at: self.created_at,
+            answer_until: has_term.then_some(self.answer_until),
+            has_arrived: self.has_arrived,
+            arrived_contact_id: self.arrived_contact_id,
+            answer,
+            contest_reason: self.contest_reason,
+        })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct UntoldRow {
+    id: Uuid,
+    email_id: Uuid,
+    user_id: Uuid,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    departure_id: Uuid,
+    answer_until: Option<Date>,
+}
+
+impl From<UntoldRow> for UntoldRequest {
+    fn from(row: UntoldRow) -> Self {
+        Self {
+            request_id: row.id,
+            email_id: row.email_id,
+            user_id: row.user_id,
+            workspace_id: row.workspace_id,
+            member_id: row.member_id,
+            departure_id: row.departure_id,
+            answer_until: row.answer_until,
+        }
+    }
+}
+
+#[async_trait]
+impl DepartureRequestRepository for PostgresDepartureRequestRepository {
+    async fn search(
+        &self,
+        actor: &Actor,
+        number: &SearchedNumber,
+    ) -> Result<Vec<DepartedCustomer>, UseCaseError> {
+        let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
+        let rows: Vec<(Uuid, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(
+            "SELECT l.departure_id, l.contact_id, e.user_id, l.left_at FROM customers.contacts c \
+             JOIN customers.departure_contacts l ON l.workspace_id = c.workspace_id AND l.contact_id = c.id \
+             JOIN customers.departures e ON e.workspace_id = l.workspace_id AND e.id = l.departure_id \
+             WHERE c.workspace_id = $1 AND c.anonymized_at IS NULL AND l.left_at IS NOT NULL \
+             AND (c.document = ANY ($2) OR c.whatsapp = $3) \
+             AND NOT EXISTS (SELECT FROM customers.departure_requests r WHERE r.kind = 'erasure' \
+             AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id) \
+             ORDER BY l.left_at DESC, l.contact_id",
+        )
+        .bind(actor.workspace_id())
+        .bind(&number.documents)
+        .bind(&number.whatsapp)
+        .fetch_all(&mut *tx)
+        .await?;
+        let found: Vec<DepartedCustomer> = rows
+            .into_iter()
+            .map(
+                |(departure_id, contact_id, user_id, left_at)| DepartedCustomer {
+                    departure_id,
+                    contact_id,
+                    user_id,
+                    left_at,
+                },
+            )
+            .collect();
+        let ids: Vec<Uuid> = found.iter().map(|one| one.contact_id).collect();
+        outbox::publish(&mut tx, &departed_customers_searched(actor, &ids)?).await?;
+        tx.commit().await?;
+        Ok(found)
+    }
+
+    async fn record(
+        &self,
+        actor: &Actor,
+        new: NewCustomerRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let departed = Departed {
+            workspace_id: actor.workspace_id(),
+            departure_id: new.departure_id,
+            contact_id: new.contact_id,
+        };
+        let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
+        let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
+        hold(&mut tx, departed).await?;
+        // The same condition as the search: who asked to be erased is not here any more.
+        let current: String = sqlx::query_scalar(
+            "SELECT c.name FROM customers.departure_contacts l \
+             JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+             WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.contact_id = $3 \
+             AND l.left_at IS NOT NULL AND c.anonymized_at IS NULL \
+             AND NOT EXISTS (SELECT FROM customers.departure_requests r WHERE r.kind = 'erasure' \
+             AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id)",
+        )
+        .bind(departed.workspace_id)
+        .bind(departed.departure_id)
+        .bind(departed.contact_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("contact"))?;
+        let name = name_for_the_broker(&mut tx, &self.encryption, departed, &current).await?;
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+             customer_name, note, recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(id)
+        .bind(departed.workspace_id)
+        .bind(departed.departure_id)
+        .bind(departed.contact_id)
+        .bind(new.kind.as_str())
+        .bind(self.encryption.encrypt(&name_context(id), &name)?)
+        .bind(new.note)
+        .bind(author)
+        .bind(actor.user_id())
+        .bind(now)
+        .bind(clock::business_date(now) + Duration::days(DAYS_TO_ANSWER))
+        .execute(&mut *tx)
+        .await?;
+        let audit = customer_request_recorded(actor, departed.contact_id, id, new.kind)?;
+        outbox::publish(&mut tx, &audit).await?;
+        let storage_keys = match new.kind {
+            CustomerRequestKind::Correction => Vec::new(),
+            CustomerRequestKind::Erasure => {
+                erase_copy(&mut tx, departed, (id, actor.user_id()), now).await?
+            }
+        };
+        tx.commit().await?;
+        Ok(storage_keys)
+    }
+
+    async fn list(
+        &self,
+        user_id: Uuid,
+        departure_id: Uuid,
+    ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError> {
+        let is_theirs: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.departures WHERE user_id = $1 AND id = $2)",
+        )
+        .bind(user_id)
+        .bind(departure_id)
+        .fetch_one(&self.pool)
+        .await?;
+        if !is_theirs {
+            return Ok(None);
+        }
+        // One without words and without an answer was about somebody who was already erased.
+        let rows: Vec<RequestRow> = sqlx::query_as(
+            "SELECT r.id, r.kind, r.customer_name, r.note, r.created_at, r.answer_until, r.answer, r.answered_at, \
+             r.contest_reason, p.arrived_at IS NOT NULL AS has_arrived, there.id AS arrived_contact_id \
+             FROM customers.departure_requests r \
+             LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
+             LEFT JOIN customers.arrivals a ON a.package_id = p.id \
+             LEFT JOIN customers.contacts there ON there.id = a.contact_id AND there.deleted_at IS NULL \
+             WHERE r.departure_id = $1 AND (r.answer IS NOT NULL OR r.customer_name IS NOT NULL) \
+             ORDER BY r.answer IS NOT NULL, r.created_at DESC, r.id LIMIT $2",
+        )
+        .bind(departure_id)
+        .bind(MAX_REQUESTS)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        let requests = rows.map(|row| row.into_request(&self.encryption));
+        requests.collect::<Result<_, _>>().map(Some)
+    }
+
+    async fn kind_of(
+        &self,
+        user_id: Uuid,
+        key: CustomerRequestKey,
+    ) -> Result<Option<CustomerRequestKind>, UseCaseError> {
+        let kind: Option<String> = sqlx::query_scalar(
+            "SELECT r.kind FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
+             WHERE e.user_id = $1 AND e.id = $2 AND r.id = $3",
+        )
+        .bind(user_id)
+        .bind(key.departure_id)
+        .bind(key.request_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        kind.map(|kind| stored("departure_requests.kind", CustomerRequestKind::parse(&kind)))
+            .transpose()
+    }
+
+    async fn answer(
+        &self,
+        user_id: Uuid,
+        key: CustomerRequestKey,
+        reply: CustomerRequestReply,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let (workspace_id, contact_id): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT r.workspace_id, r.contact_id FROM customers.departure_requests r \
+             JOIN customers.departures e ON e.id = r.departure_id \
+             WHERE e.user_id = $1 AND e.id = $2 AND r.id = $3",
+        )
+        .bind(user_id)
+        .bind(key.departure_id)
+        .bind(key.request_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("customer request"))?;
+        let departed = Departed {
+            workspace_id,
+            departure_id: key.departure_id,
+            contact_id,
+        };
+        let has_arrived = hold(&mut tx, departed).await?;
+        let (kind, answer_until, is_open): (String, Date, bool) = sqlx::query_as(
+            "SELECT kind, answer_until, answer IS NULL AND customer_name IS NOT NULL \
+             FROM customers.departure_requests WHERE id = $1 FOR UPDATE",
+        )
+        .bind(key.request_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let is_erasure = kind == CustomerRequestKind::Erasure.as_str();
+        if !is_open {
+            return Err(refused("Este pedido já foi respondido."));
+        }
+        if is_erasure && has_arrived {
+            return Err(refused(
+                "Este cliente já está na sua conta. Responda a ele e, se for o caso, anonimize no cadastro.",
+            ));
+        }
+        let (answer, reason) = match &reply {
+            CustomerRequestReply::Done => (CustomerRequestAnswer::Done, None),
+            CustomerRequestReply::Contested { .. } if !is_erasure => {
+                return Err(UseCaseError::validation(
+                    "answer",
+                    "Um pedido para corrigir dados não é contestado.",
+                ));
+            }
+            CustomerRequestReply::Contested { .. } if clock::business_date(now) > answer_until => {
+                return Err(refused("O prazo para contestar terminou."));
+            }
+            CustomerRequestReply::Contested { reason } => {
+                (CustomerRequestAnswer::Contested, Some(reason.as_str()))
+            }
+        };
+        if is_erasure && answer == CustomerRequestAnswer::Done {
+            erase_what_waits(&mut tx, departed, now).await?;
+        }
+        close(&mut tx, key.request_id, answer, reason, now).await?;
+        // No event: the audit of the agency would tell that the customer waited, and the answer.
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn untold(&self) -> Result<Vec<UntoldRequest>, UseCaseError> {
+        // The term leaves the text when the customer arrives, and another text needs another id.
+        let rows: Vec<UntoldRow> = sqlx::query_as(
+            "SELECT r.id, md5(concat_ws(' ', r.id, p.arrived_at IS NOT NULL))::uuid AS email_id, e.user_id, \
+             e.workspace_id, e.member_id, e.id AS departure_id, \
+             CASE WHEN r.kind = 'erasure' AND p.arrived_at IS NULL THEN r.answer_until END AS answer_until \
+             FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
+             LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
+             WHERE r.told_at IS NULL AND r.answer IS NULL AND r.customer_name IS NOT NULL ORDER BY r.created_at, r.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError> {
+        let claimed = sqlx::query(
+            "UPDATE customers.departure_requests SET tell_attempts = tell_attempts + 1, next_tell_at = $2 + \
+             least(interval '5 minutes' * power(2, least(tell_attempts, 6)), interval '4 hours') \
+             WHERE id = $1 AND told_at IS NULL AND (next_tell_at IS NULL OR next_tell_at <= $2)",
+        )
+        .bind(request_id)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(claimed.rows_affected() > 0)
+    }
+
+    async fn told(&self, request_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        sqlx::query("UPDATE customers.departure_requests SET told_at = $2 WHERE id = $1")
+            .bind(request_id)
+            .bind(now)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn due(&self, today: Date) -> Result<Vec<DueRequest>, UseCaseError> {
+        let rows: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(
+            "SELECT r.id, r.workspace_id, r.departure_id, r.contact_id FROM customers.departure_requests r \
+             LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
+             WHERE r.kind = 'erasure' AND (r.answer IS NULL OR r.copy_erased_at IS NULL) \
+             AND (r.copy_erased_at IS NULL OR (r.answer_until < $1 AND p.arrived_at IS NULL)) \
+             ORDER BY r.answer_until, r.id",
+        )
+        .bind(today)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(
+                |(request_id, workspace_id, departure_id, contact_id)| DueRequest {
+                    request_id,
+                    departed: Departed {
+                        workspace_id,
+                        departure_id,
+                        contact_id,
+                    },
+                },
+            )
+            .collect())
+    }
+
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let has_arrived = hold(&mut tx, due.departed).await?;
+        let (is_open, answer_until, has_copy, recorded_by): (bool, Date, bool, Uuid) =
+            sqlx::query_as(
+                "SELECT answer IS NULL, answer_until, copy_erased_at IS NULL, recorded_by_user_id \
+                 FROM customers.departure_requests WHERE id = $1 FOR UPDATE",
+            )
+            .bind(due.request_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if is_open && !has_arrived && clock::business_date(now) > answer_until {
+            erase_what_waits(&mut tx, due.departed, now).await?;
+            let answer = CustomerRequestAnswer::Expired;
+            close(&mut tx, due.request_id, answer, None, now).await?;
+        }
+        let storage_keys = if has_copy {
+            erase_copy(&mut tx, due.departed, (due.request_id, recorded_by), now).await?
+        } else {
+            Vec::new()
+        };
+        tx.commit().await?;
+        Ok(storage_keys)
+    }
+}

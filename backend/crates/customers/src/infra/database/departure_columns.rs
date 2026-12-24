@@ -146,6 +146,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     },
+    // What the customer asked for, which the page of the departure shows.
+    Decided {
+        table: "departure_requests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "answer answer_until answered_at contact_id contest_reason copy_erased_at created_at customer_name departure_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at workspace_id",
+    },
     Decided {
         table: "departure_settlements",
         goes: "",

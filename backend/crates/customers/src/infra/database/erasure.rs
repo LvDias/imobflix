@@ -115,6 +115,14 @@ pub async fn last_closing(
         .await?)
 }
 
+/// What waits for a broker who left is stored apart from the copy of the agency (criterion 72).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Everything,
+    /// The package stays. Only after it was checked: before that, the original is all there is.
+    OnlyTheAgency,
+}
+
 /// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
 pub async fn erase(
     conn: &mut PgConnection,
@@ -122,6 +130,7 @@ pub async fn erase(
     id: Uuid,
     deal_ids: &[Uuid],
     knows_already: &[Uuid],
+    reach: Reach,
     now: OffsetDateTime,
 ) -> Result<Erased, UseCaseError> {
     let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -135,8 +144,8 @@ pub async fn erase(
         .fetch_all(&mut *conn)
         .await?;
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
-    erase_contact(conn, workspace_id, id, now).await?;
-    erase_deals(conn, workspace_id, &erased_deals, now).await?;
+    erase_contact(conn, workspace_id, id, reach, now).await?;
+    erase_deals(conn, workspace_id, &erased_deals, reach, now).await?;
     let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
         _,
         (Uuid, String),
@@ -155,7 +164,7 @@ pub async fn erase(
     .into_iter()
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
-    delete_from_departures(conn, workspace_id, &contact_document_ids).await?;
+    delete_from_departures(conn, workspace_id, &contact_document_ids, reach).await?;
     Ok(Erased {
         erasure_request_ids,
         deal_ids: erased_deals,
@@ -168,12 +177,15 @@ async fn delete_from_departures(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     document_ids: &[Uuid],
+    reach: Reach,
 ) -> Result<(), UseCaseError> {
-    for sql in [
+    let lists = [
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
         "DELETE FROM customers.departure_package_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
-    ] {
-        sqlx::query(sql)
+    ];
+    let reached = if reach == Reach::Everything { 2 } else { 1 };
+    for sql in &lists[..reached] {
+        sqlx::query(*sql)
             .bind(workspace_id)
             .bind(document_ids)
             .execute(&mut *conn)
@@ -218,6 +230,7 @@ pub async fn erase_contact(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
+    reach: Reach,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     for sql in [
@@ -238,8 +251,6 @@ pub async fn erase_contact(
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.departure_packages SET content = NULL, erased_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2 AND content IS NOT NULL",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -266,14 +277,46 @@ pub async fn erase_contact(
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
         &unnamed_files("departure_files"),
+        "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
+         WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
+            .bind(workspace_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    if reach == Reach::Everything {
+        erase_package(conn, workspace_id, id, now).await?;
+    }
+    Ok(())
+}
+
+/// What waits for the broker who left. The files leave the bucket with the leftovers of the departure.
+pub async fn erase_package(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.departure_packages SET content = NULL, erased_at = $3 \
+         WHERE workspace_id = $1 AND contact_id = $2 AND content IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    for sql in [
         &unnamed_files("departure_package_files"),
         "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
-        "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
-         WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
-         AND (c.id = $2 OR c.merged_into_id = $2)",
+        "UPDATE customers.departure_requests SET customer_name = NULL, note = NULL, contest_reason = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)
@@ -306,6 +349,7 @@ async fn erase_deals(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     ids: &[Uuid],
+    reach: Reach,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     for sql in [
@@ -325,13 +369,15 @@ async fn erase_deals(
             .execute(&mut *conn)
             .await?;
     }
-    sqlx::query(
-        "DELETE FROM customers.departure_package_deals WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-    )
-    .bind(workspace_id)
-    .bind(ids)
-    .execute(&mut *conn)
-    .await?;
+    if reach == Reach::Everything {
+        sqlx::query(
+            "DELETE FROM customers.departure_package_deals WHERE workspace_id = $1 AND deal_id = ANY ($2)",
+        )
+        .bind(workspace_id)
+        .bind(ids)
+        .execute(&mut *conn)
+        .await?;
+    }
     hold_facts::end_all(conn, workspace_id, ids, None, now).await
 }
 
@@ -409,7 +455,7 @@ pub async fn erase_file(
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
-    delete_from_departures(conn, workspace_id, &[document_id]).await?;
+    delete_from_departures(conn, workspace_id, &[document_id], Reach::Everything).await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {
         contact_document_ids,

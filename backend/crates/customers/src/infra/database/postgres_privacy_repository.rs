@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
-use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::erasure::{
+    Closings, ONLY_PERSON, Reach, erase, last_closing, lock_deals, refuse_open_erasure,
+};
 use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
@@ -21,7 +23,7 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
-    SharedDeal,
+    SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -579,6 +581,34 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .collect())
     }
 
+    async fn list_same_person(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<SamePerson>, UseCaseError> {
+        let sees = sees_contact("other", 3);
+        let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT other.id, other.name, other.deleted_at IS NOT NULL FROM customers.contacts own \
+             JOIN customers.contacts other ON other.workspace_id = own.workspace_id \
+             AND other.document = own.document AND other.id <> own.id \
+             WHERE own.workspace_id = $1 AND own.id = $2 AND other.merged_into_id IS NULL \
+             AND other.anonymized_at IS NULL AND {sees} ORDER BY other.created_at, other.id LIMIT 20"
+        )))
+        .bind(scope.workspace_id())
+        .bind(id)
+        .bind(scope.only_member())
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(id, name, is_removed)| SamePerson {
+                id,
+                name,
+                is_removed,
+            })
+            .collect())
+    }
+
     async fn anonymize(
         &self,
         scope: Scope,
@@ -616,7 +646,16 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Ok(AnonymizeResult::OtherName);
         }
         let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
-        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
+        let erased = erase(
+            &mut tx,
+            workspace_id,
+            id,
+            &deal_ids,
+            &who,
+            Reach::Everything,
+            now,
+        )
+        .await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

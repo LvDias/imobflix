@@ -202,7 +202,7 @@ mod tests {
 
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
-    use crate::application::ports::{WaitingEmail, WaitingMailer};
+    use crate::application::ports::{RequestEmail, WaitingEmail, WaitingMailer};
     use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
     use crate::infra::database::TheseManagers;
     use crate::test_support::{insert_contact, member};
@@ -236,6 +236,10 @@ mod tests {
     impl WaitingMailer for Mailer {
         async fn tell_who_left(&self, _: Uuid, _: Uuid, _: i64) -> Result<(), UseCaseError> {
             unreachable!("it goes out with the departure")
+        }
+
+        async fn tell_of_request(&self, _: &RequestEmail) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the request")
         }
 
         async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {

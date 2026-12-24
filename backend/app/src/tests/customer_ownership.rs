@@ -657,7 +657,11 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
 ];
 
 // Proved in departures.rs: one side is the person who left, and the other owner and admin.
-const OF_A_DEPARTURE: [&str; 8] = [
+const OF_A_DEPARTURE: [&str; 12] = [
+    "POST /api/member-departures/search",
+    "POST /api/member-departures/{id}/customers/{contact_id}/requests",
+    "GET /api/departures/{id}/requests",
+    "POST /api/departures/{id}/requests/{request_id}/answer",
     "GET /api/departures",
     "GET /api/departures/{id}",
     "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
@@ -1810,6 +1814,16 @@ async fn owner_reviews_hands_over_and_is_told_of_repeated_customers_and_the_brok
     let notice = api(&of_ana, "GET", &uri, Value::Null, 200).await;
     let repeated = json!([{ "id": older, "name": "Da casa", "owner_id": null, "assignee_id": member_of(&pool, &ana).await }]);
     assert_eq!(notice["data"]["origin"]["repeated"], repeated);
+    let preview = format!("{uri}/anonymize");
+    for is_removed in [true, false] {
+        let sql =
+            "UPDATE customers.contacts SET deleted_at = CASE WHEN $2 THEN now() END WHERE id = $1";
+        let removing = sqlx::query(sql).bind(older).bind(is_removed);
+        removing.execute(&pool).await.unwrap();
+        let shown = api(&of_ana, "GET", &preview, Value::Null, 200).await;
+        let same = json!([{ "id": older, "name": "Da casa", "is_removed": is_removed }]);
+        assert_eq!(shown["data"]["same_person"], same);
+    }
     let hidden = api(&of_bia, "GET", &uri, Value::Null, 200).await;
     assert!(
         hidden["data"]["origin"].get("repeated").is_none(),

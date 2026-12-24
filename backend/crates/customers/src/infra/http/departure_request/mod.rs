@@ -1,0 +1,182 @@
+mod dto;
+
+use std::sync::Arc;
+
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use shared_kernel::{Actor, ClientIp, ErrorBody, SignedInUser, UseCaseError};
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+use self::dto::{
+    AnswerCustomerRequestBody, CustomerRequestListResponse, FoundCustomerListResponse,
+    RecordCustomerRequestBody, SearchDepartedCustomerBody,
+};
+use crate::application::repositories::traits::CustomerRequestKey;
+use crate::application::usecases::departure::request::{
+    AnswerCustomerRequest, CustomerRequestUseCase, RecordCustomerRequest,
+};
+use crate::context::CustomersContext;
+use crate::infra::database::PostgresDepartureRequestRepository;
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    search_departed_customers,
+    record_customer_request,
+    list_customer_requests,
+    answer_customer_request
+))]
+pub struct ApiDoc;
+
+type Requests = Arc<CustomerRequestUseCase>;
+
+pub fn router(context: &CustomersContext) -> Router {
+    Router::new()
+        .route("/member-departures/search", post(search_departed_customers))
+        .route(
+            "/member-departures/{id}/customers/{contact_id}/requests",
+            post(record_customer_request),
+        )
+        .route("/departures/{id}/requests", get(list_customer_requests))
+        .route(
+            "/departures/{id}/requests/{request_id}/answer",
+            post(answer_customer_request),
+        )
+        .with_state(Arc::new(CustomerRequestUseCase {
+            requests: Arc::new(PostgresDepartureRequestRepository::new(
+                context.pool.clone(),
+                context.encryption.clone(),
+            )),
+            members: context.members.clone(),
+            limits: context.limits.clone(),
+            passwords: context.passwords.clone(),
+            storage: context.storage.clone(),
+        }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/member-departures/search",
+    tag = "departure",
+    operation_id = "searchDepartedCustomers",
+    request_body = SearchDepartedCustomerBody,
+    responses(
+        (status = 200, description = "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again", body = FoundCustomerListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
+        (status = 422, description = "Field number: only a part of it", body = ErrorBody),
+        (status = 429, description = "More than 30 searches in an hour, with Retry-After", body = ErrorBody),
+    )
+)]
+async fn search_departed_customers(
+    State(requests): State<Requests>,
+    actor: Actor,
+    body: Result<Json<SearchDepartedCustomerBody>, JsonRejection>,
+) -> Result<Json<FoundCustomerListResponse>, UseCaseError> {
+    let Json(body) = body?;
+    let found = requests.search(&actor, &body.number).await?;
+    Ok(Json(found.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/member-departures/{id}/customers/{contact_id}/requests",
+    tag = "departure",
+    operation_id = "recordCustomerRequest",
+    params(("id" = Uuid, Path), ("contact_id" = Uuid, Path)),
+    request_body = RecordCustomerRequestBody,
+    responses(
+        (status = 204, description = "Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
+        (status = 404, description = "Not a customer who left in this departure, or one who already asked to be erased", body = ErrorBody),
+        (status = 422, description = "Field note or current_password", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
+    )
+)]
+async fn record_customer_request(
+    State(requests): State<Requests>,
+    actor: Actor,
+    client_ip: ClientIp,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    body: Result<Json<RecordCustomerRequestBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let Path((departure_id, contact_id)) = ids.map_err(|_| UseCaseError::NotFound("contact"))?;
+    let Json(body) = body?;
+    let request = RecordCustomerRequest {
+        departure_id,
+        contact_id,
+        kind: body.kind.into(),
+        note: body.note,
+        current_password: body.current_password,
+        ip_subject: client_ip.limit_subject(),
+    };
+    requests.record(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/departures/{id}/requests",
+    tag = "departure",
+    operation_id = "listCustomerRequests",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "What the customers who left with this person asked the agency for, the ones to answer first. At most 500", body = CustomerRequestListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "Not a departure of this person", body = ErrorBody),
+    )
+)]
+async fn list_customer_requests(
+    State(requests): State<Requests>,
+    user: SignedInUser,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<CustomerRequestListResponse>, UseCaseError> {
+    let Path(id) = id.map_err(|_| UseCaseError::NotFound("departure"))?;
+    let listed = requests.list(user.user_id, id).await?;
+    Ok(Json(listed.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/departures/{id}/requests/{request_id}/answer",
+    tag = "departure",
+    operation_id = "answerCustomerRequest",
+    params(("id" = Uuid, Path), ("request_id" = Uuid, Path)),
+    request_body = AnswerCustomerRequestBody,
+    responses(
+        (status = 204, description = "Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "Not a departure of this person, or not a request of it", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest", body = ErrorBody),
+        (status = 422, description = "Field answer, reason or current_password", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
+    )
+)]
+async fn answer_customer_request(
+    State(requests): State<Requests>,
+    user: SignedInUser,
+    client_ip: ClientIp,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    body: Result<Json<AnswerCustomerRequestBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let not_found = |_| UseCaseError::NotFound("customer request");
+    let Path((departure_id, request_id)) = ids.map_err(not_found)?;
+    let Json(body) = body?;
+    let (reply, current_password) = body.into_parts();
+    let request = AnswerCustomerRequest {
+        user_id: user.user_id,
+        key: CustomerRequestKey {
+            departure_id,
+            request_id,
+        },
+        reply,
+        current_password,
+        ip_subject: client_ip.limit_subject(),
+    };
+    requests.answer(request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

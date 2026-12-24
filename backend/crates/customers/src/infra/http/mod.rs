@@ -7,6 +7,7 @@ mod contact_document;
 mod deal;
 mod departure;
 mod departure_record;
+mod departure_request;
 mod erasure;
 mod follow_up;
 mod label;
@@ -44,6 +45,7 @@ impl OpenApi for ApiDoc {
             .merge_from(ownership::ApiDoc::openapi())
             .merge_from(departure::ApiDoc::openapi())
             .merge_from(departure_record::ApiDoc::openapi())
+            .merge_from(departure_request::ApiDoc::openapi())
             .merge_from(arrival::ApiDoc::openapi())
     }
 }
@@ -67,5 +69,6 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(ownership::router(context))
         .merge(departure::router(context))
         .merge(departure_record::router(context))
+        .merge(departure_request::router(context))
         .merge(arrival::router(context))
 }

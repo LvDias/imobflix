@@ -1,4 +1,5 @@
 pub mod arrival;
+pub mod request;
 pub mod term;
 
 use std::collections::HashSet;
@@ -519,7 +520,7 @@ mod tests {
     use shared_kernel::clock;
     use sqlx::PgPool;
 
-    use super::super::erasure::{erase, erase_contact};
+    use super::super::erasure::{Reach, erase, erase_contact};
     use super::*;
     use crate::application::repositories::traits::Arriving;
     use crate::enterprise::entities::{Contact, Deal};
@@ -665,6 +666,48 @@ mod tests {
         panic!("nobody waited for the other transaction");
     }
 
+    /// Ana asked the agency, and the broker contested or did not answer yet.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_copy_of_the_agency_goes_and_the_package_of_who_asked_stays_whole(pool: PgPool) {
+        let left = left(&pool).await;
+        let of_ana = left.of(&left.ana);
+        let by = (Uuid::now_v7(), Uuid::now_v7());
+        let erase = async || {
+            let mut tx = pool.begin().await.unwrap();
+            assert!(!request::hold(&mut tx, of_ana).await.unwrap());
+            let gone = request::erase_copy(&mut tx, of_ana, by, clock::now()).await;
+            tx.commit().await.unwrap();
+            gone.unwrap()
+        };
+        assert!(erase().await.is_empty());
+        assert_eq!(
+            left.goes_with_bia(&pool).await,
+            (1, true),
+            "Ana was not copied yet"
+        );
+
+        left.copy(&pool, &left.ana).await;
+        let kept = "SELECT (SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL), \
+             (SELECT count(*) FROM customers.departure_package_files), \
+             (SELECT count(*) FROM customers.departure_package_deals WHERE content IS NOT NULL)";
+        let kept =
+            async || -> (i64, i64, i64) { sqlx::query_as(kept).fetch_one(&pool).await.unwrap() };
+        let before = kept().await;
+        assert_eq!((before.0, before.1), (1, 1));
+        erase().await;
+        assert_eq!(kept().await, before);
+        assert_eq!(left.goes_with_bia(&pool).await, (0, false));
+
+        let mut tx = pool.begin().await.unwrap();
+        request::hold(&mut tx, of_ana).await.unwrap();
+        request::erase_what_waits(&mut tx, of_ana, clock::now())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let after = kept().await;
+        assert_eq!((after.0, after.1), (0, 0));
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn a_file_without_a_name_goes_only_while_everyone_of_the_deal_goes(pool: PgPool) {
         let left = left(&pool).await;
@@ -696,9 +739,15 @@ mod tests {
         assert_eq!(left.goes_with_bia(&pool).await, (1, true));
 
         let mut conn = pool.acquire().await.unwrap();
-        erase_contact(&mut conn, left.workspace_id, left.ana.id(), clock::now())
-            .await
-            .unwrap();
+        erase_contact(
+            &mut conn,
+            left.workspace_id,
+            left.ana.id(),
+            Reach::Everything,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         assert_eq!(left.goes_with_bia(&pool).await, (0, false));
     }
 
@@ -744,9 +793,15 @@ mod tests {
                     .unwrap();
             }
             let mut conn = pool.acquire().await.unwrap();
-            erase_contact(&mut conn, left.workspace_id, erased, clock::now())
-                .await
-                .unwrap();
+            erase_contact(
+                &mut conn,
+                left.workspace_id,
+                erased,
+                Reach::Everything,
+                clock::now(),
+            )
+            .await
+            .unwrap();
             assert_eq!(left.copied(&pool).await, 0, "{was_taken_out} {was_merged}");
             let reasons: i64 =
                 sqlx::query_scalar("SELECT count(reason) FROM customers.departure_contests")
@@ -766,9 +821,15 @@ mod tests {
     async fn a_copy_waits_for_the_erasure_of_another_customer_of_the_deal(pool: PgPool) {
         let left = left(&pool).await;
         let mut erasing = pool.begin().await.unwrap();
-        erase_contact(&mut erasing, left.workspace_id, left.ana.id(), clock::now())
-            .await
-            .unwrap();
+        erase_contact(
+            &mut erasing,
+            left.workspace_id,
+            left.ana.id(),
+            Reach::Everything,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         let erase = commit_when_awaited(&pool, erasing);
         tokio::join!(left.copy(&pool, &left.bia), erase);
         assert_eq!(left.copied(&pool).await, 0);
@@ -823,9 +884,15 @@ mod tests {
             panic!("{missing:?}");
         };
         assert_eq!(*files, ["rg.pdf"]);
-        erase_contact(&mut conn, own_id, *ana_there, clock::now())
-            .await
-            .unwrap();
+        erase_contact(
+            &mut conn,
+            own_id,
+            *ana_there,
+            Reach::Everything,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         let (named, kept): (i64, bool) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM customers.arrivals WHERE missing_files <> '{}'), \
              (SELECT anonymized_at IS NULL FROM customers.contacts WHERE id = $1)",
@@ -867,9 +934,17 @@ mod tests {
             };
             if state == "erased" {
                 let deals = [deal_there];
-                erase(&mut conn, own_id, ana_there, &deals, &[], clock::now())
-                    .await
-                    .unwrap();
+                erase(
+                    &mut conn,
+                    own_id,
+                    ana_there,
+                    &deals,
+                    &[],
+                    Reach::Everything,
+                    clock::now(),
+                )
+                .await
+                .unwrap();
             } else {
                 for (sql, id) in changes.into_iter().zip([ana_there, deal_there]) {
                     sqlx::query(sql).bind(id).execute(&pool).await.unwrap();

@@ -1,0 +1,176 @@
+use async_trait::async_trait;
+use shared_kernel::{Actor, UseCaseError};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::Departed;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CustomerRequestKind {
+    Correction,
+    Erasure,
+}
+
+impl CustomerRequestKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Correction => "correction",
+            Self::Erasure => "erasure",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Correction, Self::Erasure]
+            .into_iter()
+            .find(|kind| kind.as_str() == value)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CustomerRequestAnswer {
+    Done,
+    Contested,
+    /// Nobody answered in time, and the system applied it.
+    Expired,
+}
+
+impl CustomerRequestAnswer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Contested => "contested",
+            Self::Expired => "expired",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Done, Self::Contested, Self::Expired]
+            .into_iter()
+            .find(|answer| answer.as_str() == value)
+    }
+}
+
+/// One number typed whole. It may be read as more than one kind.
+pub struct SearchedNumber {
+    pub documents: Vec<String>,
+    pub whatsapp: Option<String>,
+}
+
+/// All the agency reads of a customer who left: never whether they arrived or wait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepartedCustomer {
+    pub departure_id: Uuid,
+    pub contact_id: Uuid,
+    pub user_id: Uuid,
+    pub left_at: OffsetDateTime,
+}
+
+pub struct NewCustomerRequest {
+    pub departure_id: Uuid,
+    pub contact_id: Uuid,
+    pub kind: CustomerRequestKind,
+    /// What to correct.
+    pub note: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct CustomerRequest {
+    pub id: Uuid,
+    pub kind: CustomerRequestKind,
+    /// The first name and the last initial. None after the answer.
+    pub customer_name: Option<String>,
+    pub note: Option<String>,
+    pub recorded_at: OffsetDateTime,
+    /// None: it has no term, because it is a correction, was answered or the customer arrived.
+    pub answer_until: Option<Date>,
+    pub has_arrived: bool,
+    /// In the individual account of the person.
+    pub arrived_contact_id: Option<Uuid>,
+    pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
+    pub contest_reason: Option<String>,
+}
+
+pub enum CustomerRequestReply {
+    Done,
+    Contested { reason: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CustomerRequestKey {
+    pub departure_id: Uuid,
+    pub request_id: Uuid,
+}
+
+pub struct UntoldRequest {
+    pub request_id: Uuid,
+    pub email_id: Uuid,
+    pub user_id: Uuid,
+    pub workspace_id: Uuid,
+    pub member_id: Uuid,
+    pub departure_id: Uuid,
+    pub answer_until: Option<Date>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DueRequest {
+    pub request_id: Uuid,
+    pub departed: Departed,
+}
+
+/// What a customer who left with a broker asks the agency for (criterion 72).
+#[async_trait]
+pub trait DepartureRequestRepository: Send + Sync {
+    /// Audited, whoever is found. Who already asked to be erased is not found again.
+    async fn search(
+        &self,
+        actor: &Actor,
+        number: &SearchedNumber,
+    ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
+
+    /// Answers the files of the agency to delete. The caller tells nobody whether there was any.
+    async fn record(
+        &self,
+        actor: &Actor,
+        new: NewCustomerRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    /// None: not a departure of this person.
+    async fn list(
+        &self,
+        user_id: Uuid,
+        departure_id: Uuid,
+    ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError>;
+
+    async fn kind_of(
+        &self,
+        user_id: Uuid,
+        key: CustomerRequestKey,
+    ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
+
+    /// Once. A customer who arrived is answered in the account they are in.
+    async fn answer(
+        &self,
+        user_id: Uuid,
+        key: CustomerRequestKey,
+        reply: CustomerRequestReply,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    async fn untold(&self) -> Result<Vec<UntoldRequest>, UseCaseError>;
+
+    /// False: another run took it, or it is not time to try again.
+    async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
+
+    async fn told(&self, request_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError>;
+
+    /// The ones past the term, and the ones whose copy the agency still has.
+    async fn due(&self, today: Date) -> Result<Vec<DueRequest>, UseCaseError>;
+
+    /// Answers the files of the agency to delete.
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+}

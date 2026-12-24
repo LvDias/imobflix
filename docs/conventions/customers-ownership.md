@@ -216,11 +216,24 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - For anyone else a departure does not exist (404), and a broker of the agency gets 403. Every query filters the account and the departure, because the foreign keys do not check the account.
 - **What the person reads:** the name of the agency is the one in the rule they accepted last, not the current one. A deal they could not open on the day they left has no property. A customer is the first name and the last initial, and only one they brought: the agency may put someone else in a held deal. A hold is in progress, closed, returned or ended, never why nor by whom.
 - **What the agency reads** of a deal that left: the property, the commission, and the contest of a deal ended before. The name of a customer who left follows `scope::names_who_left`.
-- **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. After one is accepted, no other is recorded. It moves no money.
+- **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. Whoever records one says which one the page showed (`replaces_id`), and another since then gives 409. After one is accepted, no other is recorded. It moves no money.
 - **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
 - The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
 - **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
 - Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
+
+## A request of a customer who left
+
+`usecases/departure/request.rs`, criterion 72. The customer asks the agency, and who left answers.
+
+- **The agency** (owner and admin, on the web) finds them by a whole CPF, CNPJ or WhatsApp, 30 times an hour. The search is audited with who was found, never the number. It reads the broker and the day, and never whether the customer arrived anywhere or waits, nor what the broker answered.
+- **Two kinds.** A correction says what to correct, without the new value, has no term and changes nothing by itself. An erasure needs the current password.
+- **An erasure takes at once only the copy of the agency.** While a closed deal keeps it (5 years), or before the package was checked, the routine tries again. The answer and the search are the same in every case: who asked is not found again from that moment.
+- **What waits for the broker** goes when they say so, with the password, or on the day after `answer_until` (10 days [to confirm: LGPD, art. 18, § 6]) without an answer. A contest, with a reason, keeps it, and the agency is not told. Nothing depends on the e-mail having gone out.
+- **Who already arrived** is in another account: the request shows there without a term, and only the broker erases, in the record itself.
+- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. A package already copied keeps its own until what waits is erased.
+- **Locks:** the people of the deals, the package, the request; the same order of the copy and of the arrival.
+- The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency.
 
 ## A customer who left, in the deals that stay
 

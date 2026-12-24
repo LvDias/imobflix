@@ -1,0 +1,62 @@
+use std::sync::Arc;
+
+use shared_kernel::{Storage, UseCaseError, clock};
+use time::OffsetDateTime;
+
+use crate::application::ports::{MemberDirectory, RequestEmail, WaitingMailer};
+use crate::application::repositories::traits::DepartureRequestRepository;
+use crate::application::usecases::contact_document::delete_file;
+
+/// Tells who left of each request of a customer, applies the ones nobody answered in time, and takes
+/// from the agency the copies it could not lose when the request was recorded.
+pub struct SettleCustomerRequestsUseCase {
+    pub requests: Arc<dyn DepartureRequestRepository>,
+    pub members: Arc<dyn MemberDirectory>,
+    pub mailer: Arc<dyn WaitingMailer>,
+    pub storage: Arc<dyn Storage>,
+}
+
+impl SettleCustomerRequestsUseCase {
+    pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        self.tell(now).await?;
+        for due in self.requests.due(clock::business_date(now)).await? {
+            let request_id = due.request_id;
+            match self.requests.settle(due, now).await {
+                Ok(storage_keys) => {
+                    for key in storage_keys {
+                        delete_file(self.storage.as_ref(), due.departed.workspace_id, &key).await;
+                    }
+                }
+                Err(error) => {
+                    tracing::error!(%request_id, %error, "a request of a customer who left was not applied, will retry");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn tell(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        for untold in self.requests.untold().await? {
+            let request_id = untold.request_id;
+            if !self.requests.claim(request_id, now).await? {
+                continue;
+            }
+            let left = [(untold.workspace_id, untold.member_id)];
+            let names = self.members.accepted_names(&left).await?;
+            let email = RequestEmail {
+                id: untold.email_id,
+                user_id: untold.user_id,
+                departure_id: untold.departure_id,
+                agency_name: names.get(&untold.member_id).cloned(),
+                answer_until: untold.answer_until,
+            };
+            match self.mailer.tell_of_request(&email).await {
+                Ok(()) => self.requests.told(request_id, now).await?,
+                Err(error) => {
+                    tracing::error!(%request_id, %error, "who left was not told of a request of a customer, will retry");
+                }
+            }
+        }
+        Ok(())
+    }
+}

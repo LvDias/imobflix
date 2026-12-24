@@ -63,6 +63,13 @@ pub struct SharedDeal {
     pub is_removed: bool,
 }
 
+/// Another record with the same document. Nobody erases it together.
+pub struct SamePerson {
+    pub id: Uuid,
+    pub name: String,
+    pub is_removed: bool,
+}
+
 pub struct ExportedDeal {
     pub deal: Deal,
     pub stage: String,
@@ -182,6 +189,13 @@ pub trait PrivacyRepository: Send + Sync {
         scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError>;
+
+    /// Also the removed ones, whose data is still stored.
+    async fn list_same_person(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<SamePerson>, UseCaseError>;
 
     async fn anonymize(
         &self,

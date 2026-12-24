@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{WaitingEmail, WaitingMailer};
+use customers::{RequestEmail, WaitingEmail, WaitingMailer};
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
+use time::Date;
 use uuid::Uuid;
 
 pub struct EmailWaitingMailer {
@@ -15,6 +16,11 @@ pub struct EmailWaitingMailer {
 }
 
 const SUBJECT: &str = "Clientes esperam por você no Imobflix";
+
+fn written(day: Date) -> String {
+    let month = u8::from(day.month());
+    format!("{:02}/{month:02}/{}", day.day(), day.year())
+}
 
 fn who_waits(customers: i64) -> String {
     match customers {
@@ -55,14 +61,27 @@ impl WaitingMailer for EmailWaitingMailer {
         self.email_gateway.send(&message).await
     }
 
+    async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError> {
+        let agency = email.agency_name.as_deref().unwrap_or("uma imobiliária");
+        let answer = match email.answer_until {
+            Some(day) => format!("Responda até o fim do dia {} em", written(day)),
+            None => "Veja em".into(),
+        };
+        let message = EmailMessage {
+            id: email.id,
+            to: self.address_of(email.user_id).await?,
+            subject: "Um cliente pediu para corrigir ou apagar dados".into(),
+            text: format!(
+                "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
+                 {}/configuracoes/seguranca/saidas/{}\n",
+                self.web_url, email.departure_id
+            ),
+        };
+        self.email_gateway.send(&message).await
+    }
+
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
-        let day = email.last_day;
-        let day = format!(
-            "{:02}/{:02}/{}",
-            day.day(),
-            u8::from(day.month()),
-            day.year()
-        );
+        let day = written(email.last_day);
         let waiting = who_waits(email.customers as i64);
         let message = EmailMessage {
             id: email.id,

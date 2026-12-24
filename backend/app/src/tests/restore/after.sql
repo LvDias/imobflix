@@ -103,6 +103,11 @@ INSERT INTO customers.departure_commissions (id, workspace_id, departure_id, dea
 VALUES (id('k', 1), id('a', 1), id('x', 1), id('d', 8), 2.5, now(), id('m', 1), 'accepted', now());
 INSERT INTO customers.departure_contests (workspace_id, departure_id, deal_id, reason, contested_at)
 VALUES (id('a', 1), id('x', 1), id('d', 7), 'new', now());
+-- One asked to be erased and was contested, and one the backup does not have still waits for the answer.
+INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
+    recorded_by_user_id, created_at, answer_until, answer, answered_at, contest_reason)
+VALUES (id('r', 1), id('a', 1), id('x', 1), id('c', 10), 'erasure', NULL, id('m', 1), id('u', 1), now(), current_date + 10, 'contested', now(), 'new'),
+       (id('r', 2), id('a', 1), id('x', 1), id('c', 12), 'erasure', '\x07', id('m', 1), id('u', 1), now(), current_date + 10, NULL, NULL, NULL);
 -- Deal 4 was held, and closed after the backup.
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until, ended_as, ended_at)
 VALUES (id('a', 1), id('x', 1), id('d', 4), 'closed', true, true, false, current_date + 90, 'closed', now());

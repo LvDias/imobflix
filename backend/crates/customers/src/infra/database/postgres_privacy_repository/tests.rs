@@ -117,6 +117,10 @@ const TREATED: &[(&str, &str)] = &[
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     ),
     (
+        "departure_requests",
+        "answer answer_until answered_at contact_id contest_reason copy_erased_at created_at customer_name departure_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at workspace_id",
+    ),
+    (
         "departure_settlements",
         "contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id",
     ),
@@ -1361,7 +1365,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!uploading.is_finished());
-    erase_contact(&mut erasing, workspace_id, ana.id(), NOW)
+    erase_contact(&mut erasing, workspace_id, ana.id(), Reach::Everything, NOW)
         .await
         .unwrap();
     erasing.commit().await.unwrap();

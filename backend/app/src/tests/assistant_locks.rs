@@ -9,7 +9,7 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 18] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 19] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -17,6 +17,7 @@ pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 18] = [
     "POST /api/contact-changes/{channel}/confirm",
     "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
     "POST /api/departures/{id}/deals/{deal_id}/contest",
+    "POST /api/departures/{id}/requests/{request_id}/answer",
     "PUT /api/marketing-consent",
     "POST /api/me/terms-acceptances",
     "POST /api/me/terms-notices",
@@ -353,6 +354,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
+        ("search", json!({ "number": "52998224725" })),
+        (
+            "requests",
+            json!({ "kind": "correction", "note": "Telefone" }),
+        ),
         ("seen", json!({ "ids": [id] })),
         (
             "acceptances",

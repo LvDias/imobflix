@@ -239,7 +239,7 @@ async fn get_member_departure(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency", body = ErrorBody),
         (status = 404, description = "Not a departure of this agency, or not a deal of it", body = ErrorBody),
-        (status = 409, description = "refused: the person accepted one, or the deal takes none", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: the person accepted one, someone recorded another since the page was read, or the deal takes none", body = ErrorBody),
         (status = 422, description = "Invalid data", body = ErrorBody),
     )
 )]
@@ -251,8 +251,9 @@ async fn record_commission(
 ) -> Result<StatusCode, UseCaseError> {
     let key = settlement(ids)?;
     let Json(body) = body?;
+    let (value, replaces) = body.into_parts()?;
     records
-        .record_commission(&actor, key, body.into_value()?)
+        .record_commission(&actor, key, value, replaces)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

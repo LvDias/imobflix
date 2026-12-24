@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::contacts::{self, STILL_STORED};
 use super::erasure::{
-    Closings, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
+    Closings, Reach, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
 };
 use super::erasure_closings::{self, last_confirmed};
 use super::membership;
@@ -1079,6 +1079,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                     contact_id,
                     &deal_ids,
                     &both_sides,
+                    Reach::Everything,
                     now,
                 )
                 .await?

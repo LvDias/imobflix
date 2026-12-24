@@ -9,6 +9,7 @@ mod departure_notice_repository;
 mod departure_package_repository;
 mod departure_record_repository;
 mod departure_repository;
+mod departure_request_repository;
 mod erasure_request_repository;
 mod follow_up_repository;
 mod hold_repository;
@@ -46,6 +47,11 @@ pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
     DepartureSnapshot, Leaver,
 };
+pub use departure_request_repository::{
+    CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,
+    CustomerRequestReply, DepartedCustomer, DepartureRequestRepository, DueRequest,
+    NewCustomerRequest, SearchedNumber, UntoldRequest,
+};
 pub use erasure_request_repository::{
     ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
     ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
@@ -67,7 +73,8 @@ pub use ownership_request_repository::{
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest,
-    ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SamePerson,
+    SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

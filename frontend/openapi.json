@@ -2552,7 +2552,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What to show before confirming: the deals where there is another person",
+            "description": "What to show before confirming: the deals where there is another person, and the other records of the same person",
             "content": {
               "application/json": {
                 "schema": {
@@ -5952,6 +5952,150 @@
           },
           "422": {
             "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departures/{id}/requests": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "listCustomerRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the customers who left with this person asked the agency for, the ones to answer first. At most 500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRequestListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departures/{id}/requests/{request_id}/answer": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "answerCustomerRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerCustomerRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this person, or not a request of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field answer, reason or current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -15782,6 +15926,76 @@
         }
       }
     },
+    "/api/member-departures/search": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "searchDepartedCustomers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchDepartedCustomerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundCustomerListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency, on the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field number: only a part of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 searches in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/member-departures/{id}": {
       "get": {
         "tags": [
@@ -15832,6 +16046,99 @@
           },
           "404": {
             "description": "Not a departure of this agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/member-departures/{id}/customers/{contact_id}/requests": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "recordCustomerRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCustomerRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency, on the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a customer who left in this departure, or one who already asked to be erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field note or current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -15914,7 +16221,7 @@
             }
           },
           "409": {
-            "description": "refused: the person accepted one, or the deal takes none",
+            "description": "refused, with the message to show: the person accepted one, someone recorded another since the page was read, or the deal takes none",
             "content": {
               "application/json": {
                 "schema": {
@@ -20721,7 +21028,8 @@
       "AnonymizationPreviewDto": {
         "type": "object",
         "required": [
-          "deals_with_other_people"
+          "deals_with_other_people",
+          "same_person"
         ],
         "properties": {
           "contest_until": {
@@ -20737,6 +21045,13 @@
             "items": {
               "$ref": "#/components/schemas/SharedDealDto"
             }
+          },
+          "same_person": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SamePersonDto"
+            },
+            "description": "Other records with the same CPF or CNPJ, at most 20. They are not erased together."
           }
         }
       },
@@ -20859,6 +21174,32 @@
           "answer": {
             "$ref": "#/components/schemas/ContestAnswerDto",
             "description": "kept: the hold goes on, and only for a deal still held; releasing it is its own route. accepted and refused: only for the commission asked for a contestable deal."
+          }
+        }
+      },
+      "AnswerCustomerRequestBody": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/CustomerRequestReplyDto"
+          },
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when done erases what waits."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to contest.",
+            "maxLength": 500
           }
         }
       },
@@ -24990,6 +25331,122 @@
           }
         }
       },
+      "CustomerRequestAnswerDto": {
+        "type": "string",
+        "enum": [
+          "done",
+          "contested",
+          "expired"
+        ]
+      },
+      "CustomerRequestDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "recorded_on",
+          "has_arrived"
+        ],
+        "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRequestAnswerDto",
+                "description": "expired: nobody answered in time, and what waited was erased."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answer_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day to contest: on the next one, what waits is erased. Null without a term."
+          },
+          "answered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "arrived_contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Link to the customer. Null while they did not arrive, or when they are not there any more."
+          },
+          "contest_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first name and the last initial. Null after the answer."
+          },
+          "has_arrived": {
+            "type": "boolean",
+            "description": "The customer is in the individual account of this person, and an erasure is answered there."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerRequestKindDto"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to correct. Null after the answer."
+          },
+          "recorded_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "CustomerRequestKindDto": {
+        "type": "string",
+        "enum": [
+          "correction",
+          "erasure"
+        ]
+      },
+      "CustomerRequestListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerRequestDto"
+            }
+          }
+        }
+      },
+      "CustomerRequestReplyDto": {
+        "type": "string",
+        "enum": [
+          "done",
+          "contested"
+        ]
+      },
       "DataBlockDto": {
         "type": "string",
         "enum": [
@@ -27640,6 +28097,49 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/FollowUpDto"
+          }
+        }
+      },
+      "FoundCustomerDto": {
+        "type": "object",
+        "description": "The name of the customer is not said, nor whether they arrived.",
+        "required": [
+          "departure_id",
+          "contact_id",
+          "left_on"
+        ],
+        "properties": {
+          "broker_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "left_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "FoundCustomerListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundCustomerDto"
+            }
           }
         }
       },
@@ -31722,11 +32222,46 @@
       "RecordCommissionBody": {
         "type": "object",
         "required": [
-          "commission"
+          "commission",
+          "replaces_id"
         ],
         "properties": {
           "commission": {
             "$ref": "#/components/schemas/FeeBody"
+          },
+          "replaces_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The one the page showed, null when there was none."
+          }
+        }
+      },
+      "RecordCustomerRequestBody": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for an erasure."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerRequestKindDto"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to correct, without the new value. Required for a correction, and refused for an erasure.",
+            "maxLength": 500
           }
         }
       },
@@ -33521,6 +34056,27 @@
           }
         }
       },
+      "SamePersonDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_removed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean",
+            "description": "It has no page: it is in the list of the removed ones."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SavedDealDto": {
         "type": "object",
         "required": [
@@ -33585,6 +34141,18 @@
             ],
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "SearchDepartedCustomerBody": {
+        "type": "object",
+        "required": [
+          "number"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "A whole CPF, CNPJ or WhatsApp."
           }
         }
       },
