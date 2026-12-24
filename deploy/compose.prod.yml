@@ -143,6 +143,7 @@ services:
     <<: *hardened
     mem_limit: ${API_MEMORY_LIMIT:-1536m}
     memswap_limit: ${API_MEMORY_LIMIT:-1536m}
+    cpus: ${API_CPUS:-2}
     networks: [default, whatsapp]
     build:
       context: ../backend
@@ -155,6 +156,8 @@ services:
       DATABASE_URL: postgres://imobflix_app:${POSTGRES_APP_PASSWORD:?}@imobflix-postgres:5432/imobflix
       APP_ENV: production
       APP_ADDR: 0.0.0.0:8080
+      # glibc counts the cores of the machine, not `cpus`. Fixed, the memory is the one that was measured.
+      MALLOC_ARENA_MAX: "2"
       AUTH_HMAC_KEY: ${AUTH_HMAC_KEY:?}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?}
       AUTH_JWT_KEY: ${AUTH_JWT_KEY:?}

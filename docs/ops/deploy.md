@@ -204,7 +204,9 @@ Two examples, with invented numbers:
 - `free now: 5900 MB, used by Imobflix now: 700 MB, room: 6600 MB`: 6,600 is more than 6,144. It fits, although 5,900 alone would not.
 - `free now: 3100 MB, used by Imobflix now: 700 MB, room: 3800 MB`: it does not fit.
 
-**If `room` is below the sum, do not press Deploy: stop and ask for help.** Do not lower a limit to make it fit. Also ask for help if `used by Imobflix now` is 0 with the site on the air, because the `<project>` is wrong, or if `docker stats --no-stream` shows Evolution above 500 MB.
+The API also has a limit of processor cores, `API_CPUS`, and leaving it out gives 2: its memory was measured with 2, and more cores take more memory. Docker refuses to start a container that asks for more cores than the server has, so run `nproc` too. **It must answer 2 or more.** Raise `API_CPUS` only together with a new measure of the memory.
+
+**If `nproc` answers 1, or if `room` is below the sum, do not press Deploy: stop and ask for help.** Do not lower a limit to make it fit. Also ask for help if `used by Imobflix now` is 0 with the site on the air, because the `<project>` is wrong, or if `docker stats --no-stream` shows Evolution above 500 MB.
 
 ## Before turning on the photos of properties
 
