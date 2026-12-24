@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { failureText } from "./failure-text";
+import { failureText, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
@@ -35,7 +35,8 @@ function lateText(error: Error) {
 }
 
 // The request may have been done: the answer was lost.
-export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+export const isUnconfirmed = (error: Error) =>
+  !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
 
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
 // `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.

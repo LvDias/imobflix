@@ -1,0 +1,102 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type User = components["schemas"]["CurrentUserDto"];
+
+const terms = { version: "1.1", effective_on: "2027-01-15" };
+const example = "/componentes/novos-termos";
+// As the API answers: without the accounts.
+const outdated: User = { ...owner, workspace: null, workspaces: undefined, pending_terms: { ...terms, outdated: true } };
+
+async function serve(page: Page, user: User) {
+  const api = { user, sent: [] as unknown[] };
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: api.user } }));
+  await page.route("**/api/me/terms-acceptances**", (route) => {
+    if (route.request().method() === "GET") {
+      const data = [{ version: "0.1", accepted_at: "2026-12-21T15:00:00Z" }];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 100, total: 1 } } });
+    }
+    api.sent.push(route.request().postDataJSON());
+    api.user = owner;
+    return route.fulfill({ json: { data: { version: terms.version, accepted_at: "2027-01-15T15:00:00Z" } } });
+  });
+  return api;
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the page has no axe violations at ${width}-${colorScheme}, and accepts what it showed`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      const api = await serve(page, outdated);
+      await page.goto(example);
+      await expect(page.getByText("Valem desde 15/01/2027.")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+        "Versão 1.1, de 15/01/2027",
+        "Versão 1.0, de 30/12/2026",
+      ]);
+      await page.getByRole("button", { name: "Aceitar e continuar" }).click();
+      await expect(page.getByText("Para continuar, aceite os termos.")).toBeVisible();
+      await expectAccessible(page, width);
+      const box = page.getByRole("checkbox");
+      await expect(box).toBeFocused();
+      await page.keyboard.press("Space");
+      await page.getByRole("button", { name: "Aceitar e continuar" }).click();
+      await expect(page.getByText("Aceite registrado.")).toBeVisible();
+      await expect(page).toHaveURL("/");
+      expect(api.sent).toEqual([{ version: "1.1", accepted: true }]);
+    });
+  }
+}
+
+for (const width of [360, 1280]) {
+  test(`who has to accept only opens the terms and Segurança at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page, outdated);
+    await page.goto("/clientes?pagina=2");
+    await expect(page).toHaveURL("/novos-termos?voltar=%2Fclientes%3Fpagina%3D2");
+    // The list of versions of the product is still empty: a text that is not here is never offered.
+    await expect(page.getByText("Não foi possível carregar os textos.")).toBeVisible();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+    await expect(page.locator("main")).toHaveCount(1);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expectAccessible(page, width);
+    await page.goto("/configuracoes/seguranca");
+    await expect(page.getByText("Uma versão nova espera o seu aceite.")).toBeVisible();
+    await expect(page).toHaveURL("/configuracoes/seguranca");
+  });
+
+  test(`Início says when the terms change, above everything, at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page, { ...owner, pending_terms: { ...terms, outdated: false } });
+    await page.goto("/");
+    await expect(page.getByText(/mudam em 15\/01\/2027\./)).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("link", { name: "Ver o que mudou" }).click();
+    await expect(page).toHaveURL("/novos-termos");
+    await expect(page.getByRole("link", { name: "Voltar" })).toBeVisible();
+  });
+}
+
+test("a form open when the terms become required keeps what was typed", async ({ page }) => {
+  const api = await serve(page, owner);
+  const refused = { status: 403, json: { error: { code: "terms_outdated", message: "Erro", field: null } } };
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Novo cliente" }).first().click();
+  const name = page.getByRole("dialog").getByLabel("Nome", { exact: true });
+  await name.fill("Bruno Exemplo");
+  api.user = outdated;
+  await page.route(/\/api\/(contacts|labels|stages|finance|deals|follow-ups)/, (route) => route.fulfill(refused));
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Nada foi salvo.")).toBeVisible();
+  await expect(page.locator("[data-terms-refusal]")).toBeFocused();
+  await expect(name).toHaveValue("Bruno Exemplo");
+  await expectAccessible(page, 1280);
+  api.user = owner;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Aceite registrado.")).toBeVisible();
+  await expect(name).toHaveValue("Bruno Exemplo");
+});

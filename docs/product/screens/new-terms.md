@@ -30,3 +30,11 @@ Above everything, neutral. A version that asks for acceptance: "Os Termos de uso
 - Something typed: the page stays and stops reading by itself. The form says "Os Termos de uso mudaram. Aceite a versão nova para salvar.", politely, with "Ver e aceitar" in a new tab. New forms outside `FormSheet` need `<TermsChanged dirty={…} />` above their button.
 - A refused save: `SaveFailure` says "Nada foi salvo. …", with the focus. When the other tab accepts and the person comes back: "Aceite registrado. Agora salve de novo." Only the click sends, with the same account and version. A password is cleared: "Digite a senha de novo."
 - A refused reading is a `TermsOutdatedError`, not an `ApiError`: a page that takes 403 for a lost permission would drop what was typed.
+
+## Segurança
+
+Card "Termos e privacidade", from the first new version on: the last version accepted, "Ver meus aceites" (version, date and time) and, while one waits, "Uma versão nova espera o seu aceite." Only the text in force has a page, so only it is linked.
+
+## In the browser tests
+
+`/componentes/novos-termos` shows the page with example lines, because the real list is empty.

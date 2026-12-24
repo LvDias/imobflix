@@ -3,17 +3,17 @@ import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 
-// The number of the last version the person accepted.
-export function useLastAcceptedTerms(enabled: boolean) {
+// Newest first. A hundred versions are more than the texts will ever have.
+export function useTermsAcceptances(enabled: boolean) {
   return useQuery({
-    queryKey: ["terms-acceptances", "last"],
+    queryKey: ["terms-acceptances"],
     enabled,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/me/terms-acceptances", {
-        params: { query: { page: 1, per_page: 1 } },
+        params: { query: { page: 1, per_page: 100 } },
       });
       if (!data) throw new ApiError(response, error);
-      return data.data[0]?.version ?? null;
+      return data.data;
     },
   });
 }

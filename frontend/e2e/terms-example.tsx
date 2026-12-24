@@ -1,0 +1,16 @@
+"use client";
+
+import { TermsPage } from "@/features/terms/components/terms-page";
+import { newTermsVersions } from "@/lib/legal";
+
+// The real list is empty until the texts are published.
+newTermsVersions.splice(
+  0,
+  Infinity,
+  { number: "1.1", effectiveOn: "2027-01-15", changes: ["Uma mudança de exemplo, comprida o bastante para passar de uma linha em 360 px."] },
+  { number: "1.0", effectiveOn: "2026-12-30", changes: ["Outra mudança de exemplo.", "Mais uma."] },
+);
+
+export function TermsExample() {
+  return <TermsPage />;
+}
