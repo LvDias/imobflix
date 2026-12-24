@@ -98,3 +98,15 @@ async fn the_notices_of_the_terms_give_up_on_a_busy_table(pool: PgPool) {
     )
     .await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_notice_of_the_site_form_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = migrator(
+        sqlx::migrate!("../crates/customers/migrations"),
+        "customers",
+    );
+    let version = 20261224140000;
+    let tables = "customers.lead_form_consents, customers.lead_submissions";
+    let created = "lead_form_consents.notice";
+    gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}

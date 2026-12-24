@@ -2,15 +2,14 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
-use crate::application::repositories::traits::LeadFormRepository;
-use crate::enterprise::entities::LeadForm;
+use crate::application::repositories::traits::{LeadFormRepository, ListedLeadForm};
 
 pub struct ListLeadFormsRequest {
     pub page: PageRequest,
 }
 
 pub struct ListLeadFormsResponse {
-    pub data: Vec<LeadForm>,
+    pub data: Vec<ListedLeadForm>,
     pub meta: PageMeta,
 }
 
@@ -50,6 +49,7 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
+    use crate::enterprise::entities::LeadForm;
     use crate::test_support::{actor, lead_form_data};
 
     #[tokio::test]
@@ -67,7 +67,7 @@ mod tests {
         };
 
         let own = list(workspace_id, "workspace:write").await.unwrap();
-        assert_eq!((own.data, own.meta.total), (vec![form], 1));
+        assert_eq!((&own.data[0].form, own.meta.total), (&form, 1));
         let other = list(Uuid::now_v7(), "workspace:write").await.unwrap();
         assert!(other.data.is_empty());
         let broker = list(workspace_id, "customer:write").await;

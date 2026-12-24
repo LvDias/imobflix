@@ -3821,12 +3821,19 @@ export interface components {
             website?: string | null;
             zip_code?: string | null;
         };
+        /** @description What the number sent by the site showed. Without consent_version there is no proof: the site sent an unknown number, and note says it in words */
         ContactConsentDto: {
             /** Format: date-time */
             accepted_at: string;
+            /** Format: int32 */
+            consent_version?: number | null;
             form_name: string;
+            note?: string | null;
+            notice?: string | null;
             page_url?: string | null;
-            text: string;
+            policy_name?: string | null;
+            policy_url?: string | null;
+            text?: string | null;
         };
         ContactConsentListResponse: {
             data: components["schemas"]["ContactConsentDto"][];
@@ -4073,6 +4080,7 @@ export interface components {
             consent_text: string;
             intent: components["schemas"]["LeadIntentDto"];
             name: string;
+            policy_url?: string | null;
             sites: string[];
         };
         CreateSignUpBody: {
@@ -5005,6 +5013,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description consent_text, notice, policy_url and policy_name are what consent_version showed: a change in any of the first three makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day. policy_name is the public name for the link of the policy, null without one; name is internal and never goes to the site */
         LeadFormDto: {
             consent_text: string;
             /** Format: int32 */
@@ -5013,9 +5022,13 @@ export interface components {
             id: string;
             intent: components["schemas"]["LeadIntentDto"];
             is_active: boolean;
+            is_notice_current: boolean;
             /** Format: uuid */
             key: string;
             name: string;
+            notice?: string | null;
+            policy_name?: string | null;
+            policy_url?: string | null;
             /**
              * @example [
              *       "https://www.exemplo.com.br"
@@ -5026,7 +5039,7 @@ export interface components {
             version: number;
         };
         LeadFormListResponse: {
-            data: components["schemas"]["LeadFormDto"][];
+            data: components["schemas"]["ListedLeadFormDto"][];
             meta: components["schemas"]["PageMeta"];
         };
         LeadFormResponse: {
@@ -5043,6 +5056,10 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
+        /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
+        ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
+            has_old_code: boolean;
+        };
         /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day */
         LoanDto: {
             /** Format: int32 */
@@ -6406,7 +6423,7 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty */
+        /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
         SiteLeadBody: {
             campaign?: string | null;
             consent?: boolean | null;
@@ -6948,13 +6965,15 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Every field but version: omit to keep the saved value */
+        /** @description Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version when the notice or the public name is not the one of today, and changes nothing else */
         UpdateLeadFormBody: {
             consent_text?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;
             is_active?: boolean | null;
             name?: string | null;
+            policy_url?: string | null;
             sites?: string[] | null;
+            update_notice?: boolean;
             /** Format: int64 */
             version: number;
         };
@@ -17822,7 +17841,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, or a site without https */
+            /** @description Invalid field, or a site or a policy without https */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17848,7 +17867,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. A new consent_text has a new consent_version, and the old ones keep working on the site */
+            /** @description Saved. A new consent_text, notice or policy_url has a new consent_version, and the old ones keep working on the site */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -17893,7 +17912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, or a site without https */
+            /** @description Invalid field, or a site or a policy without https */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20693,7 +20712,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, no consent, or a consent version this form never had; nothing is stored */
+            /** @description Invalid field or no consent; nothing is stored */
             422: {
                 headers: {
                     [name: string]: unknown;

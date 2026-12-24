@@ -14376,7 +14376,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, or a site without https",
+            "description": "Invalid field, or a site or a policy without https",
             "content": {
               "application/json": {
                 "schema": {
@@ -14417,7 +14417,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. A new consent_text has a new consent_version, and the old ones keep working on the site",
+            "description": "Saved. A new consent_text, notice or policy_url has a new consent_version, and the old ones keep working on the site",
             "content": {
               "application/json": {
                 "schema": {
@@ -14467,7 +14467,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, or a site without https",
+            "description": "Invalid field, or a site or a policy without https",
             "content": {
               "application/json": {
                 "schema": {
@@ -17998,7 +17998,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, no consent, or a consent version this form never had; nothing is stored",
+            "description": "Invalid field or no consent; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -22306,18 +22306,37 @@
       },
       "ContactConsentDto": {
         "type": "object",
+        "description": "What the number sent by the site showed. Without consent_version there is no proof: the site sent an unknown number, and note says it in words",
         "required": [
           "accepted_at",
-          "form_name",
-          "text"
+          "form_name"
         ],
         "properties": {
           "accepted_at": {
             "type": "string",
             "format": "date-time"
           },
+          "consent_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "form_name": {
             "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "page_url": {
             "type": [
@@ -22325,8 +22344,23 @@
               "null"
             ]
           },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -23371,6 +23405,13 @@
           "name": {
             "type": "string",
             "maxLength": 120
+          },
+          "policy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
           },
           "sites": {
             "type": "array",
@@ -26977,6 +27018,7 @@
       },
       "LeadFormDto": {
         "type": "object",
+        "description": "consent_text, notice, policy_url and policy_name are what consent_version showed: a change in any of the first three makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day. policy_name is the public name for the link of the policy, null without one; name is internal and never goes to the site",
         "required": [
           "id",
           "version",
@@ -26986,6 +27028,7 @@
           "sites",
           "is_active",
           "consent_text",
+          "is_notice_current",
           "consent_version"
         ],
         "properties": {
@@ -27006,12 +27049,33 @@
           "is_active": {
             "type": "boolean"
           },
+          "is_notice_current": {
+            "type": "boolean"
+          },
           "key": {
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sites": {
             "type": "array",
@@ -27038,7 +27102,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LeadFormDto"
+              "$ref": "#/components/schemas/ListedLeadFormDto"
             }
           },
           "meta": {
@@ -27103,6 +27167,25 @@
           "similar",
           "error"
         ]
+      },
+      "ListedLeadFormDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LeadFormDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "has_old_code"
+            ],
+            "properties": {
+              "has_old_code": {
+                "type": "boolean"
+              }
+            }
+          }
+        ],
+        "description": "has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one"
       },
       "LoanDto": {
         "type": "object",
@@ -32240,7 +32323,7 @@
       },
       "SiteLeadBody": {
         "type": "object",
-        "description": "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty",
+        "description": "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text",
         "required": [
           "submission_id"
         ],
@@ -34480,7 +34563,7 @@
       },
       "UpdateLeadFormBody": {
         "type": "object",
-        "description": "Every field but version: omit to keep the saved value",
+        "description": "Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version when the notice or the public name is not the one of today, and changes nothing else",
         "required": [
           "version"
         ],
@@ -34515,6 +34598,13 @@
             ],
             "maxLength": 120
           },
+          "policy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
           "sites": {
             "type": [
               "array",
@@ -34525,6 +34615,9 @@
             },
             "maxItems": 10,
             "minItems": 1
+          },
+          "update_notice": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer",

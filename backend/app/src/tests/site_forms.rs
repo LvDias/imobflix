@@ -120,6 +120,7 @@ async fn a_visitor_becomes_a_card_and_nothing_personal_reaches_outbox_audit_or_l
     }
     for answer in &answers {
         assert_eq!((answer.status, &answer.body), (202, &answers[0].body));
+        assert!(!answer.body.contains("Contato"), "{}", answer.body);
         assert_eq!(answer.headers["access-control-allow-origin"], SITE);
         assert!(
             !answer
@@ -258,11 +259,6 @@ async fn only_the_sites_of_an_active_form_are_answered(pool: PgPool) {
         Visit::new(new_key, old_text).send(&router).await.status,
         202
     );
-    let unknown_text = with(visitor("62900000009"), "consent_version", json!(3));
-    assert_eq!(
-        Visit::new(new_key, unknown_text).send(&router).await.status,
-        422
-    );
     let off = json!({ "version": 3, "is_active": false });
     assert_eq!(call(&router, &ana, "PATCH", &uri, off).await.0, 200);
 
@@ -284,6 +280,152 @@ async fn only_the_sites_of_an_active_form_are_answered(pool: PgPool) {
         .unwrap();
     let blocked = router.clone().oneshot(cross_site).await.unwrap();
     assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router(pool.clone());
+    let owner = Person::ana(&pool).await;
+    let ana = owner.sign_in(&router).await;
+    let rename = async |name: &str| {
+        sqlx::query(
+            "INSERT INTO auth.broker_profiles (user_id, professional_name, created_at, updated_at) \
+             VALUES ($1, $2, now(), now()) \
+             ON CONFLICT (user_id) DO UPDATE SET professional_name = $2",
+        )
+        .bind(owner.user_id)
+        .bind(name)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    rename("Ana Imóveis").await;
+    let form = create_form(&router, &ana).await;
+    assert_eq!(form["is_notice_current"], true);
+    assert_eq!(form["policy_name"], Value::Null);
+    sqlx::query("UPDATE customers.lead_form_consents SET notice = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let key = form["key"].as_str().unwrap();
+    let uri = format!("/api/lead-forms/{}", form["id"].as_str().unwrap());
+    let has_old_code = async || {
+        let (_, list) = call(&router, &ana, "GET", "/api/lead-forms", json!({})).await;
+        list["data"][0]["has_old_code"].clone()
+    };
+    let numbered = |version| with(visitor("62900000009"), "consent_version", version);
+    let send = async |body: Value| {
+        let version = body["consent_version"].clone();
+        let mut visit = Visit::new(key, body);
+        visit.ip = u8::try_from(stored(&pool).await + 1).unwrap();
+        assert_eq!(visit.send(&router).await.status, 202, "{version}");
+        sqlx::query("DELETE FROM auth.rate_limits")
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    assert_eq!(has_old_code().await, false);
+    send(numbered(json!(1))).await;
+    assert_eq!(has_old_code().await, false);
+
+    let policy = "https://www.exemplo.com.br/privacidade";
+    let edit = json!({ "version": 1, "policy_url": policy });
+    let (status, edited) = call(&router, &ana, "PATCH", &uri, edit).await;
+    assert_eq!(status, 200, "{edited}");
+    assert_eq!(edited["data"]["consent_version"], 2);
+    assert_eq!(edited["data"]["is_notice_current"], true);
+    assert_eq!(edited["data"]["policy_name"], "Ana Imóveis");
+    rename("Outro nome").await;
+    assert_eq!(has_old_code().await, true);
+    send(numbered(json!(2))).await;
+    let mut absent = numbered(Value::Null);
+    absent.as_object_mut().unwrap().remove("consent_version");
+    let unknown = [
+        json!(3),
+        json!(0),
+        json!(-1),
+        json!(99_999_999_999_i64),
+        json!(1.5),
+        json!("x"),
+        Value::Null,
+    ];
+    for version in unknown.clone() {
+        send(numbered(version)).await;
+    }
+    send(absent).await;
+    let edit = json!({ "version": 2, "policy_url": null });
+    assert_eq!(call(&router, &ana, "PATCH", &uri, edit).await.0, 200);
+
+    let contact: Uuid = sqlx::query_scalar("SELECT id FROM customers.contacts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/api/contacts/{contact}/consents");
+    let (_, consents) = call(&router, &ana, "GET", &uri, json!({})).await;
+    let proofs = consents["data"].as_array().unwrap();
+    assert_eq!(consents["meta"]["total"], proofs.len());
+    let unknown_text = "A pessoa marcou a autorização, mas não sabemos qual texto o site mostrou.";
+    let (without_proof, proven) = proofs.split_at(unknown.len() + 1);
+    for proof in without_proof {
+        assert_eq!(proof["form_name"], "Contato");
+        for field in [
+            "consent_version",
+            "text",
+            "notice",
+            "policy_url",
+            "policy_name",
+        ] {
+            assert_eq!(proof[field], Value::Null);
+        }
+        assert_eq!(proof["note"], unknown_text);
+    }
+    let shown = |proof: &Value| {
+        let fields = [
+            "consent_version",
+            "note",
+            "text",
+            "notice",
+            "policy_url",
+            "policy_name",
+        ];
+        json!(fields.map(|field| proof[field].clone()))
+    };
+    let text = "Autorizo o contato.";
+    let expected = [
+        json!([
+            2,
+            null,
+            text,
+            edited["data"]["notice"],
+            policy,
+            "Ana Imóveis"
+        ]),
+        json!([1, null, text, null, null, null]),
+    ];
+    assert_eq!(proven.iter().map(shown).collect::<Vec<_>>(), expected);
+
+    let unproven = with(visitor("62900000008"), "consent_version", json!(9));
+    send(unproven).await;
+    let (id, basis): (Uuid, String) =
+        sqlx::query_as("SELECT id, legal_basis FROM customers.contacts WHERE id <> $1")
+            .bind(contact)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(basis, "pre_contract");
+    let uri = format!("/api/contacts/{id}/exports");
+    let (status, export) = call(&router, &ana, "POST", &uri, json!({})).await;
+    assert_eq!(status, 200, "{export}");
+    let proof = &export["data"]["consents"][0];
+    assert_eq!(proof["note"], unknown_text);
+    assert_eq!(proof["consent_version"], Value::Null);
+
+    sqlx::query("UPDATE customers.lead_submissions SET accepted_at = now() - interval '31 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(has_old_code().await, false);
 }
 
 #[sqlx::test(migrations = false)]
