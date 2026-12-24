@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
+import { openSheet, textLost } from "@/features/customers/shared/api/use-lost-participants";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
 import type { components } from "@/lib/api/schema";
@@ -10,7 +12,7 @@ import { useClosingWrites, type Deal } from "../api/use-closing";
 import { CloseForm } from "./close-form";
 import { LoseForm } from "./lose-form";
 import { ReopenForm } from "./reopen-form";
-import { changedByOthers } from "./use-ending";
+import { changedByOthers, hasEnded } from "./use-ending";
 
 type EndingDeal = Deal | components["schemas"]["DealCardDto"];
 export type EndingFormProps = {
@@ -35,32 +37,40 @@ export function EndingSheet({
   ending,
   deal,
   stage,
+  open,
+  onOpenChange,
   onClose,
   onLeft,
 }: {
   ending: Ending;
   deal: EndingDeal;
   stage: Stage;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  // The sheet left the screen, and the focus goes back to the page.
   onClose: (hasLeft?: boolean) => void;
   // The deal left after the person had closed the sheet.
   onLeft?: () => void;
 }) {
+  const page = useContext(SheetPage);
   const hasLeft = useRef(false);
   const isClosed = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
-  const [open, setOpen] = useState(true);
   const [start, setStart] = useState({ deal, reloads: 0 });
 
   async function onReload() {
     const current = await reload();
-    const stillFits = ending === "reopen" ? current.closed_on : !current.closed_on && !current.loss_reason;
+    const stillFits = ending === "reopen" ? current.closed_on : !hasEnded(current);
     if (stillFits) {
       setStart(({ reloads }) => ({ deal: current, reloads: reloads + 1 }));
       return;
     }
     await refresh();
-    toast.error(`${changedByOthers} A página já mostra a versão atual.`);
-    setOpen(false);
+    const isTextLost = !isClosed.current && openSheet(page)?.isTyped;
+    const notice = `${changedByOthers} A página já mostra a versão atual.`;
+    if (isTextLost) toast.error(`${notice} ${textLost}`, lastingNotice);
+    else toast.error(notice);
+    if (!isClosed.current) onOpenChange(false);
   }
 
   function onFinished(left = false) {
@@ -69,7 +79,7 @@ export function EndingSheet({
       return;
     }
     hasLeft.current = left;
-    setOpen(false);
+    onOpenChange(false);
   }
 
   const form = { deal: start.deal, stage, onFinished, onReload };
@@ -78,9 +88,11 @@ export function EndingSheet({
       title={titles[ending](customerOf(deal))}
       open={open}
       startsAtTitle
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
+        // Also when Next hides the page, with the sheet still open.
+        if (open) return;
         isClosed.current = true;
         onClose(hasLeft.current);
       }}

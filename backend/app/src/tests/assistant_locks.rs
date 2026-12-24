@@ -87,7 +87,13 @@ fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
     let api =
         http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
-    Router::new().nest("/api", api).layer(Extension(actor))
+    Router::new()
+        .nest("/api", api)
+        .layer(Extension(actor))
+        .layer(middleware::from_fn_with_state(
+            auth,
+            auth::resolve_client_ip,
+        ))
 }
 
 async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {
@@ -376,6 +382,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
+        (
+            "start",
+            json!({ "version": "1", "current_password": "Senha" }),
+        ),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
         ("ending", json!({ "last_day": "2026-01-10", "version": 1 })),

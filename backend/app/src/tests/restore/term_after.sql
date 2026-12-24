@@ -23,7 +23,9 @@ UPDATE customers.contact_documents SET file_name = '', deleted_at = now() WHERE 
 UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = id('c', 54);
 UPDATE customers.contacts SET deleted_at = now() WHERE id = id('c', 55);
 INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, created_at, told_on, answer, answered_at)
-VALUES (id('br', 1), id('a', 1), id('x', 1), id('c', 36), 'erasure', NULL, now(), current_date, 'refused', now());
+VALUES (id('br', 1), id('a', 1), id('x', 1), id('c', 36), 'erasure', NULL, now(), current_date, 'refused', now()),
+-- And asked again, which nobody answered yet: 36 is still in a property of the agency.
+       (id('br', 2), id('a', 1), id('x', 1), id('c', 36), 'erasure', '\x06', now(), current_date, NULL, NULL);
 -- 31 asked after the term, and nobody answered yet. The package of 38 was erased because they asked while they waited.
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
     recorded_by_user_id, created_at, answer_until, told_at)

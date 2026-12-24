@@ -23,6 +23,7 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
+import { useFreshOnReturn } from "./use-fresh-on-return";
 import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
@@ -77,9 +78,14 @@ function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
 }
 
 type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };
+type FormProps = Props & { busyRef: React.RefObject<boolean>; isTold: boolean; onTold: () => void };
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
+  const opening = useFreshOnReturn(busyRef);
+  // Out of the form, which starts again when the person leaves the page: the request was sent all the same.
+  const [toldAbout, setToldAbout] = useState<string>();
+  const { id } = props.contact;
   return (
     <FormSheet
       title={`Anonimizar ${props.contact.name}`}
@@ -89,7 +95,7 @@ export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetContro
         if (!busyRef.current) sheet.onOpenChange(open);
       }}
     >
-      <Anonymization {...props} busyRef={busyRef} />
+      <Anonymization key={opening} {...props} busyRef={busyRef} isTold={toldAbout === id} onTold={() => setToldAbout(id)} />
     </FormSheet>
   );
 }
@@ -108,7 +114,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
+function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, isTold, onTold }: FormProps) {
   const query = useAnonymizationPreview(contact.id);
   const [retention, setRetention] = useState<string>();
 
@@ -141,6 +147,8 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
         return isSuccess ? data : undefined;
       }}
       busyRef={busyRef}
+      isTold={isTold}
+      onTold={onTold}
     />
   );
 }
@@ -154,12 +162,13 @@ function AnonymizeForm({
   onRetained,
   onReread,
   busyRef,
-}: Props & {
+  isTold,
+  onTold,
+}: FormProps & {
   list: CustomerList;
   preview: AnonymizationPreview;
   onRetained: (text: string) => void;
   onReread: () => Promise<AnonymizationPreview | undefined>;
-  busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
@@ -168,7 +177,6 @@ function AnonymizeForm({
   const [change, setChange] = useState<string>();
   const [failure, setFailure] = useState<Error>();
   const [untold, setUntold] = useState<string>();
-  const [isTold, setTold] = useState(false);
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", tells_agency: false } });
   const { errors, isDirty } = form.formState;
   // The agencies this customer came from. Empty for any other customer.
@@ -200,7 +208,7 @@ function AnonymizeForm({
           const failed = await tellAgencies(arrivedFrom);
           if (failed) return { text: failed, show: () => setUntold(failed) };
           wasSent = true;
-          setTold(true);
+          onTold();
           // The box leaves the screen, and what is not there cannot make the sheet ask before closing.
           form.resetField("tells_agency");
         }

@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -102,6 +103,7 @@ export function useDealList(
 
 export function useContactName(id: string | null) {
   return useQuery({
+    ...keptForReturn,
     queryKey: ["customers", "contact", id],
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/contacts/{id}", {
@@ -113,6 +115,12 @@ export function useContactName(id: string | null) {
     },
     enabled: id !== null,
   });
+}
+
+export async function readDeal(id: string, signal: AbortSignal) {
+  const { data, error, response } = await api.GET("/api/deals/{id}", { params: { path: { id } }, signal });
+  if (!data) throw new ApiError(response, error);
+  return data.data;
 }
 
 export async function createDeal(body: NewDeal) {

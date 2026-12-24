@@ -35,7 +35,7 @@ export function SaveFailure({
   if (isTermsOutdated(error)) return <TermsRefusal />;
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
         {children}

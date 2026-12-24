@@ -22,7 +22,17 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    Do not use the "Read and Write" key of the panel: it can delete. The first key is for the server, the second for the restore test. The key of the account never goes to the server.
 
    Cloudflare R2 also works, but its documentation has no key that writes without deleting.
-2. On the server, `mkdir -m 700 /opt/imobflix-backup` and put `deploy/backup.sh` there, with `chmod 700`.
+2. On the server, put `deploy/backup.sh` in a folder of its own. `<commit>` is the whole hash of a commit that has the file: in a deploy, the one being deployed. `07fa991c` does not have it:
+
+   ```
+   mkdir -p /opt/imobflix-backup &&
+   chmod 700 /opt/imobflix-backup &&
+   cd /opt/imobflix-backup &&
+   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
+   chmod 700 backup.sh
+   ```
+
+   If the repository becomes private, this address stops working: copy the file to the server in another way.
 3. Create `/opt/imobflix-backup/backup.env` in a text editor, without quotes, then `chmod 600`:
 
    ```
@@ -124,22 +134,93 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At \
-     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)))" \
+     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired') UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)))" \
      -c "SELECT format('SELECT ''asked after the copy'', workspace_id, contact_id FROM customers.departure_contacts WHERE departure_id = %L AND contact_id = %L AND original_erased_at IS NOT NULL AND NOT EXISTS (SELECT FROM customers.departure_requests WHERE id = %L);', departure_id, contact_id, id) FROM customers.departure_requests WHERE kind = 'erasure' AND block IS NULL AND document_id IS NULL AND erasure_request_id IS NULL AND answer IS DISTINCT FROM 'contested'" \
+     -c "SELECT format('SELECT ''passed on after the copy'', %L::uuid AS workspace_id, %L::uuid AS contact_id, coalesce(%L, ''open'') AS answer WHERE NOT EXISTS (SELECT FROM customers.broker_requests WHERE id = %L AND (answer = ''done'' OR %L IS DISTINCT FROM ''done''));', workspace_id, contact_id, answer, id, answer) FROM customers.broker_requests r WHERE kind = 'erasure' AND (answer IS NULL OR answer = 'refused' OR (answer = 'done' AND EXISTS (SELECT FROM customers.contacts c WHERE c.id = r.contact_id AND c.anonymized_at IS NULL)))" \
      -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" \
      -c "SELECT format('UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = registered_by_member_id WHERE id = %L AND deleted_at IS NULL;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL OR deleted_at IS NOT NULL" \
-     -c "SELECT format('DELETE FROM properties.photos WHERE property_id = %L;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL" > hide.sql
-   docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
+     -c "SELECT format('DELETE FROM properties.photos WHERE property_id = %L;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL" \
+     -c "SELECT 'SELECT ''CHECKED'';'" > hide.sql &&
+     docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
    ```
 
-   **The last two `-c` are only for when both versions have properties, and the very last one, photos too.** This must answer `t|t` twice. Without the first `t` in both, leave the two lines out; without the second, only the last one. The line that becomes the last ends with `> hide.sql`:
+   **It must end with `CHECKED`. Without it, nothing was checked: do not go on.**
+
+   **The two `-c` about properties are only for when both versions have properties, and the second one, photos too.** This must answer `t|t` twice. Without the first `t` in both, leave the two lines out; without the second, only the one of the photos:
 
    ```
    for database in imobflix_before imobflix; do docker exec <postgres container> psql -U imobflix -d $database -Atc "SELECT count(*) = 2, to_regclass('properties.photos') IS NOT NULL FROM information_schema.columns WHERE table_schema = 'properties' AND table_name = 'properties' AND column_name IN ('anonymized_at', 'removed_by_member_id')"; done
    ```
 
-   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. Who left with a broker and whose copy the agency erased by the term, 30 days later, is not on it: nobody asked for that, and the routine does it again. **A line that starts with `asked after the copy`** is a customer whose copy the agency had already lost, and whose request to be erased was made after the backup: the request is lost, and what waits for the broker came back. Keep these apart: step 8 records the request again. **If it says that `departure_contacts`, `original_erased_at`, `broker_requests` or `departure_requests` does not exist,** the version in use is from before them: take `AND NOT EXISTS (…)` out of the first line, take out the whole line of `asked after the copy`, and run both commands again. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
+   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. Who left with a broker and whose copy the agency erased by the term, 30 days later, is not on it: nobody asked for that, and the routine does it again. **A line that starts with `asked after the copy`** is a customer whose copy the agency had already lost, and whose request to be erased was made after the backup: the request is lost, and what waits for the broker came back. Keep these apart: step 8 records the request again. **A line that starts with `passed on after the copy`** is a request to erase that a person who left recorded for a customer after the backup: it is lost too. The line ends with the answer it had: `open`, `refused`, or `done` when the agency had said yes and the customer was not erased yet. Keep these apart as well: step 8 records them again. One that the backup has goes on by itself, and is on the list only when the yes came after the backup. **If it says that `departure_contacts`, `original_erased_at`, `broker_requests` or `departure_requests` does not exist,** the version in use is from before them: take `AND NOT EXISTS (…)` out of the first line, take out the whole lines of `asked after the copy` and `passed on after the copy`, and run both commands again. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening. Ask every agency who left since the copy, before opening. If somebody did, ask for help.
+
+   **Then, who left with a broker.** This shows what the copy does not know about departures. It also empties what waits for customers who, after the copy, were erased while they waited, or who arrived and were erased or removed in the individual account: they do not arrive again. It has no names either:
+
+   ```
+   docker exec -i <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At > departures.sql <<'SQL' &&
+   SELECT format('SELECT ''left after the copy'', %L, %L WHERE NOT EXISTS (SELECT FROM customers.departures WHERE id = %L);', workspace_id, id, id)
+     FROM customers.departures;
+   SELECT DISTINCT format('SELECT CASE WHEN l.left_at IS NULL THEN %L ELSE %L END AS shown, l.workspace_id, l.contact_id
+       FROM customers.departure_contacts l JOIN customers.contacts c ON c.id = l.contact_id
+      WHERE l.departure_id = %L AND l.contact_id = %L AND c.anonymized_at IS NULL;',
+          asked.state || ', held in the copy', asked.state || ', ' || asked.how, asked.departure_id, asked.contact_id)
+     FROM (SELECT CASE WHEN c.anonymized_at IS NULL THEN 'not erased yet' ELSE 'erased' END AS state, r.*
+             FROM (SELECT 'passed on by the broker' AS how, departure_id, contact_id FROM customers.broker_requests
+                    WHERE kind = 'erasure' AND answer IN ('done', 'expired')
+                   UNION ALL
+                   SELECT 'asked in the agency', departure_id, contact_id FROM customers.departure_requests
+                    WHERE kind = 'erasure' AND block IS NULL AND document_id IS NULL AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)) r
+             JOIN customers.contacts c ON c.id = r.contact_id) asked
+    WHERE asked.state = 'erased' OR asked.how = 'asked in the agency';
+   WITH gone AS (
+       SELECT p.departure_id, p.contact_id, 'arrived_at' AS ending FROM customers.arrivals a
+         JOIN customers.departure_packages p ON p.id = a.package_id
+         JOIN customers.contacts c ON c.id = a.contact_id
+         JOIN customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+        WHERE kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL
+       UNION
+       SELECT departure_id, contact_id, 'erased_at' FROM customers.departure_packages WHERE erased_at IS NOT NULL)
+   SELECT format(step.command, gone.departure_id, gone.contact_id, gone.ending) FROM gone CROSS JOIN (VALUES
+       (1, 'INSERT INTO customers.departure_packages AS p (id, workspace_id, departure_id, contact_id, checked_at, %3$I)
+            SELECT gen_random_uuid(), workspace_id, departure_id, contact_id, now(), now() FROM customers.departure_contacts WHERE departure_id = %1$L AND contact_id = %2$L
+            ON CONFLICT (departure_id, contact_id) DO UPDATE SET content = NULL, %3$I = now() WHERE p.content IS NOT NULL;'),
+       (2, 'DELETE FROM customers.departure_package_fields f USING customers.departure_packages p
+             WHERE p.departure_id = %1$L AND p.contact_id = %2$L AND p.content IS NULL AND f.package_id = p.id;'),
+       (3, 'DELETE FROM customers.departure_package_files f USING customers.departure_packages p
+             WHERE p.departure_id = %1$L AND p.contact_id = %2$L AND p.content IS NULL AND f.package_id = p.id;'),
+       (4, 'DELETE FROM customers.departure_package_files f USING customers.departure_packages p, customers.contact_documents t
+             WHERE %3$L = ''erased_at'' AND p.departure_id = %1$L AND f.package_id = p.id AND t.id = f.document_id AND t.contact_id IS NULL
+               AND t.deal_id IN (SELECT deal_id FROM customers.deal_parties WHERE contact_id = %2$L
+                     UNION ALL SELECT v.deal_id FROM customers.activities v JOIN customers.contacts c ON c.id = v.contact_id
+                                WHERE v.kind = ''party_removed'' AND (c.id = %2$L OR c.merged_into_id = %2$L));'),
+       (5, 'WITH over AS (
+                SELECT d.departure_id, d.deal_id FROM customers.departure_package_deals d WHERE d.departure_id = %1$L
+                   AND d.deal_id IN (SELECT deal_id FROM customers.deal_parties WHERE contact_id = %2$L)
+                   AND NOT EXISTS (SELECT FROM customers.departure_contacts l
+                         JOIN customers.deal_parties t ON t.contact_id = l.contact_id AND t.deal_id = d.deal_id
+                         JOIN customers.contacts c ON c.id = l.contact_id
+                         LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id
+                        WHERE l.departure_id = d.departure_id AND (k.content IS NOT NULL OR (k.id IS NULL AND c.anonymized_at IS NULL)))),
+            emptied AS (
+                UPDATE customers.departure_package_deals d SET content = NULL FROM over
+                 WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NOT NULL AND d.content IS NOT NULL)
+            DELETE FROM customers.departure_package_deals d USING over
+             WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NULL;')
+     ) step (position, command) ORDER BY step.position;
+   SELECT 'SELECT ''CHECKED'';';
+   SQL
+     docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < departures.sql
+   ```
+
+   **It must end with `CHECKED`. Without it, nothing was checked: do not go on.** The one exception is an error of the first command saying that `customers.departures` does not exist: nobody left in the version in use, go on. If it is another table, ask for help.
+
+   - **If there is any line `left after the copy`, stop, even with other lines, and do not open the site.** It has the account and the `id` of the departure. The copy does not know that this person left: going on, they lose the access, their customers stay with the agency and nothing arrives to them. Go back to what was there, with the items at the end of step 3, and use `restore-after-changes.md`, which keeps the departures. If that is not possible, ask for help.
+   - **An error of the second command:** nothing was applied. The copy is from before a part that the version in use already used. Do the same as with `left after the copy`.
+   - **The lines that start with `erased` or `not erased yet`** have the account and the `id` of a customer who left with a broker and asked to be erased: keep them for step 8. The first list shows the ones of `erased` too.
+   - **Only `CHECKED`:** go on.
+
+   Who was only **removed** in the individual account after the copy does not arrive again either, and this cannot be undone: tell that broker, if they ask.
 
    **The proof of who accepted the terms after the copy is only in the database put aside** (`auth.terms_acceptances`), and step 9 deletes it. Save it now:
 
@@ -168,15 +249,25 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the photos, files and signed authorizations of properties sent after the copy, because nothing in the restored database points to them. Going back to `imobflix_before` later would show them without their content.
 
-7. **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
+7. **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on: by every agency, and also by the individual accounts of the brokers. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4. `DEPARTURES_ENABLED` stays as it was: access can always be ended, and the customers wait hidden.
 8. The same day:
-   - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. It also empties their properties, which came back hidden, and erases the authorizations that only they gave: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased;
+   - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. For one that another person brought, the screen offers the request to erase instead: open it, and that person has the whole term again. The ones that step 4 also shows as `erased, asked in the agency` or `erased, passed on by the broker` are not there: see the items below. It also empties their properties, which came back hidden, and erases the authorizations that only they gave: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased. One whom the 5 years of a closed deal or of a sale still keep is refused (409), and no routine tries again: the agency writes down the day and comes back then;
+   - the lines have only the `id`. This shows who it is, on the screen only: do not save it. For a line `asked after the copy` it has no name any more, and the agency has to say who asked:
+
+     ```
+     docker exec <postgres container> psql -U imobflix -d imobflix -c "SELECT id, name, document FROM customers.contacts WHERE id IN ('<id>', '<id>')"
+     ```
+
+   - `erased, held in the copy`: the customer is in **Clientes removidos**. The owner or an administrator opens the request to erase again there, before turning `DEPARTURE_PACKAGES_ENABLED` on, and the broker who left has the whole term again. This customer had already been erased once. Write down the day of the first request, tell the person who left why it is asked again, and if they contest it, the agency decides knowing that. Until then the customer stays hidden. With `not erased yet, held in the copy` they are still in **Clientes**: the agency opens the request to erase again there;
+   - `erased, asked in the agency` and `not erased yet, asked in the agency`: the owner or an administrator of the agency finds the customer in **Quem saiu**, by the whole CPF or CNPJ, and records the request to erase again. The broker is asked again and has the whole term. Do it before turning `DEPARTURE_PACKAGES_ENABLED` on. For one of `erased`: this customer had already been erased once. Write down the day of the first request, tell the person who left why it is asked again, and if they contest it, the agency decides knowing that. Until then the customer stays hidden. With a request already open, the search does not show the customer, and there is nothing to record;
+   - `erased, passed on by the broker`: if the request is open again in the agency, the owner or an administrator says yes again. If it is not there, it was made after the copy: the person who left records it again, on the page of the departure, and the agency says yes again. Do it before turning `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_PACKAGES_ENABLED` on;
    - the owner or an administrator of the agency in each line `asked after the copy` finds the customer in **Quem saiu**, by the whole CPF or CNPJ, and records the request to erase again. Do it before turning `DEPARTURE_PACKAGES_ENABLED` on: otherwise the customer arrives to the broker, and nobody knows that they had asked. More than 90 days after the departure nobody is found: leave the three keys off and ask for help;
+   - the person who left each agency in a line `passed on after the copy` records the request for that customer again, on the page of the departure, one the agency had refused is refused again, and to one that ends with `done` the agency says yes again. Ask the agency first: a yes about a held customer that it cancelled later is on the list too, and a yes has no way back. When that request is still in the list of the agency, only the yes is missing. Do it before turning `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_PACKAGES_ENABLED` on: after the term their search finds nobody, and the texts with no name may already have gone with another customer. If the departure itself was made after the copy, that person has no page any more: an owner or administrator of the agency finds the customer by the id of the line and decides the request in the customer's record. If the customer is not in the restored database either, there is nothing to erase;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and for removed properties too if step 4 had no line for them, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
    - tell the same accounts that the photos, files and authorizations sent after the copy are lost, and that one erased after it may come back, with its content if step 6 was done: remove it. An authorization ended or corrected after the copy is as it was before: end or correct it again;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;
-   - the files of a departure made after the copy stay under its id, and no routine erases them: list the ids in `customers.departures` of `imobflix_before` that are not in `imobflix`, and erase the folder of each one;
+   - the files of a departure made after the copy stay under its id, and no routine erases them: only if step 4 showed `left after the copy` and somebody helping decided to go on. Erase the folder of the `id` of each of those lines;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
 9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**
 
@@ -196,7 +287,7 @@ A customer who leaves an agency with a broker has their files copied. When they 
      JOIN customers.departure_contacts l ON l.workspace_id = d.workspace_id AND d.deleted_at >= l.original_erased_at
     WHERE (l.contact_id IN (SELECT coalesce(c.merged_into_id, c.id) FROM customers.contacts c WHERE c.id = d.contact_id)
            OR (d.contact_id IS NULL AND d.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p WHERE p.contact_id = l.contact_id)))
-      AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure'
+      AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired')
             UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL));
    SQL
    docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -At >> files-to-put-back.txt <<'SQL'
@@ -204,6 +295,8 @@ A customer who leaves an agency with a broker has their files copied. When they 
      JOIN customers.departure_packages p ON p.id = f.package_id WHERE p.content IS NOT NULL AND f.storage_key IS NOT NULL;
    SQL
    ```
+
+   A file with no customer named comes back too: that is why the lines `passed on after the copy` are recorded again before any of the keys goes on.
 
    After `restore-after-changes.md`, instead, from the `id` of each line `file of a customer who arrives again, to put back`:
 

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
+import { allowClipboard } from "./clipboard";
 import { expect, test } from "./test";
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
@@ -99,7 +100,7 @@ test("Configurações shows every row to the owner and a full-width Sair at 360p
 });
 
 test("code and phone fields accept a paste from the clipboard at 360px", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await open(page, "/componentes", 360);
   for (const [label, copied, value] of [
     ["Código do celular", "123 456", "123456"],

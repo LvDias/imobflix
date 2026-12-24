@@ -56,6 +56,8 @@ pub struct BrokerRequest {
     pub left_at: OffsetDateTime,
     pub contact_id: Uuid,
     pub place: CustomerPlace,
+    /// By its term, before anybody answered. The person is still in a property or an authorization.
+    pub is_copy_erased: bool,
     pub kind: CustomerRequestKind,
     pub customer_name: String,
     pub note: Option<String>,
@@ -123,6 +125,19 @@ pub trait BrokerRequestRepository: Send + Sync {
         people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
+
+    /// To erase, without an answer, of who the term already erased in the agency.
+    async fn open_after_the_term(&self) -> Result<Vec<DueRequest>, UseCaseError>;
+
+    /// Expired, when the person is not in any property nor authorization any more: a yes would erase nothing.
+    async fn end_if_not_named(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    /// The reason of a no given after the term. The term erases the ones from before it.
+    async fn forget_refusals(&self, answered_until: OffsetDateTime) -> Result<(), UseCaseError>;
 
     /// Confirmed, and the agency still has its copy.
     async fn due(&self) -> Result<Vec<DueRequest>, UseCaseError>;

@@ -529,6 +529,7 @@ async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(p
         assistant_on(),
         roomy(),
         UploadLimits::default(),
+        BodyLimits::default(),
     ));
     let ana = Person::ana(&pool).await;
     let session = ana.sign_in(&router).await;
@@ -689,6 +690,7 @@ async fn a_photo_on_its_way_while_the_owner_is_anonymized_leaves_nothing(pool: P
         assistant_on(),
         roomy(),
         UploadLimits::default(),
+        BodyLimits::default(),
     ));
     let key = Uuid::now_v7();
     let uri = format!("/api/properties/{id}/photos?action_id={key}&batch_id={key}&place=1");

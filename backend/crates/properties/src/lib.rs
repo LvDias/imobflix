@@ -12,8 +12,8 @@ pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
     KeptPhotos, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, count_given,
-    count_kept_photos, erase_owner, export_given, export_owned, list_kept_files, list_owned,
-    move_owner, owns_any,
+    count_kept_photos, erase_owner, export_given, export_owned, is_named, list_kept_files,
+    list_owned, move_owner, owns_any,
 };
 pub use infra::database::{
     DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,

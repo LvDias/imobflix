@@ -8,7 +8,7 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -248,13 +248,15 @@ function WorkspaceForm({
       <fieldset disabled={disabled} className="space-y-6">
         {isTermsOutdated(error) && <TermsRefusal />}
         {error && !field && !isTermsOutdated(error) && (
-          <FormAlert>
-            {error instanceof ApiError && error.detail?.code === "agency_unavailable"
-              ? "Ainda não é possível criar conta de imobiliária."
-              : isConflict(error)
-                ? ownsIndividual
-                : <SupportText text={failureText(error)} />}
-          </FormAlert>
+          <div ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>
+              {error instanceof ApiError && error.detail?.code === "agency_unavailable"
+                ? "Ainda não é possível criar conta de imobiliária."
+                : isConflict(error)
+                  ? ownsIndividual
+                  : <SupportText text={failureText(error)} />}
+            </FormAlert>
+          </div>
         )}
         {offersAgency && (
           <Controller

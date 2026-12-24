@@ -196,7 +196,8 @@ for (const [width, height] of [[320, 44], [360, 44], [1280, 36]]) {
     await page.getByRole("dialog").getByRole("button", { name: "Registrar pagamento" }).click();
     const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Fatura paga" });
     const action = notice.getByRole("button", { name: "Paguei menos" });
-    await expect(action).toBeInViewport({ ratio: 1 });
+    // Not 1: WebKit rounds a whole button to 0.9998.
+    await expect(action).toBeInViewport({ ratio: 0.999 });
     await notice.locator("[data-title]").evaluate((title) => {
       title.textContent = "Fatura paga. 128 lançamentos efetivados, e este texto é longo para ocupar mais de uma linha.";
     });

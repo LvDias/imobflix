@@ -82,6 +82,8 @@ struct BrokerRequestDto {
     customer_name: String,
     /// left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request; while a request of the agency to erase the whole customer is open, done erases everything here instead, with saw_held false.
     place: CustomerPlaceDto,
+    /// Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open.
+    is_copy_erased: bool,
     kind: CustomerRequestKindDto,
     /// What to correct.
     note: Option<String>,
@@ -101,6 +103,7 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
             contact_id: one.request.contact_id,
             customer_name: one.request.customer_name,
             place: one.request.place.into(),
+            is_copy_erased: one.request.is_copy_erased,
             kind: one.request.kind.into(),
             note: one.request.note,
             recorded_on: clock::business_date(one.request.recorded_at),

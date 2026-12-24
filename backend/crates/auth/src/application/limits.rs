@@ -16,12 +16,15 @@ pub struct AuthLimits {
     pub second_step_notices_per_user: RateLimit,
     pub reveals_per_user: RateLimit,
     pub data_copies_per_user: RateLimit,
+    pub data_copy_images_within: Duration,
     pub recovery_emails_per_email: RateLimit,
     pub recovery_requests_per_ip: RateLimit,
     pub refused_documents_per_user: RateLimit,
     pub accounts: AccountLimits,
     pub invitation_emails_per_workspace: RateLimit,
     pub invitation_emails_per_user: RateLimit,
+    pub departures_per_user: RateLimit,
+    pub removals_per_admin: RateLimit,
     pub wrong_attempts_per_code: u16,
 }
 
@@ -64,6 +67,7 @@ impl Default for AuthLimits {
             ),
             reveals_per_user: RateLimit::rolling("reveals_per_user", 30, Duration::HOUR),
             data_copies_per_user: RateLimit::daily("data_copies_per_user", 3),
+            data_copy_images_within: Duration::seconds(45),
             recovery_emails_per_email: RateLimit::rolling(
                 "recovery_emails_per_email",
                 3,
@@ -84,6 +88,8 @@ impl Default for AuthLimits {
                 20,
             ),
             invitation_emails_per_user: RateLimit::daily("invitation_emails_per_user", 40),
+            departures_per_user: RateLimit::rolling("departures_per_user", 10, Duration::HOUR),
+            removals_per_admin: RateLimit::daily("removals_per_admin", 10),
             wrong_attempts_per_code: 5,
         }
     }

@@ -205,6 +205,15 @@ const expectFree = (target: Locator) =>
       }),
     )
     .toBe(true);
+/** On a touch screen Enter is a new line, so there the button sends. The focus ends in the field either way. */
+async function send(page: Page) {
+  if (!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches))) return page.keyboard.press("Enter");
+  await button(page, "Enviar").click();
+  await page.getByRole("textbox", { name: "Sua pergunta" }).focus();
+  // WebKit scrolls to the focus a frame later, which would move who already went to read further up.
+  await settled(page);
+}
+
 const started = { type: "started", conversation_id: "conversa", question };
 const done = { type: "done", answer, is_stored: true };
 
@@ -223,7 +232,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Escreva a sua pergunta.")).toBeVisible();
       await expectAccessible(page, width);
       await field.pressSequentially("Quem ligar hoje?");
-      await field.press("Enter");
+      await send(page);
       const list = page.getByRole("region", { name: "Conversa", exact: true });
       await expect(list.getByRole("region", { name: "Tabela: Cliente, Telefone, Observação" })).toBeVisible();
       await expect(list.getByRole("link")).toHaveText(["Ver em Clientes"]);
@@ -331,7 +340,7 @@ async function readLine20(page: Page) {
   await page.goto("/");
   await button(page, "Ajuda com IA").click();
   await page.getByRole("textbox", { name: "Sua pergunta" }).fill("Quem ligar hoje?");
-  await page.keyboard.press("Enter");
+  await send(page);
   await expectFree(page.getByRole("link", { name: "Ver em Clientes" }));
   const line = page.getByText(/^Linha 20 /);
   await line.evaluate((node) => node.scrollIntoView({ block: "start" }));
@@ -396,7 +405,7 @@ test("turning the phone keeps the place after an answer arrived further down", a
     return route.fulfill({ contentType: "application/x-ndjson", body: events.map((event) => `${JSON.stringify(event)}\n`).join("") });
   });
   await page.getByRole("textbox", { name: "Sua pergunta" }).fill("E amanhã?");
-  await page.keyboard.press("Enter");
+  await send(page);
   await expect(button(page, "Parar")).toBeVisible();
   await line.evaluate((node) => node.scrollIntoView({ block: "start" }));
   await expect(button(page, "Ir para o fim")).toBeVisible();

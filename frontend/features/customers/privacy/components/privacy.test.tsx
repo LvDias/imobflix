@@ -2,9 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { departed, forgetHere } from "@/features/customers/shared/api/erasure";
 import { pageHasToGo } from "@/components/shared/hold-browser";
 import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
@@ -14,6 +15,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
+import { AnonymizeSheet } from "./anonymize-sheet";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
 import { PrivacyActions } from "./privacy-actions";
@@ -628,7 +630,7 @@ describe("anonymizing", () => {
     ];
     open();
     await press("Anonimizar");
-    const live = await screen.findByRole("list", { name: /Nestes negócios há outra pessoa/ });
+    const live = await screen.findByRole("list", { name: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." });
     expect(within(live).getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("target", "_blank");
     const removed = screen.getByRole("list", { name: /Estes negócios removidos serão apagados/ });
     expect(removed).toHaveTextContent("Casa Exemplo");
@@ -987,6 +989,47 @@ describe("anonymizing", () => {
         { ...erased, erased_authorization_ids: ["0002"] },
         { ...erased, erased_authorization_ids: ["0004"] },
       ]);
+    });
+
+    it("still says that the agency was told after the person leaves the page and comes back, and does not ask twice", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429), { once: true }));
+      const place = (mode: "visible" | "hidden") => (
+        <ErasureWatch>
+          <Activity mode={mode}>
+            <Actions />
+          </Activity>
+        </ErasureWatch>
+      );
+      const { rerender } = renderSignedIn(place("visible"), owner);
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(place("hidden"));
+      rerender(place("visible"));
+      expect(await screen.findByLabelText(/^Digite/)).toHaveValue("");
+      expect(screen.getByText("O pedido à imobiliária já foi enviado.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    it("does not say of another customer that the agency was told", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429)));
+      const sheet = (contact: Person) => (
+        <AnonymizeSheet contact={contact} sheet={{ open: true, onOpenChange: () => {}, onCloseAutoFocus: () => {} }} />
+      );
+      const { rerender } = renderSignedIn(sheet(bia), owner);
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(sheet(beatriz));
+      expect(await screen.findByRole("checkbox", { name: label })).toBeInTheDocument();
+      expect(screen.queryByText(/O pedido à imobiliária já foi enviado/)).not.toBeInTheDocument();
     });
 
     it("closes without a question when the agency was told and nothing else was typed", async () => {
@@ -1360,6 +1403,50 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
+    it("says that the text of a sheet was lost when its record is merged from another tab", async () => {
+      window.history.replaceState(null, "", `/clientes/${bia.id}`);
+      onTestFinished(() => window.history.replaceState(null, "", "/"));
+      openTyped(<div data-dirty />);
+      otherTab.postMessage({ id: bia.id, reason: "merged" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "O que você digitou não foi salvo." }),
+      );
+    });
+
+    describe("in a sheet of another customer, on a page left behind", () => {
+      const openBeside = (start?: Person) =>
+        renderSignedIn(
+          <>
+            <Activity mode="hidden"><div data-dirty /></Activity>
+            <Actions start={start} />
+          </>,
+          owner,
+        );
+
+      it.each([
+        [204, "/clientes", "Dados apagados. O que você digitou não foi salvo."],
+        [404, "/clientes", "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro. O que você digitou não foi salvo."],
+      ])("says so after anonymizing, %i", async (status, path, warning) => {
+        server.use(http.post("*/api/contacts/:id/anonymize", () => (status === 204 ? new HttpResponse(null, { status }) : refuse(status))));
+        openBeside();
+        await press("Anonimizar");
+        const sheet = within(await screen.findByRole("dialog"));
+        await userEvent.type(await sheet.findByLabelText(/^Digite/), bia.name);
+        await userEvent.click(sheet.getByRole("button", { name: "Anonimizar" }));
+        await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(path, { warning }));
+      });
+
+      it("says so after a merge", async () => {
+        openBeside(beatriz);
+        await screen.findByRole("region", { name: "Resultado" });
+        await press("Unir cadastros");
+        await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "Cadastros unidos. O que você digitou não foi salvo." }),
+        );
+      });
+    });
+
     it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
       openTyped(<Typed />);
       // One for each customer and one for the deal.
@@ -1369,6 +1456,76 @@ describe("other tabs", () => {
       }
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+    });
+
+    it.each([
+      ["goes along with the person while it is on the screen", false],
+      ["is not said again after it left the screen", true],
+    ])("the notice %s", async (_, isGone) => {
+      const page = (text: string) => <ErasureWatch><p>{text}</p><Toaster /></ErasureWatch>;
+      const { rerender } = renderSignedIn(page("Esta página"), owner);
+      act(() => forgetHere(departed, "Caio não faz mais parte da imobiliária."));
+      await screen.findByText("Caio não faz mais parte da imobiliária.");
+      if (isGone) act(() => void toast.dismiss());
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", isGone ? undefined : "Caio não faz mais parte da imobiliária."),
+      );
+    });
+
+    it.each([
+      ["what was typed in a sheet", <div key="sheet" data-dirty />, undefined, { warning: "O que você digitou não foi salvo." }],
+      [
+        "it with the notice on the screen",
+        <div key="sheet" data-dirty />,
+        "Caio não faz mais parte da imobiliária.",
+        { warning: "Caio não faz mais parte da imobiliária. O que você digitou não foi salvo." },
+      ],
+      ["that nobody knows what was being sent", <div key="sheet" data-dirty data-pending />, undefined, lost],
+      ["nothing of a sheet that is closing", <div key="sheet" data-state="closed"><div data-dirty /></div>, undefined, undefined],
+    ])("on leaving the page after somebody left the agency, says %s", async (_, sheet, notice, says) => {
+      const page = (mode: "visible" | "hidden", text: string) => (
+        <>
+          <ErasureWatch>
+            <Activity mode={mode}>{sheet}</Activity>
+            <p>{text}</p>
+          </ErasureWatch>
+          <Toaster />
+        </>
+      );
+      const { rerender } = renderSignedIn(page("visible", "Esta página"), owner);
+      act(() => forgetHere(departed, notice));
+      if (notice) await screen.findByText(notice);
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("hidden", "Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", says));
+      expect(screen.queryByText("Outra página")).not.toBeInTheDocument();
+    });
+
+    it("reads again and keeps the text when somebody left the agency, and reloads on leaving the page", async () => {
+      const page = (text: string) => <ErasureWatch><Typed /><p>{text}</p></ErasureWatch>;
+      const { client, rerender } = renderSignedIn(page("Esta página"), owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+      otherTab.postMessage({ id: "", reason: "departed" });
+      await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+      expect(screen.getByText("Esta página")).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      // Staying would leave the person with nothing on the screen.
+      let asked: boolean | undefined;
+      replaceDocument.mockImplementation(() => void (asked = asks()));
+      // Next keeps the earlier pages hidden, with the text of who left.
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+      expect(asked).toBe(false);
     });
 
     it.each([

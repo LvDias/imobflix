@@ -19,8 +19,10 @@ use utoipa::{OpenApi, ToSchema};
 use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
+use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
+use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
@@ -30,7 +32,7 @@ use crate::uploads::{self, UploadLimits};
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Imobflix API"),
-    paths(health),
+    paths(health, departure_route::start_departure),
     nest(
         (path = "/api", api = assistant::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
@@ -50,12 +52,18 @@ pub fn router(
     chat: Option<Chat>,
     photo_space: PhotoSpace,
     upload_limits: UploadLimits,
+    body_limits: BodyLimits,
 ) -> Router {
     let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
-    Router::new()
+    let router = Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
-        .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
+        .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed);
+    bodies::limit(router, body_limits)
+        .layer(middleware::from_fn_with_state(
+            auth,
+            auth::resolve_client_ip,
+        ))
         .layer(middleware::map_response(no_store))
 }
 
@@ -142,10 +150,8 @@ fn routes(
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
-    let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
-        auth.clone(),
-        auth::resolve_client_ip,
-    ));
+    let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
+    let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
     let properties = match auth.properties_enabled() {
@@ -161,6 +167,7 @@ fn routes(
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)
 }

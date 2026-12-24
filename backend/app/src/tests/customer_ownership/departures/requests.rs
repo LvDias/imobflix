@@ -4,6 +4,7 @@ mod lost_files;
 mod on_leaving;
 mod originals;
 mod owned_properties;
+mod plain_restore;
 mod routines;
 
 use std::time::Duration;

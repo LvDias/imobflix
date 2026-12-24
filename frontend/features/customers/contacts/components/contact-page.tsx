@@ -1,9 +1,8 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -11,11 +10,14 @@ import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
+import { SheetPage } from "@/components/shared/form-sheet";
+import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -26,9 +28,10 @@ import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
-import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
+import { contactKey, useContact, useContactWrites, type Contact } from "../api/use-contacts";
 import { useContactProperties, useContactTimeline } from "../api/use-record";
 import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";
@@ -41,52 +44,58 @@ import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
-  const queryClient = useQueryClient();
   const query = useContact(id);
   const inAgency = useIsInAgency();
-  const gone = query.error instanceof ApiError && query.error.status === 404;
-  const anonymizedOn = (!gone && query.data?.anonymized_on) || undefined;
-  const contact = gone || anonymizedOn ? undefined : query.data;
-  const erased = gone || Boolean(anonymizedOn);
+  const refusal = useRefusal(id, query);
+  const anonymizedOn = (!refusal && query.data?.anonymized_on) || undefined;
+  const contact = refusal || anonymizedOn ? undefined : query.data;
+  useErasedRecord(contactKey(id), Boolean(contact), refusal ?? (anonymizedOn ? "anonymized" : undefined));
+  const refusedTitle = refusal === "gone" ? "Não encontramos este cliente" : pageForbidden.title;
+  const whereItWent = inAgency
+    ? "Ele pode ter sido removido, unido a outro cadastro ou passado para outra pessoa."
+    : "Ele pode ter sido removido ou unido a outro cadastro.";
 
-  useEffect(() => {
-    if (erased) queryClient.removeQueries({ queryKey: ["customers"], type: "inactive" });
-  }, [erased, queryClient]);
+  function retry() {
+    shownTitle()?.focus();
+    void query.refetch();
+  }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={gone ? "Não encontramos este cliente" : (query.data?.name ?? "Cliente")}
-        description={
-          gone
-            ? inAgency
-              ? "Ele pode ter sido removido, unido a outro cadastro ou passado para outra pessoa."
-              : "Ele pode ter sido removido ou unido a outro cadastro."
-            : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
-        }
-        before={<BackLink href="/clientes">Clientes</BackLink>}
-        details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
-        actions={contact && <Actions contact={contact} />}
-      />
-      {gone && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href="/clientes">Ver clientes</Link>
-        </Button>
-      )}
-      {!query.data && !gone && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este cliente."
-          retrying={query.isFetching}
-          onRetry={() => {
-            document.querySelector("h1")?.focus();
-            void query.refetch();
-          }}
+    <SheetPage value={id}>
+      <div className="space-y-6">
+        <PageHeader
+          title={refusal ? refusedTitle : (query.data?.name ?? "Cliente")}
+          description={
+            refusal
+              ? refusal === "gone"
+                ? whereItWent
+                : "Você não tem permissão para ver este cliente."
+              : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
+          }
+          before={<BackLink href="/clientes">Clientes</BackLink>}
+          details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
+          actions={contact && <Actions contact={contact} />}
         />
-      )}
-      {query.isPending && <LoadingRows rows={8} />}
-      {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
-      {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
-    </div>
+        {refusal && (
+          <Button asChild className="h-11 md:h-9">
+            <Link href="/clientes">Ver clientes</Link>
+          </Button>
+        )}
+        {!query.data && !refusal && query.isError && (
+          <ErrorState
+            description="Não foi possível carregar este cliente."
+            retrying={query.isFetching}
+            onRetry={retry}
+          />
+        )}
+        {contact && <RefreshNotice query={query} onRetry={retry} />}
+        {query.isPending &&
+          !refusal &&
+          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
+        {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
+        {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
+      </div>
+    </SheetPage>
   );
 }
 
@@ -114,7 +123,7 @@ function Actions({ contact }: { contact: Contact }) {
 
 const titleRef = {
   get current() {
-    return document.querySelector("h1");
+    return shownTitle();
   },
 };
 
@@ -127,7 +136,9 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const canSeeDocuments = useCanSeeDocuments();
   const owned = useContactProperties(contact.id);
   const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
-  const showsProperties = owned.isLoadingError || retriesProperties || Boolean(owned.data?.total);
+  // "Not found" is also the answer of an account without properties: asking again brings the same.
+  const hasNone = useRefusal(contact.id, owned) === "gone";
+  const showsProperties = !hasNone && (owned.isLoadingError || retriesProperties || Boolean(owned.data?.total));
   const propertiesHadFocus = useRef(false);
   const contactId = contact.id;
   const mergeFrom =
@@ -232,7 +243,13 @@ function Privacy({
   const router = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [failure, setFailure] = useState<Error>();
-  const { remove } = useContactWrites();
+  const { remove, forget } = useContactWrites();
+  const isRemoved = useRef(false);
+  // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
+  const leave = useEffectEvent(() => {
+    if (isRemoved.current) forget(contact.id);
+  });
+  useLayoutEffect(() => () => leave(), []);
   const canManage = useCanManagePrivacy();
   const { canRead: readsProperties } = usePropertyAccess();
   const { ofSomeoneElse } = useBroughtBySomeoneElse(contact.origin?.owner_id, canManage);
@@ -247,6 +264,7 @@ function Privacy({
         return;
       }
     }
+    isRemoved.current = true;
     toast.success("Cliente removido.");
     router.replace("/clientes");
   }

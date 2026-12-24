@@ -16,6 +16,7 @@ const waiting: BrokerRequest = {
   contact_id: "bia",
   customer_name: "Bia I.",
   place: "left",
+  is_copy_erased: false,
   kind: "erasure",
   note: null,
   recorded_on: "2026-12-21",
@@ -58,8 +59,8 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = ["customer:read", "customer:manage"], kind: "agency" | "individual" = "agency") =>
-  renderSignedIn(<><MemberDeparturesPage /><Toaster /></>, permissions, kind);
+const open = (permissions = ["customer:read", "customer:manage"], kind: "agency" | "individual" = "agency", hasProperties = false) =>
+  renderSignedIn(<><MemberDeparturesPage /><Toaster /></>, permissions, kind, hasProperties);
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const sheet = async (name: string) => within(await screen.findByRole("dialog", { name }));
 const refused = (message: string) =>
@@ -70,10 +71,77 @@ describe("what who left recorded for a customer", () => {
     ["who does not manage customers", ["customer:read"], "agency"],
     ["the individual account", ["customer:read", "customer:manage"], "individual"],
   ])("is not read for %s", async (_, permissions, kind) => {
+    rows = [{ ...waiting, is_copy_erased: true }];
     const { client } = open(permissions, kind);
     await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(reads).toBe(0);
+    expect(screen.queryByText(/já foi apagada pelo prazo/)).not.toBeInTheDocument();
+  });
+
+  const erased = "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
+
+  it("says what a yes still does after the term erased the copy, without a link to the record", async () => {
+    rows = [{ ...waiting, is_copy_erased: true }];
+    open();
+    const item = within(await screen.findByRole("region", { name: "Pedidos de clientes" })).getByRole("listitem");
+    expect(item).toHaveTextContent(erased);
+    expect(item).not.toHaveTextContent("Aqui ficou só uma cópia");
+    expect(within(item).queryByRole("link")).not.toBeInTheDocument();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    const send = form.getByRole("button", { name: "Apagar dados" });
+    expect(send).toHaveAccessibleDescription(
+      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
+    );
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(send);
+    await waitFor(() =>
+      expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: false } }]),
+    );
+  });
+
+  it("says in the no that the person stays in the properties after the term erased the copy", async () => {
+    rows = [{ ...waiting, is_copy_erased: true }];
+    open();
+    await press("Recusar: pedido de Bia I.");
+    expect((await sheet("Recusar o pedido de Bia I.?")).getByRole("button", { name: "Recusar pedido" })).toHaveAccessibleDescription(
+      "Nada é apagado por este pedido, e a pessoa continua nos imóveis e nas autorizações. Não dá para desfazer.",
+    );
+  });
+
+  const properties =
+    "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
+
+  it.each([
+    ["left", `A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
+    ["held", `Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
+  ] as const)("says what a yes does to the properties only where the account has them (%s)", async (place, effect) => {
+    rows = [{ ...waiting, place }];
+    open(undefined, undefined, true);
+    await press("Apagar dados: pedido de Bia I.");
+    const send = (await sheet("Apagar os dados de Bia I.?")).getByRole("button", { name: "Apagar dados" });
+    expect(send).toHaveAccessibleDescription(effect);
+  });
+
+  it("speaks of the copy while a server older than the page does not say that it was erased", async () => {
+    rows = [{ ...waiting, is_copy_erased: undefined as never }];
+    open();
+    expect(await screen.findByText("Este cliente saiu com o corretor. Aqui ficou só uma cópia.")).toBeInTheDocument();
+    expect(screen.queryByText(erased)).not.toBeInTheDocument();
+  });
+
+  it("asks for a new click when the term erased the copy with the sheet open", async () => {
+    const { client } = open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    rows = [{ ...waiting, is_copy_erased: true }];
+    await client.invalidateQueries({ queryKey: ["customers"] });
+    const notice = await form.findByText(/^A cópia deste cliente foi apagada pelo prazo enquanto esta página estava aberta/);
+    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    expect(sent).toEqual([]);
   });
 
   it("says where each customer is, what is late, and offers only what the agency can do", async () => {

@@ -8,7 +8,7 @@ const personal = [
   ["finance", "commissions", "all", 1],
 ];
 
-describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered"])("after an erasure (%s)", (reason) => {
+describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered", "departed"])("after an erasure (%s)", (reason) => {
   it.each(personal)("forgets what no page shows: %s", (...queryKey) => {
     const client = new QueryClient();
     client.setQueryData(queryKey, [{ name: "Bia Inventada" }]);

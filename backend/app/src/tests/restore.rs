@@ -50,7 +50,7 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
 }
 
 /// The command of the guide for when the current database cannot be read.
-fn close_what_nobody_can_check() -> &'static str {
+pub(super) fn close_what_nobody_can_check() -> &'static str {
     command_of(GUIDE)
 }
 
@@ -69,7 +69,7 @@ fn command_of(guide: &str) -> &str {
     &guide[start..end]
 }
 
-fn command_between(start: &str, end: &str) -> &'static str {
+pub(super) fn command_between(start: &str, end: &str) -> &'static str {
     let start = BACKUP.find(start).unwrap();
     &BACKUP[start..start + BACKUP[start..].find(end).unwrap()]
 }
@@ -463,6 +463,190 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// The last migration of the customers before each of these tables: some of the others have fewer columns there.
+const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
+const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
+
+async fn migrate_customers_to(pool: &PgPool, version: i64) {
+    shared_kernel::migrate(pool).await.unwrap();
+    audit::migrate(pool).await.unwrap();
+    auth::migrate(pool).await.unwrap();
+    billing::migrate(pool).await.unwrap();
+    let mut customers = sqlx::migrate!("../crates/customers/migrations");
+    customers.create_schema("customers");
+    customers.dangerous_set_table_name("customers._sqlx_migrations");
+    customers.run_to(version, pool).await.unwrap();
+    finance::migrate(pool).await.unwrap();
+    assistant::migrate(pool).await.unwrap();
+    let mut properties = sqlx::migrate!("../crates/properties/migrations");
+    properties.create_schema("properties");
+    properties.dangerous_set_table_name("properties._sqlx_migrations");
+    properties.run_to(20261225110000, pool).await.unwrap();
+}
+
+/// Empties the columns that a version from before them refuses to lose.
+const SAYS_NOTHING_NEW: &str = "UPDATE customers.departure_contacts SET original_erased_at = NULL, document_hash = NULL; \
+     UPDATE customers.erasure_requests SET departed_at = NULL, agreed_at = NULL";
+
+/// Going back to a version without `table` is refused while a request to erase is there, whatever its answer.
+async fn refuses_to_lose_a_request_to_erase(pool: PgPool, table: &str, version: i64) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, version).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/after.sql")).await;
+    run(&pool, SAYS_NOTHING_NEW).await;
+    if table == "departure_requests" {
+        run(&pool, "DELETE FROM customers.broker_requests").await;
+    }
+    run(
+        &pool,
+        &format!("DELETE FROM customers.{table} WHERE contact_id <> id('c', 12)"),
+    )
+    .await;
+    run(
+        &pool,
+        "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, fields, occurred_at) \
+         VALUES (id('n', 3), id('a', 1), id('m', 3), id('c', 5), 'customer_request', '{}', now())",
+    )
+    .await;
+
+    let notices = "SELECT id FROM customers.owner_notices ORDER BY id";
+    let before: Vec<Uuid> = sqlx::query_scalar(notices)
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+    let done = format!(
+        "UPDATE customers.{table} SET answer = 'done', answered_at = now(), customer_name = NULL"
+    );
+    for answer in ["SELECT 1", &done] {
+        run(&pool, answer).await;
+        let mut connection = restored.acquire().await.unwrap().detach();
+        let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
+            .execute(&mut connection)
+            .await
+            .unwrap_err();
+        drop(connection);
+        assert!(
+            refused.to_string().contains(&format!("customers.{table}")),
+            "{refused}"
+        );
+        let after: Vec<Uuid> = sqlx::query_scalar(notices)
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+        assert_eq!(after, before);
+    }
+
+    // A correction is lost, and the guide says so.
+    run(
+        &pool,
+        &format!("UPDATE customers.{table} SET kind = 'correction'"),
+    )
+    .await;
+    run(&restored, &keep).await;
+    let kept: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM customers.owner_notices ORDER BY kind")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(kept, ["contact_edited", "deal_moved"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_departure_requests_is_refused_after_one_to_erase(pool: PgPool) {
+    refuses_to_lose_a_request_to_erase(pool, "departure_requests", BEFORE_DEPARTURE_REQUESTS).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_broker_requests_is_refused_after_one_to_erase(pool: PgPool) {
+    refuses_to_lose_a_request_to_erase(pool, "broker_requests", BEFORE_BROKER_REQUESTS).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_with_fewer_columns_is_refused_only_when_one_of_them_says_something(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, BEFORE_DEPARTURE_REQUESTS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/after.sql")).await;
+    let empty = SAYS_NOTHING_NEW;
+    run(&pool, empty).await;
+    run(
+        &pool,
+        "DELETE FROM customers.departure_requests; DELETE FROM customers.broker_requests",
+    )
+    .await;
+
+    for (column, fill) in [
+        (
+            "erasure_requests.departed_at",
+            "UPDATE customers.erasure_requests SET departed_at = now()",
+        ),
+        (
+            "erasure_requests.agreed_at",
+            "UPDATE customers.erasure_requests SET agreed_at = now()",
+        ),
+        (
+            "departure_contacts.original_erased_at",
+            "UPDATE customers.departure_contacts SET original_erased_at = now() WHERE left_at IS NOT NULL",
+        ),
+        (
+            "departure_contacts.document_hash",
+            "ALTER TABLE customers.departure_contacts DROP CONSTRAINT departure_contacts_hash_after_the_term; \
+             UPDATE customers.departure_contacts SET document_hash = '\\x09'",
+        ),
+    ] {
+        run(&pool, fill).await;
+        let mut connection = restored.acquire().await.unwrap().detach();
+        let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
+            .execute(&mut connection)
+            .await
+            .unwrap_err();
+        drop(connection);
+        assert!(refused.to_string().contains(column), "{refused}");
+        run(&pool, empty).await;
+    }
+
+    run(&restored, &keep).await;
+
+    let kept = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT concat_ws(' ', 'request', id, status, contested_at) AS line FROM customers.erasure_requests \
+             WHERE contact_id IN (SELECT id('c', n) FROM generate_series(1, 9) n) \
+             UNION ALL SELECT concat_ws(' ', 'left', departure_id, contact_id, left_at) FROM customers.departure_contacts \
+             WHERE contact_id IN (SELECT id('c', n) FROM generate_series(1, 9) n)) kept ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let lines = kept(&restored).await;
+    assert!(lines.iter().any(|line| line.starts_with("request")));
+    assert!(lines.iter().any(|line| line.starts_with("left")));
+    assert_eq!(lines, kept(&pool).await);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 /// Every request to erase is on the list, and the ones to change who brought a customer only when lost.
 async fn check_requests(restored: &PgPool, rows: &[&sqlx::postgres::PgRow], has_t5_tables: bool) {
     let columns: Vec<&str> = rows[0]
@@ -658,6 +842,91 @@ async fn left_by_the_term(pool: &PgPool) -> (String, PgPool) {
     (name, restored)
 }
 
+async fn customers(pool: &PgPool, numbers: &[i32]) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT id('c', n) FROM unnest($1) n ORDER BY 1")
+        .bind(numbers)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// What step 4 of the plain restore shows with this label: requests that only the version in use has.
+async fn lost_requests(pool: &PgPool, restored: &PgPool, label: &str) -> Vec<Uuid> {
+    let lost = command_between(&format!("SELECT format('SELECT ''{label}"), "\" \\");
+    let mut again: Vec<Uuid> = Vec::new();
+    for line in run(pool, lost).await {
+        let shown = run(restored, &line.get::<String, _>(0)).await;
+        again.extend(shown.iter().map(|row| row.get::<Uuid, _>("contact_id")));
+    }
+    again.sort();
+    again
+}
+
+/// Of the ones in the bucket of the agency, in the plain restore.
+async fn puts_back_the_files_of(pool: &PgPool, numbers: &[i32]) {
+    let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
+    let files = run(pool, files).await;
+    let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
+    files.sort();
+    let expected: Vec<String> =
+        sqlx::query_scalar("SELECT id('a', 1) || '/key-' || n FROM unnest($1) n ORDER BY n")
+            .bind(numbers)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    assert_eq!(files, expected);
+}
+
+const PASSED_ON: &str = "INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, \
+     customer_name, created_at, told_on, answer, answered_at) \
+     SELECT id('br', r.id), id('a', 1), id('x', 1), id('c', r.n), 'erasure', \
+     CASE WHEN r.answer IS NULL THEN '\\x06'::bytea END, now(), current_date, r.answer, \
+     CASE WHEN r.answer IS NOT NULL THEN now() END FROM (VALUES";
+
+/// 32 has an open request and 37 a refused and an open one, all in the backup. After it, 39 asked and nobody
+/// answered, 33 had a yes, 34 a yes and another request, and the one of 40 ended with the term. 1 and 2 had a yes
+/// that still waits, and the backup has the request of 2 without it.
+#[sqlx::test(migrations = false)]
+async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool: PgPool) {
+    let (name, restored) = left_by_the_term(&pool).await;
+    let kept = format!(
+        "{PASSED_ON} (11, 32, NULL), (12, 37, 'refused'), (13, 37, NULL)) r (id, n, answer)"
+    );
+    run(&pool, &kept).await;
+    run(&restored, &kept).await;
+    let unanswered = format!("{PASSED_ON} (20, 2, NULL)) r (id, n, answer)");
+    run(&restored, &unanswered).await;
+    let after = "(14, 39, NULL), (15, 33, 'done'), (16, 34, 'done'), (17, 34, NULL), (18, 40, 'expired'), \
+         (19, 1, 'done'), (20, 2, 'done')";
+    run(&pool, &format!("{PASSED_ON} {after}) r (id, n, answer)")).await;
+
+    let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
+    let mut hidden: Vec<Uuid> = Vec::new();
+    for line in run(&pool, hide.trim_start_matches("-c \"")).await {
+        let shown = run(&restored, &line.get::<String, _>(0)).await;
+        hidden.extend(shown.iter().map(|row| row.get::<Uuid, _>("id")));
+    }
+    let [kept, gone] = [
+        customers(&pool, &[1, 2, 32, 36, 37, 39]).await,
+        customers(&pool, &[33, 34, 40]).await,
+    ];
+    assert!(kept.iter().all(|id| !hidden.contains(id)), "{hidden:?}");
+    assert!(gone.iter().all(|id| hidden.contains(id)), "{hidden:?}");
+    puts_back_the_files_of(&pool, &[32, 36, 37, 39]).await;
+    let lost = lost_requests(&pool, &restored, "passed on after").await;
+    assert_eq!(lost, customers(&pool, &[1, 2, 34, 36, 36, 39]).await);
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT r.contact_id FROM customers.broker_requests r JOIN customers.contacts c ON c.id = r.contact_id \
+         WHERE r.answer IS NULL AND c.deleted_at IS NULL ORDER BY 1",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(open, customers(&pool, &[2, 32, 37]).await);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(pool)
@@ -679,7 +948,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
     let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
     let asked: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id('c', n) FROM unnest(ARRAY[31, 35, 36, 38, 41, 42, 43, 44, 54]) n",
+        "SELECT id('c', n) FROM unnest(ARRAY[31, 35, 38, 41, 42, 43, 44, 54]) n",
     )
     .fetch_all(&pool)
     .await
@@ -691,29 +960,12 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             "{hidden:?}"
         );
     }
-    let lost = command_between("SELECT format('SELECT ''asked after", "\" \\");
-    let mut again: Vec<Uuid> = Vec::new();
-    for line in run(&pool, lost).await {
-        let shown = run(&restored, &line.get::<String, _>(0)).await;
-        again.extend(shown.iter().map(|row| row.get::<Uuid, _>("contact_id")));
-    }
-    let of_35: Uuid = sqlx::query_scalar("SELECT id('c', 35)")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(again, [of_35], "the request to record again");
+    let again = lost_requests(&pool, &restored, "asked after").await;
+    assert_eq!(again, customers(&pool, &[35]).await, "to record again");
+    let again = lost_requests(&pool, &restored, "passed on after").await;
+    assert_eq!(again, customers(&pool, &[36, 36]).await, "to pass on again");
 
-    let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
-    let files = run(&pool, files).await;
-    let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
-    files.sort();
-    let expected: Vec<String> = sqlx::query_scalar(
-        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[32, 33, 34, 37, 39, 40]) n",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(files, expected);
+    puts_back_the_files_of(&pool, &[32, 33, 34, 36, 37, 39, 40]).await;
 
     let lists = keep_from(&pool, &restored).await;
     let mut listed: Vec<(String, Uuid)> = Vec::new();
@@ -725,6 +977,13 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             listed.push((lost, row.get("id")));
         }
     }
+    let open: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT customer_name FROM customers.broker_requests WHERE answer IS NULL",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(open, [vec![6]], "what was passed on is still open");
     listed.sort();
     let mut expected = Vec::new();
     for (lost, sql) in [
@@ -813,6 +1072,7 @@ async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
     let known: Vec<&str> = include_str!("restore/columns.txt").lines().collect();
     assert_eq!(
         columns, known,
-        "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt"
+        "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt; \
+         if its table is already in production, decide whether the column enters the refusal at the top of the script"
     );
 }

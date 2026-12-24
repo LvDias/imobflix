@@ -199,8 +199,9 @@ pub async fn erase(
         Cause::Term => {
             let people = people_of("d.id");
             format!(
-                "NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-                 AND c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
+                "NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+                 ON c.workspace_id = $1 AND c.id = person.contact_id \
+                 WHERE c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
             )
         }
     };
@@ -243,10 +244,16 @@ pub async fn erase(
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
     delete_from_departures(conn, workspace_id, &contact_document_ids, reach).await?;
-    // Nobody asked for the term, and a property of the agency stays with it.
+    // Nobody asked for the term, and a property of the agency stays with it. What who left passed on goes on
+    // while the person is in one, because only a yes takes them out.
     let erased_properties = match cause {
         Cause::Request { .. } => properties.erase_owner(conn, workspace_id, id, now).await?,
-        Cause::Term => ErasedProperties::default(),
+        Cause::Term => {
+            if !properties.is_named(conn, workspace_id, id).await? {
+                end_erasure_passed_on(conn, workspace_id, id, "expired", now).await?;
+            }
+            ErasedProperties::default()
+        }
     };
     storage_keys.extend(erased_properties.storage_keys);
     Ok(Erased {
@@ -351,16 +358,18 @@ pub async fn erase_contact(
             .execute(&mut *conn)
             .await?;
     }
-    // What who left recorded that they asked for: nothing is left to answer. Nobody said yes to the term.
+    // What who left recorded that they asked for: nothing is left to answer. Nobody said yes to the term, and
+    // `erase` decides whether an open request to erase ends with it.
     sqlx::query(
         "UPDATE customers.broker_requests SET answer = coalesce(answer, $4), \
          answered_at = coalesce(answered_at, $3), customer_name = NULL, note = NULL, refuse_reason = NULL \
-         WHERE workspace_id = $1 AND contact_id = $2",
+         WHERE workspace_id = $1 AND contact_id = $2 AND ($5 OR kind <> 'erasure' OR answer IS NOT NULL)",
     )
     .bind(workspace_id)
     .bind(id)
     .bind(now)
     .bind(if cause.is_request() { "done" } else { "expired" })
+    .bind(cause.is_request())
     .execute(&mut *conn)
     .await?;
     if cause.is_request() {
@@ -403,6 +412,27 @@ pub async fn erase_contact(
     if cause.reach() == Reach::Everything {
         erase_package(conn, workspace_id, id, now).await?;
     }
+    Ok(())
+}
+
+/// Without anybody who answered. The caller holds the customer.
+pub async fn end_erasure_passed_on(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    answer: &str,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.broker_requests SET answer = $3, answered_at = $4, customer_name = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2 AND kind = 'erasure' AND answer IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(answer)
+    .bind(now)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

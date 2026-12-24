@@ -24,6 +24,7 @@ Create only the folders a module actually uses.
 - `infra` implements the traits. HTTP handlers hold no business rules.
 - A module never depends on another module. Cross-module writes go through events (transactional outbox, idempotent consumers). Cross-module reads go through ports implemented in `app`.
 - Each module owns its Postgres schema (e.g. `finance.entries`) and its migrations. No foreign keys and no `JOIN` across modules.
+- A migration that changes a table in use begins with `SET LOCAL lock_timeout = '3s';`. Without it, the migration waits for a busy table without a limit. `app migrate` tries that error again, every 5 seconds for up to 2 minutes, and stops at once on any other (`app/src/migration.rs`). It prints only the message of an error, never its detail, which may show a value of a row. The message itself may show one when a conversion fails, so a migration that converts data of a row checks it before, and stops without showing the value.
 
 ## Stopping
 

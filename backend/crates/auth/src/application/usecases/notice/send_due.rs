@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{UseCaseError, clock};
 
 use crate::application::gateways::{EmailGateway, EmailMessage};
-use crate::application::repositories::traits::NoticeRepository;
+use crate::application::repositories::traits::{ClaimedNotice, NoticeRepository};
 use crate::enterprise::entities::{Notice, NoticeKind};
 use crate::enterprise::value_objects::Email;
 
@@ -17,12 +17,13 @@ pub struct SendDueNoticesUseCase {
 impl SendDueNoticesUseCase {
     pub async fn handle(&self) -> Result<(), UseCaseError> {
         while let Some(claimed) = self.notice_repository.claim_due(clock::now()).await? {
+            let message = self.message(&claimed);
             let notice = claimed.notice;
-            let message = self.message(&notice, claimed.signs_in);
+            let departure_id = notice.departure.map(|departure| departure.departure_id);
             match self.email_gateway.send(&message).await {
                 Ok(()) => self.notice_repository.delete(notice.id).await?,
                 Err(error) if claimed.attempts >= Notice::MAX_ATTEMPTS => {
-                    tracing::error!(id = %notice.id, kind = notice.kind.as_str(), %error, "notice gave up after max attempts");
+                    tracing::error!(id = %notice.id, user_id = %notice.user_id, ?departure_id, kind = notice.kind.as_str(), %error, "notice gave up after max attempts");
                     self.notice_repository.delete(notice.id).await?;
                 }
                 Err(error) => {
@@ -33,7 +34,8 @@ impl SendDueNoticesUseCase {
         Ok(())
     }
 
-    fn message(&self, notice: &Notice, signs_in: bool) -> EmailMessage {
+    fn message(&self, claimed: &ClaimedNotice) -> EmailMessage {
+        let notice = &claimed.notice;
         let when = format!(
             "{} (horário de Brasília)",
             clock::written_business_time(notice.occurred_at)
@@ -43,6 +45,28 @@ impl SendDueNoticesUseCase {
             Some(email) => format!("com o suporte do Imobflix: {}", email.address()),
             None => "com o suporte do Imobflix.".to_string(),
         };
+        let (agency, who_left, who_ended_it) = match &claimed.names {
+            Some(names) => (
+                names.agency.as_str(),
+                names.who_left.as_str(),
+                names.who_ended_it.as_str(),
+            ),
+            None => ("uma imobiliária", "Uma pessoa", "não encontramos o nome"),
+        };
+        let page = |list: &str| match notice.departure {
+            Some(departure) => {
+                format!(
+                    "{}/configuracoes/{list}/{}",
+                    self.web_url, departure.departure_id
+                )
+            }
+            None => format!("{}/configuracoes/{list}", self.web_url),
+        };
+        let own_page = format!(
+            "Veja o que foi com você, o que espera e o que ficou:\n{}",
+            page("seguranca/saidas")
+        );
+        let agency_page = format!("Veja em Quem saiu:\n{}", page("membros/saidas"));
         let nothing_to_do = "Se foi você, não precisa fazer nada.";
         let new_password = format!(
             "Se não foi você, crie uma nova senha agora:\n{recovery}\n\nDepois, fale {support}"
@@ -102,13 +126,34 @@ impl SendDueNoticesUseCase {
                 "Uma cópia dos seus dados foi baixada",
                 format!("Uma cópia dos seus dados no Imobflix foi baixada em {when}."),
                 nothing_to_do,
-                if signs_in {
+                if claimed.signs_in {
                     format!(
                         "Se não foi você, troque a senha agora: {recovery}\n\nDepois, fale {support}"
                     )
                 } else {
                     only_support
                 },
+            ),
+            NoticeKind::LeftAgency => (
+                "Você saiu de uma imobiliária no Imobflix",
+                format!("Você saiu de {agency} em {when}."),
+                own_page.as_str(),
+                format!(
+                    "Se não foi você, crie uma nova senha agora:\n{recovery}\n\n\
+                     Depois, fale com a imobiliária."
+                ),
+            ),
+            NoticeKind::RemovedFromAgency => (
+                "Sua participação em uma imobiliária terminou",
+                format!("A sua participação em {agency} terminou em {when}."),
+                own_page.as_str(),
+                "Se você não esperava por isso, fale com a imobiliária.".into(),
+            ),
+            NoticeKind::MemberLeft => (
+                "Uma pessoa saiu da sua imobiliária no Imobflix",
+                format!("{who_left} saiu de {agency} em {when}.\nQuem confirmou: {who_ended_it}."),
+                agency_page.as_str(),
+                "Se você não esperava por isso, fale com quem confirmou.".into(),
             ),
         };
         EmailMessage {
@@ -126,10 +171,12 @@ impl SendDueNoticesUseCase {
 #[cfg(test)]
 mod tests {
     use time::macros::datetime;
+    use uuid::Uuid;
 
     use super::*;
     use crate::application::gateways::InMemoryEmailGateway;
     use crate::application::repositories::fakes::InMemoryNoticeRepository;
+    use crate::enterprise::entities::EndedMembership;
     use crate::test_support::verified_user;
 
     struct Scenario {
@@ -161,7 +208,8 @@ mod tests {
             use_case,
         } = scenario();
         let user = verified_user("Ana.Silva@gmail.com");
-        for kind in NoticeKind::ALL {
+        let of_the_login = &NoticeKind::ALL[..7];
+        for &kind in of_the_login {
             let notice = Notice::new(&user, kind, datetime!(2026-01-01 02:05 UTC));
             notices.save(&notice).await.unwrap();
         }
@@ -202,7 +250,47 @@ mod tests {
             assert!(message.text.contains("31/12/2025 às 23:05"));
             assert!(message.text.contains(advice), "{}", message.text);
         }
-        assert_eq!(sent.len(), NoticeKind::ALL.len());
+        assert_eq!(sent.len(), of_the_login.len());
+    }
+
+    #[tokio::test]
+    async fn a_departure_says_who_when_and_where_to_look() {
+        let Scenario {
+            notices,
+            emails,
+            use_case,
+        } = scenario();
+        let user = verified_user("ana@example.com");
+        let departure_id = Uuid::now_v7();
+        for &kind in &NoticeKind::ALL[7..] {
+            let mut notice = Notice::new(&user, kind, datetime!(2026-01-01 02:05 UTC));
+            notice.departure = Some(EndedMembership {
+                departure_id,
+                member_id: Uuid::now_v7(),
+                ended_by_member_id: Uuid::now_v7(),
+            });
+            notices.save(&notice).await.unwrap();
+        }
+
+        use_case.handle().await.unwrap();
+
+        let sent = emails.sent();
+        let [left, removed, managers] = &sent[..] else {
+            panic!("three e-mails");
+        };
+        for message in [left, removed, managers] {
+            assert!(message.text.contains("Imobiliária Inventada"));
+            assert!(message.text.contains("em 31/12/2025 às 23:05"));
+        }
+        let own_page = format!("/configuracoes/seguranca/saidas/{departure_id}\n");
+        assert!(left.text.contains(&own_page) && removed.text.contains(&own_page));
+        assert!(left.text.contains("/recuperar-senha\n"));
+        // Who ended it is told to the agency, not to who left.
+        assert!(!removed.text.contains("Ana Inventada"));
+        assert!(managers.text.contains("Bia Inventada saiu de"));
+        assert!(managers.text.contains("Quem confirmou: Ana Inventada."));
+        let agency_page = format!("/configuracoes/membros/saidas/{departure_id}\n");
+        assert!(managers.text.contains(&agency_page));
     }
 
     #[tokio::test]

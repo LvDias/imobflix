@@ -10,7 +10,7 @@ const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/
 const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
-type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
+type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
 type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
 
 export class AccountChangedError extends Error {}
@@ -33,7 +33,10 @@ export function watchPage(next: PageWatch) {
   return () => channel?.removeEventListener("message", listener);
 }
 
-export const leavePage = (path?: string) => watch.leave({ path });
+export const leavePage = (path?: string, notice?: Leaving["notice"]) => watch.leave({ path, notice });
+
+// The person left an account by a route that is not of the session: the other tabs check theirs, and drop it.
+export const tellAccountChange = () => channel?.postMessage(accountNotice);
 
 // From here on this page sends nothing: it only keeps what is on the screen, to be copied.
 function stopPage(): never {
@@ -44,10 +47,16 @@ function stopPage(): never {
   throw new AccountChangedError("Another account is active in this session");
 }
 
-export function confirmPerson({ id, workspace, workspaces = [], pending_terms }: components["schemas"]["CurrentUserDto"]) {
+type CurrentUser = components["schemas"]["CurrentUserDto"];
+
+// The accounts are left out until the person accepts the new terms, but the active one still counts.
+export const activeAccountId = ({ workspace, pending_terms }: CurrentUser) =>
+  (pending_terms?.outdated ? pending_terms.active_workspace_id : workspace?.id) ?? undefined;
+
+export function confirmPerson(user: CurrentUser) {
+  const { id, workspace, workspaces = [], pending_terms } = user;
   const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
-  // The accounts are left out until the person accepts the new terms, but the active one still counts.
-  const activeId = pending_terms?.outdated ? (pending_terms.active_workspace_id ?? undefined) : workspace?.id;
+  const activeId = activeAccountId(user);
   page ??= { personId: id, account: activeId ? { id: activeId, name: nameOf(activeId) } : undefined };
   const { account, personId } = page;
   if (personId === id && account?.id === activeId) return;
