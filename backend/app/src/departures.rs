@@ -86,9 +86,10 @@ impl StartDeparture {
     ) -> Result<Uuid, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         // Whoever holds a customer, sending a file for instance, must not queue the agency behind this.
-        sqlx::query("SET LOCAL lock_timeout = '5s'")
-            .execute(&mut *tx)
-            .await?;
+        // And with thousands of customers Postgres takes longer to compile the queries than to run them.
+        for setting in ["SET LOCAL lock_timeout = '5s'", "SET LOCAL jit = off"] {
+            sqlx::query(setting).execute(&mut *tx).await?;
+        }
         let departure_id = depart(&mut tx, &self.encryption, actor, member_id, version).await?;
         auth::spend_identity(&mut tx, identity, clock::now()).await?;
         tx.commit().await?;

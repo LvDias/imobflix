@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -15,6 +17,14 @@ pub struct Notice<'a> {
     pub fields: &'a [String],
     pub removed_user_ids: &'a [Uuid],
     pub previous: Option<(&'a Encryption, PreviousContact)>,
+}
+
+/// Who brought the contact of a row of `customers.contacts`, but not `actor` nor who left.
+fn is_told(actor: &str) -> String {
+    format!(
+        "{STILL_STORED} AND owner_member_id <> {actor} \
+         AND NOT EXISTS (SELECT 1 FROM customers.departures gone WHERE gone.member_id = owner_member_id)"
+    )
 }
 
 fn context(notice_id: Uuid) -> String {
@@ -44,13 +54,12 @@ pub async fn tell_owner(
             encryption.encrypt(&context(id), &text)
         })
         .transpose()?;
+    let is_told = is_told("$6");
     let told = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, \
          actor_member_id, fields, removed_user_ids, previous_value, occurred_at) \
          SELECT $1, workspace_id, owner_member_id, id, $4, $5, $6, $7, $8, $9, $10 \
-         FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND {STILL_STORED} \
-         AND owner_member_id <> $6 \
-         AND NOT EXISTS (SELECT 1 FROM customers.departures gone WHERE gone.member_id = owner_member_id)"
+         FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND {is_told}"
     )))
     .bind(id)
     .bind(scope.workspace_id())
@@ -65,6 +74,37 @@ pub async fn tell_owner(
     .execute(conn)
     .await?;
     Ok(told.rows_affected() > 0)
+}
+
+/// The same notice, with no detail, about many contacts. Returns the ones whose owner was told.
+pub async fn tell_owners(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_ids: &[Uuid],
+    kind: OwnerNoticeKind,
+    now: OffsetDateTime,
+) -> Result<HashSet<Uuid>, UseCaseError> {
+    let Some(actor) = scope.agency_member_id() else {
+        return Ok(HashSet::new());
+    };
+    let ids: Vec<Uuid> = contact_ids.iter().map(|_| Uuid::now_v7()).collect();
+    let is_told = is_told("$5");
+    let told: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, \
+         actor_member_id, occurred_at) SELECT notice_id, workspace_id, owner_member_id, id, $4, $5, $6 \
+         FROM unnest($2::uuid[], $3::uuid[]) AS about (notice_id, about_id) \
+         JOIN customers.contacts ON id = about_id WHERE workspace_id = $1 AND {is_told} \
+         RETURNING contact_id"
+    )))
+    .bind(scope.workspace_id())
+    .bind(ids)
+    .bind(contact_ids)
+    .bind(kind.as_str())
+    .bind(actor)
+    .bind(now)
+    .fetch_all(conn)
+    .await?;
+    Ok(told.into_iter().collect())
 }
 
 /// About a request: the broker of it, who may not be the owner of the contact. What cancels it

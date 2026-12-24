@@ -282,21 +282,28 @@ pub async fn files_of(
 ) -> Result<Vec<(Uuid, DepartureFile)>, UseCaseError> {
     let (sees_file, left_out) = (
         sees_deal_of("t", 4),
-        has_someone_left_out("t.deal_id", "$2"),
+        has_someone_left_out("one.deal_id", "$2"),
     );
+    // Of each deal once: a deal has many files.
     let rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT mine.id AS contact_id, t.id, t.file_name, t.kind, \
-         t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
-         t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
-         d.closed_on IS NOT NULL AS is_closed, {left_out} AS has_someone_left_out \
-         FROM unnest($3::uuid[]) AS mine (id) CROSS JOIN LATERAL ( \
+        "WITH files AS MATERIALIZED ( \
+         SELECT mine.id AS mine_id, t.* FROM unnest($3::uuid[]) AS mine (id) CROSS JOIN LATERAL ( \
          SELECT own.* FROM customers.contact_documents own WHERE own.workspace_id = $1 AND own.contact_id = mine.id \
          AND own.deleted_at IS NULL \
          UNION ALL SELECT shared.* FROM customers.deal_parties p JOIN customers.contact_documents shared \
          ON shared.workspace_id = $1 AND shared.deal_id = p.deal_id AND shared.contact_id IS NULL \
          AND shared.deleted_at IS NULL WHERE p.workspace_id = $1 AND p.contact_id = mine.id) t \
+         WHERE {sees_file}), \
+         mixed AS MATERIALIZED (SELECT one.deal_id, {left_out} AS has_someone_left_out \
+         FROM (SELECT DISTINCT deal_id FROM files WHERE deal_id IS NOT NULL) one) \
+         SELECT t.mine_id AS contact_id, t.id, t.file_name, t.kind, \
+         t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
+         t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
+         d.closed_on IS NOT NULL AS is_closed, \
+         coalesce(mixed.has_someone_left_out, false) AS has_someone_left_out \
+         FROM files t LEFT JOIN mixed ON mixed.deal_id = t.deal_id \
          LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
-         WHERE {sees_file} ORDER BY mine.id, t.created_at, t.id"
+         ORDER BY t.mine_id, t.created_at, t.id"
     )))
     .bind(reader.workspace_id())
     .bind(leaver.member_id)

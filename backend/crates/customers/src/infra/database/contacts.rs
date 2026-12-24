@@ -315,6 +315,26 @@ pub async fn find(
     find_where(conn, encryption, scope, id, "deleted_at IS NULL").await
 }
 
+/// The ones of `ids` that `find` would give, by id.
+pub async fn find_all(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    scope: Scope,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Contact>, UseCaseError> {
+    let sees = sees_contact("contacts", 3);
+    let sql = format!("{SELECT} AND id = ANY ($2) AND deleted_at IS NULL AND {sees}");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(scope.workspace_id())
+        .bind(ids)
+        .bind(scope.only_member())
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(|row| Ok((row.id, row.into_contact(encryption)?)))
+        .collect()
+}
+
 /// Removed from the screens, but with the data still stored. A merged one goes with the other.
 pub const STILL_STORED: &str = "merged_into_id IS NULL AND anonymized_at IS NULL";
 
