@@ -18073,7 +18073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 30 previews of this person are still open, with Retry-After */
+            /** @description 30 previews of this person are still open, or too many files are being sent now, with Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;

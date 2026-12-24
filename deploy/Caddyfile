@@ -6,7 +6,7 @@
 		trusted_proxies_strict
 		timeouts {
 			read_header 10s
-			read_body 5m
+			read_body 150s
 			idle 2m
 		}
 	}
@@ -46,7 +46,24 @@
 		}
 	}
 
+	# A form sent before its page was ready opens the same page again. The address only repeats the query,
+	# never the path, which could lead to another site.
+	@form method POST
+	handle @form {
+		redir ?{query} 303
+	}
+
+	# The site only has pages to read: what is sent goes to /api.
+	@not_a_read not method GET HEAD POST
+	handle @not_a_read {
+		header Allow "GET, HEAD"
+		respond 405
+	}
+
 	handle {
+		request_body {
+			max_size 1KB
+		}
 		encode
 		reverse_proxy imobflix-web:3000
 	}

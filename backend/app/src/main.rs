@@ -2,6 +2,7 @@ mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
 mod assistant_records;
+mod bodies;
 mod channel_routes;
 mod charge_mailer;
 mod config;
@@ -18,6 +19,7 @@ mod http;
 mod limits;
 mod lost_files;
 mod members;
+mod migration;
 mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
@@ -68,11 +70,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
         Some("migrate") => {
-            let url = std::env::var("MIGRATION_DATABASE_URL")
-                .map_err(|_| "MIGRATION_DATABASE_URL is required")?;
-            let pool = PgPool::connect(&url).await?;
-            migrate(&pool).await?;
-            grant_app_role(&pool).await?;
+            if let Err(error) = migration::command().await {
+                // Never with `?`: Debug also prints the detail, which may show a value of a row.
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
             println!("migrations applied");
             return Ok(());
         }
@@ -227,6 +229,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         chat,
         config.photo_space,
         config.upload_limits,
+        bodies::BodyLimits::default(),
     );
     shutdown::serve(listener, router, stopping, shutdown::LIMIT).await?;
     // Returning would wait, without a limit, for the blocking work of a request that was cut.

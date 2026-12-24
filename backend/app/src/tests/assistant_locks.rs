@@ -87,7 +87,13 @@ fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
     let api =
         http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
-    Router::new().nest("/api", api).layer(Extension(actor))
+    Router::new()
+        .nest("/api", api)
+        .layer(Extension(actor))
+        .layer(middleware::from_fn_with_state(
+            auth,
+            auth::resolve_client_ip,
+        ))
 }
 
 async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {

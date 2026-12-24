@@ -25,7 +25,7 @@ Under `/finance/books/{book_id}/statement-imports`:
 - 409, `refused` or `conflict`: nothing was saved. Read the preview again and compare the situations.
 - 404: expired after 24 hours, confirmed, or created by someone else. Send the file again.
 - Repeating a confirmation gives the first answer and creates nothing, even with other lines.
-- 429: 30 previews of this person are open.
+- 429: 30 previews of this person are open, or too many files are being sent now (`app/src/uploads.rs`).
 
 ## Situations
 
