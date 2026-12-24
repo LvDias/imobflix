@@ -866,6 +866,37 @@ mod tests {
         assert_eq!((listed, swept(&pool).await), (0, 0));
     }
 
+    /// The record merged into Ana was taken out of the deal, and Bia still goes with it.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_term_erases_a_merged_record_too_and_takes_nothing_from_bia(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        left.copy(&pool, &left.ana).await;
+        let merged = insert_contact(&pool, left.workspace_id, "Ana Repetida").await;
+        for sql in [
+            "UPDATE customers.contacts old SET merged_into_id = kept.id, deleted_at = now(), \
+             ownership = kept.ownership, owner_member_id = kept.owner_member_id \
+             FROM customers.contacts kept WHERE kept.id = $1 AND old.id = $2",
+            "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, \
+             occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, $2, \
+             'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
+             FROM customers.deal_parties WHERE contact_id = $1",
+            "DELETE FROM customers.deal_parties WHERE contact_id = $1 AND contact_id <> $2",
+        ] {
+            let sql = sqlx::query(sql).bind(left.ana.id()).bind(merged.id());
+            assert_eq!(sql.execute(&pool).await.unwrap().rows_affected(), 1);
+        }
+        assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
+        let erased: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM customers.contacts WHERE anonymized_at IS NOT NULL ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(erased, [left.ana.id(), merged.id()]);
+        assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+    }
+
     /// Caio is a customer of the agency, and was taken out of the deal.
     #[sqlx::test(migrations = "./migrations")]
     async fn the_term_leaves_a_deal_with_a_customer_of_the_agency_whole(pool: PgPool) {
