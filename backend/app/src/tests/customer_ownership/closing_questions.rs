@@ -122,6 +122,9 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     let blind = json!({ "keeps_data": true, "closing_ids": [] });
     assert_eq!(answer(&router, &of_ana, request, blind).await.0, 409);
     assert_eq!(answer(&router, &of_ana, request, yes).await.0, 204);
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(seen["retained_until"], Value::Null, "the days still run");
+    assert_eq!(told(&pool, "erasure_retained").await, 0);
     days_later(&app, 40).await;
     assert!(!is_erased(&pool, contact).await);
     assert_eq!(told(&pool, "erasure_retained").await, 1);
@@ -516,4 +519,62 @@ async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(po
     closed_at("2020-06-01T12:00:00Z").await;
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["kept_anyway_until"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_answer_after_the_days_to_contest_says_at_once_until_when_the_data_is_kept(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let mut notices = 0;
+    // A no with another closing that keeps the data, and a contest that still waits for the document.
+    for (number, keeps_data, is_contested) in [
+        ("52998224725", true, false),
+        ("15350946056", false, false),
+        ("11144477735", true, true),
+    ] {
+        let contact = complete(&router, &of_bia, number).await;
+        let [first, second] = [
+            sale_of(&router, &of_bia, contact).await,
+            sale_of(&router, &of_bia, contact).await,
+        ];
+        let request = ask(&router, &of_ana, contact).await;
+        if is_contested {
+            let contest = json!({ "reason": "Ela não pediu", "is_attached": false });
+            let uri = format!("/api/erasure-requests/{request}/contest");
+            let (status, _) = call(&router, &of_bia, "POST", &uri, contest).await;
+            assert_eq!(status, 204);
+        }
+        if !keeps_data {
+            close(&router, &of_ana, first).await;
+        }
+        close(&router, &of_bia, second).await;
+        sqlx::query(
+            "UPDATE customers.erasure_requests SET contest_until = contest_until - 10 WHERE id = $1",
+        )
+        .bind(request)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let ids = unanswered(&read(&router, &of_ana).await);
+        let body = json!({
+            "keeps_data": keeps_data, "closing_ids": ids, "current_password": PASSWORD,
+        });
+        assert_eq!(answer(&router, &of_ana, request, body).await.0, 204);
+
+        let kept = (!is_contested).then_some("2031-01-10");
+        for reader in [&of_ana, &of_bia] {
+            let seen = read(&router, reader).await;
+            assert_eq!(seen["id"], json!(request));
+            assert_eq!(seen["retained_until"], json!(kept), "{seen}");
+        }
+        notices += i64::from(!is_contested);
+        assert_eq!(told(&pool, "erasure_retained").await, notices);
+        days_later(&app, 1).await;
+        assert_eq!(told(&pool, "erasure_retained").await, notices, "only once");
+        assert!(!is_erased(&pool, contact).await);
+    }
 }

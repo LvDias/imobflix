@@ -71,6 +71,7 @@ pub fn router(context: &CustomersContext) -> Router {
                 context.managers.clone(),
             )),
             passwords: context.passwords.clone(),
+            members: context.members.clone(),
         }),
         list: Arc::new(ListErasuresUseCase {
             requests: requests.clone(),

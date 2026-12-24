@@ -170,8 +170,13 @@ test("a deal closed after the request to erase waits for the owner, who keeps th
     await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveCount(0);
     await sheet.getByRole("button", { name: "Responder", exact: true }).click();
     await expect(page.getByText("Resposta registrada. Os dados ficam guardados.")).toBeVisible();
+    // The hourly routine has not run yet.
+    const retained_until = ofKept.closings[0].keeps_until;
     const seen = await erasureOf(context, kept.id);
-    expect(seen).toMatchObject({ status: "open", waits_for_answer: false, closings: [{ is_confirmed: true }] });
+    expect(seen).toMatchObject({ status: "open", waits_for_answer: false, retained_until, closings: [{ is_confirmed: true }] });
+    expect(await erasureOf(broker, kept.id)).toMatchObject({ waits_for_answer: false, retained_until });
+    await expect(page.getByText(/^Um negócio fechado guarda estes dados\./)).toBeVisible();
+    await expect(page.getByText(/apagados em breve/)).toHaveCount(0);
   });
 
   await test.step("and no for the other, only with the right password", async () => {

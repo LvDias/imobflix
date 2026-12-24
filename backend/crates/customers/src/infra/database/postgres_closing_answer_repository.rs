@@ -6,11 +6,14 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::postgres_erasure_request_repository::{lock_to_answer, member_of, refuse};
+use super::erasure::lock_deals;
+use super::postgres_erasure_request_repository::{lock_to_answer, member_of, refuse, retain};
+use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     ClosingAnswer, ClosingAnswerRepository, ErasureChange, ErasureRequestAudit,
 };
 use crate::application::scope::Scope;
+use crate::enterprise::entities::ErasureStep;
 
 const NOTHING_TO_ANSWER: &str = "Nenhum negócio fechado espera resposta neste pedido.";
 const ALREADY_REFUSED: &str = "Este pedido já tem um não.";
@@ -44,6 +47,7 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         scope: Scope,
         id: Uuid,
         answer: ClosingAnswer,
+        people: &AccountPeople,
         now: OffsetDateTime,
         audit: ErasureRequestAudit<'_>,
     ) -> Result<(), UseCaseError> {
@@ -51,6 +55,11 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
         let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
+        // Before the people of the account, as every other write does.
+        let due_deals = match row.terms().step(now) {
+            ErasureStep::Apply => Some(lock_deals(&mut tx, workspace_id, row.contact_id).await?),
+            ErasureStep::Wait | ErasureStep::Fall => None,
+        };
         let managers = self.managers.hold(&mut tx, workspace_id).await?;
         if !managers.contains(&who.id) {
             return Err(UseCaseError::Forbidden);
@@ -99,6 +108,10 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         .bind((!answer.keeps).then_some(who.id))
         .execute(&mut *tx)
         .await?;
+        // The routine would only say it within the hour.
+        if let Some(deal_ids) = due_deals {
+            retain(&mut tx, workspace_id, id, &row, &deal_ids, people, now).await?;
+        }
         let change = ErasureChange {
             request_id: id,
             contact_id: row.contact_id,
