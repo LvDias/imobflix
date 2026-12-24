@@ -190,7 +190,7 @@ test("nobody contests: nothing is erased before the term, and after it the perso
     expect(await toldTo(bruno)).toEqual(["erasure_requested", "erasure_applied"]);
     expect(await toldTo(ana)).toEqual(["erasure_applied"]);
     expect(await toldTo(caio)).not.toContain("erasure_applied");
-    await page.goto("/clientes/apagamentos?situacao=applied");
+    await page.goto("/clientes/apagamentos?situacao=dados-apagados");
     await expect(page.getByRole("heading", { name: `Apagar ${wholeCustomer}` })).toBeVisible();
     await expect(page.getByText(`Dados apagados em ${formatDay(today())}.`)).toBeVisible();
     await expect(page.getByRole("main")).not.toContainText(mark);
@@ -432,7 +432,7 @@ test("one item goes alone, and the rest of the customer stays", async ({ page, c
   await runRoutines(people);
 
   for (const id of requests) expect(await erasure(ana, id)).toMatchObject({ status: "applied", contact_name: bia.name });
-  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: "1234567", profession: null, street: address.street });
+  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: { ending: "67" }, profession: null, street: address.street });
   expect(await Promise.all(urls.map((url) => inStorage(ana, url)))).toEqual([404, 404, 200]);
   const files = await get<Schemas["ContactDocumentDto"][]>(context, `/contact-documents?contact_id=${bia.id}`);
   expect(files.map(({ id }) => id)).toEqual([kept]);
@@ -479,19 +479,22 @@ test("each one does only their part, and nobody else learns of a request", async
     for (const member of [ana, davi]) expect((await contest(member, id)).status, member.name).toBe(403);
   });
 
-  await test.step("who brought the customer still contests after losing sight of it", async () => {
-    expect((await call(bruno.context, "GET", `/contacts/${bia.id}`)).status).toBe(404);
-    expect(await erasure(bruno, id)).toMatchObject({ contact_name: null, reason: null, can_contest: true });
-    expect((await contest(bruno, id)).status).toBe(204);
-  });
-
   await test.step("the record waits: it is neither merged nor removed, by anybody", async () => {
     const open = [409, "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele."];
     const { version } = await read(ana, bia.id);
     const merge = { version, other_id: other.id, other_version: other.version };
     expect(message(await call<Failure>(context, "POST", `/contacts/${bia.id}/merge`, merge))).toEqual(open);
-    expect((await handOver(ana, bia.id, bruno)).status).toBe(200);
     expect(message(await call<Failure>(bruno.context, "DELETE", `/contacts/${bia.id}`))).toEqual(open);
+  });
+
+  await test.step("who brought the customer still contests after losing sight of it", async () => {
+    const path = `/contacts/${bia.id}/ownership-requests`;
+    const { id: passing } = await send<{ id: string }>(context, "POST", path, { reason: "Passa para a casa" });
+    const { version } = await read(bruno, bia.id);
+    await send(bruno.context, "POST", `/ownership-requests/${passing}/accept`, { version });
+    expect((await call(bruno.context, "GET", `/contacts/${bia.id}`)).status).toBe(404);
+    expect(await erasure(bruno, id)).toMatchObject({ contact_name: null, reason: null, can_contest: true });
+    expect((await contest(bruno, id)).status).toBe(204);
   });
 
   await test.step("an admin who brought the customer is only the broker of the request", async () => {
@@ -548,7 +551,7 @@ test("a closed deal keeps the data, asked before or after it", async ({ context,
   moveTerm(request, "contest_until", "yesterday");
   await runRoutines(people);
   expect(await erasure(ana, request)).toMatchObject({ status: "open", retained_until: item.body.data.allowed_on });
-  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: "1234567" });
+  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: { ending: "67" } });
   const page = await context.newPage();
   await page.goto("/clientes/apagamentos");
   await expect(page.getByText(`Eles só podem ser apagados a partir de ${formatDay(item.body.data.allowed_on!)}.`)).toBeVisible();
