@@ -63,7 +63,8 @@ test("an assistant opens an individual account and stays in the current one unti
   const [page, otherTab] = [await bia.newPage(), await bia.newPage()];
   await otherTab.goto("/clientes");
   await expect(switcher(otherTab)).toHaveAccessibleName(`Conta ativa: ${ana.account}, Conta individual. Ver suas contas`);
-  await expect.poll(async () => (await auditRecords(context)).some(({ entity }) => entity === "member")).toBe(true);
+  const recorded = async () => (await auditRecords(context)).map(({ entity }) => entity);
+  await expect.poll(recorded).toEqual(expect.arrayContaining(["member", "subscription"]));
   const seenByAna = async () => [await get(context, "/members"), await get(context, "/invitations"), await auditRecords(context)];
   const before = await seenByAna();
 
