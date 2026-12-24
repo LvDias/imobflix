@@ -8,6 +8,7 @@ import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
@@ -42,7 +43,7 @@ import { TimelineSection } from "./timeline-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 const mainPartyOf = ({ parties }: Deal) => parties.find(({ is_main }) => is_main) ?? parties[0];
-const focusTitle = () => document.querySelector("h1")?.focus();
+const focusTitle = () => shownTitle()?.focus();
 
 export function DealPage({
   id,

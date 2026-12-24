@@ -29,6 +29,26 @@ export function useLeavingSheet() {
   return asking || !open;
 }
 
+// Where an answer finds the form: on screen, on a page left behind that Next keeps hidden, or in a sheet that was closed.
+export function useSheetPlace() {
+  const { open } = useContext(SheetState);
+  const isShown = useRef(false);
+  const isClosed = useRef(false);
+  useLayoutEffect(() => {
+    isClosed.current = !open;
+  }, [open]);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  return () => {
+    if (isClosed.current) return "closed";
+    return isShown.current ? "shown" : "hidden";
+  };
+}
+
 export function lateText(error: Error) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return stale ? changeNotSaved : failureText(error);

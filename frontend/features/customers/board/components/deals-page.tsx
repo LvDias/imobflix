@@ -15,6 +15,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
 import { passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
+import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { useCurrentUser } from "@/lib/session";
 import { useContactName, useRefreshDeals, type DealCard } from "../api/use-deals";
 import { Board } from "./board";
@@ -25,7 +26,8 @@ import { isRemoved, isStale, moveFailureText } from "./move-failure";
 import { NewDealForm } from "./new-deal-form";
 import { useDealAddress } from "./use-deal-address";
 
-export type EndingRequest = { ending: Ending; deal: DealCard; stage: Stage; onClose: () => void };
+type Asked = { ending: Ending; deal: DealCard; stage: Stage };
+export type EndingRequest = Asked & { open: boolean; onOpenChange: (open: boolean) => void; onClose: () => void };
 
 // "Tentar novamente" leaves the sheet while it loads.
 const focusSheetTitle = () => shownElement("[data-slot=sheet-title]")?.focus();
@@ -34,8 +36,9 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const deals = useDealAddress();
   const { address, setAddress, showsList } = deals;
   const { data: user } = useCurrentUser();
-  const [picked, setPicked] = useState<DealCard>();
-  const [ending, setEnding] = useState<Omit<EndingRequest, "onClose">>();
+  const moving = useRequestedSheet<DealCard>();
+  const picked = moving.request;
+  const ending = useRequestedSheet<Asked>();
   const [filtering, setFiltering] = useState(false);
   const landing = useRef("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -58,7 +61,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
     const result = judge(from, stage);
     if (result.kind === "refused") return;
     if (result.kind !== "move") {
-      setEnding({ ending: result.kind, deal, stage });
+      ending.show({ ending: result.kind, deal, stage });
       return;
     }
     landing.current = stage.id;
@@ -82,11 +85,12 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
 
   function onMove(deal: DealCard) {
     landing.current = deal.stage_id;
-    setPicked(deal);
+    moving.show(deal);
     if (!stages.some(({ id }) => id === deal.stage_id)) void stagesQuery.refetch();
   }
 
-  const dialogOpen = picked !== undefined || ending !== undefined || address.novo !== null;
+  const asked = ending.request;
+  const dialogOpen = moving.open || ending.open || address.novo !== null;
 
   return (
     <div
@@ -134,12 +138,14 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           dialogOpen={dialogOpen}
           filtering={filtering}
           onMove={onMove}
-          onEnding={(ending, deal, stage) => setEnding({ ending, deal, stage })}
+          onEnding={(kind, deal, stage) => ending.show({ ending: kind, deal, stage })}
         />
       )}
       {picked && (
         <MoveSheet
-          key={picked.id}
+          key={`move-${moving.turn}`}
+          open={moving.open}
+          onOpenChange={moving.onOpenChange}
           customer={picked.customer.name}
           current={pickedStage}
           waiting={
@@ -159,16 +165,19 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           }
           stages={stages.filter((stage) => pickedStage && judge(pickedStage, stage).kind !== "refused")}
           onMove={async (choice) => pickedStage && move(picked, pickedStage, choice)}
-          onClose={() => setPicked(undefined)}
+          onClose={moving.clear}
           onCloseAutoFocus={() => focusDeal(picked.id, landing.current, "mover")}
         />
       )}
-      {EndingSheet && ending && (
+      {EndingSheet && asked && (
         <EndingSheet
-          {...ending}
+          key={`end-${ending.turn}`}
+          {...asked}
+          open={ending.open}
+          onOpenChange={ending.onOpenChange}
           onClose={() => {
-            setEnding(undefined);
-            focusDeal(ending.deal.id, ending.deal.stage_id, "mover");
+            ending.clear();
+            focusDeal(asked.deal.id, asked.deal.stage_id, "mover");
           }}
         />
       )}

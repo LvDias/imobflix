@@ -11,7 +11,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useSheetPlace } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,7 +30,7 @@ import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/c
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
-import { changedByOthers, inClosedSheet, useEnding } from "./use-ending";
+import { changedByOthers, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
@@ -81,6 +81,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
+  const placeOf = useSheetPlace();
   const { failure, attempt, finish } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
@@ -114,10 +115,9 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   function showMissing(answer: Missing) {
     keepMissing(answer);
-    if (inClosedSheet(rootRef.current)) {
-      toast.error("O negócio não foi fechado: faltam dados.");
-      return;
-    }
+    const place = placeOf();
+    if (place !== "shown") toast.error("O negócio não foi fechado: faltam dados.");
+    if (place === "closed") return;
     const fields: { name: keyof ClosingValues; message: string }[] = [];
     if (answer.deal.includes("property_title")) {
       fields.push({ name: "property_title", message: requiredToClose.property_title });

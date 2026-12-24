@@ -1,18 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useEffect } from "react";
+import { Activity, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
+import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { server } from "@/test/server";
-import { EndingSheet } from "./ending-sheet";
+import { EndingSheet as ControlledSheet } from "./ending-sheet";
 import { useEnding } from "./use-ending";
 
 type Schemas = components["schemas"];
@@ -89,6 +90,11 @@ let sent: { path: string; body: unknown }[];
 let answers: Record<string, () => Response | undefined>;
 let onClose = vi.fn();
 const everything = ["customer:read", "customer:write", "customer:document", "deal:close"];
+
+function EndingSheet(props: Omit<React.ComponentProps<typeof ControlledSheet>, "open" | "onOpenChange">) {
+  const [isOpen, setIsOpen] = useState(true);
+  return <ControlledSheet {...props} open={isOpen} onOpenChange={setIsOpen} />;
+}
 
 function open(
   ending: Ending,
@@ -1181,5 +1187,131 @@ describe("the owner of the linked property", () => {
     await press("Tentar novamente");
     expect(await screen.findByText(named)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Incluir proprietário" })).toHaveFocus());
+  });
+});
+
+// Next hides the page left behind in an Activity, and shows the same one on the way back.
+describe("on a page left behind", () => {
+  function openPage(ending: Ending, stage: string) {
+    function Page() {
+      const asked = useRequestedSheet<{ ending: Ending }>();
+      return (
+        <>
+          <button onClick={() => asked.show({ ending })}>Abrir</button>
+          {asked.request && (
+            <ControlledSheet
+              key={asked.turn}
+              ending={asked.request.ending}
+              deal={card}
+              stage={stages.find(({ id }) => id === stage)!}
+              open={asked.open}
+              onOpenChange={asked.onOpenChange}
+              onClose={() => {
+                asked.clear();
+                onClose();
+              }}
+            />
+          )}
+        </>
+      );
+    }
+    function Browser() {
+      const [hidden, setHidden] = useState(false);
+      return (
+        <>
+          <button onClick={() => setHidden(true)}>Sair da página</button>
+          <button onClick={() => setHidden(false)}>Voltar à página</button>
+          <Activity mode={hidden ? "hidden" : "visible"}>
+            <Page />
+          </Activity>
+          <Toaster />
+        </>
+      );
+    }
+    renderSignedIn(<Browser />, everything);
+    return async (hidden: boolean) => {
+      fireEvent.click(screen.getByText(hidden ? "Sair da página" : "Voltar à página"));
+      // The sheet moves the focus a little after it leaves the screen.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    };
+  }
+  function held(path: "close" | "lose", answer: () => Response) {
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post(`*/api/deals/:id/${path}`, () => waiting.then(answer)));
+    return () => act(async () => release());
+  }
+  async function openLose() {
+    const hide = openPage("lose", "perdido");
+    await press("Abrir");
+    await userEvent.click(await screen.findByRole("radio", { name: "Outro" }));
+    await fill("Conte o que aconteceu", "Desistiu da mudança");
+    // jsdom blurs a field after hiding it, which no browser does.
+    await userEvent.tab();
+    return hide;
+  }
+  const confirmLoss = () => press("Marcar como perdido");
+
+  it("keeps what was typed, and closes as usual afterwards", async () => {
+    const hide = await openLose();
+    for (let visit = 0; visit < 2; visit++) {
+      await hide(true);
+      expect(onClose).not.toHaveBeenCalled();
+      await hide(false);
+      expect(screen.getByLabelText("Conte o que aconteceu")).toHaveValue("Desistiu da mudança");
+    }
+    await confirmLoss();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("is closed on the way back when the deal was ended meanwhile, and opens again", async () => {
+    const hide = await openLose();
+    const release = held("lose", () => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }));
+    await confirmLoss();
+    await hide(true);
+    await release();
+    expect(await screen.findByText("Negócio marcado como perdido.")).toBeInTheDocument();
+    await hide(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Abrir");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Conte o que aconteceu")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [500, "internal", /^Não foi possível concluir/, /^Não foi possível concluir/],
+    [409, "conflict", "O negócio não foi marcado como perdido: outra pessoa o alterou antes.", "Este negócio foi alterado por outra pessoa."],
+  ])("shows a failure (%s) that arrived meanwhile in a notice and in the sheet, which can send again", async (status, code, notice, inSheet) => {
+    const hide = await openLose();
+    const release = held("lose", () => refuse(status, code));
+    await confirmLoss();
+    await hide(true);
+    await release();
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    await hide(false);
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByText(inSheet)).toBeInTheDocument();
+    expect(sheet.getByLabelText("Conte o que aconteceu")).toHaveValue("Desistiu da mudança");
+    server.use(http.post("*/api/deals/:id/lose", () => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } })));
+    await confirmLoss();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("marks what is missing to close when the answer arrived meanwhile", async () => {
+    const hide = openPage("close", "fechado");
+    await press("Abrir");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    const release = held("close", () =>
+      HttpResponse.json({ error: { code: "missing", field: null, message: "x", missing: { deal: ["property_title"], contacts: [] } } }, { status: 422 }),
+    );
+    await confirm();
+    await hide(true);
+    await release();
+    expect(await screen.findByText("O negócio não foi fechado: faltam dados.")).toBeInTheDocument();
+    await hide(false);
+    expect(await screen.findByText("Falta 1 item para fechar.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Título do imóvel")).toBeInvalid();
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("0,00");
   });
 });

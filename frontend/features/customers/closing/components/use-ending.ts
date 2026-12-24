@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
 import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 import type { components } from "@/lib/api/schema";
@@ -40,6 +41,7 @@ export function useEnding({
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
+  const placeOf = useSheetPlace();
 
   async function leave(hasLeft = false) {
     finished.current = true;
@@ -75,12 +77,15 @@ export function useEnding({
           await leave();
           toast.error(reason);
           onFinished();
-        } else if (inClosedSheet(rootRef.current)) {
-          await leave();
-          if (error instanceof Error) toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
-        } else if (!showsInField(error) && error instanceof Error) {
-          setFailure(error);
+          return;
         }
+        const place = placeOf();
+        if (place === "closed") await leave();
+        if (place !== "shown" && error instanceof Error) {
+          toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
+        }
+        // Still open on the page left behind: whoever comes back finds it there too.
+        if (place !== "closed" && !showsInField(error) && error instanceof Error) setFailure(error);
       }
     },
     async finish(text: string, { hasLeft = false, hold, link, ...options }: Finish = {}) {

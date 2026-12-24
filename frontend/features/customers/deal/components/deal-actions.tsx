@@ -1,12 +1,14 @@
 "use client";
 
 import { ArrowRightLeft } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { toast } from "sonner";
+import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
 import { isOpenStage, passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
+import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
@@ -14,7 +16,13 @@ import type { AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 import { useCanClose } from "./property-section";
 
-export type EndingRequest = { ending: Ending; deal: Deal; stage: Stage; onClose: (hasLeft?: boolean) => void; onLeft?: () => void };
+type Asked = { ending: Ending; deal: Deal; stage: Stage };
+export type EndingRequest = Asked & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onClose: (hasLeft?: boolean) => void;
+  onLeft?: () => void;
+};
 export type EndingSheetType = React.ComponentType<EndingRequest>;
 
 export function DealActions({
@@ -39,8 +47,9 @@ export function DealActions({
   const groupRef = useRef<HTMLDivElement>(null);
   const moveRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement>(null);
-  const [moving, setMoving] = useState<{ deal: Deal; stage: Stage }>();
-  const [ending, setEnding] = useState<Omit<EndingRequest, "onClose" | "onLeft">>();
+  const moving = useRequestedSheet<{ deal: Deal; stage: Stage }>();
+  const ending = useRequestedSheet<Asked>();
+  const from = moving.request;
   const closedStage = stages.find(({ kind }) => kind === "closed");
   const lastOpenStage = stages.filter(isOpenStage).at(-1);
 
@@ -50,12 +59,12 @@ export function DealActions({
     return { kind: "refused", reason: `${to.name} não aceita este cartão.` };
   }
 
-  function start(ending: Ending, to: Stage, button: HTMLElement | null) {
+  function start(kind: Ending, to: Stage, button: HTMLElement | null) {
     const open = () => {
       opener.current = button;
-      setEnding({ ending, deal, stage: to });
+      ending.show({ ending: kind, deal, stage: to });
     };
-    const leaves = deal.hold?.customer_leaves || (ending === "lose" && deal.hold?.deal_leaves);
+    const leaves = deal.hold?.customer_leaves || (kind === "lose" && deal.hold?.deal_leaves);
     if (leaves && askFirst.current) askFirst.current(open);
     else open();
   }
@@ -79,7 +88,7 @@ export function DealActions({
 
   const focusBack = () => {
     const target = opener.current?.isConnected ? opener.current : groupRef.current?.querySelector("button");
-    (target ?? document.querySelector("h1"))?.focus();
+    (target ?? shownTitle())?.focus();
   };
 
   return (
@@ -99,27 +108,33 @@ export function DealActions({
           ref={moveRef}
           variant="outline"
           className="h-11 md:h-9"
-          onClick={() => setMoving({ deal, stage })}
+          onClick={() => moving.show({ deal, stage })}
         >
           <ArrowRightLeft aria-hidden />
           Mover para
         </Button>
       )}
-      {moving && (
+      {from && (
         <MoveSheet
+          key={`move-${moving.turn}`}
+          open={moving.open}
+          onOpenChange={moving.onOpenChange}
           customer={customer}
-          current={moving.stage}
-          stages={stages.filter((to) => judge(moving.stage, to).kind !== "refused")}
-          onMove={(choice) => move(moving, choice)}
-          onClose={() => setMoving(undefined)}
-          onCloseAutoFocus={() => (moveRef.current ?? document.querySelector("h1"))?.focus()}
+          current={from.stage}
+          stages={stages.filter((to) => judge(from.stage, to).kind !== "refused")}
+          onMove={(choice) => move(from, choice)}
+          onClose={moving.clear}
+          onCloseAutoFocus={() => (moveRef.current ?? shownTitle())?.focus()}
         />
       )}
-      {EndingSheet && ending && (
+      {EndingSheet && ending.request && (
         <EndingSheet
-          {...ending}
+          key={`end-${ending.turn}`}
+          {...ending.request}
+          open={ending.open}
+          onOpenChange={ending.onOpenChange}
           onClose={(hasLeft) => {
-            setEnding(undefined);
+            ending.clear();
             if (hasLeft) leave();
             else requestAnimationFrame(focusBack);
           }}

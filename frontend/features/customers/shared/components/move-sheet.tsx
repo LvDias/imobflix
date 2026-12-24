@@ -19,6 +19,8 @@ export function MoveSheet({
   customer,
   current,
   waiting,
+  open,
+  onOpenChange,
   onClose,
   onCloseAutoFocus,
   ...form
@@ -26,23 +28,26 @@ export function MoveSheet({
   customer: string;
   current: Stage | undefined;
   waiting?: React.ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onClose: () => void;
   onCloseAutoFocus: () => void;
 }) {
-  const [open, setOpen] = useState(true);
   return (
     <FormSheet
       title={`Mover negócio de ${customer}`}
       open={open}
       startsAtTitle={!current}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
+        // Also when Next hides the page, with the sheet still open.
+        if (open) return;
         onCloseAutoFocus();
         onClose();
       }}
     >
-      {current ? <MoveForm {...form} current={current} onMoved={() => setOpen(false)} /> : waiting}
+      {current ? <MoveForm {...form} current={current} onMoved={() => onOpenChange(false)} /> : waiting}
     </FormSheet>
   );
 }

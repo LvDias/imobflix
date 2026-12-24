@@ -35,12 +35,17 @@ export function EndingSheet({
   ending,
   deal,
   stage,
+  open,
+  onOpenChange,
   onClose,
   onLeft,
 }: {
   ending: Ending;
   deal: EndingDeal;
   stage: Stage;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  // The sheet left the screen, and the focus goes back to the page.
   onClose: (hasLeft?: boolean) => void;
   // The deal left after the person had closed the sheet.
   onLeft?: () => void;
@@ -48,7 +53,6 @@ export function EndingSheet({
   const hasLeft = useRef(false);
   const isClosed = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
-  const [open, setOpen] = useState(true);
   const [start, setStart] = useState({ deal, reloads: 0 });
 
   async function onReload() {
@@ -60,7 +64,7 @@ export function EndingSheet({
     }
     await refresh();
     toast.error(`${changedByOthers} A página já mostra a versão atual.`);
-    setOpen(false);
+    onOpenChange(false);
   }
 
   function onFinished(left = false) {
@@ -69,7 +73,7 @@ export function EndingSheet({
       return;
     }
     hasLeft.current = left;
-    setOpen(false);
+    onOpenChange(false);
   }
 
   const form = { deal: start.deal, stage, onFinished, onReload };
@@ -78,9 +82,11 @@ export function EndingSheet({
       title={titles[ending](customerOf(deal))}
       open={open}
       startsAtTitle
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
+        // Also when Next hides the page, with the sheet still open.
+        if (open) return;
         isClosed.current = true;
         onClose(hasLeft.current);
       }}

@@ -6,6 +6,7 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
 import { buyerSchema, type BuyerValues } from "../schemas/closing";
-import { inClosedSheet, lateFailureText } from "./use-ending";
+import { lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
 type Field = Missing["contacts"][number]["fields"][number];
@@ -192,6 +193,8 @@ function BuyerForm({
       })(),
   }));
 
+  const placeOf = useSheetPlace();
+
   async function findOwner(error: unknown) {
     if (!(error instanceof ApiError) || error.status !== 422 || error.detail?.field !== "document") return;
     const typed = form.getValues("document");
@@ -214,10 +217,9 @@ function BuyerForm({
         toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
         return;
       }
-      if (inClosedSheet(formRef.current)) {
-        if (error instanceof Error) toast.error(lateFailureText(error, staleVersion));
-        return;
-      }
+      const place = placeOf();
+      if (place !== "shown" && error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+      if (place === "closed") return;
       await findOwner(error);
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;

@@ -294,3 +294,96 @@ for (const { width, height } of [
     expect(sent[0]?.body).toMatchObject({ sale_value_cents: 40_000_000, fee: { percentage: "2" } });
   });
 }
+
+test.describe("the page left behind", () => {
+  // The open sheet covers the links of the page.
+  async function leaveAndReturn(page: Page, path: string) {
+    await page.evaluate(() => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
+    });
+    await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+    await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+    await page.getByRole("heading", { level: 1 }).filter({ visible: true }).click();
+    await page.waitForTimeout(300);
+    await page.goBack();
+    await expect(page).toHaveURL((url) => url.pathname === path);
+  }
+  const sheet = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+
+  for (const path of [`/negocios/${id}`, "/negocios"]) {
+    const askFor = async (page: Page, stage: "Fechado" | "Perdido") => {
+      if (path === "/negocios") return sendTo(page, stage);
+      if (stage === "Fechado") return button(page, "Fechar negócio").click();
+      await button(page, "Mover para").click();
+      await sheet(page).getByRole("radio", { name: stage, exact: true }).click();
+      return button(page, "Mover").click();
+    };
+    const where = path === "/negocios" ? "board" : "deal";
+
+    test(`${where}: losing keeps what was typed, and ends once`, async ({ page }) => {
+      const { sent } = await serve(page);
+      await open(page, path, 1280);
+      await askFor(page, "Perdido");
+      await sheet(page).getByRole("radio", { name: "Outro" }).click();
+      const text = sheet(page).getByLabel("Conte o que aconteceu");
+      await text.fill("Desistiu da mudança");
+      for (let visit = 0; visit < 2; visit++) {
+        await leaveAndReturn(page, path);
+        await expect(text).toHaveValue("Desistiu da mudança");
+      }
+      await button(page, "Marcar como perdido").click();
+      await expect(page.getByText("Negócio marcado como perdido.")).toBeVisible();
+      expect(sent).toEqual([{ path: "lose", body: { version: 1, reason: "other", text: "Desistiu da mudança" } }]);
+      await expect(sheet(page)).toHaveCount(0);
+    });
+
+    test(`${where}: closing keeps what was typed`, async ({ page }) => {
+      const { sent } = await serve(page, { missing: { deal: ["fee"], contacts: [] } });
+      await open(page, path, 1280);
+      await askFor(page, "Fechado");
+      const title = sheet(page).getByLabel("Título do imóvel");
+      await expect(sheet(page).getByRole("button", { name: "Fechar negócio" })).toBeEnabled();
+      await sheet(page).getByLabel("Honorários em reais").fill("9100");
+      await title.fill("Casa Exemplo");
+      await leaveAndReturn(page, path);
+      await expect(title).toHaveValue("Casa Exemplo");
+      await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+      await sheet(page).getByRole("button", { name: "Fechar negócio" }).click();
+      await expect(page.getByText("Negócio fechado.")).toBeVisible();
+      expect(sent[0]?.body).toMatchObject({ property_title: "Casa Exemplo", fee: { amount_cents: 910_000 } });
+    });
+
+    test(`${where}: ended while away, the sheet is closed on the way back and another opens`, async ({ page }) => {
+      await serve(page);
+      const answer = Promise.withResolvers<void>();
+      await open(page, path, 1280);
+      await askFor(page, "Perdido");
+      await sheet(page).getByRole("radio", { name: "Preço" }).click();
+      await page.route("**/api/deals/*/lose", async (route) => {
+        await answer.promise;
+        await route.fallback();
+      });
+      await button(page, "Marcar como perdido").click();
+      const leaving = leaveAndReturn(page, path);
+      await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+      answer.resolve();
+      await leaving;
+      await expect(page.getByText("Negócio marcado como perdido.")).toBeVisible();
+      await expect(sheet(page)).toHaveCount(0);
+      await (path === "/negocios" ? mover(page) : button(page, "Mover para")).click();
+      await expect(sheet(page)).toBeVisible();
+    });
+  }
+
+  test("moving keeps the choice", async ({ page }) => {
+    await serve(page);
+    await open(page, "/negocios", 1280);
+    await mover(page).click();
+    await sheet(page).getByRole("radio", { name: "Novo", exact: true }).click();
+    await leaveAndReturn(page, "/negocios");
+    await expect(sheet(page).getByRole("radio", { name: "Novo", exact: true })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(mover(page)).toBeFocused();
+  });
+});
