@@ -497,7 +497,6 @@ async fn cancel_ownership_requests(
         .collect())
 }
 
-/// The old values of the notices are erased: what goes comes from the lists of the departure.
 /// The lists of a departure are what the broker confirmed: a merge would change them. One who left
 /// is answered as a customer that does not exist, before this.
 pub async fn refuse_held(
@@ -524,6 +523,7 @@ pub async fn refuse_held(
     Err(UseCaseError::Refused(message.into()))
 }
 
+/// The old values of the notices are erased: what goes comes from the lists of the departure.
 async fn end_notices(
     conn: &mut PgConnection,
     workspace_id: Uuid,
