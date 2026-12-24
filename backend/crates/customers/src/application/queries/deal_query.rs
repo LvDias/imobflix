@@ -162,7 +162,7 @@ pub struct DealHold {
     pub customer_leaves: bool,
     /// The ones of this deal among them.
     pub leaving_contact_ids: Vec<Uuid>,
-    /// Someone who is no longer in the deal leaves too.
+    /// Someone who is not in this deal leaves too: they were taken out of it, or of another held one.
     pub leaves_outside_deal: bool,
     /// Ending the hold, but for closing the deal, takes the deal out of the agency.
     pub deal_leaves: bool,

@@ -509,6 +509,16 @@ async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(po
         json!("2031-06-01"),
         "reopened, it still holds from its last closing"
     );
+    // The five years count on it: no line of the history is ever removed.
+    let line = "SELECT id FROM customers.activities WHERE deal_id = $1 AND kind = 'deal_closed'";
+    let line: Uuid = sqlx::query_scalar(line)
+        .bind(earlier)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let line = format!("/api/activities/{line}");
+    let (status, answer) = call(&router, &of_ana, "DELETE", &line, Value::Null).await;
+    assert_eq!(status, 404, "{answer}");
     let other = register(&router, &of_bia, "Outra cliente", Some("me")).await;
     let uri = format!("/api/deals/{earlier}");
     let without_them = json!({ "parties": [{ "contact_id": other, "role": "buyer" }] });
