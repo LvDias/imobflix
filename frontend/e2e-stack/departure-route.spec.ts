@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { authenticator, newCpf, takeMail, webUrl, withErasuresApplied } from "./stack";
+import { authenticator, databaseDump, endHoldTerm, newCpf, takeMail, webUrl, withErasuresApplied } from "./stack";
 import {
   address,
   button,
@@ -11,6 +11,7 @@ import {
   newPhone,
   region,
   send,
+  shownAccount,
   signUpAgency,
   signUpOwner,
   test,
@@ -25,9 +26,11 @@ type Settled = Schemas["SettledDealDto"];
 type Customer = { id: string; name: string; cpf: string; whatsapp: string };
 
 test.describe.configure({ timeout: 240_000 });
-// The stack starts with both off, as the site does: export them before `make e2e-stack-up` and before the tests.
-const switches = ["DEPARTURES_ENABLED", "DEPARTURE_PACKAGES_ENABLED"];
-test.skip(switches.some((name) => process.env[name] !== "true"), `needs ${switches.join(" and ")}`);
+// A skipped case proves nothing, so a stack without departures fails here.
+test.beforeAll(() => {
+  const off = ["DEPARTURES_ENABLED", "DEPARTURE_PACKAGES_ENABLED"].filter((name) => process.env[name] !== "true");
+  if (off.length > 0) throw new Error(`${off.join(" and ")} must be true here and in the stack, as \`make e2e-stack\` does`);
+});
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
@@ -178,7 +181,7 @@ test("a broker leaves by the page, with the password and the second step, and no
   await test.step("who left opens nothing of the agency, and the agency no longer has the customer", async () => {
     expect((await get<Schemas["CurrentUserDto"]>(broker, "/me")).workspace).toBeNull();
     for (const path of [`/contacts/${goes.id}`, `/deals/${deal}`, "/members", "/departure-preview"]) {
-      expect((await call(broker, "GET", path)).status, path).toBeGreaterThanOrEqual(400);
+      expect([403, 404], path).toContain((await call(broker, "GET", path)).status);
     }
     expect((await call(context, "GET", `/contacts/${goes.id}`)).status).toBe(404);
     const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
@@ -241,31 +244,35 @@ test("the owner removes a broker by the page, with the password and the second s
   const own = await removed.newPage();
   await own.goto(`/configuracoes/seguranca/saidas/${page.url().split("/").at(-1)}`);
   await expect(own.getByText(/^A imobiliária encerrou a sua participação em/)).toBeVisible();
-  expect((await call(removed, "GET", `/contacts/${customer.id}`)).status).toBeGreaterThanOrEqual(400);
+  expect([403, 404]).toContain((await call(removed, "GET", `/contacts/${customer.id}`)).status);
   await takeMail(caio.email, "Sua participação em uma imobiliária terminou");
 });
 
-test("a held deal has its commission and its contest answered, and ends closed, lost or released", async ({
+test("a held deal has its commission and its contest answered, and ends closed, lost, released or by its term", async ({
   context,
   newContext,
 }) => {
   await signUpAgency(context, "Ana");
   const broker = await newContext();
   const bruno = await joinAccount(context, broker, "Bruno", "broker");
-  const [closed, lost, released, refused] = [
+  const [closed, lost, released, expired, refused, accepted] = [
     await register(broker, "Fábio Inventado"),
     await register(broker, "Paula Inventada"),
     await register(broker, "Lia Inventada"),
+    await register(broker, "Téo Inventado"),
     await register(broker, "Rui Inventado"),
+    await register(broker, "Ada Inventada"),
   ];
   const sale = await openHeld(broker, closed.id, "Casa do Fábio");
   const loss = await openHeld(broker, lost.id, "Casa da Paula");
   const freed = await openHeld(broker, released.id, "Casa da Lia");
+  const late = await openHeld(broker, expired.id, "Casa do Téo");
   const before = await openHeld(broker, refused.id, "Casa do Rui");
-  await send(context, "POST", `/deals/${before}/lose`, {
-    version: (await get<Deal>(context, `/deals/${before}`)).version,
-    reason: "gave_up",
-  });
+  const asked = await openHeld(broker, accepted.id, "Casa da Ada");
+  for (const id of [before, asked]) {
+    const { version } = await get<Deal>(context, `/deals/${id}`);
+    await send(context, "POST", `/deals/${id}/lose`, { version, reason: "gave_up" });
+  }
   const departure = await leave(broker, bruno);
   const [theirs, ours] = [`/departures/${departure}`, `/member-departures/${departure}`];
 
@@ -273,7 +280,7 @@ test("a held deal has its commission and its contest answered, and ends closed, 
   await own.goto(`/configuracoes/seguranca/saidas/${departure}`);
   const agency = await context.newPage();
   await agency.goto(`/configuracoes/membros/saidas/${departure}`);
-  await expect(region(agency, "Negócios retidos").getByRole("listitem")).toHaveCount(3);
+  await expect(region(agency, "Negócios retidos").getByRole("listitem")).toHaveCount(4);
 
   const record = async (opener: string, option: string, field: string, value: string) => {
     await button(agency, `${opener}: ${closed.name}`).click();
@@ -303,30 +310,38 @@ test("a held deal has its commission and its contest answered, and ends closed, 
     await expect(button(agency, `Alterar comissão: ${closed.name}`)).toHaveCount(0);
   });
 
-  await test.step("a hold is contested and kept, and a deal lost before the departure has its commission refused", async () => {
+  await test.step("a hold is contested and kept, and the commission of a deal lost before the departure is refused or accepted", async () => {
     await button(own, /^Contestar a retenção: Lia/).click();
     let sheet = own.getByRole("dialog");
     await sheet.getByLabel("Motivo").fill("A proposta foi recusada");
     await sheet.getByRole("button", { name: "Enviar contestação" }).click();
     await expect(sheet).toHaveCount(0);
-    await button(own, /^Contestar e pedir comissão:/).click();
-    sheet = own.getByRole("dialog");
-    await sheet.getByLabel("Motivo").fill("O cliente ainda queria");
-    await sheet.getByRole("radio", { name: "Valor", exact: true }).click();
-    await sheet.getByLabel("Valor em reais").fill("500,00");
-    await sheet.getByRole("button", { name: "Enviar contestação" }).click();
-    await expect(sheet).toHaveCount(0);
+    for (const [who, value] of [["Rui", "500,00"], ["Ada", "750,00"]]) {
+      await button(own, new RegExp(`^Contestar e pedir comissão: ${who}`)).click();
+      sheet = own.getByRole("dialog");
+      await sheet.getByLabel("Motivo").fill("O cliente ainda queria");
+      await sheet.getByRole("radio", { name: "Valor", exact: true }).click();
+      await sheet.getByLabel("Valor em reais").fill(value);
+      await sheet.getByRole("button", { name: "Enviar contestação" }).click();
+      await expect(sheet).toHaveCount(0);
+    }
 
     await agency.reload();
     await expect(agency.getByText("A proposta foi recusada")).toBeVisible();
-    for (const label of ["Manter retido", "Recusar"]) {
-      await button(agency, new RegExp(`^${label}: `)).click();
+    for (const [label, title] of [["Manter retido", "Casa da Lia"], ["Recusar", "Casa do Rui"], ["Aceitar comissão", "Casa da Ada"]]) {
+      const row = agency.getByRole("listitem").filter({ hasText: title });
+      await row.getByRole("button", { name: new RegExp(`^${label}: `) }).click();
       await agency.getByRole("alertdialog").getByRole("button", { name: label }).click();
-      await expect(button(agency, new RegExp(`^${label}: `))).toHaveCount(0);
+      await expect(row.getByRole("button", { name: new RegExp(`^${label}: `) })).toHaveCount(0);
     }
+    const contestOf = async (id: string) => (await settled(broker, theirs, id)).contest;
+    expect(await contestOf(freed)).toMatchObject({ answer: "kept", asked: null });
+    expect(await contestOf(before)).toMatchObject({ answer: "refused", asked: { amount_cents: 50_000 } });
+    expect(await contestOf(asked)).toMatchObject({ answer: "accepted", asked: { amount_cents: 75_000 } });
     await own.reload();
     await expect(own.getByText(/^A imobiliária manteve a retenção em/)).toBeVisible();
     await expect(own.getByText(/^A imobiliária recusou em/)).toBeVisible();
+    await expect(own.getByText(/^A imobiliária aceitou em/)).toBeVisible();
   });
 
   await test.step("closing takes the customer and never the deal, and has to be confirmed", async () => {
@@ -379,10 +394,29 @@ test("a held deal has its commission and its contest answered, and ends closed, 
     }
   });
 
+  await test.step("after its last day a hold no longer closes, and the routine takes the customer and the deal", async () => {
+    endHoldTerm(departure, late);
+    const { version, property_title } = await get<Deal>(context, `/deals/${late}`);
+    const tooLate = await call(context, "POST", `/deals/${late}/close`, {
+      version,
+      property_title,
+      sale_value_cents: 35_000_000,
+      fee: { amount_cents: 910_000 },
+      closed_on: today,
+      confirms_customer_leaves: true,
+    });
+    expect(tooLate.status, JSON.stringify(tooLate.body)).toBe(409);
+    await withErasuresApplied(() =>
+      expect.poll(async () => (await call(context, "GET", `/deals/${late}`)).status, { timeout: 40_000 }).toBe(404),
+    );
+    expect((await call(context, "GET", `/contacts/${expired.id}`)).status).toBe(404);
+  });
+
   await test.step("who left reads how each hold ended, never why nor by whom", async () => {
-    const states = await Promise.all([sale, loss, freed].map(async (id) => (await settled(broker, theirs, id)).hold?.state));
-    expect(states).toEqual(["closed", "returned", "returned"]);
+    const states = await Promise.all([sale, loss, freed, late].map(async (id) => (await settled(broker, theirs, id)).hold?.state));
+    expect(states).toEqual(["closed", "returned", "returned", "returned"]);
     await own.reload();
+    await expect(region(own, "Negócios retidos").getByText(/^Devolvido em/)).toHaveCount(3);
     await expect(own.getByRole("main")).not.toContainText(/Motivo inventado|Ana Exemplo/);
     const { status } = await call(broker, "POST", `${theirs}/deals/${loss}/contest`, { reason: "Tarde demais" });
     expect(status).toBe(409);
@@ -436,16 +470,26 @@ test("who left reads the page without an account, and the customers arrive in th
   });
 });
 
-async function recordByThePage(page: Page, broker: BrowserContext, departure: string, customer: Customer) {
-  await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
-  const search = region(page, "Registrar pedido de um cliente");
-  await search.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill(customer.cpf);
+type Asked = { note: string } | { password?: string };
+
+/** Finds a customer by a whole number and records what they asked for, on the page of either side. */
+async function recordOnPage(page: Page, title: string, number: string, name: string | undefined, asked: Asked) {
+  const search = region(page, title);
+  await search.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill(number);
+  if (name) await search.getByLabel("Nome de quem está pedindo").fill(name);
   await search.getByRole("button", { name: "Procurar" }).click();
   await search.getByRole("button", { name: /^Registrar pedido: / }).click();
   const sheet = page.getByRole("dialog", { name: "Registrar pedido" });
-  await sheet.getByRole("radio", { name: "Apagar dados" }).click();
+  await sheet.getByRole("radio", { name: "note" in asked ? "Corrigir dados" : "Apagar dados" }).click();
+  if ("note" in asked) await sheet.getByLabel("O que corrigir").fill(asked.note);
+  else if (asked.password) await sheet.getByLabel("Senha atual", { exact: true }).fill(asked.password);
   await sheet.getByRole("button", { name: "Registrar pedido" }).click();
-  await expect(search.getByText(/^Pedido enviado à imobiliária\./)).toBeVisible();
+  await expect(search.getByText(/^Pedido (enviado à imobiliária|registrado)\./)).toBeVisible();
+}
+
+async function recordByThePage(page: Page, departure: string, customer: Customer, asked: Asked = {}) {
+  await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
+  await recordOnPage(page, "Registrar pedido de um cliente", customer.cpf, undefined, asked);
 }
 
 const openRequests = async (owner: BrowserContext) =>
@@ -467,7 +511,7 @@ test("requests of customers are recorded and answered by both sides, with a yes 
 
   const [own, agency] = [await broker.newPage(), await context.newPage()];
   await test.step("the agency says yes to one and no to the other, and who left reads neither", async () => {
-    for (const customer of [yes, no]) await recordByThePage(own, broker, departure, customer);
+    for (const customer of [yes, no]) await recordByThePage(own, departure, customer);
     expect((await openRequests(context)).map(([, place]) => place).sort()).toEqual(["held", "left"]);
     await agency.goto("/configuracoes/membros/saidas");
     await button(agency, /^Apagar dados: pedido de Sara/).click();
@@ -481,18 +525,23 @@ test("requests of customers are recorded and answered by both sides, with a yes 
     await sheet.getByRole("button", { name: "Recusar pedido" }).click();
     await expect(agency.getByText("Pedido recusado.")).toBeVisible();
     expect(await openRequests(context)).toEqual([]);
+    const read = own.waitForResponse((response) => response.url().endsWith(`/departures/${departure}/requests`));
     await own.reload();
-    await expect(own.getByRole("main")).not.toContainText(/Motivo só da imobiliária|recus/);
+    expect(await (await read).text()).not.toContain("Motivo");
+    await expect(region(own, "Negócios retidos").getByText("Casa da Sara")).toBeVisible();
+    await expect(region(own, "Registrar pedido de um cliente")).toBeVisible();
+    await expect(own.getByRole("main")).not.toContainText(/Motivo só da imobiliária|recusou|recusad/i);
   });
 
   await test.step("the agency records two, and who left erases one and contests the other", async () => {
-    for (const { cpf, name } of [erased, contested]) {
-      const [found] = await send<Schemas["FoundCustomerDto"][]>(context, "POST", "/member-departures/search", { number: cpf, name });
-      expect(found, name).toMatchObject({ departure_id: departure });
-      const path = `/member-departures/${departure}/customers/${found.contact_id}/requests`;
-      const denied = await call<Failure>(context, "POST", path, { kind: "erasure", current_password: "Senha-errada-1!" });
-      expect([denied.status, denied.body.error.field]).toEqual([422, "current_password"]);
-      await send(context, "POST", path, { kind: "erasure", current_password: owner.password });
+    const [found] = await send<Schemas["FoundCustomerDto"][]>(context, "POST", "/member-departures/search", { number: erased.cpf, name: erased.name });
+    expect(found).toMatchObject({ departure_id: departure });
+    const path = `/member-departures/${departure}/customers/${found.contact_id}/requests`;
+    const denied = await call<Failure>(context, "POST", path, { kind: "erasure", current_password: "Senha-errada-1!" });
+    expect([denied.status, denied.body.error.field]).toEqual([422, "current_password"]);
+    for (const { whatsapp, name } of [erased, contested]) {
+      await agency.goto("/configuracoes/membros/saidas");
+      await recordOnPage(agency, "Procurar cliente que saiu", whatsapp, name, { password: owner.password });
     }
     await own.reload();
     await button(own, /^Apagar dados: .* Eva/).click();
@@ -525,7 +574,7 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   const customer = await register(broker, "Hugo Inventado");
   const deal = await openHeld(broker, customer.id, "Casa do Hugo");
   const departure = await leave(broker, bruno);
-  await recordByThePage(await broker.newPage(), broker, departure, customer);
+  await recordByThePage(await broker.newPage(), departure, customer);
 
   const page = await context.newPage();
   await page.goto("/configuracoes/membros/saidas");
@@ -556,13 +605,18 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   await test.step("only the copy of the agency goes: the customer still arrives", async () => {
     await send(broker, "POST", "/workspaces", { name: bruno.account, document_type: "cpf", document: bruno.cpf });
     const names = async () => (await get<Contact[]>(broker, "/contacts")).map(({ name }) => name);
+    const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(customer.id));
+    expect(ofTheAgency()).toContain(customer.name);
     await withErasuresApplied(() => expect.poll(names, { timeout: 40_000 }).toEqual([customer.name]));
+    // It waits for the checked package, which may come after this routine: the next one tries again.
+    await withErasuresApplied(() => expect.poll(ofTheAgency, { timeout: 40_000 }).not.toContain(customer.name));
+    for (const private_ of [customer.whatsapp, customer.cpf]) expect(ofTheAgency()).not.toContain(private_);
   });
 });
 
 test("nobody outside the departure reads or answers anything of it", async ({ context, newContext }) => {
   await signUpAgency(context, "Ana");
-  const [broker, colleague, agency, individual] = [await newContext(), await newContext(), await newContext(), await newContext()];
+  const [broker, colleague, agency, individual, other] = await Promise.all(Array.from({ length: 5 }, () => newContext()));
   const bruno = await joinAccount(context, broker, "Bruno", "broker");
   const caio = await joinAccount(context, colleague, "Caio", "broker");
   const olga = await signUpAgency(agency, "Olga");
@@ -570,8 +624,14 @@ test("nobody outside the departure reads or answers anything of it", async ({ co
   const held = await register(broker, "Hugo Inventado");
   const goes = await register(broker, "Bia Inventada");
   const deal = await openHeld(broker, held.id, "Casa do Hugo");
+  const contested = await openHeld(broker, held.id, "Sala do Hugo");
+  const davi = await joinAccount(context, other, "Davi", "broker");
+  const ofDavi = await register(other, "Dora Inventada");
+  await openHeld(other, ofDavi.id, "Casa da Dora");
   const departure = await leave(broker, bruno);
+  const departureOfDavi = await leave(other, davi);
   await send(broker, "POST", `/departures/${departure}/customers/${held.id}/requests`, { kind: "erasure" });
+  await send(broker, "POST", `/departures/${departure}/deals/${contested}/contest`, { reason: "Motivo inventado" });
   const [{ id: request }] = await get<Schemas["BrokerRequestDto"][]>(context, "/broker-requests");
   await send(context, "POST", `/member-departures/${departure}/customers/${goes.id}/requests`, {
     kind: "correction",
@@ -598,7 +658,7 @@ test("nobody outside the departure reads or answers anything of it", async ({ co
       ["GET", `/member-departures/${departure}`],
       ["POST", `/member-departures/${departure}/customers/${goes.id}/requests`, { kind: "erasure", current_password }],
       ["POST", `/member-departures/${departure}/deals/${deal}/commission`, { commission: { amount_cents: 1 }, replaces_id: commission!.id }],
-      ["POST", `/member-departures/${departure}/deals/${deal}/contest-answer`, { answer: "kept" }],
+      ["POST", `/member-departures/${departure}/deals/${contested}/contest-answer`, { answer: "kept" }],
       ["POST", `/broker-requests/${request}/answer`, { answer: "done", current_password, saw_held: true }],
       ["POST", `/deals/${deal}/release`, { version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true }],
     ] as const;
@@ -613,11 +673,12 @@ test("nobody outside the departure reads or answers anything of it", async ({ co
       ["POST", `/departures/${departure}/deals/${deal}/contest`, { reason: "Motivo inventado" }],
     ] as const;
 
-  for (const [who, name, password] of [
-    [colleague, "a colleague", caio.password],
-    [agency, "another agency", olga.password],
-    [individual, "an individual account", iris.password],
-    [broker, "who left", bruno.password],
+  for (const [who, name, password, found] of [
+    [colleague, "a colleague", caio.password, [403, undefined]],
+    [agency, "another agency", olga.password, [200, []]],
+    [individual, "an individual account", iris.password, [403, undefined]],
+    [broker, "who left", bruno.password, [403, undefined]],
+    [other, "somebody else who left", davi.password, [403, undefined]],
   ] as const) {
     await test.step(name, async () => {
       const routes = who === broker ? ofTheAgency(password) : [...ofTheAgency(password), ...ofWhoLeft(password)];
@@ -629,10 +690,17 @@ test("nobody outside the departure reads or answers anything of it", async ({ co
         const { body } = await call(who, "GET", list);
         if (who !== broker) expect(JSON.stringify(body)).not.toContain(departure);
       }
-      const found = await call<{ data?: unknown[] }>(who, "POST", "/member-departures/search", { number: goes.cpf, name: goes.name });
-      expect(found.status === 200 ? found.body.data : [], name).toEqual([]);
+      const { status, body } = await call<{ data?: unknown[] }>(who, "POST", "/member-departures/search", { number: goes.cpf, name: goes.name });
+      expect([status, body.data], name).toEqual(found);
     });
   }
+  await test.step("each of the two who left reads only their own departure", async () => {
+    for (const [who, own, others] of [[broker, departure, departureOfDavi], [other, departureOfDavi, departure]] as const) {
+      expect((await get<{ id: string }[]>(who, "/departures")).map(({ id }) => id)).toEqual([own]);
+      expect((await call(who, "GET", `/departures/${others}`)).status).toBe(404);
+      expect((await call(who, "GET", `/departures/${others}/requests`)).status).toBe(404);
+    }
+  });
   await test.step("the owner does not answer for who left", async () => {
     for (const [method, path, body] of ofWhoLeft("Senha-errada-1!")) expect((await call(context, method, path, body)).status, path).toBe(404);
   });
@@ -643,4 +711,185 @@ test("nobody outside the departure reads or answers anything of it", async ({ co
     await page.goto(`${path}/${departure}`);
     await expect(page.getByText("Saída não encontrada")).toBeVisible();
   }
+});
+
+test("a correction is recorded on the page of each side, and the other one solves it", async ({ context, newContext }) => {
+  await signUpAgency(context, "Ana");
+  const broker = await newContext();
+  const bruno = await joinAccount(context, broker, "Bruno", "broker");
+  const [byTheAgency, byTheBroker] = [await register(broker, "Sara Inventada"), await register(broker, "Nilo Inventado")];
+  const departure = await leave(broker, bruno);
+  const [own, agency] = [await broker.newPage(), await context.newPage()];
+
+  await test.step("the agency records one, and who left solves it", async () => {
+    await agency.goto("/configuracoes/membros/saidas");
+    await recordOnPage(agency, "Procurar cliente que saiu", byTheAgency.cpf, byTheAgency.name, { note: "O endereço mudou" });
+    await own.goto(`/configuracoes/seguranca/saidas/${departure}`);
+    await expect(own.getByText("O que corrigir: O endereço mudou")).toBeVisible();
+    await button(own, /^Já resolvi: correção de Sara/).click();
+    await own.getByRole("alertdialog").getByRole("button", { name: "Já resolvi" }).click();
+    await expect(own.getByText(/^Você resolveu em/)).toBeVisible();
+    const requests = await get<Schemas["CustomerRequestDto"][]>(broker, `/departures/${departure}/requests`);
+    expect(requests).toMatchObject([{ kind: "correction", answer: "done", note: null }]);
+  });
+
+  await test.step("who left records the other, and the agency solves it", async () => {
+    await recordByThePage(own, departure, byTheBroker, { note: "O nome está errado" });
+    await agency.goto("/configuracoes/membros/saidas");
+    await expect(agency.getByText("O que corrigir: O nome está errado")).toBeVisible();
+    await button(agency, /^Já resolvi: pedido de Nilo/).click();
+    await agency.getByRole("dialog").getByRole("button", { name: "Já resolvi" }).click();
+    await expect(agency.getByText("Pedido resolvido.")).toBeVisible();
+    expect(await openRequests(context)).toEqual([]);
+  });
+});
+
+async function sendFile(context: BrowserContext, kind: string, target: { contact_id: string } | { deal_id: string }, name: string, data: Buffer) {
+  const query = new URLSearchParams({ kind, ...target });
+  const response = await context.request.post(`${webUrl}/api/contact-documents?${query}`, {
+    headers: { Origin: webUrl, "X-File-Name": name, "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
+    data,
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as Schemas["ContactDocumentResponse"]).data.id;
+}
+
+test("the customer arrives with what the broker recorded, nothing of a colleague, and files that open the same", async ({ context, newContext }) => {
+  await signUpAgency(context, "Ana");
+  const [broker, colleague] = [await newContext(), await newContext()];
+  const bruno = await joinAccount(context, broker, "Bruno", "broker");
+  const caio = await joinAccount(context, colleague, "Caio", "broker");
+  const [brunoId, caioId] = [await memberId(context, bruno.name), await memberId(context, caio.name)];
+  const goes = await register(broker, "Bia Inventada");
+  const ofCaio = await register(colleague, "Cora Inventada");
+
+  const alone = await openDeal(broker, goes.id, "Casa do Bruno");
+  const shared = await openDeal(broker, goes.id, "Casa dos dois");
+  const hidden = await openDeal(context, goes.id, "Cobertura do colega");
+  const change = async (id: string, data: object) =>
+    send(context, "PATCH", `/deals/${id}`, { version: (await get<Deal>(context, `/deals/${id}`)).version, ...data });
+  await change(shared, {
+    assignee_ids: [brunoId, caioId],
+    parties: [{ contact_id: goes.id, role: "buyer" }, { contact_id: ofCaio.id, role: "co_buyer" }],
+  });
+  await change(hidden, { assignee_ids: [caioId] });
+
+  const pdf = (text: string) => Buffer.from(`%PDF-1.7\n${text}\n${"0123456789".repeat(20_000)}`);
+  const files = new Map([["rg-do-bruno.pdf", pdf("documento")], ["renda-do-bruno.pdf", pdf("renda")]]);
+  const oldFiles = [
+    await sendFile(broker, "identity", { contact_id: goes.id }, "rg-do-bruno.pdf", files.get("rg-do-bruno.pdf")!),
+    await sendFile(broker, "proof_of_income", { deal_id: alone }, "renda-do-bruno.pdf", files.get("renda-do-bruno.pdf")!),
+    await sendFile(broker, "contract", { deal_id: alone }, "contrato-da-imobiliaria.pdf", pdf("contrato")),
+  ];
+  const record = async (who: BrowserContext, assignee_id: string, owner: string, deal_id: string) => {
+    const occurred_at = new Date().toISOString();
+    await send(who, "POST", "/activities", { deal_id, kind: "note", occurred_at, text: `Nota do ${owner}` });
+    await send(who, "POST", "/follow-ups", { action: `Tarefa do ${owner}`, due_on: today, assignee_id, contact_id: goes.id, deal_id });
+  };
+  await record(broker, brunoId, "Bruno", alone);
+  for (const deal of [shared, hidden]) {
+    await record(colleague, caioId, "Caio", deal);
+    await sendFile(colleague, "proof_of_income", { deal_id: deal }, "renda-do-caio.pdf", pdf("do colega"));
+  }
+
+  // A colleague who opens only a deal writes nothing on the customer itself: the agency does.
+  for (const [who, text] of [[broker, "Nota do Bruno no cliente"], [context, "Nota da imobiliária no cliente"]] as const) {
+    await send(who, "POST", "/activities", { contact_id: goes.id, kind: "note", occurred_at: new Date().toISOString(), text });
+  }
+  await sendFile(context, "identity", { contact_id: goes.id }, "rg-da-imobiliaria.pdf", pdf("da imobiliária"));
+
+  const departure = await leave(broker, bruno);
+  await send(broker, "POST", "/workspaces", { name: bruno.account, document_type: "cpf", document: bruno.cpf });
+  const contacts = () => get<Contact[]>(broker, "/contacts?per_page=100");
+  await withErasuresApplied(() => expect.poll(async () => (await contacts()).map(({ name }) => name), { timeout: 40_000 }).toEqual([goes.name]));
+
+  const [{ id }] = await contacts();
+  const documents = await get<Schemas["ContactDocumentDto"][]>(broker, `/contact-documents?contact_id=${id}`);
+  const deals = await get<{ id: string; property_title: string }[]>(broker, `/deals?contact_id=${id}&per_page=100`);
+  const reads: Record<string, string> = {};
+  const read = async (method: string, path: string) => {
+    const { status, body } = await call(broker, method, path);
+    expect(status, path).toBe(200);
+    reads[path] = JSON.stringify(body);
+  };
+  for (const path of [`/contacts/${id}`, `/contacts/${id}/timeline?per_page=100`, `/contacts/${id}/arrival`, `/follow-ups?contact_id=${id}`, "/contacts?per_page=100", "/deals?per_page=100", `/departures/${departure}`]) {
+    await read("GET", path);
+  }
+  for (const deal of deals) for (const path of [`/deals/${deal.id}`, `/deals/${deal.id}/timeline?per_page=100`, `/contact-documents?deal_id=${deal.id}`]) await read("GET", path);
+  await read("POST", `/contacts/${id}/exports`);
+
+  await test.step("everything of the broker is there", async () => {
+    const exported = reads[`/contacts/${id}/exports`];
+    for (const own of ["Nota do Bruno", "Tarefa do Bruno", "rg-do-bruno.pdf", "renda-do-bruno.pdf", "Casa do Bruno"]) expect(exported, own).toContain(own);
+    expect(reads[`/contacts/${id}/timeline?per_page=100`]).toContain("Nota do Bruno no cliente");
+    expect(reads[`/follow-ups?contact_id=${id}`]).toContain("Tarefa do Bruno");
+  });
+  await test.step("the deal of the colleague follows its customer, without what the colleague wrote", async () => {
+    expect(deals.map(({ property_title }) => property_title).sort()).toEqual(["Casa do Bruno", "Casa dos dois", "Cobertura do colega"]);
+    for (const deal of deals.filter(({ property_title }) => property_title !== "Casa do Bruno")) {
+      const timeline = (JSON.parse(reads[`/deals/${deal.id}/timeline?per_page=100`]) as { data: { type: string }[] }).data;
+      expect(timeline.filter(({ type }) => type === "record")).toMatchObject([{ kind: "note", text: null, author: null }]);
+    }
+    for (const [path, text] of Object.entries(reads)) {
+      for (const word of ["do Caio", "do-caio", caio.name, caioId, ofCaio.name, ofCaio.id, ofCaio.cpf, ofCaio.whatsapp, "da-imobiliaria", "Nota da imobiliária"]) {
+        expect(text, `${path}: ${word}`).not.toContain(word);
+      }
+    }
+  });
+  await test.step("each file opens with the same content, and the old one is nobody's", async () => {
+    const all = [...documents, ...(await Promise.all(deals.map((deal) => get<Schemas["ContactDocumentDto"][]>(broker, `/contact-documents?deal_id=${deal.id}`)))).flat()];
+    for (const [name, content] of files) {
+      const file = all.find(({ file_name }) => file_name === name)!;
+      expect(oldFiles).not.toContain(file.id);
+      const { url } = await send<Schemas["ContactDocumentLinkDto"]>(broker, "POST", `/contact-documents/${file.id}/reveals`);
+      expect(content.equals(Buffer.from(await (await fetch(url)).arrayBuffer())), name).toBe(true);
+    }
+    for (const old of oldFiles) expect((await call(broker, "POST", `/contact-documents/${old}/reveals`)).status).toBe(404);
+  });
+});
+
+test("the agency reads the same before who left has an account and after the customer arrives there", async ({ context, newContext }) => {
+  await signUpAgency(context, "Ana");
+  const broker = await newContext();
+  const bruno = await joinAccount(context, broker, "Bruno", "broker");
+  const [goes, held] = [await register(broker, "Bia Inventada"), await register(broker, "Hugo Inventado")];
+  await openDeal(broker, goes.id, "Casa da Bia");
+  await openHeld(broker, held.id, "Casa do Hugo");
+  const departure = await leave(broker, bruno);
+  await send(broker, "POST", `/departures/${departure}/customers/${goes.id}/requests`, { kind: "correction", note: "Endereço" });
+  await withErasuresApplied(() => takeMail(bruno.email, "Clientes esperam por você no Imobflix").then(() => {}));
+
+  const page = await context.newPage();
+  const audit = () => get<Schemas["AuditRecordDto"][]>(context, "/audit-records?per_page=100");
+  const search = () => send(context, "POST", "/member-departures/search", { number: goes.cpf, name: goes.name });
+  const seen = async () => {
+    const texts: string[] = [];
+    for (const [path, ready] of [["/configuracoes/membros/saidas", "Casa"], [`/configuracoes/membros/saidas/${departure}`, "Casa do Hugo"]]) {
+      await page.goto(path);
+      await expect(page.getByText(path.endsWith("saidas") ? /^Pedido para corrigir dados de/ : ready).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Ver (saída|negócio) de/ }).first()).toBeVisible();
+      texts.push(await page.getByRole("main").innerText());
+    }
+    const reads = [];
+    for (const path of ["/member-departures", `/member-departures/${departure}`, "/broker-requests", "/members", "/notifications"]) reads.push((await call(context, "GET", path)).body);
+    return { texts, reads, found: await search() };
+  };
+
+  const before = await seen();
+  // The search is the last thing done: once it is in the audit, what came before is too.
+  await expect.poll(async () => (await audit())[0].entity).toBe("departed_customer_search");
+  const audited = await audit();
+
+  await send(broker, "POST", "/workspaces", { name: bruno.account, document_type: "cpf", document: bruno.cpf });
+  const names = async () => (await get<Contact[]>(broker, "/contacts")).map(({ name }) => name);
+  await withErasuresApplied(() => expect.poll(names, { timeout: 40_000 }).toEqual([goes.name]));
+
+  const after = await seen();
+  expect(after).toEqual(before);
+  await expect.poll(async () => (await audit()).filter(({ entity }) => entity === "departed_customer_search")).toHaveLength(2);
+  const [last, ...earlier] = await audit();
+  expect(earlier).toEqual(audited);
+  // The id of a search is its own: it never tells whom it found.
+  const [found, foundBefore] = [last, audited[0]].map((record) => ({ ...record, id: "", entity_id: "", occurred_at: "" }));
+  expect(found).toEqual(foundBefore);
 });
