@@ -1,4 +1,4 @@
-use assistant::{ChatSession, ChatTools, RecordKind, ToolAnswer, result_of};
+use assistant::{ChatSession, ChatTools, RecordKind, Subject, ToolAnswer, result_of};
 use assistant_tools::{call, catalog, hide_numbers};
 use async_trait::async_trait;
 use auth::AuthContext;
@@ -50,6 +50,18 @@ impl ChatTools for ApiTools {
             has_failed,
             records: records.collect(),
             content: answer.unwrap_or_else(|error| json!(explained(&error))),
+        })
+    }
+
+    fn subject(&self, name: &str) -> Option<Subject> {
+        let tool = catalog().into_iter().find(|tool| tool.name == name)?;
+        Some(match tool.name {
+            "list_follow_ups" => Subject::FollowUps,
+            "list_stages" | "list_deals" | "read_deal" => Subject::Deals,
+            "list_charge_notices" => Subject::Charges,
+            "read_budgets" => Subject::Budgets,
+            _ if tool.is_finance() => Subject::Finance,
+            _ => Subject::Contacts,
         })
     }
 

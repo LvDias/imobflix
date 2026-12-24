@@ -43,7 +43,16 @@ pub struct ModelReply {
     pub end: ReplyEnd,
 }
 
+/// Receives each piece of the text as it arrives.
+pub type OnText<'a> = dyn FnMut(&str) + Send + 'a;
+
 #[async_trait]
 pub trait Model: Send + Sync {
-    async fn reply(&self, turns: &[Turn], may_use_tools: bool) -> Result<ModelReply, UseCaseError>;
+    /// Dropping the future stops the reply.
+    async fn reply(
+        &self,
+        turns: &[Turn],
+        may_use_tools: bool,
+        on_text: &mut OnText<'_>,
+    ) -> Result<ModelReply, UseCaseError>;
 }

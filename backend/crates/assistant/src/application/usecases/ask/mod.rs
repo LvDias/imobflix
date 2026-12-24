@@ -1,16 +1,19 @@
+mod lines;
+mod references;
 #[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use shared_kernel::{Actor, Channel, UseCaseError, clock};
+use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 
 use crate::application::consultation::Consultation;
 use crate::application::members::{AssistantMembers, member_of};
 use crate::application::ports::{
-    ChatSession, ChatTools, Model, ReplyEnd, ToolResult, ToolUse, Turn,
+    ChatSession, ChatTools, Model, ReplyEnd, Subject, ToolResult, ToolUse, Turn,
 };
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{
@@ -20,6 +23,7 @@ use crate::context::AssistantConfig;
 use crate::enterprise::entities::{
     AssistantStatus, Author, ConversationStatus, LinkedRecord, Message, RecordKind, TEXT_VERSION,
 };
+use lines::Lines;
 
 const CALLS: usize = 8;
 const QUESTION_MAX: usize = 4_000;
@@ -31,16 +35,30 @@ pub struct AskRequest {
     pub question: String,
 }
 
+/// What the person sees while the answer is written.
+#[derive(Debug, PartialEq)]
+pub enum AnswerEvent {
+    Started {
+        conversation_id: Uuid,
+        question: Message,
+    },
+    /// The lines shown so far were a step, not the answer.
+    Consulting(Subject),
+    Lines(String),
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Answer {
     /// `is_stored` is false when somebody linked was anonymized, or the conversation was erased,
     /// while the model wrote.
     Written {
-        text: String,
+        message: Message,
         is_stored: bool,
     },
     Refused,
     Cut,
+    /// The person stopped it before any line was shown.
+    Stopped,
 }
 
 #[derive(Debug, PartialEq)]
@@ -64,6 +82,7 @@ impl AskUseCase {
         &self,
         session: &dyn ChatSession,
         request: AskRequest,
+        events: &UnboundedSender<AnswerEvent>,
     ) -> Result<AskResponse, UseCaseError> {
         let (actor, writer) = self.sender(session).await?;
         let question = request.question.trim();
@@ -76,7 +95,8 @@ impl AskUseCase {
                 "A pergunta passa de 4.000 caracteres. Envie uma menor.",
             ));
         }
-        let question = message(Author::Person, self.tools.hide_numbers(question));
+        let question = self.tools.hide_numbers(question);
+        let question = Message::new(Author::Person, question, clock::now());
         let (id, mut turns) = match request.conversation_id {
             Some(id) => (id, self.resume(&actor, writer, id, &question).await?),
             None => {
@@ -88,8 +108,12 @@ impl AskUseCase {
             }
         };
         turns.push(Turn::Today(clock::business_date(question.created_at)));
-        turns.push(Turn::Person(question.body));
-        let answer = self.answer(session, id, turns).await?;
+        turns.push(Turn::Person(question.body.clone()));
+        let _ = events.send(AnswerEvent::Started {
+            conversation_id: id,
+            question,
+        });
+        let answer = self.answer(session, id, turns, events).await?;
         Ok(AskResponse {
             conversation_id: id,
             answer,
@@ -101,23 +125,40 @@ impl AskUseCase {
         session: &dyn ChatSession,
         id: Uuid,
         mut turns: Vec<Turn>,
+        events: &UnboundedSender<AnswerEvent>,
     ) -> Result<Answer, UseCaseError> {
         let mut calls = 0;
+        let mut read = Vec::new();
         loop {
             let (actor, writer) = self.sender(session).await?;
             self.ensure_open(&actor, writer, id).await?;
-            let reply = self.model.reply(&turns, calls < CALLS).await?;
+            if events.is_closed() {
+                return Ok(Answer::Stopped);
+            }
+            let mut lines = Lines::default();
+            let mut on_text = |piece: &str| {
+                if let Some(shown) = lines.push(piece) {
+                    let shown = self.tools.hide_numbers(shown);
+                    let _ = events.send(AnswerEvent::Lines(shown));
+                }
+            };
+            let reply = tokio::select! {
+                reply = self.model.reply(&turns, calls < CALLS, &mut on_text) => Some(reply),
+                () = events.closed() => None,
+            };
+            let shown = lines.shown();
+            let reply = match reply {
+                None if shown.trim().is_empty() => return Ok(Answer::Stopped),
+                None => return self.written(writer, id, shown, &read, true).await,
+                Some(Err(UseCaseError::ExternalService(_))) if !shown.is_empty() => {
+                    return Ok(Answer::Cut);
+                }
+                Some(reply) => reply?,
+            };
             match reply.end {
                 ReplyEnd::Refused => return Ok(Answer::Refused),
                 ReplyEnd::Complete if !reply.text.trim().is_empty() => {
-                    let text = self.tools.hide_numbers(&reply.text);
-                    let answer = message(Author::Assistant, text.clone());
-                    let stored = self
-                        .conversation_repository
-                        .add(writer, id, &answer)
-                        .await?;
-                    let is_stored = stored == Stored::Yes;
-                    return Ok(Answer::Written { text, is_stored });
+                    return self.written(writer, id, &reply.text, &read, false).await;
                 }
                 ReplyEnd::Tools if calls < CALLS && !reply.tool_uses.is_empty() => {
                     let mut results = Vec::new();
@@ -126,9 +167,16 @@ impl AskUseCase {
                             results.push(failed(tool_use, NO_MORE_CALLS));
                             continue;
                         }
+                        if events.is_closed() {
+                            return Ok(Answer::Stopped);
+                        }
+                        if let Some(subject) = self.tools.subject(&tool_use.name) {
+                            let _ = events.send(AnswerEvent::Consulting(subject));
+                        }
                         calls += 1;
                         let is_last = calls == CALLS;
-                        results.push(self.consult(session, id, tool_use, is_last).await?);
+                        let consulted = self.consult(session, id, tool_use, is_last, &mut read);
+                        results.push(consulted.await?);
                     }
                     turns.push(Turn::Reply(reply.blocks));
                     turns.push(Turn::Results(results));
@@ -136,6 +184,31 @@ impl AskUseCase {
                 ReplyEnd::Complete | ReplyEnd::Tools | ReplyEnd::Cut => return Ok(Answer::Cut),
             }
         }
+    }
+
+    async fn written(
+        &self,
+        writer: Writer,
+        id: Uuid,
+        text: &str,
+        read: &[Value],
+        is_interrupted: bool,
+    ) -> Result<Answer, UseCaseError> {
+        let body = self.tools.hide_numbers(text);
+        let message = Message {
+            links: references::links(read, &body),
+            has_outside_contact: references::has_outside_contact(read, &body),
+            is_interrupted,
+            ..Message::new(Author::Assistant, body, clock::now())
+        };
+        let stored = self
+            .conversation_repository
+            .add(writer, id, &message)
+            .await?;
+        Ok(Answer::Written {
+            message,
+            is_stored: stored == Stored::Yes,
+        })
     }
 
     /// Read again before each question, tool and send, never kept: turning the chat off,
@@ -212,6 +285,7 @@ impl AskUseCase {
         id: Uuid,
         tool_use: &ToolUse,
         is_last: bool,
+        read_so_far: &mut Vec<Value>,
     ) -> Result<ToolResult, UseCaseError> {
         let (actor, writer) = self.sender(session).await?;
         let read_at = clock::now();
@@ -256,13 +330,15 @@ impl AskUseCase {
         if lost_a_book {
             return Err(closed());
         }
-        let mut content = json!({ "origin": ORIGIN, "data": answer.content });
+        let mut content = json!({ "origin": ORIGIN, "data": &answer.content });
         if is_last {
             content["notice"] = json!(NO_MORE_CALLS);
         }
+        let content = content.to_string();
+        read_so_far.push(answer.content);
         Ok(ToolResult {
             tool_use_id: tool_use.id.clone(),
-            content: content.to_string(),
+            content,
             is_error: answer.has_failed,
         })
     }
@@ -293,14 +369,5 @@ fn failed(tool_use: &ToolUse, reason: &str) -> ToolResult {
         tool_use_id: tool_use.id.clone(),
         content: reason.into(),
         is_error: true,
-    }
-}
-
-fn message(author: Author, body: String) -> Message {
-    Message {
-        id: Uuid::now_v7(),
-        author,
-        body,
-        created_at: clock::now(),
     }
 }

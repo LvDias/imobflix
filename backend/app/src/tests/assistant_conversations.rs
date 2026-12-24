@@ -20,12 +20,7 @@ struct Desk {
 }
 
 fn message(author: Author, body: &str) -> Message {
-    Message {
-        id: Uuid::now_v7(),
-        author,
-        body: body.into(),
-        created_at: clock::now(),
-    }
+    Message::new(author, body, clock::now())
 }
 
 impl Desk {

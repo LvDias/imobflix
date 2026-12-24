@@ -20244,6 +20244,21 @@
           }
         }
       },
+      "ConversationLinkDto": {
+        "type": "object",
+        "required": [
+          "label",
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "ConversationListResponse": {
         "type": "object",
         "required": [
@@ -20268,7 +20283,10 @@
           "id",
           "author",
           "text",
-          "created_at"
+          "created_at",
+          "links",
+          "has_outside_contact",
+          "is_interrupted"
         ],
         "properties": {
           "author": {
@@ -20278,9 +20296,24 @@
             "type": "string",
             "format": "date-time"
           },
+          "has_outside_contact": {
+            "type": "boolean",
+            "description": "The answer has a contact or an address that did not come from a field of a record"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_interrupted": {
+            "type": "boolean",
+            "description": "The person stopped the answer"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationLinkDto"
+            },
+            "description": "Screens and records of the answer, built by the server"
           },
           "text": {
             "type": "string"

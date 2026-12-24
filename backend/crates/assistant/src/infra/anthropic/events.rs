@@ -2,7 +2,7 @@ use std::mem;
 
 use serde_json::{Value, json};
 
-use crate::application::ports::{ModelReply, ReplyEnd, ToolUse};
+use crate::application::ports::{ModelReply, OnText, ReplyEnd, ToolUse};
 
 /// Puts a reply together from the events of the stream, whatever the size of each piece.
 #[derive(Default)]
@@ -15,7 +15,7 @@ pub struct Reading {
 }
 
 impl Reading {
-    pub fn feed(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub fn feed(&mut self, bytes: &[u8], on_text: &mut OnText<'_>) -> Result<(), String> {
         for byte in bytes {
             if *byte != b'\n' {
                 self.line.push(*byte);
@@ -25,19 +25,19 @@ impl Reading {
             if let Some(data) = line.strip_prefix(b"data:") {
                 let event = serde_json::from_slice(data)
                     .map_err(|_| "Anthropic: unreadable event".to_string())?;
-                self.apply(&event)?;
+                self.apply(&event, on_text)?;
             }
         }
         Ok(())
     }
 
-    fn apply(&mut self, event: &Value) -> Result<(), String> {
+    fn apply(&mut self, event: &Value, on_text: &mut OnText<'_>) -> Result<(), String> {
         match event["type"].as_str().unwrap_or_default() {
             "content_block_start" => {
                 self.blocks.push(event["content_block"].clone());
                 self.input.clear();
             }
-            "content_block_delta" => self.append(&event["delta"]),
+            "content_block_delta" => self.append(&event["delta"], on_text),
             "content_block_stop" if !self.input.is_empty() => {
                 if let Some(block) = self.blocks.last_mut() {
                     block["input"] = serde_json::from_str(&self.input).unwrap_or_default();
@@ -55,7 +55,7 @@ impl Reading {
         Ok(())
     }
 
-    fn append(&mut self, delta: &Value) {
+    fn append(&mut self, delta: &Value, on_text: &mut OnText<'_>) {
         let field = match delta["type"].as_str() {
             Some("text_delta") => "text",
             Some("thinking_delta") => "thinking",
@@ -72,6 +72,9 @@ impl Reading {
             && let Value::String(text) = block.entry(field).or_insert_with(|| json!(""))
         {
             text.push_str(more);
+            if field == "text" {
+                on_text(more);
+            }
         }
     }
 

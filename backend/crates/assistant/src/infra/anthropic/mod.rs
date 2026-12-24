@@ -5,6 +5,7 @@ mod tests;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::body::Bytes;
 use reqwest::header::HeaderValue;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response};
@@ -12,13 +13,14 @@ use serde_json::{Value, json};
 use shared_kernel::UseCaseError;
 use time::Date;
 
-use crate::application::ports::{Model, ModelReply, Turn};
+use crate::application::ports::{Model, ModelReply, OnText, Turn};
 use events::Reading;
 
 pub const MODEL: &str = "claude-opus-5-6";
 const ENDPOINT: &str = "https://api.anthropic.com/v1/messages";
 const VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 4_000;
+const REPLY_MAX_BYTES: usize = 1_000_000;
 const INSTRUCTIONS: &str = include_str!("instructions.txt");
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const SILENCE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -76,22 +78,46 @@ impl Anthropic {
         })
     }
 
-    async fn read(mut response: Response) -> Result<ModelReply, String> {
+    async fn read(mut response: Response, on_text: &mut OnText<'_>) -> Result<ModelReply, String> {
         let mut reading = Reading::default();
-        while let Some(bytes) = response
-            .chunk()
-            .await
-            .map_err(|error| without_text(&error))?
-        {
-            reading.feed(&bytes)?;
+        let mut received = 0;
+        while let Some(bytes) = next_bytes(&mut response, &mut received).await? {
+            reading.feed(&bytes, on_text)?;
         }
         reading.finish()
     }
+
+    async fn read_error(mut response: Response) -> Result<Value, String> {
+        let mut body = Vec::new();
+        let mut received = 0;
+        while let Some(bytes) = next_bytes(&mut response, &mut received).await? {
+            body.extend_from_slice(&bytes);
+        }
+        Ok(serde_json::from_slice(&body).unwrap_or_default())
+    }
+}
+
+async fn next_bytes(
+    response: &mut Response,
+    received: &mut usize,
+) -> Result<Option<Bytes>, String> {
+    let bytes = response.chunk().await;
+    let bytes = bytes.map_err(|error| without_text(&error))?;
+    *received += bytes.as_ref().map_or(0, Bytes::len);
+    if *received > REPLY_MAX_BYTES {
+        return Err("Anthropic: the reply is too big".into());
+    }
+    Ok(bytes)
 }
 
 #[async_trait]
 impl Model for Anthropic {
-    async fn reply(&self, turns: &[Turn], may_use_tools: bool) -> Result<ModelReply, UseCaseError> {
+    async fn reply(
+        &self,
+        turns: &[Turn],
+        may_use_tools: bool,
+        on_text: &mut OnText<'_>,
+    ) -> Result<ModelReply, UseCaseError> {
         let response = self
             .client
             .post(&self.endpoint)
@@ -104,9 +130,9 @@ impl Model for Anthropic {
         let status = response.status().as_u16();
         let request_id = response.headers().get("request-id").cloned();
         let reply = if status == 200 {
-            Self::read(response).await
+            Self::read(response, on_text).await
         } else {
-            let body: Value = response.json().await.unwrap_or_default();
+            let body = Self::read_error(response).await.unwrap_or_default();
             Err(format!("status {status}, {}", events::kind_of(&body)))
         };
         reply.map_err(|reason| {

@@ -37,9 +37,30 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - It sends each request once. Repeating is a decision of who reserves the spend.
 - The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
 - Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
+- A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
 - A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
 - `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
 - `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
+
+### The answer by lines
+
+`answer_lines` turns a question into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
+
+| `type` | Fields | What the screen does |
+|---|---|---|
+| `started` | `conversation_id`, `question` (a message, already filtered) | shows the question as it was stored |
+| `consulting` | `subject`: `contacts`, `deals`, `follow_ups`, `finance`, `charges`, `budgets` | "Consultando …", and erases the lines shown so far: they were a step |
+| `lines` | `text`, one or more whole lines with their breaks | adds to the end |
+| `done` | `answer` (a message), `is_stored` | replaces every line by `answer.text`, with links and warnings |
+| `error` | `code`, `message` | keeps the lines and shows the error |
+
+- A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
+- A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.
+- `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.
+- "Parar" is closing the response. The question goes on in a task of its own, stops the model and stores only the lines that had been shown, with `is_interrupted`. A lost connection looks the same. Without any line, nothing is stored.
+- Links come from the `link` of what the tools answered, never from the text of the model, and only to our own screens. A row of a list has one only when the answer writes its whole name. At most 10.
+- `has_outside_contact` marks a phone, an e-mail, an address of the internet or a random Pix key that is not in `email` or `whatsapp` of a record read for this answer. Known limits: a landline without the area code passes; a sequence of 10 digits that is not a phone, or a contact repeated from an earlier answer, is marked by mistake.
+- The link of `list_entries` has the same filters. Without a year the tool reads every period and the screen opens on the current month: known limit.
 
 ## Turning it on
 

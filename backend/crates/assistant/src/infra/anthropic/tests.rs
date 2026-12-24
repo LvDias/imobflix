@@ -108,7 +108,7 @@ fn with_a_tool() -> String {
 fn read(body: &str, piece: usize) -> Result<ModelReply, String> {
     let mut reading = Reading::default();
     for bytes in body.as_bytes().chunks(piece) {
-        reading.feed(bytes)?;
+        reading.feed(bytes, &mut |_| {})?;
     }
     reading.finish()
 }
@@ -140,6 +140,21 @@ fn a_stream_is_read_whatever_the_size_of_its_pieces() {
             ("São três.", ReplyEnd::Complete)
         );
     }
+}
+
+#[test]
+fn each_piece_of_the_text_is_told_as_it_arrives() {
+    let mut told = Vec::new();
+    let mut reading = Reading::default();
+    let said = whole(text(0, &["São ", "três."]), "end_turn");
+    let mut on_text = |piece: &str| told.push(piece.to_string());
+    reading.feed(said.as_bytes(), &mut on_text).unwrap();
+    let mut on_text = |piece: &str| assert_eq!(piece, "");
+    let tool = with_a_tool();
+    Reading::default()
+        .feed(tool.as_bytes(), &mut on_text)
+        .unwrap();
+    assert_eq!(told, ["São ", "três."]);
 }
 
 #[test]
@@ -182,7 +197,7 @@ async fn it_sends_the_documented_request() {
         Turn::Today(date!(2026 - 12 - 23)),
         Turn::Person("Quem é João?".into()),
     ];
-    let reply = anthropic.reply(&first, true).await.unwrap();
+    let reply = anthropic.reply(&first, true, &mut |_| {}).await.unwrap();
     let result = |id: &str, is_error| ToolResult {
         tool_use_id: id.into(),
         content: "{}".into(),
@@ -194,7 +209,7 @@ async fn it_sends_the_documented_request() {
         result("use_1", false),
         result("use_2", true),
     ]));
-    anthropic.reply(&second, false).await.unwrap();
+    anthropic.reply(&second, false, &mut |_| {}).await.unwrap();
 
     let received = received.lock().unwrap();
     let (headers, sent) = &received[0];
@@ -248,6 +263,8 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
         json!({ "type": "error", "error": { "type": "invalid_request_error", "message": SECRET } });
     let late = Duration::from_secs(2);
     let said = whole(text(0, &[SECRET]), "end_turn");
+    let endless = whole(text(0, &[SECRET; 20_000]), "end_turn");
+    let padded = format!("{}{error}", " ".repeat(REPLY_MAX_BYTES));
     let mut cases = vec![
         (
             200,
@@ -257,6 +274,8 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
         ),
         (200, said, late, "timeout"),
         (302, String::new(), Duration::ZERO, "status 302"),
+        (200, endless, Duration::ZERO, "too big"),
+        (500, padded, Duration::ZERO, "unknown error"),
     ];
     for status in [400, 401, 413, 429, 500, 529] {
         cases.push((
@@ -276,8 +295,9 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
             .with_writer(move || writer.clone())
             .finish();
         let question = [Turn::Person(SECRET.into())];
-        let asked = anthropic.reply(&question, true).with_subscriber(subscriber);
-        let error = asked.await.unwrap_err();
+        let mut on_text = |_: &str| {};
+        let asked = anthropic.reply(&question, true, &mut on_text);
+        let error = asked.with_subscriber(subscriber).await.unwrap_err();
         let UseCaseError::ExternalService(told) = &error else {
             panic!("{error:?}");
         };
