@@ -45,10 +45,11 @@ impl SendRecoveryLinkUseCase {
                 subject: "Crie uma nova senha no Imobflix".into(),
                 text: format!(
                     "Recebemos um pedido para criar uma nova senha no Imobflix.\n\n\
-                     Para continuar, abra o link:\n{web_url}/redefinir-senha#token={token}\n\n\
+                     Para criar a senha, abra o link:\n{web_url}/redefinir-senha#token={token}\n\n\
                      Ele vale por {} minutos e funciona uma vez. Se você pediu mais de um, use o mais recente.\n\n\
-                     Se não foi você, ignore esta mensagem. Sua senha continua a mesma. \
-                     O Imobflix nunca pede sua senha ou código por e-mail.\n",
+                     Se não foi você, ignore este e-mail. Sua senha continua a mesma. \
+                     O Imobflix nunca pede sua senha ou código por e-mail.\n\n\
+                     Não encaminhe este e-mail: quem abrir o link pode trocar a sua senha.\n",
                     PasswordRecovery::LIFETIME.whole_minutes()
                 ),
             })
