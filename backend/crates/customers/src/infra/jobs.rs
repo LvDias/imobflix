@@ -68,7 +68,7 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
-/// Nothing starts these five: nobody leaves an agency yet.
+/// Nothing starts this one and the next three: nobody leaves an agency yet.
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
@@ -115,6 +115,7 @@ pub fn departure_waits(
     }
 }
 
+/// Runs even while nothing is copied: a file may be left from before that was turned off.
 pub fn departure_leftovers(context: &CustomersContext) -> CleanUpPackagesUseCase {
     CleanUpPackagesUseCase {
         packages: packages(context),
@@ -140,6 +141,7 @@ pub async fn apply_erasures(context: CustomersContext) {
 }
 
 pub async fn clean_up(context: CustomersContext) {
+    let leftovers = departure_leftovers(&context);
     let kept_values = EraseKeptValuesUseCase::new(Arc::new(PostgresPrivacyRepository::new(
         context.pool.clone(),
         context.encryption,
@@ -151,6 +153,9 @@ pub async fn clean_up(context: CustomersContext) {
     loop {
         if let Err(error) = cleanup.handle().await {
             tracing::error!(%error, "contact documents were not cleaned, will run again");
+        }
+        if let Err(error) = leftovers.handle(clock::now()).await {
+            tracing::error!(%error, "files of departures were not cleaned, will run again");
         }
         if let Err(error) = kept_values.handle().await {
             tracing::error!(%error, "kept values were not erased, will run again");
