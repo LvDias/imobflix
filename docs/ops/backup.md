@@ -155,7 +155,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 7. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
-   - ask each account to look for customers who were only removed after the copy, because they are visible again, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back.
+   - ask each account to look for customers who were only removed after the copy, because they are visible again, and the same for properties, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
+   - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
 9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**

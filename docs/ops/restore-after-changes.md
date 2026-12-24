@@ -229,7 +229,8 @@ SQL
 Before giving anyone access back, ask the owner of each account [confirm with legal]:
 
 - who is still on the team, with which role and finance access: whoever left is back in this database. End those memberships first;
-- which customers were erased on request since the backup, to erase them again.
+- which customers were erased on request since the backup, to erase them again;
+- which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones.
 
 Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
 
