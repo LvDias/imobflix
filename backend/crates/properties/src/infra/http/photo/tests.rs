@@ -5,14 +5,16 @@ use async_trait::async_trait;
 use axum::Extension;
 use axum::body::{Body, to_bytes};
 use serde_json::{Value, json};
-use shared_kernel::{InMemoryStorage, Storage, clock};
+use shared_kernel::{Encryption, InMemoryStorage, Storage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::{NoContext, Timestamp};
 
 use super::*;
 use crate::PropertiesContext;
-use crate::application::ports::fakes::InMemoryMemberDirectory;
+use crate::application::ports::fakes::{
+    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+};
 use crate::application::ports::{
     Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
 };
@@ -23,7 +25,7 @@ use crate::application::usecases::property::{MANAGE, READ};
 use crate::infra::database::PostgresPhotoRepository;
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
-use crate::test_support::{actor, ample_space, migrated, photo_space};
+use crate::test_support::{NoCustomers, actor, ample_space, migrated, photo_space};
 
 struct Api {
     pool: PgPool,
@@ -50,6 +52,10 @@ impl Api {
         let context = PropertiesContext {
             pool: pool.clone(),
             members: members.clone(),
+            owners: Arc::new(InMemoryOwnerDirectory::default()),
+            owner_lock: Arc::new(NoCustomers),
+            reveal_limit: Arc::new(InMemoryRevealLimit::default()),
+            encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
             storage: storage.clone(),
             photo_space: space.clone(),
         };

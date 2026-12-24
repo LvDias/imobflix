@@ -6,6 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::hold_facts;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use crate::application::repositories::traits::Erased;
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
@@ -116,6 +117,7 @@ pub async fn last_closing(
 /// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
 pub async fn erase(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
@@ -135,7 +137,7 @@ pub async fn erase(
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
-    let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
+    let (contact_document_ids, mut storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
         _,
         (Uuid, String),
     >(
@@ -158,9 +160,12 @@ pub async fn erase(
     )
     .bind(workspace_id)
     .bind(&contact_document_ids)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    let erased_properties = properties.erase_owner(conn, workspace_id, id, now).await?;
+    storage_keys.extend(erased_properties.storage_keys);
     Ok(Erased {
+        property_ids: erased_properties.ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

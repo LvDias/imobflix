@@ -1072,3 +1072,14 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 
 - After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
 - "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".
+
+## 2026-12-24 — Owners and registry number of a property
+
+Chosen by the developer of P1b; the Maestro may revisit:
+
+- **The customer and the properties they own are written in one transaction** (`docs/adr/0004-owned-properties-transaction.md`, proposed).
+- **An anonymized property also keeps the state (UF),** which is part of the city. Its title is category and city.
+- **An anonymized property that is removed does not come back:** it is not in "Imóveis removidos" and cannot be restored.
+- **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
+- **The search hash of the registry number has a key of its own, made from the encryption key.** There is no new variable to configure.
+- **Two registry numbers are the same without looking at punctuation, spaces or case.** The registry office is not recorded, so two offices may use the same number: the screen only warns.

@@ -17,11 +17,13 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod photo_space;
 mod property_members;
+mod property_owners;
 mod storage;
 mod terms_routes;
 mod uploads;
@@ -43,6 +45,7 @@ use crate::config::Config;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::photo_space::EmailSpaceAlert;
@@ -118,6 +121,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .with_manager_guard(Arc::new(ManagersOfAccount));
     let customers = CustomersContext {
         pool: pool.clone(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
@@ -144,12 +150,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
     if auth.properties_enabled() {
-        let properties = properties_context(
-            pool.clone(),
-            &auth,
-            customers.storage.clone(),
-            config.photo_space.clone(),
-        );
+        let properties =
+            properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
         let space_alert = EmailSpaceAlert {
             to: alert_email,
             email_gateway,

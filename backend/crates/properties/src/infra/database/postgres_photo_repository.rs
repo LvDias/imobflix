@@ -28,7 +28,10 @@ impl PostgresPhotoRepository {
 const VERSIONS_BYTES: i64 = 3_000_000;
 
 fn takes_no_photos() -> UseCaseError {
-    UseCaseError::Refused("Este imóvel foi removido e não recebe mais fotos.".into())
+    UseCaseError::Refused(
+        "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais fotos."
+            .into(),
+    )
 }
 
 /// Every write of a photo waits here, and so does the removal of its property.
@@ -38,7 +41,7 @@ async fn lock_property(
     property_id: Uuid,
 ) -> Result<i64, UseCaseError> {
     let found: Option<(i64, bool)> = sqlx::query_as(
-        "SELECT photos_version, deleted_at IS NOT NULL FROM properties.properties \
+        "SELECT photos_version, deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace_id)

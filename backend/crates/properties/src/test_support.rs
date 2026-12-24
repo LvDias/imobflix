@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::ports::{Disk, DiskSpace, PhotoSpace};
 use crate::enterprise::entities::PropertyData;
 use crate::enterprise::value_objects::{Category, Purpose};
+use crate::infra::database::OwnerLock;
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     let permissions = permissions.iter().map(|name| name.to_string()).collect();
@@ -48,4 +49,18 @@ pub fn photo_space(account_bytes: i64, total_bytes: i64, free_percent: u64) -> P
 
 pub fn ample_space() -> PhotoSpace {
     photo_space(10_000_000_000, 20_000_000_000, 50)
+}
+
+pub struct NoCustomers;
+
+#[async_trait::async_trait]
+impl OwnerLock for NoCustomers {
+    async fn hold(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: &Actor,
+        _: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        Err(UseCaseError::NotFound("contact"))
+    }
 }

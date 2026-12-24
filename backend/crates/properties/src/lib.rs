@@ -4,9 +4,15 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    Disk, DiskSpace, Member, MemberDirectory, PhotoSpace, SpaceAlert, SpaceWarning,
+    Disk, DiskSpace, Member, MemberDirectory, OwnerContact, OwnerDirectory, PhotoSpace,
+    RevealLimit, SpaceAlert, SpaceWarning,
 };
 pub use context::PropertiesContext;
+pub use infra::database::OwnerLock;
+pub use infra::database::ownership::{
+    ErasedProperties, OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned,
+    move_owner, owns_any,
+};
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{prepare_photos, watch_photos};
 

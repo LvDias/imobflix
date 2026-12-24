@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -8,6 +10,7 @@ use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -20,8 +23,8 @@ use super::{
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
-    SharedDeal,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty, PrivacyRepository,
+    RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -34,11 +37,16 @@ const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para a
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
     encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresPrivacyRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
     }
 }
 
@@ -254,6 +262,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await
         .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
+        let pair = [kept_id, removed_id];
+        let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
+        moved.await?;
         let notice = Notice {
             previous: Some((
                 &self.encryption,
@@ -418,6 +429,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
             )
             .await?,
+            properties: self.properties.export(&mut tx, workspace_id, id).await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
@@ -545,6 +557,19 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::takes_a_request(&mut conn, scope, id).await
     }
 
+    async fn list_owned_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<OwnedProperty>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let owned = self.properties.list(&mut conn, scope.workspace_id(), id);
+        owned.await
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -612,7 +637,16 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Ok(AnonymizeResult::OtherName);
         }
         let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
-        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
+        let erased = erase(
+            &mut tx,
+            self.properties.as_ref(),
+            workspace_id,
+            id,
+            &deal_ids,
+            &who,
+            now,
+        )
+        .await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

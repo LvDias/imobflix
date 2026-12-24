@@ -1,6 +1,6 @@
 # Properties for sale and for rent, and the captor
 
-**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
+**Status, 2026-12-23: P1a is closed and may be built.** P1b has its server built (`docs/adr/0004-owned-properties-transaction.md`), and P1c waits for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
 
 Goal: a broker or an agency keeps its properties in one place, links them to deals, and whoever captured a property keeps control of it.
 

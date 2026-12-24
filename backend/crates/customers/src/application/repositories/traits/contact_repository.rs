@@ -11,6 +11,8 @@ use crate::enterprise::value_objects::{
 
 pub const MATCH_LIMIT: usize = 5;
 pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
+pub const CONTACT_OWNS_PROPERTIES: &str =
+    "Este cliente é proprietário de um imóvel. Tire o cliente do imóvel antes de remover.";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct LabelTag {

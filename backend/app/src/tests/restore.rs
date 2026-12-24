@@ -194,9 +194,10 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
 
     let properties: Vec<String> = sqlx::query_scalar(
         "SELECT concat_ws(' ', code_number, title, CASE WHEN deleted_at IS NULL THEN 'here' ELSE 'removed' END, \
-         coalesce(street, '-'), coalesce(private_notes, '-'), sale_price_cents, \
+         coalesce(street, '-'), coalesce(private_notes, '-'), coalesce(encode(registry_number, 'escape'), '-'), sale_price_cents, \
          (SELECT string_agg(kind, ',' ORDER BY changed_at) FROM properties.history h WHERE h.property_id = p.id), \
-         (SELECT count(*) FROM properties.price_changes c WHERE c.property_id = p.id)) \
+         (SELECT count(*) FROM properties.price_changes c WHERE c.property_id = p.id), \
+         (SELECT count(*) FROM properties.owners o WHERE o.property_id = p.id)) \
          FROM properties.properties p ORDER BY code_number",
     )
     .fetch_all(&restored)
@@ -205,9 +206,10 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     assert_eq!(
         properties,
         [
-            "1 new removed new new 200 registered,removed 2",
-            "2 old here - - 100 registered 1",
-            "3 old here old old 100 registered 1",
+            "1 new removed new new old 200 registered,removed 2 1",
+            "2 old here - - - 100 registered 1 0",
+            "3 old here old old old 100 registered 1 1",
+            "4 Casa, Cidade here - - - 100 0 0",
         ]
     );
     let last_code: i32 = sqlx::query_scalar("SELECT last_number FROM properties.code_counters")
