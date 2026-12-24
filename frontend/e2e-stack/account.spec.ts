@@ -5,7 +5,7 @@ import { button, call, expect, get, newPerson, signIn, signUpOwner, test } from 
 test("the e-mail changes only with the code, and the old address is told", async ({ page, context, newContext }) => {
   const ana = await signUpOwner(context, "Ana");
   const { email } = newPerson("Nova");
-  const notice = "Seu e-mail foi alterado";
+  const notice = "O e-mail do seu acesso ao Imobflix mudou";
 
   await page.goto("/configuracoes/seguranca");
   await button(page, "Alterar e-mail").click();
@@ -75,7 +75,7 @@ test("the phone changes only with the WhatsApp code, and the e-mail is told", as
   await button(page, "Confirmar").click();
   await expect(page.getByText("Celular alterado.")).toBeVisible();
   expect(await savedPhone()).toContain(phone);
-  expect(await takeMail(ana.email, "Seu celular foi alterado")).not.toContain(phone);
+  expect(await takeMail(ana.email, "O celular do seu acesso ao Imobflix mudou")).not.toContain(phone);
 });
 
 test("the marketing consent starts refused, and is given and withdrawn at any time", async ({ page, context }) => {

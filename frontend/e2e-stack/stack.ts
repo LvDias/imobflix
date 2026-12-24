@@ -109,7 +109,7 @@ function match(text: string, pattern: RegExp) {
 }
 
 export const emailCode = async (email: string) =>
-  match(await takeMail(email, "Seu código do Imobflix"), /\b\d{6}\b/);
+  match(await takeMail(email, "Código para confirmar seu"), /\b\d{6}\b/);
 export const whatsAppCode = async (phone: string) =>
   match(await takeMail(`55${phone}@whatsapp.localhost`, "WhatsApp para"), /\b\d{6}\b/);
 export const emailLink = async (email: string, subject: string) =>
