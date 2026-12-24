@@ -13,7 +13,7 @@ use crate::application::usecases::privacy::list_removed::ListRemovedContactsResp
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
 use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
 use crate::infra::http::activity::dto::DealLinkDto;
-use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto};
+use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto, RevealableFieldDto};
 use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
@@ -29,6 +29,19 @@ pub struct MergeContactsBody {
     pub version: i64,
     pub other_id: Uuid,
     pub other_version: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "different: what both have and is not equal, never the value nor its ending"
+)]
+pub struct MergeComparisonDto {
+    pub different: Vec<RevealableFieldDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MergeComparisonResponse {
+    pub data: MergeComparisonDto,
 }
 
 #[derive(Serialize, ToSchema)]

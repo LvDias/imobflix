@@ -6,10 +6,15 @@ import { profileLabels } from "@/features/customers/shared/components/contact-pr
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
-import type { Contact } from "../api/use-privacy";
+import type { Contact, DifferentField } from "../api/use-privacy";
 
 type Lines = (string | null | undefined)[];
-type Field = { label: string; lines: (contact: Contact) => Lines; show?: (lines: Lines) => React.ReactNode };
+type Field = {
+  label: string;
+  id?: DifferentField;
+  lines: (contact: Contact) => Lines;
+  show?: (lines: Lines) => React.ReactNode;
+};
 export type MergeRow = { label: string; value: React.ReactNode; outcome: React.ReactNode; isLost: boolean };
 
 const typeLabels = { person: "Pessoa física", company: "Pessoa jurídica" };
@@ -17,6 +22,7 @@ const joined = (lines: Lines) => lines.filter(Boolean).join(", ");
 
 const taxDocument: Field = {
   label: "CPF ou CNPJ",
+  id: "document",
   lines: ({ document }) => [document && `${document.type} ${document.ending ?? ""}`],
   show: ([saved = ""]) => {
     const [type, ending] = (saved ?? "").split(" ");
@@ -40,6 +46,7 @@ const fields: Field[] = [
   taxDocument,
   {
     label: "RG",
+    id: "rg",
     lines: ({ rg, rg_issuer }) => [rg && ` ${rg.ending ?? ""}`, rg_issuer],
     show: ([rg, issuer]) => (
       <>
@@ -72,12 +79,23 @@ const fields: Field[] = [
   { label: "Anotações", lines: ({ notes }) => [notes] },
 ];
 
-export function mergeRows(kept: Contact, discarded: Contact): MergeRow[] {
+export function mergeRows(kept: Contact, discarded: Contact, different?: DifferentField[]): MergeRow[] {
   return fields.flatMap((field) => {
-    const { label, lines, show = joined } = field;
+    const { label, id, lines, show = joined } = field;
     const own = lines(kept);
     const other = lines(discarded);
     if (!own.some(Boolean) && !other.some(Boolean)) return [];
+    // The masked numbers look the same, but the API compared the whole ones.
+    if (id && different?.includes(id) && own[0] === other[0]) {
+      const [number, issuer] = other;
+      const outcome =
+        id === "document"
+          ? "É diferente no outro cadastro, com o mesmo final. Assim não dá para unir."
+          : ["Será descartado: RG diferente", number?.trim() && ", com o mesmo final", issuer && ` · ${issuer}`]
+              .filter(Boolean)
+              .join("");
+      return { label, value: show(own), outcome, isLost: true };
+    }
     if (own.some((line, index) => line && other[index] && line !== other[index])) {
       const outcome =
         field === taxDocument ? (
@@ -85,6 +103,11 @@ export function mergeRows(kept: Contact, discarded: Contact): MergeRow[] {
         ) : (
           <>Será descartado: {show(other)}</>
         );
+      return { label, value: show(own), outcome, isLost: true };
+    }
+    if (id && !different && own[0] && other[0]) {
+      const loss = id === "document" ? "não dá para unir" : "o do outro cadastro será descartado";
+      const outcome = `Só comparamos o final. Se os números forem diferentes, ${loss}.`;
       return { label, value: show(own), outcome, isLost: true };
     }
     const value = show(own.map((line, index) => line || other[index]));

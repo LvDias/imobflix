@@ -358,6 +358,18 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ),
         (
             "POST",
+            "/api/contacts/{id}/merge-comparison",
+            at("/api/contacts/{id}/merge-comparison", contact),
+            versioned(json!({ "other_id": other, "other_version": 1 })),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/merge-comparison",
+            at("/api/contacts/{id}/merge-comparison", own),
+            versioned(json!({ "other_id": contact, "other_version": 1 })),
+        ),
+        (
+            "POST",
             "/api/contacts/{id}/reveals",
             at("/api/contacts/{id}/reveals", contact),
             json!({ "field": "document" }),
@@ -1426,6 +1438,45 @@ async fn a_merge_never_names_a_hidden_deal_nor_loses_who_attends_the_customer(po
     let merge = format!("/api/contacts/{}/merge", ids[1]);
     let refused = call(&router, &of_ana, "POST", &merge, body).await;
     assert_eq!(field_of(&refused), (422, Some("document")), "{}", refused.1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_comparison_is_refused_like_the_merge_and_tells_no_guess(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let with_document = async |ownership: &str, number: &str| {
+        let body = json!({
+            "name": "Com CPF", "whatsapp": "62987654321", "ownership": ownership,
+            "document": { "type": "cpf", "value": number },
+        });
+        let (status, answer) = call(&router, &of_bia, "POST", "/api/contacts", body).await;
+        assert_eq!(status, 201, "{answer}");
+        id_of(&answer)
+    };
+    let attended = with_document("agency", "52998224725").await;
+    let also_attended = register(&router, &of_bia, "Da casa", Some("agency")).await;
+    let guess = with_document("me", "11144477735").await;
+    let own = register(&router, &of_bia, "Trazido", Some("me")).await;
+    let ask = async |session: &str, action: &str, one: Uuid, other: Uuid| {
+        let uri = format!("/api/contacts/{one}/{action}");
+        let body = json!({ "version": 1, "other_id": other, "other_version": 1 });
+        call(&router, session, "POST", &uri, body).await
+    };
+    for (session, other, expected) in [
+        (&of_bia, guess, 409),
+        (&of_ana, guess, 409),
+        (&of_bia, also_attended, 403),
+    ] {
+        let compared = ask(session, "merge-comparison", attended, other).await;
+        assert_eq!(compared.0, expected, "{}", compared.1);
+        assert!(compared.1["data"].is_null(), "{}", compared.1);
+        assert_eq!(compared, ask(session, "merge", attended, other).await);
+    }
+    let (status, answer) = ask(&of_bia, "merge-comparison", guess, own).await;
+    assert_eq!((status, &answer["data"]["different"]), (200, &json!([])));
 }
 
 #[sqlx::test(migrations = false)]

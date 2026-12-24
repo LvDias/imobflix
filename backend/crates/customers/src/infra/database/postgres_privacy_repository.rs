@@ -140,6 +140,16 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::find(&mut conn, &self.encryption, scope, id).await
     }
 
+    async fn refuse_other_origins(
+        &self,
+        scope: Scope,
+        pair: [&Contact; 2],
+    ) -> Result<(), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        data_facts::owner_of_pair(&mut conn, scope, pair).await?;
+        Ok(())
+    }
+
     async fn erase_kept_before(&self, limit: OffsetDateTime) -> Result<(), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         data_facts::erase_kept_before(&mut conn, limit).await

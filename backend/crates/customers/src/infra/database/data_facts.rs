@@ -178,6 +178,24 @@ struct FactRow {
     kept_value: Option<Vec<u8>>,
 }
 
+pub async fn owner_of_pair(
+    conn: &mut PgConnection,
+    scope: Scope,
+    [one, other]: [&Contact; 2],
+) -> Result<Option<Uuid>, UseCaseError> {
+    let Some(member_id) = scope.agency_member_id() else {
+        return Ok(None);
+    };
+    let owner = owner_of(conn, one).await?;
+    if owner != owner_of(conn, other).await? {
+        return Err(UseCaseError::Refused(OTHER_OWNER.into()));
+    }
+    if scope.only_member().is_some() && owner != Some(member_id) {
+        return Err(UseCaseError::Forbidden);
+    }
+    Ok(owner)
+}
+
 pub async fn merge(
     conn: &mut PgConnection,
     encryption: &Encryption,
@@ -187,13 +205,7 @@ pub async fn merge(
     let Some(member_id) = scope.agency_member_id() else {
         return Ok(());
     };
-    let owner = owner_of(conn, before).await?;
-    if owner != owner_of(conn, removed).await? {
-        return Err(UseCaseError::Refused(OTHER_OWNER.into()));
-    }
-    if scope.only_member().is_some() && owner != Some(member_id) {
-        return Err(UseCaseError::Forbidden);
-    }
+    let owner = owner_of_pair(conn, scope, [before, removed]).await?;
     let facts: Vec<FactRow> = sqlx::query_as(
         "SELECT contact_id, block, member_id, recorded_at, replaced_at, kept_value \
          FROM customers.contact_data_facts WHERE workspace_id = $1 AND contact_id = ANY ($2)",
