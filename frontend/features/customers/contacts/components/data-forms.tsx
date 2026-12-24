@@ -202,7 +202,7 @@ export function AddressForm(props: SectionFormProps) {
 export function ProfileForm(props: SectionFormProps) {
   const { id, profiles, labels, source, first_contact_on, legal_basis, notes } = props.contact;
   const { changeLabels } = useContactWrites();
-  const { data: existing = [] } = useLabels();
+  const { data: existing } = useLabels();
   const saved = labels.map((label) => label.id);
   const form = useForm<z.input<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -214,7 +214,9 @@ export function ProfileForm(props: SectionFormProps) {
       {...props}
       form={form}
       saveFirst={async ({ labels: chosen }) => {
-        const add = existing.map((label) => label.id).filter((label) => chosen.includes(label) && !saved.includes(label));
+        // Leaves out what was deleted meanwhile, but only a list that arrived can tell.
+        const exists = (id: string) => !existing || existing.some((label) => label.id === id);
+        const add = chosen.filter((label) => !saved.includes(label) && exists(label));
         const remove = saved.filter((label) => !chosen.includes(label));
         if (add.length + remove.length > 0) await changeLabels(id, { add, remove });
       }}

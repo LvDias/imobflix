@@ -73,6 +73,32 @@ beforeEach(() => {
   return () => vi.useRealTimers();
 });
 
+describe("labels", () => {
+  const vip = { id: "vip", name: "VIP", color: "blue" as const, version: 1 };
+  const launch = { id: "lancamento", name: "Lançamento", color: "green" as const, version: 1 };
+
+  it("saves a chosen label when the list of labels is gone and did not come back", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.get("*/api/labels", () => HttpResponse.json({ data: [launch, vip] })),
+      http.patch("*/api/deals/:id/labels", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ data: [launch, vip] });
+      }),
+    );
+    const { client } = open();
+    await press(/^Editar etiquetas/);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "VIP" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Lançamento" }));
+    const list = client.getQueryCache().find({ queryKey: ["customers", "labels"] });
+    act(() => list?.setState({ data: undefined, dataUpdatedAt: 0, error: new Error("lost"), status: "error" }));
+    expect(await within(dialog).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
+  });
+});
+
 describe("a possible duplicate", () => {
   const MergeSheet: MergeSheetType = ({ contact, other, sheet }) =>
     sheet.open && (
