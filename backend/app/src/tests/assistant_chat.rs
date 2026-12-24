@@ -14,11 +14,13 @@ use crate::assistant_chat::{ApiTools, Chat, SignedInSession, definitions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 
-/// Asks for one tool and, when its result arrives, looks at what is already stored.
+/// Asks for one tool and, when its result arrives, looks at what is already stored. When it hangs,
+/// it says the answer and never ends.
 struct OneTool {
     pool: PgPool,
     name: String,
     input: Value,
+    hangs: bool,
     found: Mutex<Option<(bool, i64, i64)>>,
 }
 
@@ -55,7 +57,16 @@ impl Model for OneTool {
         .unwrap();
         *self.found.lock().unwrap() = Some((results[0].is_error, audited, linked));
         let text = "Primeira linha.\nPronto";
+        if self.hangs {
+            on_told(Told::Usage(Usage {
+                input: 7,
+                ..Default::default()
+            }));
+        }
         on_told(Told::Text(text));
+        if self.hangs {
+            std::future::pending::<()>().await;
+        }
         Ok(reply(text, vec![], ReplyEnd::Complete))
     }
 
@@ -366,6 +377,7 @@ async fn each_tool_is_linked_and_audited_before_the_model_sees_its_result(pool: 
             pool: pool.clone(),
             name: name.into(),
             input: input.clone(),
+            hangs: false,
             found: Mutex::default(),
         });
         let request = AskRequest {
@@ -539,6 +551,7 @@ async fn a_tool_called_by_the_route_reads_the_api_and_the_limit_may_come_halfway
             pool: pool.clone(),
             name: "read_contact".into(),
             input: input.clone(),
+            hangs: false,
             found: Mutex::default(),
         });
         let web = web_with(&app, model.clone(), ceiling);
@@ -658,4 +671,103 @@ async fn a_server_that_stops_ends_the_answer_and_charges_it_as_one_the_person_st
             .unwrap();
     assert_eq!(charged, Some(7));
     app.close().await;
+}
+
+/// Asks for a customer, stops the server while the model writes and gives what the page received
+/// and what stayed: the answers and the charges. `anonymize` erases the customer at the same time.
+async fn stopped_after_reading_a_customer(
+    pool: &PgPool,
+    anonymize: bool,
+) -> (Vec<Value>, Vec<(String, bool)>, Vec<Option<i64>>) {
+    let app = app_role_pool(pool).await;
+    let web = router(app.clone());
+    let ana = account(pool, &web, Person::ana(pool).await, "Azul").await;
+    let session = ana.person.sign_in(&web).await;
+    turn_on(&web, &session).await;
+    let mut inputs = every_input(&ana).into_iter();
+    let (_, input) = inputs.find(|(name, _)| *name == "read_contact").unwrap();
+    let id: Uuid = input["id"].as_str().unwrap().parse().unwrap();
+    let model = Arc::new(OneTool {
+        pool: pool.clone(),
+        name: "read_contact".into(),
+        input,
+        hangs: true,
+        found: Mutex::default(),
+    });
+    let (stop, stopping) = watch::channel(false);
+    let asking = web_of(
+        &app,
+        Chat {
+            model: model.clone(),
+            stopping,
+            ..assistant_on().unwrap()
+        },
+    );
+    let question = json!({ "question": "Pergunta inventada" });
+    let asked = ask_by_the_route(&asking, &session, &question);
+    let stopped = async {
+        while model.found.lock().unwrap().is_none() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        if !anonymize {
+            stop.send_replace(true);
+            return;
+        }
+        // Both wait for the customer, the anonymization first.
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let uri = format!("/api/contacts/{id}/anonymize");
+        let erased = call(
+            &web,
+            &session,
+            "POST",
+            &uri,
+            json!({ "name": "Cliente Azul" }),
+        );
+        let released = async {
+            customer_ownership::wait_for_locks(pool, 1).await;
+            stop.send_replace(true);
+            customer_ownership::wait_for_locks(pool, 2).await;
+            held.commit().await.unwrap();
+        };
+        let ((status, answer), ()) = tokio::join!(erased, released);
+        assert_eq!(status, 204, "{answer}");
+    };
+    let ((status, _, lines), ()) = tokio::join!(asked, stopped);
+    assert_eq!(status, 200);
+    let answers = sqlx::query_as(
+        "SELECT body, is_interrupted FROM assistant.messages WHERE author = 'assistant'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let charged =
+        sqlx::query_scalar("SELECT charged_micros FROM assistant.model_calls ORDER BY started_at")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    app.close().await;
+    (lines, answers, charged)
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_server_that_stops_after_a_customer_was_read_keeps_what_was_shown(pool: PgPool) {
+    let (lines, answers, charged) = stopped_after_reading_a_customer(&pool, false).await;
+    let kinds: Vec<_> = lines.iter().map(|line| line["type"].clone()).collect();
+    assert_eq!(kinds, ["started", "consulting", "lines", "error"]);
+    assert_eq!(lines[3]["code"], "answer_cut");
+    assert_eq!(answers, [("Primeira linha.\n".to_string(), true)]);
+    assert_eq!(charged, [None, Some(7)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_anonymized_while_the_server_stops_leaves_no_answer(pool: PgPool) {
+    let (lines, answers, charged) = stopped_after_reading_a_customer(&pool, true).await;
+    assert_eq!(lines.last().unwrap()["code"], "answer_cut");
+    assert_eq!(answers, []);
+    assert_eq!(charged, [None, Some(7)]);
 }
