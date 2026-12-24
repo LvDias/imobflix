@@ -64,7 +64,7 @@ export function EndingSheet({
     }
     await refresh();
     toast.error(`${changedByOthers} A página já mostra a versão atual.`);
-    onOpenChange(false);
+    if (!isClosed.current) onOpenChange(false);
   }
 
   function onFinished(left = false) {

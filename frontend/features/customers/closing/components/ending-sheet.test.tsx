@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { Activity, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
@@ -12,6 +12,8 @@ import { useRequestedSheet } from "@/features/customers/shared/components/use-re
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
+import { heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { EndingSheet as ControlledSheet } from "./ending-sheet";
 import { useEnding } from "./use-ending";
@@ -953,16 +955,20 @@ describe("a held deal", () => {
   });
 });
 
+// The page of a deal goes on reading it behind the sheet, and after it closes.
+const useReadingOfPage = () =>
+  useQuery({
+    queryKey: ["customers", "deal", card.id],
+    queryFn: async () => {
+      const response = await fetch(new URL(`/api/deals/${card.id}`, window.location.origin));
+      if (!response.ok) throw new Error("read");
+      return (await response.json()).data as Schemas["DealDto"];
+    },
+  });
+
 describe("losing a deal without a hold, with its page reading behind", () => {
   function Page() {
-    const { data } = useQuery({
-      queryKey: ["customers", "deal", card.id],
-      queryFn: async () => {
-        const response = await fetch(new URL(`/api/deals/${card.id}`, window.location.origin));
-        if (!response.ok) throw new Error("read");
-        return (await response.json()).data as Schemas["DealDto"];
-      },
-    });
+    const { data } = useReadingOfPage();
     return <p>Versão {data?.version}</p>;
   }
   async function openOverPage() {
@@ -1195,6 +1201,7 @@ describe("on a page left behind", () => {
   function openPage(ending: Ending, stage: string) {
     function Page() {
       const asked = useRequestedSheet<{ ending: Ending }>();
+      useReadingOfPage();
       return (
         <>
           <button onClick={() => asked.show({ ending })}>Abrir</button>
@@ -1215,49 +1222,38 @@ describe("on a page left behind", () => {
         </>
       );
     }
-    function Browser() {
-      const [hidden, setHidden] = useState(false);
-      return (
-        <>
-          <button onClick={() => setHidden(true)}>Sair da página</button>
-          <button onClick={() => setHidden(false)}>Voltar à página</button>
-          <Activity mode={hidden ? "hidden" : "visible"}>
-            <Page />
-          </Activity>
-          <Toaster />
-        </>
-      );
-    }
-    renderSignedIn(<Browser />, everything);
-    return async (hidden: boolean) => {
-      fireEvent.click(screen.getByText(hidden ? "Sair da página" : "Voltar à página"));
-      // The sheet moves the focus a little after it leaves the screen.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    };
+    renderSignedIn(
+      <>
+        <PageLeftBehind>
+          <Page />
+        </PageLeftBehind>
+        <Toaster />
+      </>,
+      everything,
+    );
   }
-  function held(path: "close" | "lose", answer: () => Response) {
+  function held(path: "close" | "lose" | "reopen", answer: () => Response) {
     let release = () => {};
     const waiting = new Promise<void>((resolve) => (release = resolve));
     server.use(http.post(`*/api/deals/:id/${path}`, () => waiting.then(answer)));
     return () => act(async () => release());
   }
   async function openLose() {
-    const hide = openPage("lose", "perdido");
+    openPage("lose", "perdido");
     await press("Abrir");
     await userEvent.click(await screen.findByRole("radio", { name: "Outro" }));
     await fill("Conte o que aconteceu", "Desistiu da mudança");
     // jsdom blurs a field after hiding it, which no browser does.
     await userEvent.tab();
-    return hide;
   }
   const confirmLoss = () => press("Marcar como perdido");
 
   it("keeps what was typed, and closes as usual afterwards", async () => {
-    const hide = await openLose();
+    await openLose();
     for (let visit = 0; visit < 2; visit++) {
-      await hide(true);
+      await hidePage(true);
       expect(onClose).not.toHaveBeenCalled();
-      await hide(false);
+      await hidePage(false);
       expect(screen.getByLabelText("Conte o que aconteceu")).toHaveValue("Desistiu da mudança");
     }
     await confirmLoss();
@@ -1265,13 +1261,13 @@ describe("on a page left behind", () => {
   });
 
   it("is closed on the way back when the deal was ended meanwhile, and opens again", async () => {
-    const hide = await openLose();
+    await openLose();
     const release = held("lose", () => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }));
     await confirmLoss();
-    await hide(true);
+    await hidePage(true);
     await release();
     expect(await screen.findByText("Negócio marcado como perdido.")).toBeInTheDocument();
-    await hide(false);
+    await hidePage(false);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await press("Abrir");
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -1282,13 +1278,13 @@ describe("on a page left behind", () => {
     [500, "internal", /^Não foi possível concluir/, /^Não foi possível concluir/],
     [409, "conflict", "O negócio não foi marcado como perdido: outra pessoa o alterou antes.", "Este negócio foi alterado por outra pessoa."],
   ])("shows a failure (%s) that arrived meanwhile in a notice and in the sheet, which can send again", async (status, code, notice, inSheet) => {
-    const hide = await openLose();
+    await openLose();
     const release = held("lose", () => refuse(status, code));
     await confirmLoss();
-    await hide(true);
+    await hidePage(true);
     await release();
     expect(await screen.findByText(notice)).toBeInTheDocument();
-    await hide(false);
+    await hidePage(false);
     const sheet = within(screen.getByRole("dialog"));
     expect(sheet.getByText(inSheet)).toBeInTheDocument();
     expect(sheet.getByLabelText("Conte o que aconteceu")).toHaveValue("Desistiu da mudança");
@@ -1298,7 +1294,7 @@ describe("on a page left behind", () => {
   });
 
   it("marks what is missing to close when the answer arrived meanwhile", async () => {
-    const hide = openPage("close", "fechado");
+    openPage("close", "fechado");
     await press("Abrir");
     await screen.findByRole("button", { name: "Fechar negócio" });
     await fill("Honorários em reais", "0");
@@ -1306,12 +1302,86 @@ describe("on a page left behind", () => {
       HttpResponse.json({ error: { code: "missing", field: null, message: "x", missing: { deal: ["property_title"], contacts: [] } } }, { status: 422 }),
     );
     await confirm();
-    await hide(true);
+    await hidePage(true);
     await release();
     expect(await screen.findByText("O negócio não foi fechado: faltam dados.")).toBeInTheDocument();
-    await hide(false);
+    await hidePage(false);
     expect(await screen.findByText("Falta 1 item para fechar.")).toBeInTheDocument();
     expect(screen.getByLabelText("Título do imóvel")).toBeInvalid();
     expect(screen.getByLabelText("Honorários em reais")).toHaveValue("0,00");
+  });
+
+  it("sends once when the button is pressed again before the answer", async () => {
+    await openLose();
+    const ended = vi.fn(() => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }));
+    const release = held("lose", ended);
+    const requests = vi.fn();
+    server.events.on("request:start", ({ request }) => {
+      if (request.url.endsWith("/lose")) requests();
+    });
+    onTestFinished(() => server.events.removeAllListeners());
+    await confirmLoss();
+    await hidePage(true);
+    await hidePage(false);
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Salvando…" }));
+    await release();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(requests).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the reason to reopen, and a failure that arrived meanwhile", async () => {
+    deal = { ...ready, stage_id: "fechado", closed_on: "2026-12-20", missing: null };
+    openPage("reopen", "visita");
+    await press("Abrir");
+    await fill("Motivo", "Banco pediu outro contrato");
+    await userEvent.tab();
+    const release = held("reopen", () => refuse(500));
+    await press("Reabrir negócio");
+    await hidePage(true);
+    await release();
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    await hidePage(false);
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(sheet.getByLabelText("Motivo")).toHaveValue("Banco pediu outro contrato");
+  });
+
+  it("shows on the form of the buyer a failure that arrived meanwhile", async () => {
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("rg")] } };
+    openPage("close", "fechado");
+    await press("Abrir");
+    await userEvent.type(await screen.findByLabelText("RG"), "1234567");
+    await userEvent.tab();
+    const { held: waiting, release } = heldRequest();
+    server.use(http.patch("*/api/contacts/:id", () => waiting.then(() => refuse(500))));
+    await press(`Salvar dados de ${bia.name}`);
+    await hidePage(true);
+    release();
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    await hidePage(false);
+    const form = within(screen.getByRole("form", { name: `Dados de ${bia.name}` }));
+    expect(form.getByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(form.getByLabelText("RG")).toHaveValue("1234567");
+  });
+
+  it("stays open when the reload of an earlier sheet shows that the deal is already closed", async () => {
+    answers.end = () => refuse(409, "conflict");
+    await openLose();
+    await confirmLoss();
+    const { held: waiting, release } = heldRequest();
+    const ended = { ...ready, stage_id: "fechado", closed_on: "2026-12-22", missing: null };
+    await screen.findByRole("button", { name: "Recarregar" });
+    server.use(http.get("*/api/deals/:id", () => waiting.then(() => HttpResponse.json({ data: ended }))));
+    await press("Recarregar");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Abrir");
+    await userEvent.click(await screen.findByRole("radio", { name: "Outro" }));
+    await fill("Conte o que aconteceu", "Outro motivo");
+    release();
+    expect(await screen.findByText(/A página já mostra a versão atual\.$/)).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByLabelText("Conte o que aconteceu")).toHaveValue("Outro motivo");
   });
 });

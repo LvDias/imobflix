@@ -119,9 +119,12 @@ export function FormSheet({
         side={wide ? "right" : "bottom"}
         className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
         onOpenAutoFocus={(event) => {
-          if (!startsAtTitle) return;
+          // Also when Next shows the page again: a failure that arrived meanwhile comes first.
+          const content = event.target instanceof HTMLElement ? event.target : undefined;
+          const failure = content?.querySelector<HTMLElement>("[data-slot=save-failure]");
+          if (!startsAtTitle && !failure) return;
           event.preventDefault();
-          titleRef.current?.focus();
+          (failure ?? titleRef.current)?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={(event) => {
