@@ -56,7 +56,7 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    ```
 
    The second column must start with `imobflix-` on every line. If one does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
-6. **The memory of the server.** Do "Memory of the server", in `deploy.md`. If the sum does not fit, do not press Deploy: ask for help.
+6. **The memory of the server.** Do "Memory of the server", in `deploy.md`. If `room` is below the sum, do not press Deploy: ask for help.
 7. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
 
    ```
@@ -69,7 +69,8 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
    Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 8. Check, in this order:
-   0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
+   0. **First, check 6 of section 4 of `deploy.md`:** the API sees the real address of each visitor, tried from two networks. **If it fails, fix it before any real customer.** Repeat it after every update of EasyPanel.
+   1. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
       ```
       docker exec <postgres container> cat /proc/1/comm
@@ -77,9 +78,8 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
       ```
 
       If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
-   1. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes.
-   2. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
-   3. **Check 6 of section 4 of `deploy.md`:** the API sees the real address of each visitor, tried from two networks. Required before the first real customer. **Repeat it after every update of EasyPanel.**
+   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes.
+   3. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
    4. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was. One from a version before the active account says "Atualize a página para continuar." when saving.
    5. Sign in with the account that already existed.
    6. **Clientes**: create an invented customer, and open it.

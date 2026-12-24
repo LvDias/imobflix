@@ -117,7 +117,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
 7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
 
    ```
@@ -175,28 +175,45 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 
 ## Memory of the server
 
-Before the first deploy with the memory limits, and before raising any of them. On the server:
+Before pressing **Deploy** the first time with the memory limits, and before raising any of them. The server must have room for the most that every container of Imobflix may use:
+
+| Container | MB |
+|---|---|
+| API, the site and Caddy: their limits | 1,536 + 768 + 1,280 |
+| Postgres, which has no limit: measured use, with slack | 512 |
+| RustFS, which has no limit: measured use, with slack | 512 |
+| Evolution and its Postgres, which have no limit: a guess, not measured | 768 + 256 |
+| Slack for the server | 512 |
+| **Sum** | **6,144** |
+
+Postgres and RustFS have no limit on purpose: stopped in the middle of their work, they do more harm than using more memory.
+
+On the server, with only `<project>` changed (`next-deploy.md`, top):
 
 ```
-free -m
-docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+ids=$(docker ps -q --filter label=com.docker.compose.project=<project>); used=0
+[ -z "$ids" ] || used=$(docker stats --no-stream --format '{{.MemUsage}}' $ids | awk '{ n = $1 + 0; if ($1 ~ /GiB/) n *= 1024; if ($1 ~ /KiB/) n /= 1024; sum += n } END { printf "%d", sum }')
+free=$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo)
+echo "free now: $free MB, used by Imobflix now: $used MB, room: $((free + used)) MB"
 ```
 
-Add up, in MB:
+**Compare the sum with `room`, not with the free memory.** What Imobflix uses now goes back to the server in the deploy, and is already in the sum: without adding it back, it would count twice. What other applications use is already out of the free memory.
 
-- the limits of the API, the site and Caddy, whole, even if they use less now;
-- what every other container uses now, of Imobflix (both Postgres, RustFS and Evolution) and of any other application on the same server;
-- 1,024 of slack, for Postgres, the file storage and the system.
+Two examples, with invented numbers:
 
-**The sum must fit in the `total` of the line `Mem`.** If it does not, stop and ask for help: do not lower a limit to make it fit. Postgres has no limit on purpose: stopped in the middle of its work, it does more harm than using more memory.
+- `free now: 5900 MB, used by Imobflix now: 700 MB, room: 6600 MB`: 6,600 is more than 6,144. It fits, although 5,900 alone would not.
+- `free now: 3100 MB, used by Imobflix now: 700 MB, room: 3800 MB`: it does not fit.
+
+**If `room` is below the sum, do not press Deploy: stop and ask for help.** Do not lower a limit to make it fit. Also ask for help if `used by Imobflix now` is 0 with the site on the air, because the `<project>` is wrong, or if `docker stats --no-stream` shows Evolution above 500 MB.
 
 ## Before turning on the photos of properties
 
 Required before `PROPERTIES_ENABLED`, in this order:
 
-1. Do "Memory of the server", above, counting `3g` for the API. If it does not fit, do not turn it on: ask for help.
-2. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
-3. See that the limit is in use. It must answer `3221225472 3221225472`:
+1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it.
+2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
+4. See that the limit is in use. It must answer `3221225472 3221225472`:
 
    ```
    docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <api container>
