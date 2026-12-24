@@ -36,7 +36,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 `Anthropic` is the only client of the model, over `reqwest` and against a server of the test: no test calls the real one.
 
 - It sends each request once: each one may be charged.
-- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
+- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent. The spend limit of the Console comes as a 400 like any wrong request, and only its message tells them apart: the log says `spend limit reached at Anthropic`, and the person gets the ordinary `no_answer`.
 - Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
 - A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
 - A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
