@@ -1,3 +1,4 @@
+mod answer;
 mod conversation;
 
 use std::sync::Arc;
@@ -23,6 +24,8 @@ use crate::application::usecases::settings::get::{GetSettingsRequest, GetSetting
 use crate::context::{AssistantConfig, AssistantContext};
 use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
 use crate::infra::database::PostgresSettingsRepository;
+
+pub use answer::answer_lines;
 
 #[derive(OpenApi)]
 #[openapi(paths(

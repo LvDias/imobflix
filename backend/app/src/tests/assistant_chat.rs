@@ -1,0 +1,257 @@
+use assistant::{
+    Answer, AskRequest, AssistantContext, Model, ModelReply, OnText, ReplyEnd, ToolUse, Turn,
+    answer_lines,
+};
+use async_trait::async_trait;
+use tokio::sync::mpsc;
+
+use super::assistant_locks::{contexts, session_of};
+use super::assistant_reading::{account, api, every_input};
+use super::*;
+use crate::assistant_chat::{ApiTools, SignedInSession, definitions};
+use crate::assistant_members::AuthAssistantMembers;
+use crate::assistant_records::AccountRecords;
+
+/// Asks for one tool and, when its result arrives, looks at what is already stored.
+struct OneTool {
+    pool: PgPool,
+    name: String,
+    input: Value,
+    found: Mutex<Option<(bool, i64, i64)>>,
+}
+
+#[async_trait]
+impl Model for OneTool {
+    async fn reply(
+        &self,
+        turns: &[Turn],
+        _: bool,
+        _: &mut OnText<'_>,
+    ) -> Result<ModelReply, UseCaseError> {
+        let reply = |text: &str, tool_uses, end| ModelReply {
+            blocks: vec![],
+            text: text.into(),
+            tool_uses,
+            end,
+        };
+        let Some(Turn::Results(results)) = turns.last() else {
+            let tool_use = ToolUse {
+                id: "use_1".into(),
+                name: self.name.clone(),
+                input: self.input.clone(),
+            };
+            return Ok(reply("", vec![tool_use], ReplyEnd::Tools));
+        };
+        let (audited, linked) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM kernel.outbox WHERE payload->>'action' = 'consulted' \
+             AND payload->'changes'->>'tool' = $1), \
+             (SELECT count(*) FROM assistant.conversation_records)",
+        )
+        .bind(&self.name)
+        .fetch_one(&self.pool)
+        .await?;
+        *self.found.lock().unwrap() = Some((results[0].is_error, audited, linked));
+        Ok(reply("Pronto", vec![], ReplyEnd::Complete))
+    }
+}
+
+/// Says two lines and, when it hangs, never ends.
+struct TwoLines {
+    hangs: bool,
+    has_said: Mutex<bool>,
+}
+
+#[async_trait]
+impl Model for TwoLines {
+    async fn reply(
+        &self,
+        _: &[Turn],
+        _: bool,
+        on_text: &mut OnText<'_>,
+    ) -> Result<ModelReply, UseCaseError> {
+        let text = "Primeira linha.\nLigue 62 98888-0002";
+        on_text(text);
+        *self.has_said.lock().unwrap() = true;
+        if self.hangs {
+            std::future::pending::<()>().await;
+        }
+        Ok(ModelReply {
+            blocks: vec![],
+            text: text.into(),
+            tool_uses: vec![],
+            end: ReplyEnd::Complete,
+        })
+    }
+}
+
+async fn turn_on(web: &Router, session: &str) {
+    let on = json!({ "enabled": true, "text_version": 1 });
+    let (status, _) = call(web, session, "PUT", "/api/assistant", on).await;
+    assert_eq!(status, 200);
+    let text = json!({ "text_version": 1 });
+    let (status, _) = call(web, session, "POST", "/api/assistant/acceptances", text).await;
+    assert_eq!(status, 204);
+}
+
+fn context_of(pool: &PgPool, auth: &AuthContext) -> AssistantContext {
+    let members = Arc::new(AuthFinanceMembers(auth.clone()));
+    AssistantContext {
+        pool: pool.clone(),
+        config: assistant_on(),
+        members: Arc::new(AuthAssistantMembers(auth.clone())),
+        records: Arc::new(AccountRecords {
+            pool: pool.clone(),
+            finance: FinanceContext::new(pool.clone(), members),
+        }),
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    turn_on(&web, &session).await;
+    let (auth, _) = contexts(&pool);
+    let context = context_of(&pool, &auth);
+    let user = session_of(&pool, ana.user_id).await;
+    let ask = async |model: Arc<TwoLines>, question: &str| {
+        let session = SignedInSession {
+            auth: auth.clone(),
+            user,
+            workspace_id: ana.workspace_id,
+        };
+        let request = AskRequest {
+            conversation_id: None,
+            question: question.into(),
+        };
+        let tools = Arc::new(ApiTools { api: api(&pool) });
+        answer_lines(context.ask(tools, model), session, request).await
+    };
+    let model = |hangs| {
+        Arc::new(TwoLines {
+            hangs,
+            has_said: Mutex::default(),
+        })
+    };
+
+    let refused = ask(model(false), " ").await;
+    assert!(matches!(refused, Err(UseCaseError::Validation { .. })));
+
+    let response = ask(model(false), "Pergunta inventada").await.unwrap();
+    assert_eq!(response.headers()["content-type"], "application/x-ndjson");
+    let body = axum::body::to_bytes(response.into_body(), 100_000).await;
+    let body = String::from_utf8(body.unwrap().to_vec()).unwrap();
+    let events: Vec<Value> = body
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let kinds: Vec<_> = events.iter().map(|event| event["type"].clone()).collect();
+    assert_eq!(kinds, ["started", "lines", "done"]);
+    assert_eq!(events[1]["text"], "Primeira linha.\n");
+    assert_eq!(events[2]["is_stored"], true);
+    assert_eq!(events[2]["answer"]["has_outside_contact"], true);
+    let stored = async |id: &Value| {
+        let uri = format!("/api/assistant/conversations/{}", id.as_str().unwrap());
+        get_as(&web, &session, &uri).await.1["data"]["messages"].clone()
+    };
+    let messages = stored(&events[0]["conversation_id"]).await;
+    assert_eq!(messages[0]["text"], "Pergunta inventada");
+    assert_eq!(messages[1]["text"], events[2]["answer"]["text"]);
+    assert_eq!(messages[1]["has_outside_contact"], true);
+
+    let hanging = model(true);
+    let response = ask(hanging.clone(), "Pergunta parada").await.unwrap();
+    while !*hanging.has_said.lock().unwrap() {
+        tokio::task::yield_now().await;
+    }
+    drop(response);
+    let mut kept = None;
+    for _ in 0..100 {
+        kept = sqlx::query_scalar::<_, String>(
+            "SELECT body FROM assistant.messages WHERE is_interrupted",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        if kept.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(kept.as_deref(), Some("Primeira linha.\n"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_tool_is_linked_and_audited_before_the_model_sees_its_result(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = account(&pool, &web, Person::ana(&pool).await, "Azul").await;
+    let session = ana.person.sign_in(&web).await;
+    turn_on(&web, &session).await;
+    let (auth, _) = contexts(&pool);
+    let context = context_of(&pool, &auth);
+    let signed_in = async |workspace_id| SignedInSession {
+        auth: auth.clone(),
+        user: session_of(&pool, ana.person.user_id).await,
+        workspace_id,
+    };
+    let tools = Arc::new(ApiTools { api: api(&pool) });
+    let ask = async |name: &str, input: &Value, workspace_id| {
+        let model = Arc::new(OneTool {
+            pool: pool.clone(),
+            name: name.into(),
+            input: input.clone(),
+            found: Mutex::default(),
+        });
+        let request = AskRequest {
+            conversation_id: None,
+            question: "Pergunta inventada".into(),
+        };
+        let ask = context.ask(tools.clone(), model.clone());
+        let (events, _open) = mpsc::unbounded_channel();
+        let asked = ask
+            .handle(&signed_in(workspace_id).await, request, &events)
+            .await;
+        let found = *model.found.lock().unwrap();
+        (asked.map(|asked| asked.answer), found)
+    };
+
+    let inputs = every_input(&ana);
+    let names: Vec<_> = inputs.iter().map(|(name, _)| json!(name)).collect();
+    let mut defined: Vec<_> = definitions()
+        .into_iter()
+        .map(|tool| tool["name"].clone())
+        .collect();
+    assert_eq!(defined.len(), names.len());
+    defined.retain(|name| !names.contains(name));
+    assert!(defined.is_empty(), "{defined:?}");
+
+    let mut before = 0;
+    for (name, input) in &inputs {
+        let (answer, found) = ask(name, input, ana.person.workspace_id).await;
+        let answer = answer.unwrap();
+        assert!(
+            matches!(
+                answer,
+                Answer::Written {
+                    is_stored: true,
+                    ..
+                }
+            ),
+            "{name}"
+        );
+        let (is_error, audited, linked) = found.unwrap();
+        assert_eq!((is_error, audited), (false, 1), "{name}");
+        assert_eq!(linked > before, *name != "list_stages", "{name}");
+        before = linked;
+    }
+
+    let missing = json!({ "id": Uuid::now_v7() });
+    let (_, found) = ask("read_contact", &missing, ana.person.workspace_id).await;
+    assert_eq!(found, Some((true, 2, before)));
+    let (elsewhere, found) = ask("list_books", &json!({}), Uuid::now_v7()).await;
+    assert!(matches!(elsewhere, Err(UseCaseError::WorkspaceChanged)));
+    assert_eq!(found, None);
+}

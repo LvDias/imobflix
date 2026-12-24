@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
 mod assistant_records;

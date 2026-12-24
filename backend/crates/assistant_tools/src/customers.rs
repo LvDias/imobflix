@@ -160,6 +160,7 @@ fn contacts(body: &Value) -> Value {
         cut.insert("link".into(), link("clientes", contact));
         cut
     });
+    listed["link"] = json!("/clientes");
     listed
 }
 
@@ -258,6 +259,7 @@ fn follow_ups(body: &Value) -> Value {
         insert_deal(&mut cut, &follow_up["deal"]);
         cut
     });
+    listed["link"] = json!("/agenda");
     listed["without_assignee"] = not_in_the_chat("/agenda?responsavel=sem-responsavel");
     listed
 }
@@ -291,6 +293,7 @@ fn deals(body: &Value) -> Value {
         cut.insert("link".into(), link("negocios", deal));
         cut
     });
+    listed["link"] = json!("/negocios");
     listed
 }
 
