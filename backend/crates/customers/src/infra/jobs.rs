@@ -21,6 +21,7 @@ use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
+use crate::enterprise::value_objects::original_term;
 use crate::infra::database::{
     PostgresArrivalRepository, PostgresBrokerRequestRepository, PostgresContactDocumentRepository,
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
@@ -180,6 +181,13 @@ pub struct DepartureSwitches {
     pub waits: bool,
 }
 
+impl DepartureSwitches {
+    /// How long the agency keeps the copy of who left. None: no routine erases it, so no page may promise a term.
+    pub fn agency_copy_days(self) -> Option<i64> {
+        (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
+    }
+}
+
 /// What delivers the customers to who left.
 pub struct PackageRoutines {
     deliveries: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
@@ -192,9 +200,9 @@ pub struct PackageRoutines {
 pub fn package_routines(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
-    switches: DepartureSwitches,
 ) -> PackageRoutines {
-    let erases = switches.packages && switches.originals;
+    let switches = context.departures;
+    let erases = switches.agency_copy_days().is_some();
     PackageRoutines {
         deliveries: switches.packages.then(|| {
             (
@@ -278,12 +286,8 @@ impl DepartureRoutines {
 }
 
 /// A task of its own: many files, or a storage that does not answer, never hold `follow_departures`.
-pub async fn deliver_packages(
-    context: CustomersContext,
-    mailer: Arc<dyn WaitingMailer>,
-    switches: DepartureSwitches,
-) {
-    let routines = package_routines(&context, mailer, switches);
+pub async fn deliver_packages(context: CustomersContext, mailer: Arc<dyn WaitingMailer>) {
+    let routines = package_routines(&context, mailer);
     loop {
         routines.handle(clock::now()).await;
         sleep(DEPARTURE_INTERVAL).await;

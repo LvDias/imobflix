@@ -188,6 +188,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 `GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
+- `agency_copy_days`, in the summary and in the sheet of one customer, is how long the agency keeps its copy after a customer leaves. It comes from the same `CustomersContext::departures` that starts the routine, and is null while the routine is off: then no page may promise a term. A closed deal may keep the copy for longer.
 - One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
 - `held_until` counts from the rule this person accepted, never from the one the agency has now. A held deal always has it (CHECK): without an acceptance on record, which no path of the API allows, the whole departure is refused (409) and nothing changes.
 - The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.

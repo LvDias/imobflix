@@ -18,7 +18,11 @@ async fn run_at(asked: &Asked, now: time::OffsetDateTime, switches: DepartureSwi
         web_url: "https://imobflix.example".into(),
         alert_email: Some(ALERTS.into()),
     });
-    let packages = customers::package_routines(&asked.context, mailer.clone(), switches);
+    let context = CustomersContext {
+        departures: switches,
+        ..asked.context.clone()
+    };
+    let packages = customers::package_routines(&context, mailer.clone());
     packages.handle(now).await;
     let routines = customers::departure_routines(&asked.context, mailer);
     routines.handle(now).await;

@@ -122,7 +122,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At \
-     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired')))" \
+     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)))" \
      -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" > hide.sql
    docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
@@ -180,7 +180,7 @@ A customer who leaves an agency with a broker has their files copied. When they 
     WHERE (l.contact_id IN (SELECT coalesce(c.merged_into_id, c.id) FROM customers.contacts c WHERE c.id = d.contact_id)
            OR (d.contact_id IS NULL AND d.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p WHERE p.contact_id = l.contact_id)))
       AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure'
-            UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired'));
+            UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL));
    SQL
    docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -At >> files-to-put-back.txt <<'SQL'
    SELECT p.departure_id || '/' || f.storage_key FROM customers.departure_package_files f
@@ -211,7 +211,7 @@ A customer who leaves an agency with a broker has their files copied. When they 
    ```
 
    It shows each file it put back. `Not found in archive` names the ones that the copy does not have either: the others are back all the same. The package waits, and the operation gets an e-mail once a day about it: "A file that nobody can read", at the end of `restore-after-changes.md`.
-3. A customer whom somebody erased after the copy may have a file on the list of the packages: anonymizing them again, in step 8, erases it.
+3. A customer whom somebody erased after the copy may have a file on either list, also one with no name of a deal they were in: anonymizing them again, in step 8, erases it.
 
 Tried on 2026-12-24 with invented files, in the version of the storage used in production: a small file and a large one came back equal, and one that was not on the list did not.
 

@@ -233,6 +233,44 @@ async fn one_customer_shows_the_names_of_what_goes_and_stays_and_never_a_value(p
     assert_eq!(status, 403);
 }
 
+/// The page promises a term only while the routine that erases by it runs.
+#[sqlx::test(migrations = false)]
+async fn the_term_of_the_copy_of_the_agency_is_told_only_when_it_is_on(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let plain = router(app.clone());
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let session = bia.sign_in(&plain).await;
+    let contact = register(&plain, &session, "Cliente que vai", Some("me")).await;
+    for (packages, originals, days) in [
+        (false, false, Value::Null),
+        (true, false, Value::Null),
+        (false, true, Value::Null),
+        (true, true, json!(30)),
+    ] {
+        let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+        let context = CustomersContext {
+            departures: customers::DepartureSwitches {
+                packages,
+                originals,
+                waits: false,
+            },
+            ..customers_context(&app, &auth)
+        };
+        let router = http::router(
+            app.clone(),
+            auth,
+            context,
+            assistant_on(),
+            UploadLimits::default(),
+        );
+        let router = showing_the_active_account(router);
+        for path in ["", &format!("/customers/{contact}")] {
+            let shown = preview(&router, &session, path).await;
+            assert_eq!(shown.get("agency_copy_days"), Some(&days), "{path} {shown}");
+        }
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_deal_the_broker_cannot_open_is_neither_counted_nor_listed(pool: PgPool) {
     let router = router(app_role_pool(&pool).await);

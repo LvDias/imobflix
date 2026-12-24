@@ -10,7 +10,7 @@ SELECT concat_ws(' ', n,
            || (SELECT count(*) FROM customers.departure_files f WHERE f.contact_id = c.id),
        CASE WHEN num_nonnulls(c.anonymized_at, c.deleted_at, b.deleted_at) = 0 THEN 'here' ELSE 'gone' END,
        CASE WHEN c.transferred_at IS NOT NULL THEN 'left' END) AS state
-  FROM generate_series(31, 38) n
+  FROM generate_series(31, 40) n
   JOIN customers.contacts c ON c.id = id('c', n)
   JOIN customers.deals d ON d.id = id('d', n)
   JOIN customers.activities v ON v.id = id('v', n)

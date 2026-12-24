@@ -64,6 +64,7 @@ async fn scene(pool: PgPool) -> Scene {
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
+        departures: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default().with(workspace_id, bia)),

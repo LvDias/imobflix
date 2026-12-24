@@ -417,6 +417,7 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
         storage: Arc::new(InMemoryStorage::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
+        departures: Default::default(),
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };
     let app: Router = crate::infra::http::router(&context);

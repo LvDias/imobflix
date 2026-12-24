@@ -1,7 +1,7 @@
 use time::{Date, Duration, OffsetDateTime};
 
 /// Luan confirmed the 30 days, and the legal review still confirms them. Nothing else repeats this number.
-const DAYS_KEPT: i64 = 30;
+pub const DAYS_KEPT: i64 = 30;
 /// Time to notice a wrong copy while the original still exists.
 const DAYS_AFTER_THE_CHECK: i64 = 7;
 
