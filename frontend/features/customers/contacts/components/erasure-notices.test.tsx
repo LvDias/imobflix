@@ -92,7 +92,7 @@ it("does not fail in silence", async () => {
   server.use(http.get("*/api/erasure-requests", () => refuse(422), { once: true }));
   open();
   const failure = await screen.findByText(/Não foi possível verificar se há pedidos para apagar dados deste cliente/);
-  await userEvent.click(within(failure).getByRole("button", { name: "Tentar de novo" }));
+  await userEvent.click(within(failure).getByRole("button", { name: "Tentar novamente" }));
   expect(await notice("Pedido para apagar todos os dados do cliente")).toBeInTheDocument();
   expect(failure).not.toBeInTheDocument();
 });

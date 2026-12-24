@@ -124,15 +124,13 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    ["5xx", () => fail(500)],
-    ["network failure", () => HttpResponse.error()],
-  ])("keeps the values on a %s", async (_name, respond) => {
+    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+  ])("keeps the values on a %s", async (_name, respond, message) => {
     server.use(signIn(respond));
     renderPage();
     await fillAndSubmit();
-    expect(
-      await screen.findByText("Não foi possível concluir. Verifique sua conexão e tente de novo."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(password()).toHaveValue("senhalonga1!");
     expect(replaceDocument).not.toHaveBeenCalled();
   });

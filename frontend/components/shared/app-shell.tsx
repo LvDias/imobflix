@@ -10,10 +10,7 @@ import { useCurrentUser } from "@/lib/session";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { newAccountsFor } from "./account-kind";
 import { AccountSwitcher } from "./account-switcher";
-import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
-
-const primaryMobile = navItems.slice(0, 4);
-const moreMobile = navItems.slice(4);
+import { canOpen, isActive, navItems, phoneItems, type NavItem } from "./nav-items";
 
 type Counters = Partial<Record<string, React.ReactNode>>;
 type Help = Record<"sidebar" | "bar" | "more", React.ReactNode>;
@@ -36,6 +33,7 @@ export function AppShell({
   const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
   const hasPlace = (item: NavItem) => isPending || allowed(item);
 
+  const { direct, more } = phoneItems(hasPlace);
   const accounts = user?.workspaces ?? [];
   const switcher = (side: "left" | "bottom") =>
     user?.workspace && (
@@ -73,7 +71,7 @@ export function AppShell({
       <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} counters={counters} help={help?.more} />
+      <BottomBar pathname={pathname} items={direct} more={more} allowed={allowed} counters={counters} help={help?.more} />
     </div>
   );
 }
@@ -142,10 +140,10 @@ function BottomIcon({ icon: Icon, active }: { icon: NavItem["icon"]; active: boo
   );
 }
 
-function BottomBar({ pathname, items, allowed, counters, help }: NavProps) {
+function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps & { more: NavItem[] }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
-  const moreActive = moreMobile.some((item) => isActive(pathname, item.href));
+  const moreActive = more.some((item) => isActive(pathname, item.href));
   return (
     <nav
       aria-label="Principal"
@@ -163,7 +161,10 @@ function BottomBar({ pathname, items, allowed, counters, help }: NavProps) {
                 className={cn(bottomItemClass, active && bottomActiveClass)}
               >
                 <BottomIcon icon={item.icon} active={active} />
-                {item.label}
+                <span data-corner>
+                  {item.label}
+                  {counters[item.href]}
+                </span>
               </Link>
             </li>
           );
@@ -189,7 +190,7 @@ function BottomBar({ pathname, items, allowed, counters, help }: NavProps) {
               </SheetHeader>
               <ul className="px-2 pb-4">
                 {help}
-                {moreMobile.filter(allowed).map((item) => {
+                {more.filter(allowed).map((item) => {
                   const active = isActive(pathname, item.href);
                   const Icon = item.icon;
                   return (

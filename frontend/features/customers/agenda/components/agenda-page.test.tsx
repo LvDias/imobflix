@@ -63,6 +63,21 @@ describe("AgendaPage", () => {
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
   });
 
+  it.each([
+    ["starts with the first customer in an account without any", manager, 0, "Comece pelo primeiro cliente"],
+    ["offers a follow-up when there are customers", manager, 1, "Nenhum follow-up"],
+    ["does not offer to register to who only reads", ["customer:read"], 0, "Nenhum follow-up"],
+  ])("%s", async (_, permissions, total, title) => {
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total } })),
+    );
+    open("", permissions);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    if (title === "Nenhum follow-up") return;
+    expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
+  });
+
   it("brings late and today whole", async () => {
     rows = Array.from({ length: 101 }, (_, index) => followUp(`velho-${index}`, -2));
     serveFollowUps(() => rows);

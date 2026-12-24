@@ -163,6 +163,10 @@ describe("new transfer", () => {
     scene.books = scene.books.slice(0, 1);
     await openTransfer();
     expect(await screen.findByText("Para transferir, você precisa ter acesso a dois livros.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Criar livro" })).toHaveAttribute(
+      "href",
+      "/financeiro/ajustes?secao=livros&novo=1",
+    );
   });
 
   it("keeps what was typed in a new entry", async () => {

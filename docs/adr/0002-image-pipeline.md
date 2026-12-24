@@ -1,6 +1,6 @@
 # ADR 0002: Image pipeline
 
-- **Status:** Proposed
+- **Status:** Decisions 1 and 2 accepted on 2026-12-23 (assumed by Maestro, Luan may revisit). Decisions 3 and 4 still proposed: HEIC, with its patent question, waits for Luan
 - **Date:** 2026-12-21
 - **Phase:** 4 (properties). Profile photos in Phase 1 may use the JPG, PNG and WebP part
 - **Decider:** Luan

@@ -620,7 +620,7 @@ describe("closing", () => {
     open("close");
     expect(await screen.findByText("Não foi possível verificar o que falta.")).toBeInTheDocument();
     answers = {};
-    await press("Tentar de novo");
+    await press("Tentar novamente");
     await waitFor(() => expect(screen.queryByText("Não foi possível verificar o que falta.")).not.toBeInTheDocument());
   });
 
