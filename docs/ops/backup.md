@@ -212,7 +212,7 @@ SQL
 
 > Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
 
-**What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal is on it too. Before a version with `customers.broker_requests`, skip it.
+**What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal, and one the agency agreed to and cancelled later, are on it too. Before a version with `customers.broker_requests`, skip it.
 
 ```
 docker exec -i <postgres container> psql -U imobflix -d imobflix <<'SQL'

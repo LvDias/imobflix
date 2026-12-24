@@ -665,3 +665,55 @@ async fn an_item_is_answered_only_with_what_the_page_shows_of_the_arrival(pool: 
          WHERE c.profession IS NOT NULL";
     assert_eq!(text(&asked.pool, kept).await, "1", "only recorded");
 }
+
+/// What the list of the departures says that waits for this person.
+async fn waits_for(asked: &Asked, person: &Person) -> (Value, Value) {
+    let session = person.sign_in(&asked.router).await;
+    let (status, listed) = get_as(&asked.router, &session, "/api/departures").await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let one = &listed["data"][0];
+    (one["open_requests"].clone(), one["requests_until"].clone())
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_of_departures_counts_only_the_requests_without_an_answer(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    assert_eq!(waits_for(&asked, bia).await, (json!(0), Value::Null));
+    let uri = asked.found(CPFS[0]).await;
+    let correct = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, correct).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(waits_for(&asked, bia).await, (json!(1), Value::Null));
+    let done = asked.answer(bia, json!({ "answer": "done" })).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+    asked.ask_to_erase(CPFS[0]).await;
+    asked.settle(0).await;
+    let session = bia.sign_in(&asked.router).await;
+    let (_, page) = get_as(&asked.router, &session, &asked.departure_of(bia).await).await;
+    let rows = page["data"].as_array().unwrap();
+    let open = rows.iter().find(|row| row["answer"].is_null()).unwrap();
+    assert!(open["answer_until"].is_string(), "{open}");
+    let expected = (json!(1), open["answer_until"].clone());
+    assert_eq!(waits_for(&asked, bia).await, expected);
+    asked.settle(11).await;
+    let expired =
+        "SELECT count(*)::text FROM customers.departure_requests WHERE answer = 'expired'";
+    assert_eq!(text(&asked.pool, expired).await, "1");
+    assert_eq!(waits_for(&asked, bia).await, (json!(0), Value::Null));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_of_departures_does_not_count_a_cancelled_request(pool: PgPool) {
+    let before = Before {
+        is_held: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    assert_eq!(waits_for(asked, left.bia()).await.0, json!(1));
+    let uri = format!("/api/erasure-requests/{}/cancel", left.request);
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, Value::Null).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(waits_for(asked, left.bia()).await, (json!(0), Value::Null));
+}

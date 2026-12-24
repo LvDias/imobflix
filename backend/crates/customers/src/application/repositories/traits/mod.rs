@@ -76,10 +76,10 @@ pub use ownership_request_repository::{
     OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 pub use privacy_repository::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest,
-    ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SamePerson,
-    SharedDeal,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, Exported,
+    ExportedActivity, ExportedDeal, ExportedErasureRequest, ExportedFollowUp,
+    ExportedOwnershipRequest, ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository,
+    RemovedContact, SamePerson, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

@@ -236,17 +236,6 @@ pub async fn customers_left(
         )
         .await?;
     }
-    // Agreed while it waited for the hold: they are never asked, and the page never shows it.
-    sqlx::query(
-        "UPDATE customers.departure_requests r SET customer_name = NULL FROM customers.erasure_requests o \
-         WHERE o.id = r.erasure_request_id AND o.agreed_at IS NOT NULL AND r.workspace_id = $1 \
-         AND r.departure_id = ANY ($2) AND r.contact_id = ANY ($3) AND r.answer IS NULL",
-    )
-    .bind(workspace_id)
-    .bind(departure_ids)
-    .bind(contact_ids)
-    .execute(&mut *conn)
-    .await?;
     let today = clock::business_date(now);
     let until = answered_after_leaving_until(today);
     sqlx::query(
@@ -254,7 +243,7 @@ pub async fn customers_left(
          answer_until = CASE WHEN waits_for_hold AND contested_before THEN $4 ELSE answer_until END, \
          answer_at_most = $5, told_at = NULL, next_tell_at = NULL, tell_attempts = 0 \
          WHERE workspace_id = $1 AND departure_id = ANY ($2) AND contact_id = ANY ($3) \
-         AND erasure_request_id IS NOT NULL AND answer IS NULL AND customer_name IS NOT NULL",
+         AND erasure_request_id IS NOT NULL AND answer IS NULL",
     )
     .bind(workspace_id)
     .bind(departure_ids)

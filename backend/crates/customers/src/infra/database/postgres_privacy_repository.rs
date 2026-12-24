@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::erasure::{
-    Closings, ONLY_PERSON, Reach, erase, last_closing, lock_deals, refuse_open_erasure,
+    Closings, ONLY_PERSON, Reach, deals_of, erase, last_closing, lock_deals, refuse_open_erasure,
 };
 use super::membership;
 use super::owner_notices::{self, Notice};
@@ -21,9 +21,9 @@ use super::{
     contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
 };
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
-    SamePerson, SharedDeal,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
+    ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository,
+    RemovedContact, SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -605,6 +605,46 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
                 name,
                 is_removed,
+            })
+            .collect())
+    }
+
+    async fn list_arrived_from(
+        &self,
+        scope: Scope,
+        user_id: Uuid,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<ArrivedFrom>, UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let mut conn = self.pool.acquire().await?;
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT p.departure_id, p.contact_id FROM customers.contacts c \
+             JOIN customers.arrivals a ON a.workspace_id = c.workspace_id AND a.contact_id = c.id \
+             JOIN customers.departure_packages p ON p.id = a.package_id \
+             JOIN customers.departures e ON e.id = p.departure_id AND e.user_id = $3 \
+             WHERE c.workspace_id = $1 AND (c.id = $2 OR c.merged_into_id = $2) \
+             ORDER BY a.arrived_at, p.contact_id",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let deal_ids = deals_of(&mut conn, workspace_id, id).await?;
+        let closed_on =
+            last_closing(&mut conn, workspace_id, id, &deal_ids, Closings::Every).await?;
+        if closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)) {
+            return Ok(Vec::new());
+        }
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(departure_id, contact_id)| ArrivedFrom {
+                departure_id,
+                contact_id,
             })
             .collect())
     }
