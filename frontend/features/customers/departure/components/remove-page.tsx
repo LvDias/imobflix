@@ -1,0 +1,143 @@
+"use client";
+
+import Link from "next/link";
+import { ErrorState } from "@/components/shared/error-state";
+import { pageForbidden } from "@/components/shared/messages";
+import { PageHeader } from "@/components/shared/page-header";
+import { BackLink } from "@/components/shared/settings-back-link";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
+import { useDeparturePreview, type DeparturePreview } from "../api/use-departure";
+import { DepartureSummary } from "./departure-summary";
+import { amountsText, dealsText, firstOnesText } from "./departure-texts";
+import { HeldDeals, Section } from "./held-deals";
+
+export function RemovePage({ memberId }: { memberId: string }) {
+  const { data: user } = useCurrentUser();
+  const inAgency = useIsInAgency();
+  const canManage = useCanManagePrivacy();
+  const allowed = inAgency && canManage && Boolean(user?.workspace?.permissions.includes("member:write"));
+  const query = useDeparturePreview(memberId, allowed);
+  const status = query.error instanceof ApiError ? query.error.status : undefined;
+  const forbidden = !allowed || status === 403;
+  const name = query.data?.member?.name;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={name && !forbidden ? `Remover ${name}` : "Remover da imobiliária"}
+        description={
+          forbidden || status === 404
+            ? undefined
+            : "Confira o que sai da imobiliária e o que fica. Nada muda até você confirmar no fim."
+        }
+        before={<BackLink href="/configuracoes/membros">Membros</BackLink>}
+      />
+      {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && query.isPending && <LoadingRows rows={6} />}
+      {!forbidden && query.isError && !query.data && status === 404 && (
+        <ErrorState title="Pessoa não encontrada" description="Esta pessoa já não faz parte da conta." />
+      )}
+      {!forbidden && query.isError && !query.data && status !== 404 && (
+        <ErrorState
+          description="Não foi possível carregar o que sai da imobiliária."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {!forbidden && query.data && name && <Preview preview={query.data} name={name} />}
+    </div>
+  );
+}
+
+function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
+  const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
+  const { attended_by_colleagues, removed_customers } = preview;
+  return (
+    <>
+      <DepartureSummary
+        rows={[
+          { label: "Saem da imobiliária", value: amountsText(goes) },
+          {
+            label: "Ficam retidos",
+            value:
+              held.deals === 0 ? (
+                "Nenhum negócio"
+              ) : (
+                <>
+                  <p>{dealsText(held.deals)}</p>
+                  {held_until && (
+                    <p className="font-normal wrap-anywhere">
+                      Até o fim do dia {formatDay(held_until)}
+                      {hold_days && `, pelo prazo de ${hold_days} ${hold_days === 1 ? "dia" : "dias"} que ${name} aceitou`}
+                    </p>
+                  )}
+                </>
+              ),
+          },
+          { label: "Ficam na imobiliária", value: amountsText(stays) },
+        ]}
+      />
+      <Section id="o-que-acontece" title="O que acontece">
+        <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
+          <li>{name} perde o acesso na hora.</li>
+          <li>
+            Os clientes que {name} trouxe saem da imobiliária agora, também para você, com os negócios que não estão
+            retidos nem fechados. Eles são entregues ao corretor.
+          </li>
+          <li>Os clientes da imobiliária que {name} atendia ficam sem responsável.</li>
+          {attended_by_colleagues > 0 && (
+            <li>
+              {attended_by_colleagues === 1
+                ? "1 cliente que sai é atendido por outras pessoas da equipe, que perdem o acesso."
+                : `${attended_by_colleagues} clientes que saem são atendidos por outras pessoas da equipe, que perdem o acesso.`}
+            </li>
+          )}
+          {removed_customers > 0 && (
+            <li>
+              {removed_customers === 1
+                ? `1 cliente que ${name} tinha removido continua`
+                : `${removed_customers} clientes que ${name} tinha removido continuam`}{" "}
+              em Clientes removidos.
+            </li>
+          )}
+          <li>{name} recebe um e-mail e vê o que foi e o que ficou, sem dados que não podia ver.</li>
+        </ul>
+      </Section>
+      {ownership_reviews && ownership_reviews.total > 0 && (
+        <Alert role="note">
+          <AlertDescription className="text-foreground">
+            <p>
+              {ownership_reviews.total === 1
+                ? "1 cliente marcado com “Eu trouxe” ainda não foi revisado."
+                : `${ownership_reviews.total} clientes marcados com “Eu trouxe” ainda não foram revisados.`}
+              {ownership_reviews.repeated > 0 &&
+                ` ${ownership_reviews.repeated} ${ownership_reviews.repeated === 1 ? "parece repetido" : "parecem repetidos"}.`}
+            </p>
+            <p>Mudar quem trouxe depende de {name} aceitar.</p>
+            <Link
+              href={`/clientes/revisar?pessoa=${preview.member?.id}`}
+              className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+            >
+              Revisar quem trouxe
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+      {held_deals.length > 0 && (
+        <Section id="negocios-retidos" title="Negócios retidos">
+          <p className="text-sm">Você pode fechar, marcar como perdido ou liberar cada um depois.</p>
+          <HeldDeals deals={held_deals} who={name} />
+          {held.deals > held_deals.length && (
+            <p className="text-sm text-muted-foreground">{firstOnesText(held_deals.length, held.deals)}</p>
+          )}
+        </Section>
+      )}
+    </>
+  );
+}
