@@ -16,9 +16,10 @@ Marks: **[L]** said by Luan ("relayed": through the Maestro) · **[M]** decided 
 3. Access to everything the person already sees in their own account, with CPF, RG and bank data hidden: yes.
 4. One key for everybody for now; each account with its own may come later. The spend is USD 50 a month in total and USD 5 per account.
 5. Only his account, with invented data, until a lawyer looks: yes.
-6. Nothing is erased by date.
+6. No conversation or file is erased by date.
 7. Conversations are kept when a customer is anonymized, until the legal reading (points 5 and 10).
 8. The owner may erase by hand, without reading, the conversations linked to a customer, also of whoever left the account: yes. Nothing automatic.
+9. The login of the person leaves the record of spend 12 months after the month closes, and the amounts stay: yes.
 
 **Reading of "access to everything":** everything **the person** can already see and do in the **active account**, with their role. Never another account, never more than the person has.
 
@@ -88,7 +89,7 @@ A7 and A8 can start now, without code. A2 and A4 can run at the same time after 
    The text also says that the audit shows which records the AI read, by whom and when, without the question or the answer; that the conversations of whoever leaves the account stay and nobody can open or erase them (until 65 exists); that Anthropic may keep a copy for longer in some cases; and that turning the chat off prevents new messages but does not erase what was sent or stored.
    A change of model that changes how long Anthropic keeps the data (22) needs a new version of the text, accepted again before the new model is used.
    **Known limit:** without the key, or with the account out of the list, the 404 of 1 also prevents reading and erasing. Accepted only in Luan's account, with invented data; solved with A12, before the first real account (1).
-6. On first use, each person sees the same information, short, and continues or leaves. A new version of the text is shown again.
+6. On first use, each person sees the same information, short, and continues or leaves. A new version of the text is shown again. Continuing is only needed to **ask**: before it, whoever has stored conversations can already list, read and erase their own, within 31 and 32, without a field to write and with nothing sent to Anthropic. The server follows the same rule: it refuses a message without it, never the reading nor the erasing. Test: a person with conversations and without continuing, on the first text and on a new version, reads and erases, and a message sent straight to the API is refused.
 
 ### Who sees what
 
@@ -197,15 +198,15 @@ A7 and A8 can start now, without code. A2 and A4 can run at the same time after 
 
 ### Limits, spend and record
 
-45. **Before each call to the model**, including each step of the same answer, the server reserves the most it can cost, files included, for the person, the account and everyone; afterwards it charges what Anthropic says was used. Parallel messages never pass the ceiling. If the answer is lost or a deploy cuts it, the reservation stays charged. There are three monthly ceilings: general, per account and **per person across accounts**, equal to the one of an account.
+45. **Before each call to the model**, including each step of the same answer, the server reserves the most it can cost, files included, for the person, the account and everyone; afterwards it charges what Anthropic says was used. Parallel messages never pass the ceiling. When the person stops the answer, the connection drops, a deploy cuts it or there is an error in the middle, the call is charged at its real input, when Anthropic already told it, plus the most it could answer. Without the input told, or when the server itself stops before settling, the whole reservation stays charged. It never charges less than what may have been spent. There are three monthly ceilings: general, per account and **per person across accounts**, equal to the one of an account.
 46. Attachments count twice: in the spend, and in a limit of 20 files per person per day. Messages: 30 per person per day **[R]**; beyond that, "Você chegou ao limite de mensagens de hoje. Amanhã você pode continuar." All of them are settings.
-47. At the ceiling: "O limite de uso da IA deste mês acabou. Ele volta em {data}." The owner sees the percentage used in Plano e uso, without a price in money. At 80% of the general ceiling, Luan gets an e-mail.
+47. At the ceiling: "O limite de uso da IA deste mês acabou. Ele volta em {data}." The three ceilings give the same code and the same text, so that the message never says which one was reached. **Known limit:** an owner far from 100% who is refused can tell that it was not the ceiling of the account, but not whose spend it was. The owner sees the percentage used in Plano e uso, without a price in money; it adds only that account. At 80% of the general ceiling, Luan gets an e-mail.
 48. The month turns at the same moment as the rest of the system. Anthropic's own limits (429, or 400 when the spend limit of the Console is reached) show the text of 43 and an alert in the log.
 49. **Audit:** each tool call records person, account, channel, tool, ids and result. Never the question, the answer, a file name or the content. What a finance tool read is an audit record of finance, so only the owner sees it (F4); a test proves that an administrator does not receive it. **Erasing one's own conversation is not audited:** the accepted text does not say that the owner would see it. When the owner erases the ones linked to a customer (65), it is: who, when, which customer and how many, without any text.
 50. No log has a text of the conversation, a file name or the content of a request or answer, including the errors of the library used.
-51. Usage is stored per message: model, tokens, cost, time. This is how Luan learns the real cost.
+51. Usage is stored per message: model, tokens, cost, time. This is how Luan learns the real cost. The record keeps the login of the person, because the ceiling per person crosses accounts (45). **[L, relayed] The login leaves the record 12 months after the month closes** **[confirmar: the legal reading]**; also when the person deletes their account, but never before the month turns, or their ceiling would start again. The amounts stay, without the login. It is the only thing of the chat that leaves by date: conversations and files follow 30. Tests: the last day of the 12 months and the next; the totals of the month equal before and after; an account deleted in the middle of the month.
 52. **Export of a customer:** only the number of linked conversations and files, dates, types and that they were sent to Anthropic, never the content, because it is made by the owner or an administrator (28). The test that watches the columns of `customers` gets a version for these tables.
-    **Restoring a backup** never brings conversations or files back: these tables come from the current database, or empty, and so does the spend of the month.
+    **Restoring a backup** never brings conversations or files back: these tables come from the current database, or empty, and so does the spend of the month. With the spend empty, the chat starts turned off, without the key, until Luan sees in the Console what the month already cost and sets the general ceiling to what is left, until the month turns. A monthly limit in the Console, never above the general ceiling, is required before the key is used.
 
 ### Before real accounts
 
@@ -243,7 +244,7 @@ A7 and A8 can start now, without code. A2 and A4 can run at the same time after 
 - **Personal book:** a member with access to it on screen finds it in no list, total, notice or comparison of the chat, and by id it is nonexistent; the owner has it only after turning it on; a transfer between any two books, personal or not, shows only its own side, also with the personal book on; the chat turned off and on again leaves the personal book off; turned off, a linked conversation is read and not continued, and nothing of it is sent.
 - **Files:** each accepted type; each row of 21; a message with files and without the answer of 31 is refused by the server too; a wrong extension; an OFX renamed to TXT never reaches the bucket nor the fake server; a damaged PDF does not bring the API down; exactly at each limit and one above it.
 - **Attachment life:** removed by the person or abandoned, the object leaves the bucket; customer anonymized or merged, or access lost, it stays; the cleanup never touches customers' documents nor another account's.
-- **Spend:** parallel messages at the edge of the ceiling; a lost answer; a stopped answer; a missing ceiling; the turn of the month; one person in several accounts.
+- **Spend:** parallel messages at the edge of the ceiling; an answer lost or stopped, before and after Anthropic tells the input; the server killed before settling; each of the three ceilings, with the same code and text; the percentage of the owner with spend of other accounts; a missing ceiling; the turn of the month; one person in several accounts.
 - **Configuration:** empty list of accounts; two accounts with the chat and only one with attachments: the other does not see "Anexar" and the server refuses the file.
 - **Without the key:** no menu entry, 404 on every route, the rest works. From A12 on, without the key and out of the list: listing, reading and erasing one's own conversations work, never somebody else's, and every other route is 404.
 - **Quality, before opening:** 40 fixed questions in pt-BR (use, customers, finance, attachments, and some without an answer), with invented data, checked by a person. The same set compares models. Zero invented numbers and zero invented screens is the bar **[R]**.

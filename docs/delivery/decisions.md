@@ -12,7 +12,7 @@ Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is close
 - **One key for everybody, in EasyPanel.** Nothing else is built for now.
 - **Ceilings of USD 50 a month in total and USD 5 per account,** in variables.
 - **Only his account, with invented data, until the legal reading.**
-- **Nothing of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
+- **No conversation or file of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
 - **The owner may erase by hand, without reading, the conversations linked to a customer,** also of whoever left the account (criterion 65). Never automatic. Built only before real accounts, and the legal reading still looks at it.
 
 **Assumed by the Maestro; Luan may revisit:**
