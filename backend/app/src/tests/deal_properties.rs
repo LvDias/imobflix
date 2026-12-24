@@ -449,3 +449,63 @@ async fn the_link_starts_empty_and_changes_no_customer_or_deal_that_existed(pool
         .unwrap();
     assert_eq!(linked, 0);
 }
+
+/// The person of the deal and the owner of its property wait in one line, by id: with the first of
+/// them taken, the closing holds nobody after it. Either order of two queries fails in one of the cases.
+#[sqlx::test(migrations = false)]
+async fn a_closing_holds_who_is_in_the_deal_and_the_owner_in_one_line(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for owner_is_first in [true, false] {
+        let case = format!("owner first: {owner_is_first}");
+        let mut in_the_deal = buyer();
+        if owner_is_first {
+            in_the_deal["document"]["value"] = json!("52998224725");
+        }
+        let owner = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+        let people = if owner_is_first {
+            [owner, in_the_deal]
+        } else {
+            [in_the_deal, owner]
+        };
+        let mut ids = Vec::new();
+        for person in people {
+            ids.push(contact(&router, &session, person).await);
+        }
+        let uuid = |id: &String| id.parse::<Uuid>().unwrap();
+        let (first, last) = (uuid(&ids[0]), uuid(&ids[1]));
+        assert!(first < last, "{case}");
+        let (owner, party) = if owner_is_first {
+            (&ids[0], &ids[1])
+        } else {
+            (&ids[1], &ids[0])
+        };
+        let flat = property(&router, &session, json!({ "sale_price_cents": 35_000_000 })).await;
+        let set = set_owners(&router, &session, &flat, (1, &[owner])).await;
+        assert_eq!(set.0, 200, "{case} {}", set.1);
+        let card = json!({ "contact_id": party, "property_id": flat });
+        let (status, created) = deal(&router, &session, card).await;
+        assert_eq!(status, 201, "{case} {created}");
+        let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
+
+        let mut other = pool.begin().await.unwrap();
+        sqlx::query("SELECT FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(first)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let (method, closing, body) = close(&uri, 1);
+        let closing = spawn(&router, &session, method, closing, body);
+        wait_for(&pool, "%customers.contacts%", 1).await;
+        let is_free = sqlx::query("SELECT FROM customers.contacts WHERE id = $1 FOR UPDATE NOWAIT")
+            .bind(last)
+            .execute(&pool)
+            .await;
+        assert!(is_free.is_ok(), "{case} {is_free:?}");
+        other.commit().await.unwrap();
+        let (status, answer) = closing.await.unwrap();
+        assert_eq!(status, 200, "{case} {answer}");
+    }
+    app.close().await;
+}

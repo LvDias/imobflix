@@ -198,3 +198,22 @@ it.each(["admin", "broker", "finance", "assistant"])("leaves both lines out for 
   expect(paragraph(wholeAccount)).not.toBeInTheDocument();
   expect(paragraph(/^As conversas/)).not.toBeInTheDocument();
 });
+
+it.each([
+  ["without the account, before accepting the new terms", null, true, 1],
+  ["with the account already read", { id: "w1", role: "broker", permissions: [] }, true, 0],
+  ["without an account and with the terms accepted", null, false, 0],
+])("says that the conversations stay out %s: only when it cannot tell", async (_, workspace, outdated, times) => {
+  const pending_terms = outdated ? { version: 2, outdated, active_workspace_id: "w1" } : null;
+  const me = vi.fn(() => ok({ ...ana, workspace, pending_terms }));
+  server.use(
+    http.get("*/api/me", me),
+    http.get("*/api/assistant/conversations", () => fail(404)),
+  );
+  await open();
+  await waitFor(() => expect(me).toHaveReturned());
+  await waitFor(() =>
+    expect(screen.queryAllByText("Se você usa a Ajuda com IA, as conversas não vão neste arquivo.")).toHaveLength(times),
+  );
+  expect(screen.queryByText("Leia lá")).not.toBeInTheDocument();
+});

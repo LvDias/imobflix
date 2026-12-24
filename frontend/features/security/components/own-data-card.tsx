@@ -181,7 +181,10 @@ function OwnDataForm({ asksForCode, conversationsLink, onClose }: FormProps & { 
 }
 
 function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLink: React.ReactNode }) {
-  const isOwner = useCurrentUser().data?.workspace?.role === "owner";
+  const { data: user } = useCurrentUser();
+  const isOwner = user?.workspace?.role === "owner";
+  // Until the new terms are accepted the account is not read, nor who has conversations: "Suas conversas" is in /novos-termos.
+  const cannotTell = Boolean(user?.pending_terms?.outdated && !user.workspace);
   const hasConversations = useHasConversations();
   return (
     <div id={id} className="space-y-2 text-sm">
@@ -197,6 +200,7 @@ function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLin
       {hasConversations && (
         <p>As conversas da Ajuda com IA não vão, porque têm dados de clientes. {conversationsLink}.</p>
       )}
+      {cannotTell && <p>Se você usa a Ajuda com IA, as conversas não vão neste arquivo.</p>}
       <p>O arquivo tem CPF, dados bancários e Pix. Guarde em um lugar seguro.</p>
     </div>
   );
