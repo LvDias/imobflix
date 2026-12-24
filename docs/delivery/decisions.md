@@ -8,6 +8,15 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 - **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
 - **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
+## 2026-12-23 — Properties and the captor
+
+Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
+
+- **Properties of an agency (P3) are a condition to turn agencies on,** besides T6, the legal review and his GO.
+- **The owner of a property is a customer record,** not a second registry, so CPF, RG, export and anonymization follow the rules that exist.
+- **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
+- **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
+- **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 
 ## 2026-12-23 — Rule of the agency (T4)
 
