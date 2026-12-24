@@ -834,3 +834,60 @@ async fn a_request_during_the_copy_of_the_files_leaves_no_half_package(pool: PgP
     assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
     assert_eq!(asked.read(&asked.people[2]).await["answer"], "done");
 }
+
+#[sqlx::test(migrations = false)]
+async fn another_agency_neither_finds_who_left_nor_records_a_request_about_them(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    let uri = asked.found(CPFS[0]).await;
+    let whatsapp = "SELECT whatsapp FROM customers.contacts WHERE transferred_at IS NOT NULL";
+    let whatsapp = text(&asked.pool, whatsapp).await;
+    let phone = "+5562900000004";
+    let dora = Person::insert(&asked.pool, "dora@example.com", phone, CPFS[1], "owner").await;
+    let another = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Outra Inventada', 'agency', 'cnpj', '11444777000161', now(), now() WHERE $2 IS NOT NULL",
+        "UPDATE auth.members SET workspace_id = $1, kind = 'agency' WHERE user_id = $2",
+    ] {
+        let moved = sqlx::query(sql).bind(another).bind(dora.user_id);
+        assert_eq!(moved.execute(&asked.pool).await.unwrap().rows_affected(), 1);
+    }
+    let of_dora = dora.sign_in(&asked.router).await;
+    let audited = "SELECT count(*)::text FROM kernel.outbox WHERE workspace_id IN \
+                   (SELECT workspace_id FROM customers.departures)";
+    let state = async || {
+        let requests = "SELECT count(*)::text FROM customers.departure_requests";
+        [
+            text(&asked.pool, requests).await,
+            asked.copies().await,
+            snapshot(&asked.pool).await,
+            text(&asked.pool, audited).await,
+        ]
+    };
+    let before = state().await;
+    assert_eq!(before[0], "0");
+    assert_ne!(
+        before[3], "0",
+        "the searches of the first agency are audited"
+    );
+
+    let nobody = asked.search(&of_dora, "39053344705").await;
+    assert_eq!(nobody, (200, json!({ "data": [] })));
+    for number in [CPFS[0], &whatsapp] {
+        assert_eq!(asked.search(&of_dora, number).await, nobody, "{number}");
+    }
+    for body in [
+        json!({ "kind": "correction", "note": "O telefone" }),
+        json!({ "kind": "erasure", "current_password": PASSWORD }),
+    ] {
+        let (status, answer) = call(&asked.router, &of_dora, "POST", &uri, body).await;
+        assert_eq!(status, 404, "{answer}");
+    }
+    assert_eq!(state().await, before);
+    assert_eq!(
+        asked.found(&whatsapp).await,
+        uri,
+        "the first still finds them"
+    );
+}
