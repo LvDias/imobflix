@@ -189,6 +189,52 @@ it.each(["the list", "the code"])("gives the notice to an old form only when ask
   expect(screen.queryByRole("button", { name: /^Incluir o aviso/ })).not.toBeInTheDocument();
 });
 
+it("still says that the old code stopped after a new key and then the notice", async () => {
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  open();
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+  const stopped = /^A chave foi trocada e o código antigo parou de funcionar\./;
+  await waitFor(() => expect(screen.getByText(stopped)).toHaveFocus());
+  await addNotice();
+  await waitFor(async () => expect((await code()).value).toContain(notice));
+  await waitFor(() => expect(screen.getByText(stopped)).toHaveFocus());
+  expect(screen.queryByText(/continua funcionando/)).not.toBeInTheDocument();
+});
+
+it("shows the current code after a conflict, and then adds the notice to it", async () => {
+  const error = vi.spyOn(toast, "error");
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  open();
+  await userEvent.click(await button("Ver código Página inicial"));
+  await code();
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => refuse(409, "conflict"), { once: true }),
+  );
+  forms = [{ ...forms[0], consent_text: "Outro texto.", consent_version: 5, version: 7 }];
+  await addNotice();
+  await waitFor(async () => expect((await code()).value).toContain("Outro texto."));
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Estes dados foram alterados em outro lugar\./));
+  await waitFor(() => expect(screen.getByText(/^O código do site mudou\./)).toHaveFocus());
+  await addNotice();
+  await waitFor(async () => expect((await code()).value).toContain(notice));
+  expect(sent).toEqual([{ update_notice: true, version: 7 }]);
+});
+
+it("closes the code of a form that is gone", async () => {
+  const error = vi.spyOn(toast, "error");
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  open();
+  await userEvent.click(await button("Ver código Página inicial"));
+  await code();
+  server.use(http.patch("*/api/lead-forms/:id", () => refuse(404, "not_found")));
+  forms = [];
+  await addNotice();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(error).toHaveBeenCalledWith("Não encontramos este formulário na lista atual.");
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Seus formulários" })).toHaveFocus());
+});
+
 it("keeps the form as it was when the notice is not saved", async () => {
   const error = vi.spyOn(toast, "error");
   forms = [{ ...site, notice: null, is_notice_current: false }];

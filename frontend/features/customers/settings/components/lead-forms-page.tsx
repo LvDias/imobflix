@@ -45,12 +45,20 @@ const intentWhileOffNotices = {
 const missingForm = "Não encontramos este formulário na lista atual.";
 const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
 
-type View = { kind: "editor"; form?: LeadForm; reloads: number } | { kind: "code"; form: LeadForm; notice?: string };
+type CodeView = { kind: "code"; form: LeadForm; notice?: string };
+type View = { kind: "editor"; form?: LeadForm; reloads: number } | CodeView;
 
 function noticeAfter(before: LeadForm | undefined, saved: LeadForm) {
   if (!before) return createdNotice;
   if (before.intent !== saved.intent) return (saved.is_active ? intentNotices : intentWhileOffNotices)[saved.intent];
   return saved.is_active ? changedNotice : changedWhileOffNotice;
+}
+
+// What the open code says after the form changed under it. With another key, the old code no longer works.
+function noticeOver({ form, notice }: CodeView, saved: LeadForm) {
+  if (notice === newKeyNotice || form.key !== saved.key) return newKeyNotice;
+  const isSameCode = form.intent === saved.intent && form.consent_version === saved.consent_version;
+  return isSameCode ? notice : noticeAfter(form, saved);
 }
 
 function titleOf(view: View) {
@@ -116,9 +124,9 @@ function LeadForms() {
     showNewCode(saved, noticeAfter(before, saved));
   }
 
-  function showNewCode(saved: LeadForm, notice: string) {
+  function showNewCode(saved: LeadForm, notice?: string) {
     if (shown.current === view) change({ kind: "code", form: saved, notice });
-    else toast.success(notice, { duration: 10_000 });
+    else if (notice) toast.success(notice, { duration: 10_000 });
   }
 
   function showNoticeAdded(button: HTMLElement | null, saved: LeadForm) {
@@ -126,6 +134,18 @@ function LeadForms() {
     const confirming = document.querySelector("[role=alertdialog][data-state=open]");
     if (button && !shown.current && !confirming) open(button, { kind: "code", form: saved, notice });
     else toast.success(notice, { duration: 10_000 });
+  }
+
+  async function reloadCode(open: CodeView) {
+    try {
+      const form = await reload(open.form.id);
+      toast.error(form ? changedElsewhere : missingForm);
+      if (shown.current !== open) return;
+      if (form) change({ ...open, form, notice: noticeOver(open, form) });
+      else onOpenChange(false);
+    } catch (error) {
+      if (error instanceof Error) toast.error(failureText(error));
+    }
   }
 
   async function onReload() {
@@ -205,7 +225,8 @@ function LeadForms() {
           <LeadFormCode
             form={view.form}
             notice={view.notice}
-            onNoticeAdded={(saved) => showNewCode(saved, noticeAfter(view.form, saved))}
+            onNoticeAdded={(saved) => showNewCode(saved, noticeOver(view, saved))}
+            onGone={() => reloadCode(view)}
           />
         ) : (
           <LeadFormEditor key={`${view.form?.id} ${view.reloads}`} leadForm={view.form} onSaved={onSaved} onReload={onReload} />

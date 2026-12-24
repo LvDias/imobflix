@@ -14,10 +14,12 @@ export function AddNotice({
   form,
   headingRef,
   onAdded,
+  onGone = () => void toast.error(changedElsewhere),
 }: {
   form: LeadForm;
   headingRef: React.RefObject<HTMLElement | null>;
   onAdded: (saved: LeadForm) => void;
+  onGone?: () => Promise<void> | void;
 }) {
   const { update } = useLeadFormWrites();
   const [busy, setBusy] = useState(false);
@@ -31,8 +33,10 @@ export function AddNotice({
       await closed;
       onAdded(saved);
     } catch (error) {
-      if (isGone(error)) toast.error(changedElsewhere);
-      else if (error instanceof Error) toast.error(failureText(error));
+      if (isGone(error)) {
+        await closed;
+        await onGone();
+      } else if (error instanceof Error) toast.error(failureText(error));
     } finally {
       setBusy(false);
     }

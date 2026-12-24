@@ -13,21 +13,24 @@ export function LeadFormCode({
   form,
   notice,
   onNoticeAdded,
+  onGone,
 }: {
   form: LeadForm;
   notice?: string;
   onNoticeAdded: (saved: LeadForm) => void;
+  onGone: () => Promise<void>;
 }) {
   const copyRef = useRef<HTMLDivElement>(null);
   const code = leadFormHtml(form, window.location.origin);
   return (
     <>
       {notice && (
-        <p ref={focusOnMount} tabIndex={-1} className="rounded-md border p-3 text-sm">
+        // Another version is another code: the sentence takes the focus again, even when it is the same.
+        <p key={form.version} ref={focusOnMount} tabIndex={-1} className="rounded-md border p-3 text-sm">
           {notice}
         </p>
       )}
-      {!form.is_notice_current && <AddNotice form={form} headingRef={copyRef} onAdded={onNoticeAdded} />}
+      {!form.is_notice_current && <AddNotice form={form} headingRef={copyRef} onAdded={onNoticeAdded} onGone={onGone} />}
       <div ref={copyRef} tabIndex={-1} className="space-y-2">
         <CopyButton text={code}>Copiar código</CopyButton>
       </div>
