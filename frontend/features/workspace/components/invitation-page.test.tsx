@@ -132,15 +132,40 @@ describe("InvitationPage", () => {
     expect(dismissed).toHaveBeenCalledOnce();
   });
 
-  it("says that the person already has an account only when accepting", async () => {
+  it("says that the person is already in this account only when accepting", async () => {
     server.use(signedIn({ id: "outra", role: "owner", permissions: [] }), accept(() => fail(409)));
     renderPage(<InvitationPage />);
     const button = await screen.findByRole("button", { name: "Aceitar convite" });
     expect(screen.queryByText(/já participa/)).not.toBeInTheDocument();
     await userEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só.",
+      "Você já participa desta conta. Ela aparece na sua lista de contas.",
     );
+    expect(screen.queryByRole("button", { name: "Agora não" })).not.toBeInTheDocument();
+    const home = screen.getByRole("button", { name: "Ir para o Início" });
+    expect(home).toHaveFocus();
+    await userEvent.click(home);
+    expect(replaceDocument).toHaveBeenCalledWith("/");
+  });
+
+  it.each([
+    ["with one open", "outra", ["Abrir a conta", "Ficar na conta atual"]],
+    ["with none open", null, ["Abrir a conta"]],
+  ])("keeps the current account of who has another, %s", async (_, active, buttons) => {
+    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner" } as const;
+    server.use(
+      signedIn(active ? { id: active, role: "owner", permissions: [] } : null, [other]),
+      accept(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } })),
+    );
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Convite aceito" })).toHaveFocus();
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(buttons);
+    expect(screen.getByRole("button", { name: "Abrir a conta" })).toHaveAccessibleDescription(
+      "Corretora Exemplo Conta individual · Assistente",
+    );
+    expect(screen.queryByText(/Você continua na conta atual até trocar\./) !== null).toBe(active !== null);
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("uses one text for every invitation that no longer works, also when it dies while open", async () => {

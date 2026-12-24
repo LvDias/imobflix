@@ -790,3 +790,8 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - A removed card stays selectable in the debt that already uses it, because the API accepts it.
 - The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
 - The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
+
+### Several accounts screens (T4b). Assumed by Maestro; Luan may revisit
+
+- After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
+- "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".
