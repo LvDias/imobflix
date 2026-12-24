@@ -51,7 +51,7 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
     (workspace_id, people)
 }
 
-async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
+pub(super) async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
         .fetch_one(pool)
@@ -1182,8 +1182,18 @@ async fn a_deal_opens_only_itself_and_a_customer_only_the_deals_the_broker_sees(
         (&json!("deal"), &json!("Cliente"))
     );
     let text = shown.to_string().to_lowercase();
-    for secret in ["sigil", "1980", "5299", "\"ending\""] {
-        assert!(!text.contains(secret), "{secret}");
+    // Whole values: a few digits also turn up inside an id or a time.
+    for secret in [
+        "sigil",
+        "52998224725",
+        "529.982.247-25",
+        "1980-05-17",
+        "17/05/1980",
+        "\"document\":",
+        "\"birth_date\":",
+        "\"ending\"",
+    ] {
+        assert!(!text.contains(secret), "{secret}: {shown}");
     }
     let close = json!({ "version": 2, "sale_value_cents": 100 });
     let close_uri = format!("{uri}/close");

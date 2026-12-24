@@ -1,6 +1,6 @@
 use time::Duration;
 
-use crate::enterprise::value_objects::RateLimit;
+use crate::enterprise::value_objects::{AccountLimits, RateLimit};
 
 #[derive(Debug, Clone)]
 pub struct AuthLimits {
@@ -18,7 +18,9 @@ pub struct AuthLimits {
     pub recovery_emails_per_email: RateLimit,
     pub recovery_requests_per_ip: RateLimit,
     pub refused_documents_per_user: RateLimit,
+    pub accounts: AccountLimits,
     pub invitation_emails_per_workspace: RateLimit,
+    pub invitation_emails_per_user: RateLimit,
     pub wrong_attempts_per_code: u16,
 }
 
@@ -71,10 +73,15 @@ impl Default for AuthLimits {
                 Duration::HOUR,
             ),
             refused_documents_per_user: RateLimit::daily("refused_documents_per_user", 5),
+            accounts: AccountLimits {
+                agencies_per_day: RateLimit::daily("agencies_per_day", 3),
+                agencies_in_total: 10,
+            },
             invitation_emails_per_workspace: RateLimit::daily(
                 "invitation_emails_per_workspace",
                 20,
             ),
+            invitation_emails_per_user: RateLimit::daily("invitation_emails_per_user", 40),
             wrong_attempts_per_code: 5,
         }
     }

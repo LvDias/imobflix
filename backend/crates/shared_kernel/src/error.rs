@@ -33,6 +33,8 @@ pub enum UseCaseError {
     WorkspaceChoiceRequired,
     #[error("workspace changed")]
     WorkspaceChanged,
+    #[error("invitation changed")]
+    InvitationChanged,
     #[error("agency unavailable")]
     AgencyUnavailable,
     #[error("page outdated")]
@@ -93,7 +95,8 @@ impl UseCaseError {
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             UseCaseError::Conflict(_)
             | UseCaseError::Refused(_)
-            | UseCaseError::WorkspaceChanged => StatusCode::CONFLICT,
+            | UseCaseError::WorkspaceChanged
+            | UseCaseError::InvitationChanged => StatusCode::CONFLICT,
             UseCaseError::RateLimited { .. }
             | UseCaseError::DailyLimitReached { .. }
             | UseCaseError::SendingUnavailable { .. } => StatusCode::TOO_MANY_REQUESTS,
@@ -155,6 +158,11 @@ impl UseCaseError {
             UseCaseError::WorkspaceChanged => (
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
+                None,
+            ),
+            UseCaseError::InvitationChanged => (
+                "invitation_changed",
+                "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
                 None,
             ),
             UseCaseError::AgencyUnavailable => (
@@ -321,6 +329,12 @@ mod tests {
                 409,
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::InvitationChanged,
+                409,
+                "invitation_changed",
+                "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
             ),
             (
                 UseCaseError::AgencyUnavailable,

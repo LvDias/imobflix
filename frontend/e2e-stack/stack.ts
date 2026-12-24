@@ -21,6 +21,11 @@ export const resetLimits = () =>
     // The whole table at once: row by row it could cross with a request that holds the row of the IP.
     "BEGIN; LOCK TABLE auth.rate_limits IN EXCLUSIVE MODE; DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'; COMMIT");
 
+/** Leaves the parts of a purchase as they were saved before each one had its own invoice: the date alone says it. */
+export const forgetInvoicesOf = (entryIds: string[]) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 

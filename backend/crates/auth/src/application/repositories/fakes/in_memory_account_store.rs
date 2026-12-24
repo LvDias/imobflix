@@ -12,7 +12,9 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::invitation::cancellation;
 use crate::enterprise::entities::{Invitation, Member, RuleAcceptance, User, Workspace};
-use crate::enterprise::value_objects::{Email, HoldDays, Role, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    AccountLimits, Document, Email, HoldDays, OwnedAccount, Role, WorkspaceKind,
+};
 
 #[derive(Default)]
 pub struct AccountState {
@@ -20,6 +22,7 @@ pub struct AccountState {
     pub workspaces: Vec<Workspace>,
     pub members: Vec<Member>,
     pub invitations: Vec<Invitation>,
+    pub accepted: Vec<Invitation>,
     pub acceptances: Vec<RuleAcceptance>,
     pub events: Vec<OutboxEvent>,
 }
@@ -53,6 +56,19 @@ impl AccountState {
             .iter()
             .filter(|member| member.workspace_id() == workspace_id)
             .filter_map(|member| self.profile(member))
+            .collect()
+    }
+
+    fn owned_by(&self, user_id: Uuid) -> Vec<Workspace> {
+        self.members
+            .iter()
+            .filter(|member| member.user_id() == user_id && member.role() == Role::Owner)
+            .filter_map(|member| {
+                self.workspaces
+                    .iter()
+                    .find(|workspace| workspace.id() == member.workspace_id())
+            })
+            .cloned()
             .collect()
     }
 
@@ -158,15 +174,11 @@ impl WorkspaceRepository for InMemoryAccountStore {
         owner: &Member,
         _session_id: Uuid,
         events: &[OutboxEvent],
+        limits: &AccountLimits,
     ) -> Result<WorkspaceInsertion, UseCaseError> {
+        let owned = self.list_owned(owner.user_id()).await?;
+        limits.admit(workspace.kind(), &owned, workspace.created_at())?;
         let mut state = self.state();
-        if state
-            .members
-            .iter()
-            .any(|member| member.user_id() == owner.user_id())
-        {
-            return Ok(WorkspaceInsertion::AlreadyMember);
-        }
         if state
             .workspaces
             .iter()
@@ -184,20 +196,25 @@ impl WorkspaceRepository for InMemoryAccountStore {
         &self,
         user_id: Uuid,
         kind: WorkspaceKind,
+        document: &Document,
     ) -> Result<Option<Workspace>, UseCaseError> {
-        let state = self.state();
-        Ok(state
-            .members
+        Ok(self
+            .state()
+            .owned_by(user_id)
+            .into_iter()
+            .find(|owned| owned.kind() == kind && owned.holder_document() == document))
+    }
+
+    async fn list_owned(&self, user_id: Uuid) -> Result<Vec<OwnedAccount>, UseCaseError> {
+        let owned = self.state().owned_by(user_id);
+        Ok(owned
             .iter()
-            .filter(|member| member.user_id() == user_id && member.role() == Role::Owner)
-            .filter_map(|member| {
-                state
-                    .workspaces
-                    .iter()
-                    .find(|workspace| workspace.id() == member.workspace_id())
+            .map(|workspace| OwnedAccount {
+                kind: workspace.kind(),
+                created_at: workspace.created_at(),
+                is_active: true,
             })
-            .find(|workspace| workspace.kind() == kind)
-            .cloned())
+            .collect())
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
@@ -316,6 +333,15 @@ impl InvitationRepository for InMemoryAccountStore {
             .cloned())
     }
 
+    async fn find_accepted(&self, id: Uuid) -> Result<Option<Invitation>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .accepted
+            .iter()
+            .find(|invitation| invitation.id() == id)
+            .cloned())
+    }
+
     async fn list_pending(
         &self,
         workspace_id: Uuid,
@@ -369,11 +395,10 @@ impl InvitationRepository for InMemoryAccountStore {
         event: &OutboxEvent,
     ) -> Result<Acceptance, UseCaseError> {
         let mut state = self.state();
-        let has_workspace = state
-            .members
-            .iter()
-            .any(|other| other.user_id() == member.user_id());
-        if has_workspace {
+        let is_member = state.members.iter().any(|other| {
+            other.user_id() == member.user_id() && other.workspace_id() == member.workspace_id()
+        });
+        if is_member {
             return Ok(Acceptance::AlreadyMember);
         }
         if rule.is_some_and(|rule| state.hold_days(rule.workspace_id) != Some(rule.hold_days)) {
@@ -382,6 +407,7 @@ impl InvitationRepository for InMemoryAccountStore {
         if invitation.is_expired(now) || !state.take_invitation(invitation) {
             return Ok(Acceptance::NoLongerValid);
         }
+        state.accepted.push(invitation.clone());
         state.acceptances.extend(rule.cloned());
         state.members.push(member.clone());
         state.events.push(event.clone());

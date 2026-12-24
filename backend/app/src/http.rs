@@ -49,7 +49,21 @@ pub fn router(
         .layer(middleware::map_response(no_store))
 }
 
-pub fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
+#[cfg(test)]
+pub fn closed_api(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
+    channel_routes::close(routes(pool, auth, customers), channel_routes::OPEN)
+}
+
+#[cfg(test)]
+pub fn routes_without_the_lock(
+    pool: PgPool,
+    auth: &AuthContext,
+    customers: CustomersContext,
+) -> Router {
+    routes(pool, auth, customers)
+}
+
+fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,

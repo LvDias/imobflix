@@ -1,4 +1,5 @@
 use shared_kernel::UseCaseError;
+use time::Date;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BillingDay(u8);
@@ -10,6 +11,10 @@ impl BillingDay {
             .filter(|day| (1..=31).contains(day))
             .map(Self)
             .ok_or_else(|| UseCaseError::validation(field, "Informe um dia de 1 a 31."))
+    }
+
+    pub fn of(date: Date) -> Self {
+        Self(date.day())
     }
 
     pub fn get(self) -> u8 {

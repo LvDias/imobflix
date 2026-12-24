@@ -32,11 +32,14 @@ use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod assistant_locks;
+mod assistant_reading;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod old_data;
 mod person_record;
+mod restore;
 mod site_forms;
 mod uploads;
 
@@ -185,6 +188,11 @@ fn limited_router(
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
     upload_limits: UploadLimits,
 ) -> Router {
+    // A failing test prints the reason behind each 500, which the answer hides.
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::ERROR)
+        .with_test_writer()
+        .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = CustomersContext {
         pool: pool.clone(),
@@ -482,10 +490,6 @@ async fn every_route_of_an_account_asks_who_has_several_and_chose_none(pool: PgP
 }
 
 async fn join_too(pool: &PgPool, person: &Person, workspace_id: Uuid) {
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(pool)
-        .await
-        .unwrap();
     sqlx::query(
         "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
          VALUES ($1, $2, $3, 'admin', now(), now())",
@@ -1577,7 +1581,7 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "profession": "Profissão Reservada",
         "zip_code": "74987-654",
         "street": "Rua Reservada",
-        "number": "9871",
+        "number": "S/N 9871",
         "complement": "Bloco Reservado",
         "district": "Bairro Reservado",
         "city": "Cidade Reservada",
@@ -1632,12 +1636,14 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "12abc34501de35",
         "7654321",
         "998877665",
-        "1971",
+        "1971-08-19",
+        "19/08/1971",
         "widowed",
-        "74987",
-        "9871",
+        "74987654",
+        "74987-654",
+        "s/n 9871",
     ] {
-        assert!(!stored.contains(original), "{original}");
+        assert!(!stored.contains(original), "{original}: {stored}");
     }
     assert!(stored.contains("•35"), "{stored}");
     app.close().await;
@@ -2290,14 +2296,15 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     let router = router_with(app.clone(), emails.clone(), whatsapp.clone());
     let now = clock::now();
     let yesterday = clock::business_date(now).previous_day().unwrap();
-    let member_of = async |person: &Person| -> Uuid {
-        sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+    let member_of = async |person: &Person, workspace_id: Uuid| -> Uuid {
+        sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1 AND workspace_id = $2")
             .bind(person.user_id)
+            .bind(workspace_id)
             .fetch_one(&pool)
             .await
             .unwrap()
     };
-    for (person, name) in [(&ana, "Aluguel\nda sala"), (&other, "Internet")] {
+    let add_charge = async |person: &Person, name: &str, responsible: &Person| {
         let session = person.sign_in(&router).await;
         let book = json!({ "action_id": Uuid::now_v7(), "name": "Empresa", "kind": "business" });
         let (_, book) = call(&router, &session, "POST", "/api/finance/books", book).await;
@@ -2305,6 +2312,14 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
             "/api/finance/books/{}",
             book["data"]["id"].as_str().unwrap()
         );
+        let share = json!({
+            "version": book["data"]["version"], "name": "Empresa",
+            "member_ids": [member_of(responsible, person.workspace_id).await],
+        });
+        if responsible.user_id != person.user_id {
+            let (status, body) = call(&router, &session, "PUT", &uri, share).await;
+            assert_eq!(status, 200, "{body}");
+        }
         let (_, catalog) = get_as(&router, &session, &format!("{uri}/catalog")).await;
         let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
         let category = categories.find(|category| category["group"] == "expense");
@@ -2317,14 +2332,28 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
             "due_day": yesterday.day(),
             "notice_day": yesterday.day(),
             "category": category.unwrap()["id"],
-            "responsible": member_of(person).await,
+            "responsible": member_of(responsible, person.workspace_id).await,
             "notify": true,
             "paid_until": yesterday.previous_day().unwrap().to_string(),
         });
         let uri = format!("{uri}/charges");
         let (status, body) = call(&router, &session, "POST", &uri, charge).await;
         assert_eq!(status, 201, "{body}");
-    }
+    };
+    add_charge(&ana, "Aluguel\nda sala", &ana).await;
+    add_charge(&other, "Internet", &other).await;
+    join_too(&pool, &ana, other.workspace_id).await;
+    sqlx::query("UPDATE auth.members SET finance_granted = true WHERE id = $1")
+        .bind(member_of(&ana, other.workspace_id).await)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE auth.workspaces SET name = 'Conta da Bia' WHERE id = $1")
+        .bind(other.workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    add_charge(&other, "Condomínio", &ana).await;
 
     let auth = auth_context(app.clone(), emails.clone(), whatsapp);
     let finance = FinanceContext::new(app.clone(), Arc::new(AuthFinanceMembers(auth)));
@@ -2352,10 +2381,17 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     workers[0].clean_up(evening).await.unwrap();
 
     let mut sent = emails.sent();
-    sent.sort_by(|a, b| a.to.cmp(&b.to));
+    sent.sort_by(|a, b| (&a.to, &a.text).cmp(&(&b.to, &b.text)));
     let recipients: Vec<&str> = sent.iter().map(|email| email.to.as_str()).collect();
-    assert_eq!(recipients, [ana.email, other.email]);
-    let text = &sent[0].text;
+    assert_eq!(recipients, [ana.email, ana.email, other.email]);
+    let in_bia = &sent[0].text;
+    assert!(in_bia.contains("da conta Conta da Bia"), "{in_bia}");
+    assert!(in_bia.contains("- Condomínio: "), "{in_bia}");
+    assert!(in_bia.contains(&format!("?conta={}\n", other.workspace_id)));
+    for hidden in ["Aluguel", "Internet", &ana.workspace_id.to_string()] {
+        assert!(!in_bia.contains(hidden), "{in_bia}");
+    }
+    let text = &sent[1].text;
     let due_date = format!(
         "{:02}/{:02}/{}",
         yesterday.day(),
@@ -2368,7 +2404,9 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     assert!(text.contains(&format!("{link}{}\n", ana.workspace_id)));
     assert!(text.contains("da conta Imobiliária Inventada"));
     assert!(!text.contains(&other.workspace_id.to_string()));
-    assert!(!text.contains("Internet"));
+    assert!(!text.contains("Internet") && !text.contains("Condomínio"));
+    // The id in the link may have the same digits.
+    let text = text.replace(&ana.workspace_id.to_string(), "");
     for amount in ["987654", "9.876", "9876", "R$"] {
         assert!(!text.contains(amount), "{text}");
     }
