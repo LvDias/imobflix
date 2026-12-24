@@ -144,7 +144,7 @@ It ends with a list of what needs a person:
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
 | authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
-| property to check who owns it, authorization to check who gave it | a merge was undone and the backup does not say which of the customers it was, so all of them are linked. **Before anonymizing any of them,** do the merge again between them, or correct the owners and who authorized: anonymizing one does not empty the property nor erase the signed file while another one still counts |
+| property to check who owns it, authorization to check who gave it | a merge was undone and the backup does not say which of the customers it was, so one or more of them are linked. **Before anonymizing any of them,** do the merge again between them, or correct the owners and who authorized: anonymizing one does not empty the property nor erase the signed file while another one still counts |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 
@@ -157,6 +157,7 @@ The file opens in the page of the property. If the property was removed, restore
 ```
 docker exec <postgres container> psql -U imobflix -d imobflix -Atc "SELECT workspace_id || '/' || storage_key, size_bytes, file_name FROM properties.authorizations WHERE id = '<id>'"
 umask 077
+rm -f signed-authorization
 docker exec <rustfs container> sh -c 'encode() { jq -rn --arg value "$1" "\$value | @uri"; }; RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000" rc cat "r/imobflix-private/$1"' sh '<path>' > signed-authorization && wc -c signed-authorization || rm -f signed-authorization
 ```
 
