@@ -622,6 +622,25 @@ mod tests {
             (files.len(), deal.contains("Nota do corretor"))
         }
 
+        /// Another record of Ana, taken out of the deal, was merged into hers, and she is no longer in it.
+        async fn repeats_ana(&self, pool: &PgPool) -> Uuid {
+            let merged = insert_contact(pool, self.workspace_id, "Ana Repetida").await;
+            for sql in [
+                "UPDATE customers.contacts old SET merged_into_id = kept.id, deleted_at = now(), \
+                 ownership = kept.ownership, owner_member_id = kept.owner_member_id \
+                 FROM customers.contacts kept WHERE kept.id = $1 AND old.id = $2",
+                "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, \
+                 occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, $2, \
+                 'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
+                 FROM customers.deal_parties WHERE contact_id = $1",
+                "DELETE FROM customers.deal_parties WHERE contact_id = $1 AND contact_id <> $2",
+            ] {
+                let sql = sqlx::query(sql).bind(self.ana.id()).bind(merged.id());
+                assert_eq!(sql.execute(pool).await.unwrap().rows_affected(), 1);
+            }
+            merged.id()
+        }
+
         /// In the individual account `own_id`, not committed yet.
         async fn arrive(&self, conn: &mut PgConnection, contact: &Contact, own_id: Uuid) {
             let package_id = sqlx::query_scalar(
@@ -748,20 +767,7 @@ mod tests {
                 .await
                 .unwrap();
             if was_merged {
-                let merged = insert_contact(&pool, left.workspace_id, "Ana Repetida").await;
-                for sql in [
-                    "UPDATE customers.contacts old SET merged_into_id = kept.id, deleted_at = now(), \
-                     ownership = kept.ownership, owner_member_id = kept.owner_member_id \
-                     FROM customers.contacts kept WHERE kept.id = $1 AND old.id = $2",
-                    "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, \
-                     occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, $2, \
-                     'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
-                     FROM customers.deal_parties WHERE contact_id = $1",
-                    "DELETE FROM customers.deal_parties WHERE contact_id = $1 AND contact_id <> $2",
-                ] {
-                    let sql = sqlx::query(sql).bind(ana).bind(merged.id());
-                    assert_eq!(sql.execute(&pool).await.unwrap().rows_affected(), 1);
-                }
+                left.repeats_ana(&pool).await;
             }
             assert_eq!(left.goes_with_bia(&pool).await, (1, true), "{was_merged}");
 
@@ -872,20 +878,7 @@ mod tests {
         shared_kernel::migrate(&pool).await.unwrap();
         let left = left(&pool).await;
         left.copy(&pool, &left.ana).await;
-        let merged = insert_contact(&pool, left.workspace_id, "Ana Repetida").await;
-        for sql in [
-            "UPDATE customers.contacts old SET merged_into_id = kept.id, deleted_at = now(), \
-             ownership = kept.ownership, owner_member_id = kept.owner_member_id \
-             FROM customers.contacts kept WHERE kept.id = $1 AND old.id = $2",
-            "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, \
-             occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, $2, \
-             'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
-             FROM customers.deal_parties WHERE contact_id = $1",
-            "DELETE FROM customers.deal_parties WHERE contact_id = $1 AND contact_id <> $2",
-        ] {
-            let sql = sqlx::query(sql).bind(left.ana.id()).bind(merged.id());
-            assert_eq!(sql.execute(&pool).await.unwrap().rows_affected(), 1);
-        }
+        let merged = left.repeats_ana(&pool).await;
         assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
         let erased: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM customers.contacts WHERE anonymized_at IS NOT NULL ORDER BY id",
@@ -893,8 +886,70 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert_eq!(erased, [left.ana.id(), merged.id()]);
+        assert_eq!(erased, [left.ana.id(), merged]);
         assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+    }
+
+    /// The broker recorded what Ana asked for, and Bia is copied after Ana left by the term.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_erasure_passed_on_counts_with_any_answer_and_a_correction_never(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for (kind, answer, is_repeated, goes) in [
+            ("erasure", None, false, (0, false)),
+            ("erasure", None, true, (0, false)),
+            ("erasure", Some("refused"), false, (0, false)),
+            ("erasure", Some("expired"), false, (0, false)),
+            ("correction", None, false, (1, true)),
+        ] {
+            let left = left(&pool).await;
+            let case = format!("{kind} {answer:?} {is_repeated}");
+            left.copy(&pool, &left.ana).await;
+            sqlx::query("DELETE FROM customers.departure_package_files")
+                .execute(&pool)
+                .await
+                .unwrap();
+            if is_repeated {
+                left.repeats_ana(&pool).await;
+            }
+            for sql in [
+                "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, was_seen, \
+                 takes_commission) VALUES ($1, $2, $3, true, true)",
+                "INSERT INTO customers.departure_contests (workspace_id, departure_id, deal_id, reason, contested_at) \
+                 VALUES ($1, $2, $3, 'Ana Inventada quer ficar', now())",
+            ] {
+                let sql = sqlx::query(sql)
+                    .bind(left.workspace_id)
+                    .bind(left.departure_id);
+                sql.bind(left.deal.id()).execute(&pool).await.unwrap();
+            }
+            sqlx::query(
+                "INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, \
+                 created_at, told_on, answer, answered_at) SELECT gen_random_uuid(), $1, $2, $3, $4, now(), \
+                 now()::date, $5, CASE WHEN $5 IS NOT NULL THEN now() END",
+            )
+            .bind(left.workspace_id)
+            .bind(left.departure_id)
+            .bind(left.ana.id())
+            .bind(kind)
+            .bind(answer)
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(left.goes_with_bia(&pool).await, goes, "before: {case}");
+            assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
+            assert_eq!(left.goes_with_bia(&pool).await, goes, "after: {case}");
+
+            let (reasons, answer): (i64, String) = sqlx::query_as(
+                "SELECT (SELECT count(reason) FROM customers.departure_contests WHERE workspace_id = $1), \
+                 (SELECT max(answer) FROM customers.broker_requests WHERE workspace_id = $1)",
+            )
+            .bind(left.workspace_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(reasons, i64::from(kind == "correction"), "{case}");
+            assert_ne!(answer, "done", "{case}");
+        }
     }
 
     /// Caio is a customer of the agency, and was taken out of the deal.

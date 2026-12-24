@@ -6,7 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_requests::last_day;
-use super::postgres_departure_repository::ERASED_ON_REQUEST;
+use super::postgres_departure_repository::erased_on_request;
 use super::{membership, stored};
 use crate::application::audit::deal_settled;
 use crate::application::repositories::traits::{
@@ -316,8 +316,9 @@ async fn holds_someone_erased(
     .fetch_all(&mut *conn)
     .await?;
     // Another query: the one that waited for the lock still reads the mark of the term as it was before.
+    let is_erased = erased_on_request();
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (SELECT FROM customers.contacts c WHERE c.id = ANY ($1) AND {ERASED_ON_REQUEST})"
+        "SELECT EXISTS (SELECT FROM customers.contacts c WHERE c.id = ANY ($1) AND {is_erased})"
     )))
     .bind(&people)
     .fetch_one(conn)
