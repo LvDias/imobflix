@@ -35,7 +35,7 @@ pub struct ContactOrigin {
     pub changed_by_others: Vec<(DataBlock, OffsetDateTime)>,
     pub repeated: Option<Vec<RepeatedContact>>,
     pub open_request: Option<OpenOwnershipRequest>,
-    /// The last day, and the member who left, while a deal of that departure holds the customer.
+    /// The last day, and the person who left, while a deal of that departure holds the customer.
     pub hold: Option<(Date, Uuid)>,
 }
 

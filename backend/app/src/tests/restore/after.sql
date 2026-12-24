@@ -97,6 +97,12 @@ VALUES (id('a', 1), id('x', 1), id('c', 10), id('b', 2)), (id('a', 1), id('x', 1
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until)
 VALUES (id('a', 1), id('x', 1), id('d', 6), 'left', true, false, false, NULL), (id('a', 1), id('x', 1), id('d', 7), 'held', true, true, false, current_date + 90),
        (id('a', 1), id('x', 1), id('d', 8), 'left', true, false, false, NULL);
+INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, property_title, was_seen, takes_commission)
+VALUES (id('a', 1), id('x', 1), id('d', 7), 'old', true, true), (id('a', 1), id('x', 1), id('d', 8), NULL, false, true);
+INSERT INTO customers.departure_commissions (id, workspace_id, departure_id, deal_id, percentage, recorded_at, recorded_by_member_id, answer, answered_at)
+VALUES (id('k', 1), id('a', 1), id('x', 1), id('d', 8), 2.5, now(), id('m', 1), 'accepted', now());
+INSERT INTO customers.departure_contests (workspace_id, departure_id, deal_id, reason, contested_at)
+VALUES (id('a', 1), id('x', 1), id('d', 7), 'new', now());
 -- Deal 4 was held, and closed after the backup.
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until, ended_as, ended_at)
 VALUES (id('a', 1), id('x', 1), id('d', 4), 'closed', true, true, false, current_date + 90, 'closed', now());

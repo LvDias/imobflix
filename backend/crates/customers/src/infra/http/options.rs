@@ -3,7 +3,7 @@ use time::Date;
 use utoipa::ToSchema;
 
 use crate::application::usecases::departure::customers::DepartureGroup;
-use crate::application::usecases::departure::preview::{ContestReason, HoldEnd};
+use crate::application::usecases::departure::preview::HoldEnd;
 use crate::enterprise::entities::{
     DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
 };
