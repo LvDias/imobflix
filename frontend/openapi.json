@@ -28824,18 +28824,29 @@
       },
       "PendingTermsDto": {
         "type": "object",
-        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated",
+        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false",
         "required": [
           "version",
           "effective_on",
-          "outdated"
+          "outdated",
+          "owns_an_account"
         ],
         "properties": {
+          "active_workspace_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "effective_on": {
             "type": "string",
             "format": "date"
           },
           "outdated": {
+            "type": "boolean"
+          },
+          "owns_an_account": {
             "type": "boolean"
           },
           "version": {

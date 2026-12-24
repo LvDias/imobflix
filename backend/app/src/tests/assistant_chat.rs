@@ -276,13 +276,15 @@ async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_canno
     let id: Uuid = ask(auth, None).await.unwrap();
 
     let web = router_asking_for(&pool, IN_FORCE);
-    // `GET /me` leaves the account out while terms are pending, so the page has to know it already.
     let shown = async |cookies: &str, method: &str, uri: &str| {
+        let (_, me) = get_as(&web, cookies, "/api/me").await;
+        let pending = &me["data"]["pending_terms"];
+        let account = pending["active_workspace_id"].as_str().unwrap();
         let request = Request::builder()
             .method(method)
             .uri(uri)
             .header("sec-fetch-site", "same-origin")
-            .header(SHOWN_WORKSPACE, owner.workspace_id.to_string())
+            .header(SHOWN_WORKSPACE, account)
             .header(header::COOKIE, cookies)
             .body(Body::empty())
             .unwrap();
