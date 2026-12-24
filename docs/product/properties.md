@@ -96,7 +96,7 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 1. Module `properties`, schema `properties`, with every read and write filtered by the `Actor`'s `workspace_id`. Tests prove that account A cannot list, open, edit, link or count a property of account B: 404 by id, 422 inside a body.
 2. Permissions: `property:read` and `property:write` for titular, admin, broker and assistant; `property:manage` (remove and restore) for titular and admin, and for the person who registered it. Finance has none. A test covers each role.
-3. In an agency account, the menu entry does not appear and the routes answer 404 until P3 is delivered. Agencies are off today, so nobody loses anything. A `property_id` in a deal of an agency is refused, and "Imóveis" does not appear in the customer's record there. A test uses a person with one account of each kind.
+3. In an agency account, the menu entry does not appear and the routes answer 404 until P3 is delivered, after the check of the account that the tab shows (409 `workspace_changed`, 422 `page_outdated`). Agencies are off today, so nobody loses anything. A `property_id` in a deal of an agency is refused, and "Imóveis" does not appear in the customer's record there. A test uses a person with one account of each kind.
 
 ### Registering
 
