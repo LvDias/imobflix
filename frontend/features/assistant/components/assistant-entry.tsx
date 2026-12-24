@@ -184,7 +184,7 @@ export function AssistantSettingsRow() {
       label={name}
       href={settingsPath}
       icon={Sparkles}
-      description="Ligue ou desligue, e escolha o que ela pode ler."
+      description={assistant.can_manage ? "Ligue ou desligue." : "Veja o que é enviado e o que fica guardado."}
     />
   );
 }

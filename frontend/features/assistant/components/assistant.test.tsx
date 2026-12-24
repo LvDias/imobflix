@@ -24,6 +24,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const off: Assistant = { status: "off", text_version: 1, accepted: false, can_manage: true };
+const accounts = [{ id: "conta", name: "Conta Exemplo", kind: "individual", role: "owner" }];
+let workspaces: typeof accounts;
 let assistant: Assistant | null;
 let asked: number;
 let sent: unknown[];
@@ -34,6 +36,7 @@ const answer = () => {
 };
 
 beforeEach(() => {
+  workspaces = accounts;
   assistant = off;
   asked = 0;
   sent = [];
@@ -46,7 +49,7 @@ beforeEach(() => {
           email: "ana@exemplo.com",
           phone: "+5511912345678",
           agency_creation_enabled: false,
-          workspaces: [{ id: "conta", name: "Conta Exemplo", kind: "individual", role: "owner" }],
+          workspaces,
           workspace: { id: "conta", role: "owner", permissions: [] },
         },
       }),
@@ -117,6 +120,15 @@ describe("the entry", () => {
     // Sidebar, top bar and the row of Configurações.
     expect(links.map((link) => link.getAttribute("href"))).toEqual(Array(3).fill("/configuracoes/ajuda-com-ia"));
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [true, "Ligue ou desligue."],
+    [false, "Veja o que é enviado e o que fica guardado."],
+  ])("says in Configurações what the person can do there, with can_manage %s", async (can_manage, text) => {
+    assistant = { ...off, status: "on", can_manage };
+    showShell();
+    expect((await screen.findByText(text)).closest("a")).toHaveAttribute("href", "/configuracoes/ajuda-com-ia");
   });
 
   it("shows the notice of each person once, and gives the focus back", async () => {
@@ -238,6 +250,14 @@ describe("the page", () => {
       { enabled: true, text_version: 1 },
       { enabled: false, text_version: 1 },
     ]);
+  });
+
+  it("does not ask for an acceptance without the name of the account", async () => {
+    workspaces = [];
+    show(<AssistantPage />);
+    expect(await screen.findByText("Versão 1")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("only shows the text to who does not manage it", async () => {
