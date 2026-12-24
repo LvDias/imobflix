@@ -1,7 +1,7 @@
 use sqlx::Row;
 
 use super::property_authorizations::give;
-use super::property_owners::{contact, property, set_owners};
+use super::property_owners::{anonymize, contact, property, set_owners};
 use super::restore::{BACKUP, KEEP, erase_authorization, run};
 use super::uploads::{JPG, upload};
 use super::*;
@@ -94,7 +94,7 @@ async fn a_plain_restore_hides_the_property_of_who_was_anonymized_until_it_is_em
 
     let (pool, restored) = copy(pool).await;
     let anonymization = format!("/api/contacts/{rui}/anonymize");
-    let name = json!({ "name": "Rui Inventado" });
+    let name = json!({ "name": "Rui Inventado", "erased_property_ids": [id] });
     let current = router(pool.clone());
     let session = ana.sign_in(&current).await;
     let done = call(&current, &session, "POST", &anonymization, name.clone()).await;
@@ -267,9 +267,8 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(events, 2);
-    let name = json!({ "name": "Rui Repetido" });
-    let uri = format!("/api/contacts/{twin}/anonymize");
-    assert_eq!(call(&back, &session, "POST", &uri, name).await.0, 204);
+    let done = anonymize(&back, &session, &twin, "Rui Repetido").await;
+    assert_eq!(done, 204);
     assert_eq!(stored(&restored, &of_twin).await, (None, None, true));
     assert!(!stored(&restored, &of_both).await.2);
     drop_copy(&pool, restored).await;
