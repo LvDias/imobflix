@@ -69,6 +69,8 @@ function ManageForm({
   const checkboxId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure();
+  // The question gives the focus back to its button as it closes: a refusal shown before that would lose it.
+  const [closingQuestion, setClosingQuestion] = useState(false);
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
@@ -130,7 +132,7 @@ function ManageForm({
 
   return (
     <>
-      {error && (
+      {error && !closingQuestion && (
         <ActionFailure
           error={error}
           onReload={() => {
@@ -188,7 +190,11 @@ function ManageForm({
               title={`Remover ${member.name}?`}
               description="A pessoa perde o acesso imediatamente. O que ela registrou continua na conta."
               confirmLabel="Remover membro"
-              onConfirm={() => void removeMember()}
+              onConfirm={() => {
+                setClosingQuestion(true);
+                void removeMember();
+              }}
+              onClosed={() => setClosingQuestion(false)}
               headingRef={listHeadingRef}
             />
           )}
