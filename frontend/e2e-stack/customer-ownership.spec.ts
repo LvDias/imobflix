@@ -50,6 +50,7 @@ async function sendFile({ context }: Member, target: { contact_id: string } | { 
   return ((await response.json()) as Schemas["ContactDocumentResponse"]).data.id;
 }
 
+const protectedDocument = "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.";
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
 test("the API the web uses still refuses to create an agency", async ({ context }) => {
@@ -664,7 +665,9 @@ test("nobody empties what the broker brought just before a departure, nor gives 
       for (const emptied of [{ document: null }, { rg: null }, { profession: null }, noAddress]) {
         const refused = await change(member, id, emptied);
         const why = `${member.name} ${JSON.stringify(emptied)}`;
-        expect([refused.status, refused.body.error.message], why).toEqual([409, protectedData]);
+        // Who only attends the customer cannot touch the document at all.
+        const message = member === caio && "document" in emptied ? protectedDocument : protectedData;
+        expect([refused.status, refused.body.error.message], why).toEqual([409, message]);
       }
       const kept = await call<Failure>(member.context, "DELETE", `/contact-documents/${file}`);
       const message = "Quem trouxe este cliente enviou este arquivo. Só essa pessoa pode remover.";
@@ -719,7 +722,7 @@ test("who attends the customer of a colleague never learns, by changing a CPF, t
     const [taken, free] = [await change(caio, id, cpf(known)), await change(caio, id, cpf(newCpf()))];
     expect([taken.status, taken.body.error.message]).toEqual([
       409,
-      "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.",
+      protectedDocument,
     ]);
     expect(taken).toEqual(free);
     expect(await read(caio, id)).toEqual(before);
