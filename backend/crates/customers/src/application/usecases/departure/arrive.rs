@@ -193,13 +193,13 @@ mod tests {
         arrive.handle(clock::now()).await.unwrap();
         assert_eq!(members.accounts_read(), 2, "once for each person");
 
+        let there = storage.list(account, ContactDocument::FOLDER).await;
         let arrived = arrivals.arrived.lock().unwrap();
         let [(package_id, workspace_id, files), (_, _, without_it)] = &arrived[..] else {
             panic!("{arrived:?}");
         };
         assert_eq!((*package_id, *workspace_id), (whole.package_id, account));
         assert!(without_it.is_empty(), "a changed file never arrives");
-        let there = storage.list(account, ContactDocument::FOLDER).await;
         assert_eq!(there.unwrap().len(), 1);
         let key = &files[0].storage_key;
         assert_eq!(
