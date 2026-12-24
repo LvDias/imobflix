@@ -125,7 +125,12 @@ export function TermsChanged({ dirty }: { dirty: boolean }) {
 export function TermsPageNotice() {
   const { outdated, isSaid } = useContext(TermsContext);
   return (
-    <div aria-live="polite" className="sticky top-14 z-30 mb-4 bg-background empty:sr-only lg:top-0">
+    // On a low screen it would cover the page: there it stays on top, without following. globals.css keeps the focus out of it.
+    <div
+      aria-live="polite"
+      data-terms-notice
+      className="mb-4 bg-background empty:sr-only [@media(min-height:600px)]:sticky [@media(min-height:600px)]:top-14 [@media(min-height:600px)]:z-30 lg:[@media(min-height:600px)]:top-0"
+    >
       {outdated && !isSaid && <Waiting purpose="continuar" />}
     </div>
   );

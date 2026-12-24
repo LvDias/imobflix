@@ -152,6 +152,17 @@
     scroll-padding-top: 64px;
     scroll-padding-bottom: 72px;
   }
+  @media (min-height: 600px) {
+    /* The bar on top and the notice of the new terms, which wraps more on a narrow screen. */
+    html:has([data-terms-notice]:not(:empty)) {
+      scroll-padding-top: 240px;
+    }
+    @media (width >= 64rem) {
+      html:has([data-terms-notice]:not(:empty)) {
+        scroll-padding-top: 128px;
+      }
+    }
+  }
   html:has([data-account-changed]) {
     scroll-padding-bottom: min(272px, 50dvh);
   }

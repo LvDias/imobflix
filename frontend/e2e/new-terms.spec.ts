@@ -163,6 +163,46 @@ test("before the date, the page has a way back and nothing about refusing", asyn
   await expect(page).toHaveURL("/clientes?pagina=2");
 });
 
+for (const [width, height] of [[320, 800], [320, 256], [1280, 800]]) {
+  test(`the notice of a page that stays never covers the focus at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const api = await serve(page, owner);
+    await page.goto("/configuracoes");
+    await expect(page.getByRole("link", { name: /^Auditoria/ })).toBeVisible();
+    // A form without the notice of its own, longer than the screen.
+    await page.evaluate(() => {
+      const form = document.createElement("form");
+      for (let index = 1; index <= 30; index++) {
+        const field = document.createElement("input");
+        field.setAttribute("aria-label", `Campo ${index}`);
+        field.style.cssText = "display:block;height:44px;margin-top:8px;width:100%";
+        form.append(field);
+      }
+      document.querySelector("main")!.append(form);
+    });
+    await page.getByLabel("Campo 30").pressSequentially("texto");
+    api.user = { ...outdated };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const notice = page.locator("[data-terms-notice]");
+    await expect(notice.getByRole("link", { name: /^Ver e aceitar/ })).toHaveCount(1);
+    if (height >= 600) await expect(notice).toBeInViewport({ ratio: 1 });
+    await expectAccessible(page, width);
+    await page.getByLabel("Campo 30").focus();
+    for (let index = 29; index >= 1; index--) {
+      await page.keyboard.press("Shift+Tab");
+      const field = page.getByLabel(`Campo ${index}`, { exact: true });
+      await expect(field).toBeFocused();
+      const isFree = () =>
+        field.evaluate((node) => {
+          const { left, top, bottom, width } = node.getBoundingClientRect();
+          return [top + 2, bottom - 2].every((y) => document.elementFromPoint(left + width / 2, y) === node);
+        });
+      await expect.poll(isFree, { message: `Campo ${index}` }).toBe(true);
+    }
+  });
+}
+
 test("a form open when the terms become required keeps what was typed", async ({ page }) => {
   const api = await serve(page, owner);
   const refused = { status: 403, json: { error: { code: "terms_outdated", message: "Erro", field: null } } };

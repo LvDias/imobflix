@@ -4,6 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/shared/app-shell";
 import { createQueryClient } from "@/components/shared/providers";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -147,11 +148,21 @@ describe("SessionGuard", () => {
     const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true };
     let current: object = { ...user, workspace: null, pending_terms };
     server.use(me(() => HttpResponse.json({ data: current })));
-    const client = renderGuard(<input aria-label="Senha atual" />);
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <AppShell>
+          <SessionGuard>
+            <input aria-label="Senha atual" />
+          </SessionGuard>
+        </AppShell>
+      </QueryClientProvider>,
+    );
     await userEvent.type(await screen.findByLabelText("Senha atual"), "digitada");
     current = user;
     await client.refetchQueries({ queryKey: currentUserKey });
     await waitFor(() => expect(client.getQueryData(currentUserKey)).toEqual(user));
+    expect((await screen.findAllByRole("navigation", { name: "Principal" }))[0]).toBeInTheDocument();
     expect(screen.getByLabelText("Senha atual")).toHaveValue("digitada");
   });
 
