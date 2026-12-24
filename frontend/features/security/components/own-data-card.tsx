@@ -23,7 +23,7 @@ import { currentPasswordSchema, refusedField, secondStepSchemas } from "./fields
 import { buttonClass, InlineForm } from "./inline-form";
 import { SecondStepField, type CodeKind } from "./second-step-field";
 import type { Forms } from "./security-page";
-import { useFormFocus } from "./use-form-focus";
+import { focusOnPage, isUnderDialog, useFormFocus } from "./use-form-focus";
 
 const revokeAfterMs = 40_000;
 const passwordOnlySchema = z.object({ current_password: currentPasswordSchema, code: z.string() });
@@ -109,7 +109,7 @@ function OwnData({ conversationsLink, onClose }: FormProps) {
   }
   return (
     <ErrorState
-      ref={focusOnMount}
+      ref={focusOnPage}
       description="Não foi possível abrir o pedido do arquivo."
       onRetry={() => {
         if (!copy.data) void copy.refetch();
@@ -137,7 +137,7 @@ function OwnDataForm({ asksForCode, conversationsLink, onClose }: FormProps & { 
     } catch (failure) {
       const refused = refusedField(failure);
       if (refused?.field === "current_password") {
-        setError("current_password", { message: refused.message }, { shouldFocus: true });
+        setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
       }
     }
   });
