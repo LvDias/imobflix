@@ -29,21 +29,25 @@ const schema = z.object({ name: z.string().trim().min(1, otherName), tells_agenc
 
 // Nothing is erased here unless the request that the person ticked was sent.
 async function tellAgencies(arrivedFrom: ArrivedFrom[]) {
-  try {
-    await Promise.all(arrivedFrom.map(askAgencyToErase));
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    const status = error instanceof ApiError ? error.status : undefined;
-    if (isUnconfirmed(error)) {
-      return "Não deu para confirmar se o pedido chegou à imobiliária. Nada foi anonimizado aqui. Pode tentar de novo: o pedido não se repete.";
-    }
-    if (status === 409) {
-      return "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa.";
-    }
-    const reason = status === 404 ? "Veja a página da sua saída." : failureText(error);
-    const next = status === 429 ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
-    return `Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado. ${reason} ${next}`;
+  const results = await Promise.allSettled(arrivedFrom.map(askAgencyToErase));
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length === 0) return;
+  const text = whyUntold(failures[0]!.reason);
+  return failures.length < results.length ? `${text} Uma das imobiliárias já recebeu o pedido.` : text;
+}
+
+function whyUntold(error: unknown) {
+  if (!(error instanceof Error)) throw error;
+  const status = error instanceof ApiError ? error.status : undefined;
+  if (isUnconfirmed(error)) {
+    return "Não deu para confirmar se o pedido chegou à imobiliária. Nada foi anonimizado aqui. Pode tentar de novo: o pedido não se repete.";
   }
+  if (status === 409) {
+    return "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa.";
+  }
+  const reason = status === 404 ? "Veja a página da sua saída." : failureText(error);
+  const next = status === 429 ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
+  return `Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado. ${reason} ${next}`;
 }
 
 // As `customers.search_key` compares it: no request goes to the agency for a name that the API would refuse.
@@ -164,6 +168,7 @@ function AnonymizeForm({
     setFailure(undefined);
     setUntold(undefined);
     const tells = tells_agency && !isTold;
+    let wasSent = isTold;
     if (tells && nameKey(name) !== nameKey(contact.name)) {
       form.setError("name", { message: otherName }, { shouldFocus: true });
       return;
@@ -174,11 +179,12 @@ function AnonymizeForm({
         if (tells) {
           const failed = await tellAgencies(arrivedFrom);
           if (failed) return { text: failed, show: () => setUntold(failed) };
+          wasSent = true;
           setTold(true);
         }
         const { retention } = await anonymizeContact(contact.id, name);
         if (retention) {
-          const text = [retentionText(retention), (tells || isTold) && `${wasTold} ${nothingErased}`].filter(Boolean).join(" ");
+          const text = [retentionText(retention), wasSent && `${wasTold} ${nothingErased}`].filter(Boolean).join(" ");
           return { text, show: () => onRetained(text) };
         }
         return { path: list.path, notice: "Dados apagados." };
@@ -186,6 +192,7 @@ function AnonymizeForm({
       (error) => {
         if (!showFieldFailure(form, error)) setFailure(error);
       },
+      () => (wasSent ? wasTold : undefined),
     );
   });
 
@@ -234,7 +241,7 @@ function AnonymizeForm({
           </Button>
         )}
       </div>
-      {isTold && <p className="text-sm">{wasTold}</p>}
+      {isTold && !failure && <p className="text-sm">{wasTold}</p>}
       {arrivedFrom.length > 0 && !isTold && (
         <Controller
           control={form.control}

@@ -122,7 +122,7 @@ it("asks, instead of erasing, for the customer that someone else brought", async
   const erased = vi.fn(() => new HttpResponse(null, { status: 204 }));
   server.use(
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], arrived_from: [] } }),
     ),
     http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     http.post("*/api/contacts/:id/erasure-requests", sent),

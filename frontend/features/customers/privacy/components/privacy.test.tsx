@@ -669,6 +669,73 @@ describe("anonymizing", () => {
       await waitFor(() => expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]));
     });
 
+    it.each([
+      [429, true],
+      [0, true],
+      [404, true],
+      [429, false],
+    ])("says after the person left that the agency was told, when it was (%s, %s)", async (status, ticked) => {
+      const { held, release } = hold();
+      server.use(
+        http.post("*/api/contacts/:id/anonymize", async () => {
+          await held;
+          return status ? refuse(status) : HttpResponse.error();
+        }),
+      );
+      const { rerender } = open();
+      await press("Anonimizar");
+      const box = await screen.findByRole("checkbox", { name: label });
+      if (ticked) await userEvent.click(box);
+      await type();
+      await submit();
+      await screen.findByText("Anonimizando…");
+      if (ticked) await waitFor(() => expect(sent).toHaveLength(1));
+      rerender(
+        <>
+          <ErasureWatch>Outra página</ErasureWatch>
+          <Toaster />
+        </>,
+      );
+      release();
+      const told = /O pedido à imobiliária já foi enviado\.$/;
+      if (status === 404) {
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledWith(expect.anything(), { warning: expect.stringMatching(told) }),
+        );
+        return;
+      }
+      const notice = await screen.findByText(/^“Anonimizar” /);
+      if (ticked) expect(notice).toHaveTextContent(told);
+      else expect(notice).not.toHaveTextContent(/imobiliária/);
+    });
+
+    it("says it also when the customer is gone with the page open", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(404)));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+          warning: expect.stringMatching(/^Não encontramos este cliente\. .* O pedido à imobiliária já foi enviado\.$/),
+        }),
+      );
+    });
+
+    it("says that one of two agencies was told", async () => {
+      arrivedFrom.push({ departure_id: "outra", contact_id: "la" });
+      let answers = 0;
+      answer = () => (answers++ ? refuse(404) : new HttpResponse(null, { status: 204 }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await screen.findByText(/desmarque a caixa\. Uma das imobiliárias já recebeu o pedido\.$/)).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
+
     it("asks nothing of the agency for another name", async () => {
       open();
       await press("Anonimizar");
@@ -718,6 +785,7 @@ describe("anonymizing", () => {
       await type();
       await submit();
       expect(await within(await screen.findByRole("alert")).findByText(text)).toBeInTheDocument();
+      expect(screen.getAllByText(/O pedido à imobiliária já foi enviado/)).toHaveLength(1);
       expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
       await submit();
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());

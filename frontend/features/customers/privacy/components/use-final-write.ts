@@ -26,11 +26,11 @@ export const goneText = ({ gone }: CustomerList) => `Não encontramos este clien
 const isUnconfirmed = (failure: string | Error) =>
   failure instanceof Error && !(failure instanceof ApiError && failure.status < 500);
 
-function sayLate(action: string, failure: string | Error, list: CustomerList) {
+function sayLate(action: string, failure: string | Error, list: CustomerList, alsoDone: string) {
   if (isUnconfirmed(failure)) {
     toast.error(`Não deu para confirmar se foi feito. Confira em ${list.name}.`, {
       ...lastingNotice,
-      description: `“${action}” ficou sem resposta depois que você saiu da página.`,
+      description: `“${action}” ficou sem resposta depois que você saiu da página.${alsoDone}`,
     });
     return;
   }
@@ -39,7 +39,7 @@ function sayLate(action: string, failure: string | Error, list: CustomerList) {
     typeof failure === "string" ? failure : (isConflict && failure.detail?.message) || failureText(failure);
   toast.error(reason, {
     ...lastingNotice,
-    description: `“${action}” não foi feito. A resposta chegou depois que você saiu da página.`,
+    description: `“${action}” não foi feito. A resposta chegou depois que você saiu da página.${alsoDone}`,
   });
 }
 
@@ -59,6 +59,8 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>,
     erasure: Erasure,
     write: () => Promise<Written | Refusal>,
     onFailure: (error: Error) => Promise<void> | void,
+    // What was already done before the failure, for who no longer sees the form.
+    whatWasDone?: () => string | undefined,
   ) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -73,20 +75,22 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>,
         }
         forgetHere(erasure, result.notice);
       } else if (here.current) result.show();
-      else sayLate(action, result.text, list);
+      else sayLate(action, result.text, list, "");
     } catch (error) {
+      const done = whatWasDone?.();
+      const alsoDone = done ? ` ${done}` : "";
       if (error instanceof ApiError && error.status === 404) {
         announceErasure(erasure);
         if (here.current) {
-          replaceDocument(list.path, { warning: goneText(list) });
+          replaceDocument(list.path, { warning: goneText(list) + alsoDone });
           return;
         }
-        forgetHere(erasure, { warning: `${action}: ${goneText(list)}` });
+        forgetHere(erasure, { warning: `${action}: ${goneText(list)}${alsoDone}` });
       } else if (error instanceof Error) {
         if (here.current) await onFailure(error);
         else {
           if (isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: ["customers"] });
-          sayLate(action, error, list);
+          sayLate(action, error, list, alsoDone);
         }
       }
     }
