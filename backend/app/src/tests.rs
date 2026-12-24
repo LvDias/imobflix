@@ -37,6 +37,7 @@ mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
+mod busy_tables;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;

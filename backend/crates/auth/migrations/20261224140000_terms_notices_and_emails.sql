@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 CREATE TABLE auth.terms_notices (
     user_id UUID NOT NULL REFERENCES auth.users (id),
     version TEXT NOT NULL,
