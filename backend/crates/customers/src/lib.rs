@@ -9,7 +9,8 @@ pub use application::ports::{
 };
 pub use application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, KeptInProperties, KeptPropertyFile, KeptPropertyPhotos, OwnedProperty,
+    ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PropertiesPreview,
+    PropertyAuthorizationCount,
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;

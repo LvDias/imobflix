@@ -3,11 +3,26 @@
 
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
-use sqlx::PgConnection;
+use sqlx::{AssertSqlSafe, PgConnection};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::entities::property_code;
+
+/// The properties that the person `$2` owns, and whether somebody else does too.
+const OWNED: &str = "owned AS (SELECT o.property_id, EXISTS (SELECT 1 FROM properties.owners other \
+     WHERE other.workspace_id = $1 AND other.property_id = o.property_id \
+     AND other.contact_id <> $2) AS is_shared \
+     FROM properties.owners o WHERE o.workspace_id = $1 AND o.contact_id = $2)";
+
+/// The authorizations that the person `$2` gave. The ones not shared go with them, and the preview
+/// and the erasure both ask it here.
+const GIVEN: &str = "given AS (SELECT a.id, a.property_id, EXISTS (SELECT 1 \
+     FROM properties.authorization_signers other WHERE other.workspace_id = $1 \
+     AND other.authorization_id = a.id AND other.contact_id <> $2) AS is_shared \
+     FROM properties.authorization_signers s JOIN properties.authorizations a \
+     ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
+     WHERE s.workspace_id = $1 AND s.contact_id = $2)";
 
 /// It may speak of the person and stays after they are anonymized, because others need it too.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +45,24 @@ pub struct KeptPhotos {
     pub code: String,
     pub is_removed: bool,
     pub count: i64,
+}
+
+/// How many authorizations of a property the person gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthorizationCount {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub count: i64,
+    pub signed_files: i64,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct AuthorizationCounts {
+    /// Nobody else gave them, so they go with the person, whoever owns the property.
+    pub erased: Vec<AuthorizationCount>,
+    /// Somebody else gave them too.
+    pub kept: Vec<AuthorizationCount>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -91,17 +124,9 @@ pub async fn list_kept_files(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<KeptFile>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, bool, String, Uuid, String)> = sqlx::query_as(
-        "WITH owned AS (SELECT o.property_id, EXISTS (SELECT 1 FROM properties.owners other \
-         WHERE other.workspace_id = $1 AND other.property_id = o.property_id \
-         AND other.contact_id <> $2) AS is_shared \
-         FROM properties.owners o WHERE o.workspace_id = $1 AND o.contact_id = $2), \
-         given AS (SELECT a.id, a.property_id, EXISTS (SELECT 1 \
-         FROM properties.authorization_signers other WHERE other.workspace_id = $1 \
-         AND other.authorization_id = a.id AND other.contact_id <> $2) AS is_shared \
-         FROM properties.authorization_signers s JOIN properties.authorizations a \
-         ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
-         WHERE s.workspace_id = $1 AND s.contact_id = $2), \
+    let rows: Vec<(Uuid, i32, bool, String, Uuid, String)> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH {OWNED}, \
+         {GIVEN}, \
          files AS (SELECT a.property_id, 'authorization' AS kind, a.id, a.file_name \
          FROM properties.authorizations a WHERE a.workspace_id = $1 AND a.file_name IS NOT NULL \
          AND a.id NOT IN (SELECT id FROM given WHERE NOT is_shared) \
@@ -111,8 +136,8 @@ pub async fn list_kept_files(
          SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, files.kind, files.id, files.file_name \
          FROM files JOIN properties.properties p ON p.workspace_id = $1 AND p.id = files.property_id \
          WHERE p.id IN (SELECT property_id FROM owned UNION SELECT property_id FROM given) \
-         ORDER BY p.code_number, files.kind, files.id",
-    )
+         ORDER BY p.code_number, files.kind, files.id"
+    )))
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(conn)
@@ -136,23 +161,17 @@ pub async fn count_kept_photos(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<KeptPhotos>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, bool, i64)> = sqlx::query_as(
-        "WITH owned AS (SELECT o.property_id, EXISTS (SELECT 1 FROM properties.owners other \
-         WHERE other.workspace_id = $1 AND other.property_id = o.property_id \
-         AND other.contact_id <> $2) AS is_shared \
-         FROM properties.owners o WHERE o.workspace_id = $1 AND o.contact_id = $2), \
-         given AS (SELECT a.property_id FROM properties.authorization_signers s \
-         JOIN properties.authorizations a \
-         ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
-         WHERE s.workspace_id = $1 AND s.contact_id = $2) \
+    let rows: Vec<(Uuid, i32, bool, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH {OWNED}, \
+         {GIVEN} \
          SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, count(*) \
          FROM properties.properties p JOIN properties.photos ph \
          ON ph.workspace_id = p.workspace_id AND ph.property_id = p.id \
          WHERE p.workspace_id = $1 \
          AND p.id IN (SELECT property_id FROM owned UNION SELECT property_id FROM given) \
          AND p.id NOT IN (SELECT property_id FROM owned WHERE NOT is_shared) \
-         GROUP BY p.id ORDER BY p.code_number",
-    )
+         GROUP BY p.id ORDER BY p.code_number"
+    )))
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(conn)
@@ -166,6 +185,40 @@ pub async fn count_kept_photos(
             count,
         });
     Ok(kept.collect())
+}
+
+pub async fn count_given(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<AuthorizationCounts, UseCaseError> {
+    let rows: Vec<(bool, Uuid, i32, bool, i64, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH {GIVEN} SELECT given.is_shared, p.id, p.code_number, p.deleted_at IS NOT NULL, \
+         count(*), count(a.storage_key) \
+         FROM given JOIN properties.authorizations a ON a.workspace_id = $1 AND a.id = given.id \
+         JOIN properties.properties p ON p.workspace_id = $1 AND p.id = given.property_id \
+         GROUP BY given.is_shared, p.id ORDER BY p.code_number"
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let mut counts = AuthorizationCounts::default();
+    for (is_shared, property_id, code_number, is_removed, count, signed_files) in rows {
+        let of = if is_shared {
+            &mut counts.kept
+        } else {
+            &mut counts.erased
+        };
+        of.push(AuthorizationCount {
+            property_id,
+            code: property_code(code_number),
+            is_removed,
+            count,
+            signed_files,
+        });
+    }
+    Ok(counts)
 }
 
 /// The same person counts once.
@@ -192,13 +245,20 @@ pub async fn move_signer(
 }
 
 /// An authorization goes with the last person who gave it. Until then it is the proof of the
-/// others, whoever owns the property now.
+/// others, whoever owns the property now. The caller holds the properties.
 pub async fn erase_signer(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
     emptied: &[Uuid],
 ) -> Result<Vec<String>, UseCaseError> {
+    let alone: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "WITH {GIVEN} SELECT id FROM given WHERE NOT is_shared"
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(&mut *conn)
+    .await?;
     let given: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.authorization_signers \
          WHERE workspace_id = $1 AND contact_id = $2 RETURNING authorization_id) \
@@ -208,15 +268,6 @@ pub async fn erase_signer(
     )
     .bind(workspace_id)
     .bind(contact_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let alone: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT given.id FROM unnest($2::uuid[]) AS given (id) WHERE NOT EXISTS (\
-         SELECT 1 FROM properties.authorization_signers s \
-         WHERE s.workspace_id = $1 AND s.authorization_id = given.id)",
-    )
-    .bind(workspace_id)
-    .bind(&given)
     .fetch_all(&mut *conn)
     .await?;
     sqlx::query(

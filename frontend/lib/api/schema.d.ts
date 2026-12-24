@@ -3465,6 +3465,10 @@ export interface components {
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
+            /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
+            erased_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
+            kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             /** @description How many photos stay in each of the same properties. Only the ones that have any. */
@@ -6080,6 +6084,18 @@ export interface components {
         PropertyAuthorizationChangeListResponse: {
             data: components["schemas"]["PropertyAuthorizationChangeDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        /** @description signed_files: how many of them have the signed file */
+        PropertyAuthorizationCountDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            count: number;
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
         };
         /** @description ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, when only the signed file can still be sent or replaced, which standing only says while it would still be in force */
         PropertyAuthorizationDto: {

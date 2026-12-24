@@ -22125,7 +22125,9 @@
           "deals_with_other_people",
           "properties",
           "kept_property_files",
-          "kept_property_photos"
+          "kept_property_photos",
+          "kept_property_authorizations",
+          "erased_property_authorizations"
         ],
         "properties": {
           "contest_until": {
@@ -22141,6 +22143,20 @@
             "items": {
               "$ref": "#/components/schemas/SharedDealDto"
             }
+          },
+          "erased_property_authorizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyAuthorizationCountDto"
+            },
+            "description": "The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files."
+          },
+          "kept_property_authorizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyAuthorizationCountDto"
+            },
+            "description": "The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations."
           },
           "kept_property_files": {
             "type": "array",
@@ -32010,6 +32026,38 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "PropertyAuthorizationCountDto": {
+        "type": "object",
+        "description": "signed_files: how many of them have the signed file",
+        "required": [
+          "property_id",
+          "code",
+          "is_removed",
+          "count",
+          "signed_files"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signed_files": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

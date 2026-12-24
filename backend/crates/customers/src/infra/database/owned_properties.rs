@@ -5,8 +5,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, KeptInProperties,
-    OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, OwnedProperty,
+    PropertiesPreview,
 };
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
@@ -28,12 +28,12 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
-    async fn find_kept(
+    async fn preview(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<KeptInProperties, UseCaseError>;
+    ) -> Result<PropertiesPreview, UseCaseError>;
 
     async fn export_authorizations(
         &self,

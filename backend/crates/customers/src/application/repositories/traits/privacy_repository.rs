@@ -94,11 +94,25 @@ pub struct KeptPropertyPhotos {
     pub count: i64,
 }
 
-/// What stays in the properties of a person after they are anonymized, to be reviewed by hand.
+/// How many authorizations of a property the person gave.
+pub struct PropertyAuthorizationCount {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub count: i64,
+    pub signed_files: i64,
+}
+
+/// What anonymizing a person does in the properties they own or authorized.
 #[derive(Default)]
-pub struct KeptInProperties {
-    pub files: Vec<KeptPropertyFile>,
-    pub photos: Vec<KeptPropertyPhotos>,
+pub struct PropertiesPreview {
+    /// To be reviewed by hand, as the photos.
+    pub kept_files: Vec<KeptPropertyFile>,
+    pub kept_photos: Vec<KeptPropertyPhotos>,
+    /// Given with somebody else.
+    pub kept_authorizations: Vec<PropertyAuthorizationCount>,
+    /// Given only by the person, also for a property they do not own.
+    pub erased_authorizations: Vec<PropertyAuthorizationCount>,
 }
 
 /// Without the content.
@@ -290,11 +304,11 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
-    async fn find_kept_in_properties(
+    async fn preview_in_properties(
         &self,
         scope: Scope,
         id: Uuid,
-    ) -> Result<KeptInProperties, UseCaseError>;
+    ) -> Result<PropertiesPreview, UseCaseError>;
 
     async fn list_shared_deals(
         &self,
