@@ -7,11 +7,12 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::contacts::STILL_STORED;
+use super::contacts::{self, STILL_STORED};
 use super::erasure::{
     Closings, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
 };
 use super::erasure_closings::{self, last_confirmed};
+use super::membership;
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
 use super::scope::sees_contact;
@@ -29,7 +30,11 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{DocumentKind, retention};
 
-const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha.";
+const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha ou, se o cliente foi removido, em Clientes removidos.";
+const BROKER_LEFT: &str =
+    "Quem trouxe este cliente saiu da imobiliária. Ainda não dá para abrir este pedido.";
+const ANOTHER_IS_OPEN: &str =
+    "Já existe um pedido aberto sobre este cliente. Espere o prazo dele terminar.";
 const ALREADY_OPEN: &str = "Já existe um pedido aberto para apagar isto.";
 const NEEDS_THE_DOCUMENT: &str =
     "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo.";
@@ -129,7 +134,7 @@ impl RequestRow {
         target(&self.target, self.block.as_deref(), self.document_id)
     }
 
-    fn terms(&self) -> ErasureTerms {
+    pub(super) fn terms(&self) -> ErasureTerms {
         ErasureTerms {
             contest_until: self.contest_until,
             attach_until: self.attach_until,
@@ -431,6 +436,38 @@ async fn kept_until(
         .filter(|from| clock::business_date(now) < *from))
 }
 
+/// Whether a closed deal keeps the data of a request that is due. Then it is written down, and who
+/// follows the request is told.
+pub(super) async fn retain(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    row: &RequestRow,
+    deal_ids: &[Uuid],
+    people: &AccountPeople,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let (contact_id, request) = (row.contact_id, (id, row.created_at));
+    let kept = kept_until(conn, workspace_id, contact_id, deal_ids, request, now).await?;
+    let Some(from) = kept else {
+        return Ok(false);
+    };
+    sqlx::query(
+        "UPDATE customers.erasure_requests SET retained_until = $3 \
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(from)
+    .execute(&mut *conn)
+    .await?;
+    let about = (OwnerNoticeKind::ErasureRetained, None);
+    for member_id in people.who_follows(row.broker_member_id, row.requested_by_member_id) {
+        tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
+    }
+    Ok(true)
+}
+
 /// Holds the contact, so two requests for the same thing wait for each other here.
 async fn may_open(
     conn: &mut PgConnection,
@@ -458,6 +495,35 @@ async fn may_open(
     };
     if !is_of_broker(conn, workspace_id, contact_id, broker, target).await? {
         return refuse(NOT_NEEDED);
+    }
+    // Who left has no page to contest in yet, and silence would erase.
+    let has_left: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departures WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(broker)
+    .fetch_one(&mut *conn)
+    .await?;
+    if has_left {
+        let is_direct = matches!(target, ErasureTarget::Contact)
+            && contacts::is_left_behind(conn, workspace_id, contact_id).await?;
+        if is_direct {
+            return refuse(NOT_NEEDED);
+        }
+        let waits_for_another: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.contacts c JOIN customers.erasure_requests r \
+             ON r.workspace_id = c.workspace_id AND r.contact_id = c.id AND r.status = 'open' \
+             WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NOT NULL)",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(conn)
+        .await?;
+        return refuse(if waits_for_another {
+            ANOTHER_IS_OPEN
+        } else {
+            BROKER_LEFT
+        });
     }
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
     let closed_on = last_closing(
@@ -532,7 +598,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             people,
         } = request;
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let asked = Asked {
             contact_id,
             target,
@@ -600,7 +666,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         now: OffsetDateTime,
     ) -> Result<Option<Date>, UseCaseError> {
         let who = manager_of(scope)?;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let asked = Asked {
             contact_id,
             target,
@@ -620,7 +686,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         now: OffsetDateTime,
     ) -> Result<ErasureTerms, UseCaseError> {
         let who = member_of(scope)?;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let row = lock_to_answer(&mut tx, scope.workspace_id(), id, who, false).await?;
         refuse_attachment(row.terms(), now)?;
         Ok(row.terms())
@@ -636,7 +702,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
     ) -> Result<(), UseCaseError> {
         let who = member_of(scope)?;
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let is_contest = matches!(answer, ErasureAnswer::Contest { .. });
         let row = lock_to_answer(&mut tx, workspace_id, id, who, is_contest).await?;
         let terms = row.terms();
@@ -808,7 +874,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
     ) -> Result<String, UseCaseError> {
         let who = member_of(scope)?;
         let not_found = || UseCaseError::NotFound("erasure_request");
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let row: Option<(String, Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
             "SELECT attachment_key, contact_id, target, block, document_id \
              FROM customers.erasure_requests WHERE workspace_id = $1 AND id = $2 \
@@ -836,7 +902,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
              next_attempt_at = $1 + \
              least(interval '5 minutes' * power(2, least(email.attempts, 4)), interval '1 hour') \
              WHERE id = (SELECT id FROM customers.erasure_request_emails waiting \
-             WHERE sent_at IS NULL AND next_attempt_at <= $1 AND EXISTS ( \
+             WHERE sent_at IS NULL AND next_attempt_at <= $1 AND NOT EXISTS (SELECT FROM customers.departures d WHERE d.workspace_id = waiting.workspace_id \
+             AND d.member_id = waiting.member_id) AND EXISTS ( \
                  SELECT FROM customers.erasure_requests r WHERE r.workspace_id = waiting.workspace_id \
                  AND r.contact_id = waiting.contact_id AND r.status = 'open' AND r.contested_at IS NULL \
                  AND r.contest_until >= $2 \
@@ -983,24 +1050,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let request = (id, row.created_at);
-            let kept =
-                kept_until(&mut tx, workspace_id, contact_id, &deal_ids, request, now).await?;
-            if let Some(from) = kept {
-                sqlx::query(
-                    "UPDATE customers.erasure_requests SET retained_until = $3 \
-                     WHERE workspace_id = $1 AND id = $2",
-                )
-                .bind(workspace_id)
-                .bind(id)
-                .bind(from)
-                .execute(&mut *tx)
-                .await?;
-                let about = (OwnerNoticeKind::ErasureRetained, None);
-                let asked_by = row.requested_by_member_id;
-                for member_id in people.who_follows(row.broker_member_id, asked_by) {
-                    tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
-                }
+            if retain(&mut tx, workspace_id, id, &row, &deal_ids, people, now).await? {
                 tx.commit().await?;
                 return Ok(None);
             }

@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{LeadFormRepository, ListedLeadForm};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::LeadForm;
 
 #[derive(Default)]
@@ -59,7 +60,12 @@ impl LeadFormRepository for InMemoryLeadFormRepository {
         Ok((forms, total))
     }
 
-    async fn insert(&self, form: &LeadForm, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn insert(
+        &self,
+        _: Scope,
+        form: &LeadForm,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         self.forms.lock().unwrap().push(form.clone());
         self.events.lock().unwrap().push(event.clone());
         Ok(())
@@ -67,6 +73,7 @@ impl LeadFormRepository for InMemoryLeadFormRepository {
 
     async fn update(
         &self,
+        _: Scope,
         before: &LeadForm,
         after: &LeadForm,
         event: &OutboxEvent,

@@ -486,8 +486,8 @@ impl From<ExportedErasureRequest> for ExportedErasureRequestDto {
 struct KeptValueDto {
     block: DataBlockDto,
     value: Value,
-    #[serde(with = "time::serde::rfc3339")]
-    changed_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    changed_at: Option<OffsetDateTime>,
 }
 
 impl From<KeptValue> for KeptValueDto {

@@ -14,7 +14,7 @@ use crate::infra::http::options::{DataBlockDto, DocumentKindDto, ErasureStatusDt
 
 #[derive(ToSchema)]
 #[schema(
-    description = "Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB"
+    description = "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB"
 )]
 #[allow(dead_code)]
 pub struct RequestErasureBody {
@@ -74,7 +74,9 @@ impl ErasureForm {
     pub fn target(&self) -> Result<ErasureTarget, UseCaseError> {
         let target = match (&self.block, &self.document_id) {
             (None, None) => Some(ErasureTarget::Contact),
-            (Some(block), None) => DataBlock::parse(block).map(ErasureTarget::Block),
+            (Some(block), None) => DataBlock::parse(block)
+                .filter(|block| !block.always_goes())
+                .map(ErasureTarget::Block),
             (None, Some(id)) => Uuid::parse_str(id).ok().map(ErasureTarget::File),
             (Some(_), Some(_)) => None,
         };

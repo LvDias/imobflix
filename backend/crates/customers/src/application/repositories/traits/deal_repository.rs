@@ -48,6 +48,7 @@ pub trait DealRepository: Send + Sync {
     async fn update(
         &self,
         scope: Scope,
+        receivers: &[Uuid],
         before: &Deal,
         after: &Deal,
         author_id: Uuid,

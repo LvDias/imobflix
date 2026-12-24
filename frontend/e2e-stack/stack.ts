@@ -69,6 +69,26 @@ export const linkConversation = (id: string, kind: "contact" | "deal" | "book", 
     `INSERT INTO assistant.conversation_records (workspace_id, conversation_id, kind, record_id, read_at)
      SELECT workspace_id, id, '${kind}', '${recordId}', now() FROM assistant.conversations WHERE id = '${id}'`);
 
+/** As if the request had been made long ago: the term to contest is over, and a question waits for more than 15 days. */
+export const endContestTerm = (requestId: string) =>
+  docker(
+    "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.erasure_requests SET contest_until = CURRENT_DATE - 2,
+     question_since = question_since - interval '16 days' WHERE id = '${requestId}'`,
+  );
+
+/** Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. */
+export async function withErasuresApplied(work: () => Promise<void>) {
+  const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
+  const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
+  const id = docker("run", "-d", "--rm", "--network", `${project}_default`, ...environment, Config.Image).trim();
+  try {
+    await work();
+  } finally {
+    docker("rm", "-f", id);
+  }
+}
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 

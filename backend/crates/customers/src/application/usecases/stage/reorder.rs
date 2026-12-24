@@ -42,7 +42,9 @@ impl ReorderStagesUseCase {
             .map(|stage| stage_event(actor, AuditAction::Updated, before.find(stage.id()), stage))
             .collect::<Result<Vec<_>, _>>()?;
         if after != before {
-            self.stage_repository.save(&before, &after, &events).await?;
+            self.stage_repository
+                .save(actor.into(), &before, &after, &events)
+                .await?;
         }
 
         Ok(ReorderStagesResponse {

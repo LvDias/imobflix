@@ -76,6 +76,7 @@ impl UpdateDealUseCase {
         if before.version() != request.version {
             return Err(UseCaseError::Conflict("deal".into()));
         }
+        let receivers = changes.assignee_ids.clone().unwrap_or_default();
         let assignees = match changes.assignee_ids {
             Some(ids) => {
                 let members = self.members.list(actor.workspace_id()).await?;
@@ -117,7 +118,14 @@ impl UpdateDealUseCase {
         }
         let event = deal_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.deal_repository
-            .update(actor.into(), &before, &after, actor.user_id(), &event)
+            .update(
+                actor.into(),
+                &receivers,
+                &before,
+                &after,
+                actor.user_id(),
+                &event,
+            )
             .await?;
 
         Ok(UpdateDealResponse { data: after })

@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history, cancel_open};
 use super::{contacts, data_facts, stored};
@@ -57,7 +58,7 @@ impl OwnershipRepository for PostgresOwnershipRepository {
         member_id: Option<Uuid>,
         audit: AssignmentOfContactAudit<'_>,
     ) -> Result<i64, UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, member_id.as_slice()).await?;
         let before: Option<Option<Uuid>> = sqlx::query_scalar(
             "UPDATE customers.contacts c SET assignee_member_id = $4, version = c.version + 1, updated_at = now() \
              FROM (SELECT id, assignee_member_id FROM customers.contacts \
@@ -126,7 +127,7 @@ impl OwnershipRepository for PostgresOwnershipRepository {
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let member_id = member_of(scope)?;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         contacts::update(&mut tx, &self.encryption, scope, before, after).await?;
         data_facts::record(&mut tx, after, block, member_id, clock::now()).await?;
         outbox::publish(&mut tx, &audit).await?;
@@ -182,7 +183,7 @@ impl OwnershipRepository for PostgresOwnershipRepository {
         as_repeated: bool,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let reviewed = sqlx::query(
             "UPDATE customers.contacts SET ownership_reviewed_at = now(), ownership_reviewed_as_repeated = $3 \
              WHERE workspace_id = $1 AND id = $2 AND ownership = 'broker' AND deleted_at IS NULL \

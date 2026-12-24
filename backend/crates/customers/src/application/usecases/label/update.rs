@@ -44,7 +44,9 @@ impl UpdateLabelUseCase {
         let after = before.updated(request.name, request.color)?;
         if after != before {
             let audit = label_event(actor, AuditAction::Updated, Some(&before), &after)?;
-            self.label_repository.update(&before, &after, audit).await?;
+            self.label_repository
+                .update(actor.into(), &before, &after, audit)
+                .await?;
         }
 
         Ok(UpdateLabelResponse { data: after })

@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::deals;
+use super::membership;
 use super::scope::sees_deal;
 use crate::application::repositories::traits::ChecklistRepository;
 use crate::application::scope::Scope;
@@ -137,7 +138,7 @@ impl ChecklistRepository for PostgresChecklistRepository {
         index: Option<usize>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         lock_deal(&mut tx, scope, item.deal_id()).await?;
         deals::refuse_erased(&mut tx, item.workspace_id(), item.deal_id()).await?;
         let ids = ids(&mut tx, item.workspace_id(), item.deal_id()).await?;
@@ -172,7 +173,7 @@ impl ChecklistRepository for PostgresChecklistRepository {
         index: Option<usize>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         lock_deal(&mut tx, scope, before.deal_id()).await?;
         let updated = sqlx::query(
             "UPDATE customers.deal_checklist_items SET version = $5, text = $6, done = $7, updated_at = now() \
@@ -205,7 +206,7 @@ impl ChecklistRepository for PostgresChecklistRepository {
         item: &ChecklistItem,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         lock_deal(&mut tx, scope, item.deal_id()).await?;
         let removed = sqlx::query(
             "UPDATE customers.deal_checklist_items SET deleted_at = now(), updated_at = now() \

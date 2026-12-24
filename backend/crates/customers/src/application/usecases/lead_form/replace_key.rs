@@ -45,7 +45,7 @@ impl ReplaceLeadFormKeyUseCase {
         let after = before.with_new_key();
         let event = lead_form_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.lead_form_repository
-            .update(&before, &after, &event)
+            .update(actor.into(), &before, &after, &event)
             .await?;
 
         Ok(ReplaceLeadFormKeyResponse { data: after })

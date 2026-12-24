@@ -3,8 +3,10 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::membership;
 use super::stored;
 use crate::application::repositories::traits::{LeadFormRepository, ListedLeadForm};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{LeadForm, LeadFormData};
 use crate::enterprise::value_objects::{LeadIntent, SiteAddress};
 
@@ -158,9 +160,14 @@ impl LeadFormRepository for PostgresLeadFormRepository {
         Ok((forms, total.unsigned_abs()))
     }
 
-    async fn insert(&self, form: &LeadForm, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn insert(
+        &self,
+        scope: Scope,
+        form: &LeadForm,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let data = form.data();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         sqlx::query(
             "INSERT INTO customers.lead_forms (id, workspace_id, version, public_key, consent_version, name, \
              intent, sites, is_active, created_at, updated_at) \
@@ -185,12 +192,13 @@ impl LeadFormRepository for PostgresLeadFormRepository {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &LeadForm,
         after: &LeadForm,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let data = after.data();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let updated = sqlx::query(
             "UPDATE customers.lead_forms SET version = $4, public_key = $5, consent_version = $6, name = $7, \
              intent = $8, sites = $9, is_active = $10, updated_at = now() \
@@ -236,7 +244,14 @@ mod tests {
         let owner = actor(ana, &[]);
         let form = LeadForm::new(ana, lead_form_data()).unwrap();
         let event = |form| lead_form_event(&owner, AuditAction::Created, None, form).unwrap();
-        repository.insert(&form, &event(&form)).await.unwrap();
+        repository
+            .insert(
+                Scope::everything_in(form.workspace_id()),
+                &form,
+                &event(&form),
+            )
+            .await
+            .unwrap();
 
         let reworded = LeadFormData {
             consent_text: "Outro texto".into(),
@@ -246,14 +261,31 @@ mod tests {
         };
         let after = form.updated(reworded, Some("Ana Imóveis".into())).unwrap();
         repository
-            .update(&form, &after, &event(&form))
+            .update(
+                Scope::everything_in(form.workspace_id()),
+                &form,
+                &after,
+                &event(&form),
+            )
             .await
             .unwrap();
-        let stale = repository.update(&form, &after, &event(&form)).await;
+        let stale = repository
+            .update(
+                Scope::everything_in(form.workspace_id()),
+                &form,
+                &after,
+                &event(&form),
+            )
+            .await;
         assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
         let rekeyed = after.with_new_key();
         repository
-            .update(&after, &rekeyed, &event(&form))
+            .update(
+                Scope::everything_in(after.workspace_id()),
+                &after,
+                &rekeyed,
+                &event(&form),
+            )
             .await
             .unwrap();
 
@@ -300,7 +332,14 @@ mod tests {
             lead_form_data(),
         );
         let intruder = foreign.with_new_key();
-        let refused = repository.update(&foreign, &intruder, &event(&form)).await;
+        let refused = repository
+            .update(
+                Scope::everything_in(foreign.workspace_id()),
+                &foreign,
+                &intruder,
+                &event(&form),
+            )
+            .await;
         assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
     }
 }

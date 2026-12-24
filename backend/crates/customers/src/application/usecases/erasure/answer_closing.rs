@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::authorize_manager;
 use crate::application::audit::erasure_request_event;
-use crate::application::ports::PasswordCheck;
+use crate::application::ports::{MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{ClosingAnswer, ClosingAnswerRepository};
 
 pub struct AnswerClosingRequest {
@@ -19,6 +19,7 @@ pub struct AnswerClosingRequest {
 pub struct AnswerClosingUseCase {
     pub answers: Arc<dyn ClosingAnswerRepository>,
     pub passwords: Arc<dyn PasswordCheck>,
+    pub members: Arc<dyn MemberDirectory>,
 }
 
 impl AnswerClosingUseCase {
@@ -47,9 +48,17 @@ impl AnswerClosingUseCase {
             keeps: request.keeps,
             seen: request.closing_ids,
         };
+        let people = self.members.list(actor.workspace_id()).await?.into();
         let audit = |change| erasure_request_event(actor, step, change);
         self.answers
-            .answer(actor.into(), request.id, answer, clock::now(), &audit)
+            .answer(
+                actor.into(),
+                request.id,
+                answer,
+                &people,
+                clock::now(),
+                &audit,
+            )
             .await
     }
 }

@@ -46,9 +46,17 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `erasure_closings` (`customers-ownership.md`) | nothing: the request stays with its customer | no | no data of the person |
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
 | `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones |
+| `departures` | nothing | no | no data of the customer |
+| `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state |
+| `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
+| `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
+
+**No request to erase is opened when who brought the customer has left** (409 `refused`), until the page of the departure lets them contest it. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
+
+**Who left with a broker** answers 404 to every route here, as a customer that does not exist. What ends a hold or copies the lists of a departure must skip `anonymized_at IS NOT NULL`.
 
 ## Rules
 
@@ -63,6 +71,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 
 ## Known limits
 
+- **An owner or admin can cancel the open request and then anonymize directly.** The customer was removed by the broker and does not go with them; both actions are audited.
 - With another person in a live deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who was anonymized. If that other person leaves the deal later, they stay too. **For W7:** before confirming, show the deals of `GET /contacts/{id}/anonymize`, so they are reviewed by hand; for the removed ones, say that they will be erased.
 - In a deal where everybody was anonymized, a new description, contract link or reference typed afterwards is accepted, and nothing erases it anymore. An old form gets 409.
 - The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.

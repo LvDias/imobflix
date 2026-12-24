@@ -90,7 +90,7 @@ pub struct ExportedFollowUp {
 pub struct KeptValue {
     pub block: DataBlock,
     pub value: Value,
-    pub replaced_at: OffsetDateTime,
+    pub replaced_at: Option<OffsetDateTime>,
 }
 
 pub struct ExportedOwnershipRequest {
@@ -174,7 +174,7 @@ pub trait PrivacyRepository: Send + Sync {
     ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
 
     /// Then erasing takes a request, with time to contest.
-    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
+    async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
     async fn list_shared_deals(
         &self,

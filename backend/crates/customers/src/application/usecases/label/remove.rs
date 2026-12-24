@@ -40,7 +40,7 @@ impl RemoveLabelUseCase {
             .ok_or(UseCaseError::NotFound("label"))?;
         let audit = label_event(actor, AuditAction::Deleted, Some(&label), &label)?;
         self.label_repository
-            .remove(actor.workspace_id(), label.id(), audit)
+            .remove(actor.into(), label.id(), audit)
             .await?;
 
         Ok(RemoveLabelResponse { data: label })

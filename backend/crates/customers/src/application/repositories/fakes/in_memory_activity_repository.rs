@@ -110,6 +110,7 @@ impl ActivityRepository for InMemoryActivityRepository {
 
     async fn update(
         &self,
+        _: Scope,
         _author_member_id: Option<Uuid>,
         before: &Activity,
         after: &Activity,
@@ -123,6 +124,7 @@ impl ActivityRepository for InMemoryActivityRepository {
 
     async fn remove(
         &self,
+        _: Scope,
         _author_member_id: Option<Uuid>,
         activity: &Activity,
         event: &OutboxEvent,

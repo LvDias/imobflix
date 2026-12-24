@@ -66,6 +66,7 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
 
 From the security review:
 
+- **Known limit, accepted by the security review** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
 - **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
 - **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
 - **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
@@ -281,6 +282,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **A deal closed after a request for erasure** only holds it with the confirmation of an owner or admin who is not the broker of the request; closed by one of them, it is born confirmed. Without an answer the request waits, with reminders, and nothing is erased. A "Não" holds for the whole request, and reopening ends the hold (36). [confirmar] The silence of the broker, before or after leaving, does not stop an erasure.
 - **Whoever answers "Não" reads when another deal holds the data anyway,** and until what day: one already confirmed, or one closed before the request, also if it was reopened, from its last closing (36).
 - **A request for erasure still open when the broker leaves** goes on, and the broker answers it on the departure page (72).
+
 
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.

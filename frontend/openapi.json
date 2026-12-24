@@ -2926,7 +2926,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: it needs no request, one is already open, or the one before fell and this one needs the file",
+            "description": "refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file",
             "content": {
               "application/json": {
                 "schema": {
@@ -3190,7 +3190,7 @@
             }
           },
           "409": {
-            "description": "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled",
+            "description": "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal",
             "content": {
               "application/json": {
                 "schema": {
@@ -23823,6 +23823,9 @@
       "DataBlockDto": {
         "type": "string",
         "enum": [
+          "name",
+          "whatsapp",
+          "email",
           "document",
           "rg",
           "address",
@@ -24193,11 +24196,11 @@
       },
       "DealPartyDto": {
         "type": "object",
+        "description": "whatsapp is null when this customer left the agency with a broker",
         "required": [
           "contact_id",
           "role",
           "name",
-          "whatsapp",
           "is_main"
         ],
         "properties": {
@@ -24225,7 +24228,10 @@
             "$ref": "#/components/schemas/PartyRoleDto"
           },
           "whatsapp": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -26868,15 +26874,17 @@
         "description": "A value that another person of the agency changed and is still kept",
         "required": [
           "block",
-          "value",
-          "changed_at"
+          "value"
         ],
         "properties": {
           "block": {
             "$ref": "#/components/schemas/DataBlockDto"
           },
           "changed_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "value": {}
@@ -31584,7 +31592,7 @@
       },
       "RequestErasureBody": {
         "type": "object",
-        "description": "Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB",
+        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB",
         "required": [
           "reason",
           "current_password"

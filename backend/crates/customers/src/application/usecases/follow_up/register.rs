@@ -98,7 +98,7 @@ mod tests {
         assert!(follow_ups.follow_ups().is_empty() && follow_ups.events().is_empty());
 
         let saved = register(&writer, ana.id).await.unwrap().data;
-        assert_eq!(saved.record.follow_up.data().assignee_id, ana.user_id);
+        assert_eq!(saved.record.follow_up.data().assignee_id, Some(ana.user_id));
         assert_eq!(saved.assignee, Some(ana));
         let payload = follow_ups.events()[0].payload.to_string();
         assert!(payload.contains("follow_up") && !payload.contains("reservado"));

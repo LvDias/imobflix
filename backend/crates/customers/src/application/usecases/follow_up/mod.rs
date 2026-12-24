@@ -26,12 +26,12 @@ impl FollowUpFields {
     fn into_data(
         self,
         members: &[Member],
-        kept: Option<Uuid>,
+        kept: Option<Option<Uuid>>,
     ) -> Result<FollowUpData, UseCaseError> {
         let assignee_id = match self.assignee_id {
             Some(id) => active(members)
                 .find(|member| member.id == id)
-                .map(|member| member.user_id),
+                .map(|member| Some(member.user_id)),
             None => kept,
         }
         .ok_or_else(|| {
@@ -66,7 +66,7 @@ impl FollowUpView {
         let user_id = record.follow_up.data().assignee_id;
         Self {
             assignee: active(members)
-                .find(|member| member.user_id == user_id && still_attends(member, &record))
+                .find(|member| Some(member.user_id) == user_id && still_attends(member, &record))
                 .cloned(),
             has_full_access,
             record,
@@ -97,7 +97,7 @@ pub fn assignee_without_access(deal_id: Option<Uuid>) -> UseCaseError {
 fn scope_of_assignee(actor: &Actor, members: &[Member], data: &FollowUpData) -> Option<Scope> {
     actor.agency_member_id()?;
     active(members)
-        .find(|member| member.user_id == data.assignee_id)
+        .find(|member| Some(member.user_id) == data.assignee_id)
         .map(|member| Scope::of_member(actor.workspace_id(), member))
 }
 

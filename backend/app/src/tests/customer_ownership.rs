@@ -1026,7 +1026,17 @@ async fn a_correction_keeps_what_the_broker_brought_and_nobody_else_empties_it(p
     .await
     .unwrap();
     let blocks: Vec<&str> = stored.iter().map(|(block, _)| block.as_str()).collect();
-    assert_eq!(blocks, ["address", "address", "document", "profession"]);
+    assert_eq!(
+        blocks,
+        [
+            "address",
+            "address",
+            "document",
+            "name",
+            "profession",
+            "whatsapp"
+        ]
+    );
     let kept = stored[0].1.as_ref().unwrap();
     assert!(!String::from_utf8_lossy(kept).contains("nia"));
 
@@ -1675,7 +1685,7 @@ async fn after_a_merge_a_block_has_only_the_facts_of_the_value_that_stayed(pool:
         assert_eq!(status, 200, "{answer}");
         let facts: Vec<(String, Uuid, bool)> = sqlx::query_as(
             "SELECT block, member_id, kept_value IS NOT NULL FROM customers.contact_data_facts \
-             WHERE contact_id = ANY ($1)",
+             WHERE contact_id = ANY ($1) AND block = 'address'",
         )
         .bind([kept.0, removed.0])
         .fetch_all(&pool)

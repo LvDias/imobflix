@@ -46,7 +46,7 @@ impl UpdateStageUseCase {
         if old != stage {
             let event = stage_event(actor, AuditAction::Updated, Some(&old), &stage)?;
             self.stage_repository
-                .save(&before, &after, &[event])
+                .save(actor.into(), &before, &after, &[event])
                 .await?;
         }
 

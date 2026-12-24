@@ -146,8 +146,9 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
 
     async fn waiting_for_email(&self) -> Result<Vec<NoticeReader>, UseCaseError> {
         let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT DISTINCT workspace_id, member_id FROM customers.owner_notices \
-             WHERE seen_at IS NULL AND emailed_on IS NULL ORDER BY workspace_id, member_id",
+            "SELECT DISTINCT workspace_id, member_id FROM customers.owner_notices n \
+             WHERE seen_at IS NULL AND emailed_on IS NULL AND NOT EXISTS (SELECT FROM customers.departures d WHERE d.workspace_id = n.workspace_id \
+             AND d.member_id = n.member_id) ORDER BY workspace_id, member_id",
         )
         .fetch_all(&self.pool)
         .await?;

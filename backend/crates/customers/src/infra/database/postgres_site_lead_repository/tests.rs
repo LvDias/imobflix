@@ -28,7 +28,7 @@ impl Site {
         let owner = Actor::new(Uuid::now_v7(), workspace_id, Vec::new(), Channel::System);
         let event = lead_form_event(&owner, AuditAction::Created, None, &form).unwrap();
         PostgresLeadFormRepository::new(pool.clone())
-            .insert(&form, &event)
+            .insert(Scope::everything_in(form.workspace_id()), &form, &event)
             .await
             .unwrap();
         Self {

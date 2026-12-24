@@ -254,6 +254,23 @@ describe("a value that someone else changed", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sobre a pessoa" })).toHaveFocus());
   });
 
+  it.each([
+    ["person" as const, "o nome"],
+    ["company" as const, "o nome da empresa"],
+  ])("covers the name, the WhatsApp and the e-mail of a %s", async (contact_type, name) => {
+    const changes = [changed("name"), changed("whatsapp"), changed("email")];
+    contact = { ...contact, contact_type, origin: { ...agency, owner_id: "ana", changed_by_others: changes } };
+    openRecord(broker);
+    const data = await section("Contato");
+    for (const item of [name, "o WhatsApp", "o e-mail"]) {
+      expect(data).toHaveTextContent(`Outra pessoa alterou ${item} em 20/12/2026.`);
+      expect(within(data).getByRole("button", { name: `Voltar ao meu valor: ${item}` })).toBeInTheDocument();
+    }
+    await press("Voltar ao meu valor: o WhatsApp");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Voltar ao meu valor" }));
+    await waitFor(() => expect(sent).toEqual([{ version: 3, block: "whatsapp" }]));
+  });
+
   it("hides again a CPF that was open", async () => {
     server.use(http.post("*/api/contacts/:id/reveals", () => HttpResponse.json({ data: { value: "52998224725" } })));
     openRecord(broker);

@@ -209,6 +209,7 @@ pub trait ClosingAnswerRepository: Send + Sync {
         scope: Scope,
         id: Uuid,
         answer: ClosingAnswer,
+        people: &AccountPeople,
         now: OffsetDateTime,
         audit: ErasureRequestAudit<'_>,
     ) -> Result<(), UseCaseError>;
