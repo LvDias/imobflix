@@ -247,6 +247,39 @@ test("a file goes to the participant that was chosen", async ({ page }) => {
   expect(Object.fromEntries(new URLSearchParams(uploads[0]))).toEqual({ deal_id: id, contact_id: "caio", kind: "contract" });
 });
 
+for (const isFound of [true, false]) {
+  test(`a file ${isFound ? "opens in the new tab, which cannot reach this page" : "that fails closes the new tab and says so"}`, async ({ page, context }) => {
+    await serve(page);
+    const held = Promise.withResolvers<void>();
+    const address = "https://arquivos.example/contrato.pdf?assinatura=inventada";
+    await context.route("https://arquivos.example/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Contrato</title><p>O arquivo inventado</p>" }),
+    );
+    await page.route("**/api/contact-documents/*/reveals", async (route) => {
+      await held.promise;
+      return isFound
+        ? route.fulfill({ json: { data: { url: address } } })
+        : route.fulfill({ status: 500, json: { error: { code: "internal", message: "Erro" } } });
+    });
+    await open(page, 360);
+    const opened = page.waitForEvent("popup");
+    await page.getByRole("button", { name: `Abrir ${file.file_name} (nova aba)` }).click();
+    // The tab comes with the click, before the address: later the browser would block it.
+    const tab = await opened;
+    await expect(page.getByRole("button", { name: `Abrindo… ${file.file_name} (nova aba)` })).toBeVisible();
+    held.resolve();
+    if (isFound) {
+      await expect(tab.getByText("O arquivo inventado")).toBeVisible();
+      expect(tab.url()).toBe(address);
+      expect(await tab.evaluate(() => window.opener)).toBeNull();
+    } else {
+      await expect(page.getByText("Não foi possível abrir o arquivo.")).toBeVisible();
+      await expect.poll(() => tab.isClosed()).toBe(true);
+    }
+    await expect(page.getByRole("button", { name: `Abrir ${file.file_name} (nova aba)` })).toBeVisible();
+  });
+}
+
 test("the link returns to the page of the deals as it was", async ({ page }) => {
   await serve(page);
   await open(page, 1280, "light", "/negocios?busca=bia");
