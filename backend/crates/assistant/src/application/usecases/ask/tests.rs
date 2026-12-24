@@ -444,9 +444,9 @@ async fn it_stops_at_eight_calls_and_tells_the_model() {
 }
 
 #[tokio::test]
-async fn the_session_and_the_chat_are_checked_before_each_tool_and_each_send() {
-    // The question, the first send, the tool and the second send.
-    for (left, sent, called) in [(0, 0, 0), (1, 0, 0), (2, 1, 0), (3, 1, 1)] {
+async fn the_session_is_checked_before_each_tool_each_send_and_storing_the_answer() {
+    // The question, the first send, the tool, the second send and the answer.
+    for (left, sent, called) in [(0, 0, 0), (1, 0, 0), (2, 1, 0), (3, 1, 1), (4, 2, 1)] {
         let replies = vec![uses(&["read_contact"]), says("Não pode sair")];
         let scene = scene(Tools::default(), &[], replies);
         *scene.session.left.lock().unwrap() = left;
@@ -454,6 +454,10 @@ async fn the_session_and_the_chat_are_checked_before_each_tool_and_each_send() {
         assert!(matches!(ended, Err(UseCaseError::Unauthorized)), "{left}");
         let calls = scene.tools.called_at.lock().unwrap().len();
         assert_eq!((scene.sent(), calls), (sent, called), "{left}");
+        if left > 0 {
+            let id = scene.only_conversation().await.id;
+            assert_eq!(scene.texts(id).await, ["Quem é?"], "{left}");
+        }
     }
 
     let refused = [

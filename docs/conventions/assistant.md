@@ -25,7 +25,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 `AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it yet (A5b).**
 
-- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them.
+- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them. Before the answer is stored, session, active account and role are read once more: when one of them ended, nothing is stored.
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
 - Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
 - A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.

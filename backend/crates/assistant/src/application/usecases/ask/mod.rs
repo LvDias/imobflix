@@ -180,6 +180,7 @@ impl AskUseCase {
             let reply = match reply {
                 None if shown.trim().is_empty() => return Ok(Answer::Stopped),
                 None => {
+                    session.actor().await?;
                     return self
                         .written(writer, id, payer.answer_id, shown, &read, true)
                         .await;
@@ -191,6 +192,7 @@ impl AskUseCase {
             match reply.end {
                 ReplyEnd::Refused => return Ok(Answer::Refused),
                 ReplyEnd::Complete if !reply.text.trim().is_empty() => {
+                    session.actor().await?;
                     return self
                         .written(writer, id, payer.answer_id, &reply.text, &read, false)
                         .await;
@@ -253,7 +255,7 @@ impl AskUseCase {
     }
 
     /// Read again before each question, tool and send, never kept: turning the chat off,
-    /// signing out or losing the role counts at once.
+    /// signing out or losing the role counts at once. Storing the answer asks only the session.
     async fn sender(&self, session: &dyn ChatSession) -> Result<(Actor, Writer), UseCaseError> {
         let actor = session.actor().await?;
         if actor.channel() != Channel::Assistant {
