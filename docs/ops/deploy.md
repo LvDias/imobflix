@@ -141,7 +141,7 @@ Choose the previous commit as the Git ref and press **Deploy**. If the update br
 
 ## 8. Backup
 
-Daily, encrypted, copied off the server, and tested by restoring it once before real users. The commands to back up, restore and test are in `backup.md`.
+Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 
