@@ -37,6 +37,8 @@ impl ChatSession for Session {
 struct Script {
     /// Told before the first reply, which then never comes.
     hangs_after: Option<&'static str>,
+    /// Told before the connection is lost.
+    breaks_after: Option<&'static str>,
     replies: Mutex<VecDeque<ModelReply>>,
     asked: Mutex<Vec<(Vec<Turn>, bool)>>,
 }
@@ -54,6 +56,10 @@ impl Model for Script {
         if let Some(text) = self.hangs_after {
             on_text(text);
             std::future::pending::<()>().await;
+        }
+        if let Some(text) = self.breaks_after {
+            on_text(text);
+            return Err(UseCaseError::ExternalService("the connection fell".into()));
         }
         let next = self.replies.lock().unwrap().pop_front();
         let next = next.ok_or(UseCaseError::ExternalService("the model is down".into()))?;
@@ -446,6 +452,67 @@ async fn a_refusal_a_cut_or_a_failure_stores_no_answer() {
         assert!(matches!(refused, Err(UseCaseError::Validation { .. })));
     }
     assert_eq!(down.sent(), 1);
+}
+
+#[tokio::test]
+async fn a_question_without_an_answer_is_not_sent_again() {
+    for end in [ReplyEnd::Refused, ReplyEnd::Cut] {
+        let refused = ModelReply {
+            end,
+            ..says("Pela metade")
+        };
+        let replies = vec![says("Oi"), refused, says("Sim")];
+        let scene = scene(Tools::default(), &[], replies);
+        let first = scene.ask(None, "Olá").await.unwrap();
+        let id = Some(first.conversation_id);
+        scene.ask(id, "Pergunta recusada").await.unwrap();
+        let last = scene.ask(id, "Outra pergunta").await.unwrap();
+        assert_eq!(written(&last).body, "Sim");
+        let (turns, _) = scene.model.asked.lock().unwrap()[2].clone();
+        let expected = [
+            Turn::Person("Olá".into()),
+            Turn::Assistant("Oi".into()),
+            Turn::Today(clock::business_date(clock::now())),
+            Turn::Person("Outra pergunta".into()),
+        ];
+        assert_eq!(turns, expected);
+        let shown = scene.texts(first.conversation_id).await;
+        assert_eq!(shown[2], "Pergunta recusada");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_about_somebody_anonymized_meanwhile_is_shown_and_not_stored() {
+    let scene = scene(Tools::default(), &[], vec![says("Pronto")]);
+    *scene.conversations.is_anonymized.lock().unwrap() = true;
+    let asked = scene.ask(None, "Quem é?").await.unwrap();
+    assert!(matches!(
+        asked.answer,
+        Answer::Written {
+            is_stored: false,
+            ..
+        }
+    ));
+    assert_eq!(scene.texts(asked.conversation_id).await, ["Quem é?"]);
+}
+
+#[tokio::test]
+async fn a_connection_lost_after_lines_were_shown_is_a_cut_and_stores_no_answer() {
+    let mut scene = scene(Tools::default(), &[], vec![]);
+    scene.ask.model = Arc::new(Script {
+        breaks_after: Some("Primeira linha.\nPela me"),
+        ..Default::default()
+    });
+    let (asked, mut events) = scene.ask_and_watch(None, "Quem é?").await;
+    let asked = asked.unwrap();
+    assert_eq!(asked.answer, Answer::Cut);
+    assert_eq!(scene.texts(asked.conversation_id).await, ["Quem é?"]);
+    assert!(matches!(
+        events.recv().await,
+        Some(AnswerEvent::Started { .. })
+    ));
+    let lines = AnswerEvent::Lines("Primeira linha.\n".into());
+    assert_eq!(events.recv().await, Some(lines));
 }
 
 #[tokio::test]

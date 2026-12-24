@@ -12,6 +12,7 @@ pub struct InMemoryConversationRepository {
     conversations: Mutex<Vec<(Writer, Conversation, Vec<Message>)>>,
     pub consulted: Mutex<Vec<OutboxEvent>>,
     pub fails_to_link: Mutex<bool>,
+    pub is_anonymized: Mutex<bool>,
 }
 
 impl InMemoryConversationRepository {
@@ -91,6 +92,9 @@ impl ConversationRepository for InMemoryConversationRepository {
         id: Uuid,
         message: &Message,
     ) -> Result<Stored, UseCaseError> {
+        if *self.is_anonymized.lock().unwrap() {
+            return Ok(Stored::Anonymized);
+        }
         let added = self.with(writer, id, |_, messages| messages.push(message.clone()));
         Ok(added.map_or(Stored::Erased, |()| Stored::Yes))
     }

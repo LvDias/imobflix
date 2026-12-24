@@ -29,6 +29,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
 - Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
 - A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
+- Only a question that has a stored answer goes back to the model. A refused one that stayed in the history would make it refuse every question after it, and Anthropic asks for it to be removed. One that was cut, stopped or failed stays on the screen and is not sent either.
 - Question and answer pass through `hide_numbers` before being sent or stored. Results and reasoning live only during one answer.
 - A book lost between the reading and the check ends the answer, and the result does not reach the model.
 
@@ -52,14 +53,15 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 | `consulting` | `subject`: `contacts`, `deals`, `follow_ups`, `finance`, `charges`, `budgets` | "Consultando …", and erases the lines shown so far: they were a step |
 | `lines` | `text`, one or more whole lines with their breaks | adds to the end |
 | `done` | `answer` (a message), `is_stored` | replaces every line by `answer.text`, with links and warnings |
-| `error` | `code`, `message` | keeps the lines and shows the error |
+| `error` | `code`, `message` | keeps the lines and shows the error; after `answer_refused` it erases them |
 
 - A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
 - A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.
 - `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.
 - "Parar" is closing the response. The question goes on in a task of its own, stops the model and stores only the lines that had been shown, with `is_interrupted`. A lost connection looks the same. Without any line, nothing is stored.
 - The text of an answer may have only these marks: paragraphs, `**bold**`, lists of one level with `- ` or `1. `, and tables with `|`. The model is told so and may still disobey: a line that begins with `#` is drawn as bold, and anything else as plain text.
-- Links come from the `link` of what the tools answered, never from the text of the model, and only to our own screens. A row of a list has one only when the answer writes its whole name. At most 10.
+- `answer_refused` can come after lines were shown. They are what Anthropic stopped, so the screen erases them and shows only the message; the question stays.
+- Links come from the `link` of what the tools answered, never from the text of the model, and only to our own screens. A row of a list has one only when the answer writes its whole name, as whole words. At most 10.
 - `has_outside_contact` marks a phone, an e-mail, an address of the internet or a random Pix key that is not in `email` or `whatsapp` of a record read for this answer. Known limits: a landline without the area code passes; a sequence of 10 digits that is not a phone, or a contact repeated from an earlier answer, is marked by mistake.
 - The link of `list_entries` has the same filters. Without a year the tool reads every period and the screen opens on the current month: known limit.
 

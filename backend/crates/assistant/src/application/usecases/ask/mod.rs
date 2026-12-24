@@ -272,11 +272,7 @@ impl AskUseCase {
             Stored::Anonymized => return Err(closed()),
             Stored::Erased => return Err(UseCaseError::NotFound("conversation")),
         }
-        let turns = messages.into_iter().map(|message| match message.author {
-            Author::Person => Turn::Person(message.body),
-            Author::Assistant => Turn::Assistant(message.body),
-        });
-        Ok(turns.collect())
+        Ok(answered(messages))
     }
 
     async fn consult(
@@ -358,6 +354,24 @@ impl AskUseCase {
         };
         Ok(read.iter().filter(is_seen).copied().collect())
     }
+}
+
+/// A question without an answer is never sent again: while a refused one stays in the history,
+/// the model refuses every question after it.
+fn answered(messages: Vec<Message>) -> Vec<Turn> {
+    let mut turns = Vec::new();
+    let mut messages = messages.into_iter().peekable();
+    while let Some(message) = messages.next() {
+        let next = messages.peek().map(|next| next.author);
+        match message.author {
+            Author::Assistant => turns.push(Turn::Assistant(message.body)),
+            Author::Person if next == Some(Author::Assistant) => {
+                turns.push(Turn::Person(message.body));
+            }
+            Author::Person => {}
+        }
+    }
+    turns
 }
 
 fn closed() -> UseCaseError {

@@ -62,13 +62,23 @@ fn link_of(value: &Value, is_row: bool, text: &str) -> Option<ScreenLink> {
     let is_shown = if value.get("notice").is_some() {
         text.contains("não aparece no chat")
     } else {
-        !is_row || name.is_some_and(|name| text.contains(&name.to_lowercase()))
+        !is_row || name.is_some_and(|name| names(text, &name.to_lowercase()))
     };
     let label = name.map_or_else(|| format!("Ver em {screen}"), str::to_string);
     is_shown.then(|| ScreenLink {
         label,
         href: href.into(),
     })
+}
+
+/// Only as whole words: "Ana" is not in "semana".
+fn names(text: &str, name: &str) -> bool {
+    let is_edge = |sign: Option<char>| sign.is_none_or(|sign| !sign.is_alphanumeric());
+    !name.trim().is_empty()
+        && text.match_indices(name).any(|(at, found)| {
+            let after = &text[at + found.len()..];
+            is_edge(text[..at].chars().next_back()) && is_edge(after.chars().next())
+        })
 }
 
 /// Whether the text has a phone, an e-mail, an address of the internet or a random Pix key that
@@ -175,6 +185,15 @@ mod tests {
         assert_eq!(named.len(), 5);
         assert!(named.contains(&link("Ana Azul", "/clientes/c1")));
         assert!(named.contains(&link("Ver em Negócios", "/negocios/d1#comissao")));
+
+        let read = [json!({ "contacts": [row("c3", "Ana"), row("c4", "")] })];
+        for (text, count) in [
+            ("Esta semana, Anabela", 0),
+            ("Semana da Ana.", 1),
+            ("(ana)", 1),
+        ] {
+            assert_eq!(links(&read, text).len(), count, "{text}");
+        }
     }
 
     #[test]

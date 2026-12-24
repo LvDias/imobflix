@@ -119,7 +119,7 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
     let ask = async |model: Arc<TwoLines>, question: &str| {
         let session = SignedInSession {
             auth: auth.clone(),
-            user: user.clone(),
+            user,
             workspace_id: ana.workspace_id,
         };
         let request = AskRequest {
