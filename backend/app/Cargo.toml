@@ -33,6 +33,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 aws-lc-rs.workspace = true
+futures-util.workspace = true
 jsonwebtoken.workspace = true
 tower.workspace = true
 zip.workspace = true

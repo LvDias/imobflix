@@ -100,7 +100,7 @@ fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a book this person can open", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice", body = ErrorBody),
-        (status = 429, description = "30 previews of this person are still open, with Retry-After", body = ErrorBody),
+        (status = 429, description = "30 previews of this person are still open, or too many files are being sent now, with Retry-After", body = ErrorBody),
     )
 )]
 async fn register_statement_import(
