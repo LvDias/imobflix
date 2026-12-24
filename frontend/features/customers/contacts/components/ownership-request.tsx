@@ -74,7 +74,7 @@ export function OwnershipRequestPart({
     setAsked(undefined);
     setFailure(requestOver);
   }
-  const canAsk = canManage || (broker !== undefined && broker === reader.id);
+  const canAsk = !contact.hold && (canManage || (broker !== undefined && broker === reader.id));
   return (
     <>
       {failure && (
@@ -109,7 +109,7 @@ export function OwnershipRequestPart({
           }}
         />
       )}
-      {!request && canManage && !broker && (
+      {!request && canAsk && !broker && (
         <p className="text-sm">Para passar o cliente a alguém da equipe, escolha antes o responsável.</p>
       )}
       {!request && canAsk && broker && (

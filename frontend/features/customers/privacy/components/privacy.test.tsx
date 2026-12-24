@@ -1,15 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
@@ -82,6 +84,22 @@ function hold() {
   const held = new Promise<void>((resolve) => (release = resolve));
   return { held, release: () => release() };
 }
+
+// The window is the same in every test: what one of them listens to must not reach the next.
+const listeners: Parameters<typeof window.removeEventListener>[] = [];
+let stopListening = () => {};
+beforeEach(() => {
+  const listen = window.addEventListener.bind(window);
+  const spy = vi.spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof listen>) => {
+    if (args[0] === "beforeunload") listeners.push(args);
+    listen(...args);
+  });
+  stopListening = () => spy.mockRestore();
+});
+afterEach(() => {
+  stopListening();
+  for (const args of listeners.splice(0)) window.removeEventListener(...args);
+});
 
 afterEach(() => {
   toast.dismiss();
@@ -839,10 +857,10 @@ describe("who left while it was being sent", () => {
 describe("other tabs", () => {
   const otherTab = new BroadcastChannel("customer-erasure");
 
-  it("reloads a page that shows the person", async () => {
+  it.each(["anonymized", "delivered"])("reloads a page that shows the person (%s)", async (reason) => {
     open(beatriz);
     await screen.findByRole("region", { name: "Resultado" });
-    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    otherTab.postMessage({ id: bia.id, reason });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
@@ -863,6 +881,68 @@ describe("other tabs", () => {
     client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  describe("with something typed", () => {
+    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    function Typed() {
+      useLeaveGuard(true, () => {});
+      return null;
+    }
+    const openTyped = (page: React.ReactNode) => {
+      const { client } = renderSignedIn(<ErasureWatch>{page}</ErasureWatch>, owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+    };
+    const lost = { warning: "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir." };
+
+    it.each(["anonymized", "delivered"])("is replaced without asking, and says that the text was lost (%s)", async (reason) => {
+      openTyped(<Typed />);
+      expect(asks()).toBe(true);
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", lost));
+      expect(asks()).toBe(false);
+      // Each customer who leaves comes by itself: the second notice must not lose the sentence.
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledTimes(2));
+      expect(replaceDocument).toHaveBeenLastCalledWith("/", lost);
+    });
+
+    it("says it also of an open sheet", async () => {
+      openTyped(<div data-dirty />);
+      otherTab.postMessage({ id: bia.id, reason: "delivered" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", lost));
+    });
+
+    it("still asks after a merge, when nothing has to go", async () => {
+      route.path = `/clientes/${bia.id}`;
+      window.history.replaceState(null, "", route.path);
+      onTestFinished(() => window.history.replaceState(null, "", "/"));
+      openTyped(<Typed />);
+      otherTab.postMessage({ id: bia.id, reason: "merged" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, undefined));
+      expect(asks()).toBe(true);
+    });
+
+    it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
+      openTyped(<Typed />);
+      // One for each customer and one for the deal.
+      for (const id of [beatriz.id, deal.id]) {
+        otherTab.postMessage({ id, reason });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      }
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+    });
+
+    it("says that the recovery codes left the screen", async () => {
+      openTyped(<RecoveryCodes codes={["codigo-de-teste"]} onDone={() => {}} />);
+      otherTab.postMessage({ id: bia.id, reason: "delivered" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/", {
+          warning: `${lost.warning} Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros.`,
+        }),
+      );
+    });
   });
 
   it.each(["party_added", "party_removed", "party_role_changed"])(

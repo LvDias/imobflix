@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
@@ -18,6 +18,8 @@ import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./te
 type Schemas = components["schemas"];
 
 const { replace, push } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+const replaceDocument = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push, back: vi.fn() }) }));
 
 const assistant = ["customer:read", "customer:write"];
@@ -124,6 +126,22 @@ describe("a possible duplicate", () => {
     expect(within(parties).queryByRole("link", { name: left })).not.toBeInTheDocument();
     expect(screen.queryByText(/Clientes com este WhatsApp/)).not.toBeInTheDocument();
     expect(matches).not.toHaveBeenCalled();
+  });
+
+  it("names who left with the broker in a closed deal, with the day and without a link", async () => {
+    deal = {
+      ...deal,
+      closed_on: "2026-12-20",
+      missing: null,
+      parties: deal.parties.map((party) => (party.is_main ? { ...party, whatsapp: null, left_on: "2026-12-21" } : party)),
+    };
+    show(owner, "agency");
+    const parties = await section("Participantes");
+    const row = within(parties).getByText(bia.name).closest("li")!;
+    expect(row).toHaveTextContent("O cadastro foi entregue ao corretor em 21/12/2026.");
+    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
+    expect(within(parties).getAllByText(/foi entregue/)).toHaveLength(1);
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {
@@ -259,6 +277,212 @@ describe("the open card", () => {
     open();
     expect(await within(await section("Checklist")).findByText("Não foi possível carregar.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhuma próxima ação.")).toBeInTheDocument();
+  });
+});
+
+describe("a deal held because its broker left", () => {
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+
+  it.each([
+    ["the customer and the deal leave", {}, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
+    ["the broker has no name", { broker_name: null }, "O corretor que trouxe este cliente saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
+    ["only the deal leaves", { customer_leaves: false, leaving_contact_ids: [] }, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, ele é entregue ao corretor. O cliente continua, por causa de outro negócio retido."],
+    ["only another person of the deal leaves", { deal_leaves: false, leaving_contact_ids: [caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${caio.name} é entregue ao corretor. O negócio continua na imobiliária.`],
+    ["two people leave", { deal_leaves: false, leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${bia.name} e ${caio.name} são entregues ao corretor. O negócio continua na imobiliária.`],
+    ["who leaves is not in the deal any more", { deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, um cliente do corretor que não está neste negócio é entregue ao corretor. O negócio continua na imobiliária."],
+    ["the deal leaves with somebody else, and the main customer stays", { leaving_contact_ids: [caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${caio.name} são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
+    ["the deal leaves with who is not in it any more", { leaving_contact_ids: [] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também um cliente do corretor que não está neste negócio são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
+    ["the deal leaves with everybody", { leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${bia.name} e ${caio.name} são entregues ao corretor. Use os dados do cliente só para este negócio.`],
+    ["nothing leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo."],
+  ])("says until when, and what happens when %s", async (_, change, text) => {
+    deal = { ...openDeal, hold: { ...hold, ...change } };
+    open();
+    expect((await screen.findByText(/^Retido até o fim do dia/)).parentElement).toHaveTextContent(
+      `Retido até o fim do dia 10/01/2027. ${text}`,
+    );
+    expect(screen.getByText("10/01/2027", { selector: "[data-slot=badge] time" })).toBeInTheDocument();
+  });
+
+  it("says nothing without a hold", async () => {
+    open();
+    await section("Participantes");
+    expect(screen.queryByText(/Retido|saiu da imobiliária/)).not.toBeInTheDocument();
+  });
+
+  it("shows why the API refuses to remove it, and stays", async () => {
+    const why = "Este negócio está retido e não pode ser removido.";
+    deal = { ...openDeal, hold };
+    server.use(http.delete("*/api/deals/:id", () => refuse(409, "refused", null, why)));
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("releasing a held deal", () => {
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+  let bodies: unknown[];
+  let answers: (() => Response)[];
+  const button = () => screen.findByRole("button", { name: `Liberar negócio de ${bia.name}` });
+  const confirm = async () =>
+    userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Liberar" }));
+
+  beforeEach(() => {
+    bodies = [];
+    answers = [];
+    deal = { ...openDeal, hold };
+    replaceDocument.mockClear();
+    // The window is the same in every test: what one of them listens to must not reach the next.
+    const listen = vi.spyOn(window, "addEventListener");
+    onTestFinished(() => {
+      for (const [type, listener, options] of listen.mock.calls) {
+        if (type === "beforeunload") window.removeEventListener(type, listener, options);
+      }
+      listen.mockRestore();
+    });
+    window.history.replaceState(null, "", `/negocios/${openDeal.id}`);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    server.use(
+      http.post("*/api/deals/:id/release", async ({ request }) => {
+        bodies.push(await request.json());
+        return answers.shift()?.() ?? new HttpResponse(null, { status: 204 });
+      }),
+    );
+  });
+
+  it("asks first, confirms what it showed and goes back to the list", async () => {
+    open();
+    await userEvent.click(await button());
+    expect(await screen.findByRole("alertdialog", { name: `Liberar o negócio de ${bia.name}?` })).toHaveAccessibleDescription(
+      "O cliente e o negócio saem da imobiliária agora e são entregues a Davi Teste. Não dá para desfazer.",
+    );
+    expect(bodies).toEqual([]);
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", "Negócio liberado. O cliente foi entregue ao corretor."),
+    );
+    expect(bodies).toEqual([{ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
+  });
+
+  it("acts at once when nothing leaves, and stays on the page", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] } };
+    answers.push(() => {
+      deal = { ...openDeal, version: 5 };
+      return new HttpResponse(null, { status: 204 });
+    });
+    open();
+    await userEvent.click(await button());
+    expect(await screen.findByText("Negócio liberado. O cliente continua na imobiliária.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ version: 4 }]);
+    await waitFor(() => expect(screen.queryByText(/^Retido até o fim/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows what changed when something else leaves, and asks again", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false, leaving_contact_ids: [] } };
+    answers.push(() => {
+      deal = { ...openDeal, hold };
+      return refuse(422, "validation", "confirms_customer_leaves", "O cliente sai da imobiliária.");
+    });
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    const alert = await screen.findByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(bodies).toEqual([{ version: 4, confirms_deal_leaves: true }]);
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() => expect(bodies[1]).toEqual({ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }));
+  });
+
+  it("closes the question and warns when a read changes what leaves", async () => {
+    const { client } = open();
+    await userEvent.click(await button());
+    await screen.findByRole("alertdialog");
+    deal = { ...openDeal, hold: { ...hold, leaves_outside_deal: true } };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const alert = screen.getByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+    expect(bodies).toEqual([]);
+  });
+
+  it("asks about the description that was typed before it sends anything", async () => {
+    open();
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    const text = within(section).getByRole("textbox");
+    await userEvent.type(text, "Prefere andar alto");
+    await userEvent.click(await button());
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toHaveAccessibleDescription(/volte e salve antes/);
+    await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(text).toHaveFocus());
+    expect(text).toHaveValue("Prefere andar alto");
+    await userEvent.click(await button());
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(bodies).toEqual([]);
+    expect(await screen.findByRole("alertdialog", { name: `Liberar o negócio de ${bia.name}?` })).toBeInTheDocument();
+    await confirm();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("asks about the description before the sheet that closes the deal opens", async () => {
+    open([...owner, "deal:close"], () => <p>Folha aberta</p>);
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    await userEvent.type(within(section).getByRole("textbox"), "x");
+    await userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
+    const discard = await screen.findByRole("button", { name: "Descartar" });
+    expect(screen.queryByText("Folha aberta")).not.toBeInTheDocument();
+    await userEvent.click(discard);
+    expect(await screen.findByText("Folha aberta")).toBeInTheDocument();
+  });
+
+  it("is not held by a description typed while it was sent", async () => {
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/release", () => waiting.then(() => new HttpResponse(null, { status: 204 }))));
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    await userEvent.type(within(section).getByRole("textbox"), "x");
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    release();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
+        "/negocios",
+        {
+          warning:
+            "Negócio liberado. O cliente foi entregue ao corretor. O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.",
+        },
+      ),
+    );
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  });
+
+  it("takes a deal that is gone as released, without saying that it was removed", async () => {
+    answers.push(() => refuse(404, "not_found", null, "x"));
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", {
+        warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
+      }),
+    );
+  });
+
+  it("is only for who manages the account", async () => {
+    open(assistant);
+    expect(await screen.findByText(/^Retido até o fim/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Liberar/ })).not.toBeInTheDocument();
   });
 });
 
@@ -966,10 +1190,35 @@ describe("comments and history", () => {
 
 describe("moving, ending and removing", () => {
   const EndingSheet = ({ ending, stage, onClose }: EndingRequest) => (
-    <button type="button" onClick={onClose}>
+    <button type="button" onClick={() => onClose()}>
       {ending} {stage.name}
     </button>
   );
+
+  it.each([
+    ["goes back to the list when the deal left", true],
+    ["stays when it did not", false],
+  ])("%s with the sheet of an ending", async (_, hasLeft) => {
+    const Leaving = ({ onClose }: EndingRequest) => <button onClick={() => onClose(hasLeft)}>Pronto</button>;
+    open(owner, Leaving);
+    await press("Fechar negócio");
+    await press("Pronto");
+    await waitFor(() => expect(replace.mock.calls).toEqual(hasLeft ? [["/negocios"]] : []));
+    if (!hasLeft) await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+  });
+
+  it.each([
+    ["goes back to the list when the deal leaves after the sheet closed", `/negocios/${openDeal.id}`, 1],
+    ["leaves the person alone on another page", "/clientes", 0],
+  ])("%s", async (_, path, times) => {
+    const Leaving = ({ onLeft }: EndingRequest) => <button onClick={() => onLeft?.()}>Saiu</button>;
+    open(owner, Leaving);
+    await press("Fechar negócio");
+    window.history.replaceState(null, "", path);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    await press("Saiu");
+    expect(replace).toHaveBeenCalledTimes(times);
+  });
 
   it("moves to another open stage, and shows no ending while nobody handles it", async () => {
     const moves: unknown[] = [];

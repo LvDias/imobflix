@@ -1,0 +1,103 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { components } from "@/lib/api/schema";
+import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
+import { replaceDocument, type ArrivalNotice } from "@/lib/session";
+
+const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
+
+export type ErasureNotice = ArrivalNotice;
+export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" };
+type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
+let forgetInThisTab: Forget = () => {};
+
+export function onErasure(forget: Forget) {
+  const listener = ({ data }: MessageEvent<Erasure>) => forget(data);
+  forgetInThisTab = forget;
+  channel?.addEventListener("message", listener);
+  return () => {
+    forgetInThisTab = () => {};
+    channel?.removeEventListener("message", listener);
+  };
+}
+
+export function announceErasure(erasure: Erasure) {
+  channel?.postMessage(erasure);
+}
+
+export function forgetHere(erasure: Erasure, notice?: ErasureNotice) {
+  forgetInThisTab(erasure, notice);
+}
+
+// The answer of the first try was lost, or somebody else did it: nobody can say which.
+export const dealGone = { warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária." };
+
+// The data cannot stay on the page: the browser must not ask, because staying would keep it.
+export function replaceWithoutAsking(path: string, notice: ErasureNotice | undefined, lostText: boolean) {
+  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+  replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
+}
+
+// It stays until it is closed, whatever the notice was.
+function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
+  const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
+  const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
+    ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
+    : undefined;
+  const lost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
+  return { warning: [done, lost, codes].filter(Boolean).join(" ") };
+}
+
+// The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because
+// the API does not say the id of who leaves without being in it. Another tab that shows only that person is not told.
+// `path`: where this page goes; without it the person already moved on, and only what was shown decides.
+export function forgetDelivered(
+  dealId: string,
+  { leaving_contact_ids }: components["schemas"]["DealHoldDto"],
+  notice: ErasureNotice,
+  path?: string,
+) {
+  const ids = [...leaving_contact_ids, dealId];
+  for (const id of ids) announceErasure({ id, reason: "delivered" });
+  // The sheet that did this is typed in too, so only a page that holds the browser counts.
+  const holdsBrowser = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  if (path) return replaceWithoutAsking(path, notice, holdsBrowser());
+  for (const id of ids) forgetHere({ id, reason: "delivered" }, id === dealId ? notice : undefined);
+}
+
+const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
+// Commissions show the buyer, and the history who joined or left a deal, by name but without the id.
+const someoneWithoutId = "someone";
+
+// Next keeps earlier pages hidden in the document, also after their data left the cache or was read again without the
+// person. So the tab remembers whom it has shown: only ids, never a name.
+export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "success") return;
+    const { queryKey, state } = event.query;
+    if (queryKey[0] === "customers") {
+      const text = JSON.stringify([queryKey, state.data]);
+      for (const id of text.match(uuids) ?? []) shown.add(id);
+      if (text.includes('"kind":"party_')) shown.add(someoneWithoutId);
+    }
+    if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
+  });
+}
+
+export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, reason }: Erasure) {
+  if (reason === "merged") return window.location.pathname === `/clientes/${id}`;
+  if (shown.has(id) || shown.has(someoneWithoutId)) return true;
+  // A page that is still reading the person.
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ["customers"], type: "active" })
+    .some(({ queryKey, state }) => JSON.stringify([queryKey, state.data]).includes(id));
+}
+
+export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reason"]) {
+  const commissions = ["finance", "commissions"];
+  for (const queryKey of [["customers"], ["properties"], commissions]) {
+    queryClient.removeQueries({ queryKey, type: "inactive" });
+    void queryClient.invalidateQueries({ queryKey });
+  }
+  if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
+}

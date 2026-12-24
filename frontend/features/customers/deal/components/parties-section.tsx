@@ -9,6 +9,7 @@ import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { rowAfter } from "@/components/shared/focus-next";
+import { formatDay } from "@/features/customers/shared/components/dates";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -119,7 +120,7 @@ export function PartiesSection({
 }
 
 function PartyRow({
-  party: { access, contact_id, is_main, name, role, whatsapp },
+  party: { access, contact_id, is_main, left_on, name, role, whatsapp },
   deal,
   headingRef,
   landingRef,
@@ -155,7 +156,7 @@ function PartyRow({
     <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
         <p className="flex flex-wrap items-center gap-2">
-          {access === "deal" ? (
+          {access === "deal" || left_on ? (
             <span className="min-w-0 font-semibold wrap-anywhere">{name}</span>
           ) : (
             <Link href={`/clientes/${contact_id}`} className="min-w-0 font-semibold text-primary underline wrap-anywhere">
@@ -168,6 +169,11 @@ function PartyRow({
           <span>{partyRoleLabels[role]}</span>
           {whatsapp && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
+        {left_on && (
+          <p>
+            O cadastro foi entregue ao corretor em <time dateTime={left_on}>{formatDay(left_on)}</time>.
+          </p>
+        )}
         {isRestricted(missing) && <RestrictedData />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>

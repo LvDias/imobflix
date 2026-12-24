@@ -9,10 +9,12 @@ import { MoveSheet, type MoveChoice } from "@/features/customers/shared/componen
 import { isOpenStage, passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
+import { dealsPath, useBackToDeals } from "./back-to-deals";
+import type { AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 import { useCanClose } from "./property-section";
 
-export type EndingRequest = { ending: Ending; deal: Deal; stage: Stage; onClose: () => void };
+export type EndingRequest = { ending: Ending; deal: Deal; stage: Stage; onClose: (hasLeft?: boolean) => void; onLeft?: () => void };
 export type EndingSheetType = React.ComponentType<EndingRequest>;
 
 export function DealActions({
@@ -21,21 +23,24 @@ export function DealActions({
   stage,
   stages,
   EndingSheet,
+  askFirst,
 }: {
   deal: Deal;
   customer: string;
   stage: Stage;
   stages: Stage[];
   EndingSheet: EndingSheetType | undefined;
+  askFirst: AskFirst;
 }) {
   const canClose = useCanClose();
   const { place } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
+  const { leave } = useBackToDeals();
   const groupRef = useRef<HTMLDivElement>(null);
   const moveRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement>(null);
   const [moving, setMoving] = useState<{ deal: Deal; stage: Stage }>();
-  const [ending, setEnding] = useState<Omit<EndingRequest, "onClose">>();
+  const [ending, setEnding] = useState<Omit<EndingRequest, "onClose" | "onLeft">>();
   const closedStage = stages.find(({ kind }) => kind === "closed");
   const lastOpenStage = stages.filter(isOpenStage).at(-1);
 
@@ -46,8 +51,13 @@ export function DealActions({
   }
 
   function start(ending: Ending, to: Stage, button: HTMLElement | null) {
-    opener.current = button;
-    setEnding({ ending, deal, stage: to });
+    const open = () => {
+      opener.current = button;
+      setEnding({ ending, deal, stage: to });
+    };
+    const leaves = deal.hold?.customer_leaves || (ending === "lose" && deal.hold?.deal_leaves);
+    if (leaves && askFirst.current) askFirst.current(open);
+    else open();
   }
 
   async function move(from: { deal: Deal; stage: Stage }, { stage: to, place: position }: MoveChoice) {
@@ -108,9 +118,13 @@ export function DealActions({
       {EndingSheet && ending && (
         <EndingSheet
           {...ending}
-          onClose={() => {
+          onClose={(hasLeft) => {
             setEnding(undefined);
-            requestAnimationFrame(focusBack);
+            if (hasLeft) leave();
+            else requestAnimationFrame(focusBack);
+          }}
+          onLeft={() => {
+            if (window.location.pathname === `${dealsPath}/${deal.id}`) leave();
           }}
         />
       )}
