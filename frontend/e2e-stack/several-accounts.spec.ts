@@ -444,7 +444,13 @@ function readings({ ids, book, personal }: Account) {
   return { found, missing };
 }
 
-const ofAnAgency = ["/api/agency-rule", "/api/contacts/ownership-reviews"];
+const ofAnAgency = [
+  "/api/agency-rule",
+  "/api/contacts/ownership-reviews",
+  "/api/erasure-requests",
+  "/api/owner-notices",
+  "/api/ownership-requests",
+];
 
 /** Without the key, the chat does not exist: `assistant-conversations.spec.ts` keeps its accounts apart. */
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
