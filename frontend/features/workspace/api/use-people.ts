@@ -42,7 +42,9 @@ export function useReloadPeople() {
   return () => void client.invalidateQueries({ queryKey: peopleKey });
 }
 
-export const isStale = (error: unknown) => error instanceof ApiError && error.status === 409;
+// A refusal is also a 409, but reloading changes nothing: its message says why.
+export const isStale = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
 function usePeopleMutation<Variables, Data>(mutationFn: (variables: Variables) => Promise<Data>) {
   const reload = useReloadPeople();

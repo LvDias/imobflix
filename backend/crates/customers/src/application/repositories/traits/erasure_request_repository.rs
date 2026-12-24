@@ -4,7 +4,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::Erased;
-use crate::application::ports::{ErasureEmail, OwnerNoticeEmail};
+use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget, ErasureTerms};
 use crate::enterprise::value_objects::DocumentKind;
@@ -22,6 +22,7 @@ pub struct NewErasureRequest<'a> {
     pub target: ErasureTarget,
     pub reason: &'a str,
     pub attachment: Option<ErasureAttachment>,
+    pub people: &'a AccountPeople,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,12 +65,30 @@ pub struct SettledErasure {
 pub type SettledAudit<'a> =
     &'a (dyn Fn(&SettledErasure) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DueErasure {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct ErasureRequestFilter {
     pub status: Option<ErasureStatus>,
     pub contact_id: Option<Uuid>,
     /// The reader can still contest it, or it was contested and waits for their document.
     pub is_answerable: bool,
+}
+
+/// A closing recorded after the request, of a deal that nobody reopened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedClosing {
+    pub closing_id: Uuid,
+    pub deal_id: Uuid,
+    pub property_title: Option<String>,
+    pub closed_on: Date,
+    pub closed_by: Uuid,
+    pub recorded_at: OffsetDateTime,
+    pub is_confirmed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +110,12 @@ pub struct ListedErasure {
     pub attached_at: Option<OffsetDateTime>,
     pub attached_by: Option<Uuid>,
     pub retained_until: Option<Date>,
+    pub question_since: Option<OffsetDateTime>,
+    /// While it waits for an answer: what another closed deal does even if the answer is no.
+    pub kept_anyway_until: Option<Date>,
+    pub refused_at: Option<OffsetDateTime>,
+    pub refused_by: Option<Uuid>,
+    pub closings: Vec<ListedClosing>,
     pub closed_at: Option<OffsetDateTime>,
     pub closed_by: Option<Uuid>,
     pub document_kind: Option<DocumentKind>,
@@ -105,6 +130,16 @@ pub trait ErasureRequestRepository: Send + Sync {
         now: OffsetDateTime,
         audit: ErasureRequestAudit<'_>,
     ) -> Result<OpenErasure, UseCaseError>;
+
+    /// Refuses as opening one with a file would, before the file is stored. Some: a deal closed on
+    /// that day keeps the data.
+    async fn check_opening(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        target: ErasureTarget,
+        now: OffsetDateTime,
+    ) -> Result<Option<Date>, UseCaseError>;
 
     /// Answers as attaching now would, before the file is stored.
     async fn check_attachment(
@@ -148,13 +183,33 @@ pub trait ErasureRequestRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<Uuid>, UseCaseError>;
+    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<DueErasure>, UseCaseError>;
 
     /// None when there was nothing to do: another process did it, or it is not time any more.
     async fn settle(
         &self,
         id: Uuid,
+        people: &AccountPeople,
         now: OffsetDateTime,
         audit: SettledAudit<'_>,
     ) -> Result<Option<SettledErasure>, UseCaseError>;
+}
+
+/// "Yes, the deals keep the data", or "no". `seen`: the closings that the page showed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClosingAnswer {
+    pub keeps: bool,
+    pub seen: Vec<Uuid>,
+}
+
+#[async_trait]
+pub trait ClosingAnswerRepository: Send + Sync {
+    async fn answer(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        answer: ClosingAnswer,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<(), UseCaseError>;
 }

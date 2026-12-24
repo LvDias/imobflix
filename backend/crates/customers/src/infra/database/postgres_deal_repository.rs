@@ -4,12 +4,15 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::membership;
-use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::application::repositories::traits::{
+    DealOutcome, DealRepository, NewCard, RequestsToErase,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
-use crate::infra::database::{contacts, leads, places};
+use crate::infra::database::postgres_erasure_request_repository::changes_of;
+use crate::infra::database::{contacts, erasure_closings, leads, places};
 
 pub struct PostgresDealRepository {
     pool: PgPool,
@@ -155,8 +158,12 @@ impl DealRepository for PostgresDealRepository {
             change,
             checked_contacts,
             events,
+            requests,
         } = outcome;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        if requests.is_some() {
+            erasure_closings::hold_contacts(&mut tx, before.workspace_id(), before.id()).await?;
+        }
         contacts::hold_unchanged(&mut tx, before.workspace_id(), &checked_contacts).await?;
         place(
             &mut tx,
@@ -170,6 +177,33 @@ impl DealRepository for PostgresDealRepository {
         .await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
+        }
+        if let Some(RequestsToErase {
+            people,
+            shown,
+            audit,
+        }) = requests
+        {
+            let ids = match (after.closing(), before.closing()) {
+                (Some(closing), _) => {
+                    let closed = (after.id(), closing);
+                    erasure_closings::record(
+                        &mut tx,
+                        scope,
+                        closed,
+                        (&people, &shown),
+                        clock::now(),
+                    )
+                    .await?
+                }
+                (None, Some(ended)) => {
+                    erasure_closings::end(&mut tx, before.workspace_id(), ended.id).await?
+                }
+                (None, None) => Vec::new(),
+            };
+            for change in changes_of(&mut tx, &ids).await? {
+                outbox::publish(&mut tx, &audit(change)?).await?;
+            }
         }
         tx.commit().await?;
         Ok(())

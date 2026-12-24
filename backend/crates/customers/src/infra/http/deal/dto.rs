@@ -351,6 +351,8 @@ pub struct DealDto {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
+    erasure_request_ids: Vec<Uuid>,
 }
 
 impl From<DealView> for DealDto {
@@ -403,6 +405,7 @@ impl From<DealView> for DealDto {
             external_reference: data.external_reference,
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
+            erasure_request_ids: detail.erasure_request_ids,
         }
     }
 }

@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
-use crate::members::AuthMemberDirectory;
+use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
@@ -187,6 +187,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
@@ -219,6 +220,7 @@ fn auth_context(
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
     )
+    .with_manager_guard(Arc::new(ManagersOfAccount))
 }
 
 async fn dispatch_all(pool: &PgPool) {

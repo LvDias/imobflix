@@ -13,6 +13,7 @@ pub use application::rate_limiter::{RateLimiter, Reservation};
 pub use context::{AuthConfig, AuthContext, MemberSummary};
 pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
+pub use infra::database::ManagerGuard;
 pub use infra::database::departure::end_membership;
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,

@@ -86,19 +86,37 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 | Ask (`reason`, current password, optional file) | owner or admin, never the broker of the request | the whole customer, a block of data or a file |
 | Contest (`is_attached`: what the page showed) | the broker of the request, up to `contest_until` | without the written request of the person by `attach_until`, it falls. With it, contesting stops nothing; if it was attached after the page was read, 409 `conflict` |
 | Attach the written request | owner or admin, with the current password after `contest_until` | while the days to contest run, nothing is erased; after them, it is erased within the hour |
+| Answer about a closing (`keeps_data`, `closing_ids`: what the page showed, and the current password for a no) | owner or admin, never the broker of the request | see "A deal closed after the request" |
 | Cancel | owner or admin | nothing is erased, and the file is dropped: only an open or applied request keeps it, as the proof |
 
 - The two numbers are `DAYS_TO_CONTEST` and `DAYS_TO_ATTACH` in `entities/erasure_request.rs`, **provisional** until the legal review and Luan. The last day of each term counts whole.
 - `infra/jobs.rs` runs every hour in every API. `settle` locks the contact and the request, checks everything again and applies once. One that fails does not stop the others.
 - One place erases, `infra/database/erasure.rs`, for the button and for the routine.
 - After a request about the customer was contested and fell or was cancelled, any new one about the same customer needs the file from the start. Otherwise cancelling and asking again would wear the broker out.
-- A deal closed in the last 5 years keeps the data, the whole customer or one item alike: nothing is opened (200 with the two dates), and a deal closed meanwhile makes the request wait (`retained_until`).
+- A deal closed in the last 5 years keeps the data, the whole customer or one item alike: nothing is opened (200 with the two dates), and one closed after the request follows the rule below.
 - While one is open, merging and removing the customer are refused, also for the broker. One that only waits for the 5 years does not stop removing: it is applied to a removed customer too. It still stops merging; cancelling it allows the merge.
 - Erasing the whole customer, by the button or by the routine, cancels its other open requests in the same transaction, with nobody in `cancelled_by_member_id`, and tells each side once that the data was erased; the audit record of the erasure has their ids. The routine applies the requests for a whole customer first, so nobody hears "nothing was erased" about somebody erased in the same run. Known limit: if applying the whole customer fails with an error, the item can still fall in that run.
 - The list keeps the name and the reasons of a removed customer while the data is stored, or the broker could not tell whom to contest for. `is_contact_removed` says that there is no page to link to.
 - A wrong current password counts as a failed sign-in.
 - The broker never opens the file, only learns that it was attached and by whom. Opening it is in the audit and shares the limit of customer files. The file goes to the folder `erasure-requests`; the cleanup deletes only what no request points to.
 - The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one. It goes out only while a request of that day can still be contested.
+
+### A deal closed after the request
+
+Criterion 36. "After" is when the closing was recorded (`erasure_closings`), never the date typed. The closing counts while the deal still has the same `closing_id`, so reopening ends it.
+
+- **Closed by an owner or admin who is not the broker of the request**, it is born confirmed, but only for the requests the page warned about: the deal has `erasure_request_ids` and the closing sends them back. A request left out is asked about, also to whoever closed. From a colleague or the broker the field is ignored.
+- **Closed by anybody else**, the request gets one open question (`question_since`). Nothing is erased for lack of an answer. Who asked and everybody who can answer are told at once and every 5 days (`DAYS_BETWEEN_REMINDERS`); from the 15th day it `is_late`, which changes nothing else.
+- **Yes** confirms only the closings shown: another one meanwhile gives 409 `conflict`. **No** covers the ones not confirmed and every later one, whoever closes it, and can still become a yes. It never undoes a closing already confirmed, and never hurries the days to contest.
+- **`kept_anyway_until`**, while there is a question and only for who can answer: until when another closed deal keeps the data even after a no. It comes from `kept_until`, the same calculation that applies the request, so a deal closed before the request holds also if it was reopened or if the customer was taken out of it.
+- A closing nobody confirmed does not count for a later request either (`Closings::BeforeANewRequest`): if the deal is still closed, the new request asks again; if it was reopened, it is as if it never closed.
+- A confirmed closing that was reopened still counts for a later request, as any closed deal does [to confirm by legal, with the 5 years]. In the request it was confirmed for, reopening releases the data.
+- Erasing directly, without a request, counts every closing, because there is nobody to ask. So a customer who went from the broker to the agency with a closing nobody confirmed is kept for up to 5 years.
+- **Known limits:** who closes is owner or admin as the request to the API began, so one demoted at that instant still confirms. A closing at the instant the last person who can answer leaves may open a question nobody can answer; nothing is erased, and the page says to invite another admin.
+- Only this question waits forever. A broker who does not contest does not stop the erasure, and a contested request without the document still falls.
+- **Who answers is checked in the transaction** (`AccountManagers`), and the last person who can answer an open question is neither demoted nor removed (409, `ManagerGuard` in `auth`). Both are implemented in `app`, because the modules do not know each other.
+- The contacts of the deal are locked before the deal, as `settle` does.
+- While it waits, merging is refused and removing is accepted.
 
 ## Telling who brought the customer
 

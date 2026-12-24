@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
-use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
@@ -594,7 +594,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids).await?;
+        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {

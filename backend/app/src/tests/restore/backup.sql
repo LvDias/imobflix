@@ -39,6 +39,7 @@ VALUES (id('g', 1), id('a', 1), 'new', 'Novo', 0, now(), now());
 -- 1 removed with customer 3, 2 emptied and handed over, 3 unchanged, 4 lost customer 5, 5 was only of customer 3.
 INSERT INTO customers.deals (id, workspace_id, stage_id, position, description, version, created_at, updated_at)
 SELECT id('d', n), id('a', 1), id('g', 1), n, 'old', 1, now(), now() FROM generate_series(1, 5) n;
+UPDATE customers.deals SET closing_id = id('cl', 3), closed_on = current_date WHERE id = id('d', 3);
 INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position)
 VALUES (id('a', 1), id('d', 1), id('c', 3), 'buyer', 0), (id('a', 1), id('d', 2), id('c', 2), 'buyer', 0),
        (id('a', 1), id('d', 2), id('c', 3), 'seller', 1), (id('a', 1), id('d', 3), id('c', 5), 'buyer', 0),

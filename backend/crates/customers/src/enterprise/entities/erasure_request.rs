@@ -9,6 +9,8 @@ const DAYS_TO_CONTEST: i64 = 5;
 const DAYS_TO_ATTACH: i64 = 10;
 const DAYS_OF_WARNING: i64 = 2;
 const DAYS_TO_ANSWER_AFTER_LEAVING: i64 = 10;
+const DAYS_BETWEEN_REMINDERS: i64 = 5;
+const DAYS_UNTIL_LATE: i64 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErasureTarget {
@@ -51,6 +53,15 @@ impl ErasureTarget {
             Self::File(_) => "file",
         }
     }
+}
+
+/// Told on this day or before, the question about a closing is told again today.
+pub fn reminds_questions_told_until(now: OffsetDateTime) -> Date {
+    clock::business_date(now) - Duration::days(DAYS_BETWEEN_REMINDERS)
+}
+
+pub fn is_question_late(since: OffsetDateTime, now: OffsetDateTime) -> bool {
+    clock::business_date(now) - clock::business_date(since) >= Duration::days(DAYS_UNTIL_LATE)
 }
 
 /// What the routine does with an open request now.

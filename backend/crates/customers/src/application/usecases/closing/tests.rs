@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::close::{CloseDealRequest, CloseDealUseCase, ClosingAttempt};
 use super::lose::{LoseDealRequest, LoseDealUseCase};
 use super::reopen::{ReopenDealRequest, ReopenDealUseCase};
+use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::queries::fakes::{InMemoryDealQuery, card};
 use crate::application::queries::{DealDetail, PartyDetail};
 use crate::application::repositories::fakes::{InMemoryDealRepository, InMemoryStageRepository};
@@ -121,9 +122,15 @@ impl Scene {
             parties: self.parties.clone(),
             leads: Vec::new(),
             created_at: clock::now(),
+            erasure_request_ids: Vec::new(),
         };
         let query = InMemoryDealQuery::default().with_detail(detail);
-        CloseDealUseCase::new(self.stages.clone(), deals, Arc::new(query))
+        CloseDealUseCase::new(
+            self.stages.clone(),
+            deals,
+            Arc::new(query),
+            Arc::new(InMemoryMemberDirectory::default()),
+        )
     }
 
     fn agreed(&self) -> CloseDealRequest {
@@ -134,6 +141,7 @@ impl Scene {
             sale_value_cents: Some(35_000_000),
             fee: Some(Fee::Percentage(FeePercentage::parse("2.6").unwrap())),
             closed_on: Some(today()),
+            erasure_request_ids: Vec::new(),
         }
     }
 }
