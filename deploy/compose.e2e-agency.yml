@@ -12,6 +12,7 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "true"
+      SIGN_UP_OPEN: "false"
       <<: &chat
         # Not a key, and nothing leaves: `extra_hosts` keeps the address of Anthropic inside the container.
         ANTHROPIC_API_KEY: not-a-key-of-the-tests
@@ -21,7 +22,6 @@ services:
       ASSISTANT_WORKSPACES: "*"
     extra_hosts: &nowhere
       - "api.anthropic.com:127.0.0.1"
-      SIGN_UP_OPEN: "false"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"
   # The chat only for the accounts of the list, nobody until `openChatTo` starts it again with one.
