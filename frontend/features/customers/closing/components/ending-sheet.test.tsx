@@ -892,9 +892,10 @@ describe("a held deal", () => {
   });
 
   it.each([
-    ["the commissions, when they can be read", ["finance:manage"], { label: "Ver comissões", href: "/financeiro/comissoes" }],
-    ["the property, without commissions to read", [], { label: "Ver imóvel", href: "/imoveis/imovel" }],
-  ])("has one link in the notice of the new page of a deal with a property: %s", async (_, more, link) => {
+    ["the commissions, when they can be read", ["finance:manage"], "2,6", { label: "Ver comissões", href: "/financeiro/comissoes" }],
+    ["the property, without commissions to read", [], "2,6", { label: "Ver imóvel", href: "/imoveis/imovel" }],
+    ["the property, with a fee of zero", ["finance:manage"], "0", { label: "Ver imóvel", href: "/imoveis/imovel" }],
+  ])("has one link in the notice of the new page of a deal with a property: %s", async (_, more, fee, link) => {
     const property = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: false };
     deal = { ...ready, hold, linked_property: property };
     server.use(
@@ -903,7 +904,7 @@ describe("a held deal", () => {
     open("close", "fechado", [...everything, ...more, "property:read"], { properties: true });
     expect(await screen.findByText("O imóvel não tem proprietário informado.")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("Bia Inventada sai e é entregue a Davi Teste.");
-    await fill("Honorários em %", "2,6");
+    await fill("Honorários em %", fee);
     await confirm();
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { text: expect.stringContaining("Negócio fechado"), link }),

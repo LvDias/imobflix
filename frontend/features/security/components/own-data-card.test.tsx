@@ -140,6 +140,20 @@ it("says what the file has and leaves out to who enters the form with a screen r
   );
 });
 
+it.each([
+  ["with properties", { workspace: { id: "w1", role: "owner", permissions: [] }, properties_enabled: true }, "clientes, negócios, imóveis e finanças"],
+  ["without them", { workspace: { id: "w1", role: "owner", permissions: [] } }, "clientes, negócios e finanças"],
+  [
+    "before the new terms are accepted, when it cannot tell",
+    { workspace: null, pending_terms: { version: 2, outdated: true, active_workspace_id: "w1" } },
+    "clientes, negócios, imóveis e finanças",
+  ],
+])("says that the properties stay out too: %s", async (_, me, leftOut) => {
+  server.use(http.get("*/api/me", () => ok({ ...ana, ...me })));
+  await open();
+  await waitFor(() => expect(paragraph(`^Não inclui ${leftOut}\\.`)).toBeInTheDocument());
+});
+
 it("in the day of wait shows when it ends in place of the form", async () => {
   server.use(http.get(uri, () => ok({ available_at: "2026-12-25T17:05:00Z" })));
   renderPage();

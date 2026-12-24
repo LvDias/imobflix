@@ -183,14 +183,15 @@ function OwnDataForm({ asksForCode, conversationsLink, onClose }: FormProps & { 
 function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLink: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const isOwner = user?.workspace?.role === "owner";
-  // Until the new terms are accepted the account is not read, nor who has conversations: "Suas conversas" is in /novos-termos.
+  // Until the new terms are accepted the account is not read, nor whether it has properties and conversations: "Suas conversas" is in /novos-termos.
   const cannotTell = Boolean(user?.pending_terms?.outdated && !user.workspace);
+  const hasProperties = cannotTell || user?.properties_enabled;
   const hasConversations = useHasConversations();
   return (
     <div id={id} className="space-y-2 text-sm">
       <p>
-        <strong>Não inclui</strong> clientes, negócios e finanças. Para os dados de um cliente, use Exportar dados na
-        ficha dele.
+        <strong>Não inclui</strong> clientes, negócios{hasProperties && ", imóveis"} e finanças. Para os dados de um
+        cliente, use Exportar dados na ficha dele.
       </p>
       {isOwner && (
         <p>
