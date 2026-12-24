@@ -226,6 +226,11 @@ pub async fn erase_block(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let emptied = match block {
+        DataBlock::Name | DataBlock::Whatsapp | DataBlock::Email => {
+            return Err(UseCaseError::Internal(
+                "a contact is never erased one item at a time".into(),
+            ));
+        }
         DataBlock::Document => "document_type = NULL, document = NULL",
         DataBlock::Rg => "rg = NULL, rg_issuer = NULL",
         DataBlock::Address => {

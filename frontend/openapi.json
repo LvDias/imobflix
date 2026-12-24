@@ -21461,6 +21461,9 @@
       "DataBlockDto": {
         "type": "string",
         "enum": [
+          "name",
+          "whatsapp",
+          "email",
           "document",
           "rg",
           "address",
@@ -27826,7 +27829,7 @@
       },
       "RequestErasureBody": {
         "type": "object",
-        "description": "Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB",
+        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB",
         "required": [
           "reason",
           "current_password"

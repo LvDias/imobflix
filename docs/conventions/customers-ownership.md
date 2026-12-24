@@ -15,10 +15,11 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 
 ## Who filled what
 
-`contact_data_facts` has one row per contact, block (document, RG, address, birth date, marital status, profession) and member who filled it. **What is not written there cannot be recovered later.**
+`contact_data_facts` has one row per contact, block (name, WhatsApp, e-mail, document, RG, address, birth date, marital status, profession) and member who filled it. **What is not written there cannot be recovered later.**
 
 - Correcting what the broker who brought the customer filled keeps their last value, encrypted, in `kept_value`, for 30 days. The 6-hour cleanup erases the value; the fact and its date stay.
-- Emptying it is 409 `refused` for anybody else.
+- Emptying it is 409 `refused` for anybody else, except the e-mail, which keeps the last value of who brought the customer.
+- Name, WhatsApp and e-mail always go with the broker (`DataBlock::always_goes`): the fact only says whose value. A merge may choose between two of them, and they are never an item of an erasure request.
 - A merge between contacts of different origins is 409, and so is one that would drop the broker's value. A broker merges only two customers they brought.
 - After a merge, a block has only the facts of the contact its value came from. When a deal the person does not see puts the two on opposite sides, the refusal is 409 without the deal. The contact that stays takes the person in charge of the other when it has none, and the audit says who. When both have one, the person in charge of the contact that goes loses the access, and the merge screen has to say so before it is confirmed.
 - `contact_documents.sender_member_id` says who sent a file; the file sent by who brought the customer is removed only by them (409).

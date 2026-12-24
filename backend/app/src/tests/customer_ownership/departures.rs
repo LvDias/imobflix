@@ -187,6 +187,8 @@ async fn one_customer_shows_the_names_of_what_goes_and_stays_and_never_a_value(p
         })
         .collect();
     let expected = [
+        ("name", false, true),
+        ("whatsapp", false, true),
         ("rg", true, true),
         ("birth_date", false, true),
         ("cpf", false, true),
@@ -415,4 +417,46 @@ async fn a_membership_that_ended_writes_nothing_and_receives_nothing(pool: PgPoo
     assert_eq!(snapshot(&pool).await, before);
     let of_caio = caio.sign_in(&router).await;
     register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_contact_the_agency_changes_keeps_the_last_value_of_who_brought_it(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let body = json!({
+        "name": "Primeiro Nome", "whatsapp": "62987654321", "ownership": "me",
+        "email": "primeiro@exemplo.com",
+    });
+    let contact = create(&router, &of_bia, "/api/contacts", body).await;
+    let uri = format!("/api/contacts/{contact}");
+    let patch = async |session: &str, change: Value| {
+        let change = with_version(&router, session, &uri, change).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    let kept = async || {
+        let export = format!("{uri}/exports");
+        let (status, answer) = call(&router, &of_ana, "POST", &export, json!({})).await;
+        assert_eq!(status, 200, "{answer}");
+        let rows = answer["data"]["kept_values"].as_array().unwrap().iter();
+        rows.map(|row| (row["block"].clone(), row["value"].clone()))
+            .collect::<Vec<_>>()
+    };
+
+    patch(&of_ana, json!({ "name": "Trocado", "email": null })).await;
+    patch(
+        &of_ana,
+        json!({ "name": "Trocado de novo", "email": "outro@exemplo.com" }),
+    )
+    .await;
+    let email = (json!("email"), json!("primeiro@exemplo.com"));
+    assert_eq!(
+        kept().await,
+        [email.clone(), (json!("name"), json!("Primeiro Nome"))]
+    );
+    patch(&of_bia, json!({ "name": "Corrigido" })).await;
+    assert_eq!(kept().await, [email.clone()]);
+    patch(&of_ana, json!({ "name": "Terceira troca" })).await;
+    assert_eq!(kept().await, [email, (json!("name"), json!("Corrigido"))]);
 }

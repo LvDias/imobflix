@@ -3768,7 +3768,7 @@ export interface components {
             role: string;
         };
         /** @enum {string} */
-        DataBlockDto: "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
+        DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DealCardDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             checklist: components["schemas"]["ChecklistCountDto"];
@@ -5437,7 +5437,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;

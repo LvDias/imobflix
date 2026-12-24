@@ -115,7 +115,8 @@ pub async fn record_changes(
     let owner = owner_of(conn, after).await?;
     let now = clock::now();
     for (block, old, new) in changed {
-        if new.is_none() {
+        // An e-mail may be emptied by anyone: who brought the customer keeps their last value.
+        if new.is_none() && !(block.always_goes() && owner != Some(member_id)) {
             empty(
                 conn,
                 after,
@@ -142,7 +143,9 @@ pub async fn record_changes(
             .execute(&mut *conn)
             .await?;
         }
-        record(conn, after, block, member_id, now).await?;
+        if new.is_some() {
+            record(conn, after, block, member_id, now).await?;
+        }
     }
     Ok(())
 }
@@ -211,7 +214,7 @@ pub async fn merge(
         let is_own = fact.contact_id == before.id();
         let (source, opposite) = if is_own { (own, other) } else { (other, own) };
         if merged != source && merged == opposite {
-            if owner == Some(fact.member_id) && owner != Some(member_id) {
+            if !block.always_goes() && owner == Some(fact.member_id) && owner != Some(member_id) {
                 return Err(UseCaseError::Refused(DISCARDED.into()));
             }
             if is_own {

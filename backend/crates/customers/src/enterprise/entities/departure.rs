@@ -107,7 +107,7 @@ pub struct BlockAtDeparture {
 
 impl BlockAtDeparture {
     pub fn fate(&self, today: Date) -> BlockFate {
-        if !self.has_fact {
+        if !self.has_fact && !self.block.always_goes() {
             return BlockFate::Stays(StayReason::RecordedByTheAgency);
         }
         match self.replaced_at {
@@ -258,6 +258,13 @@ mod tests {
         };
         let agency = BlockFate::Stays(StayReason::RecordedByTheAgency);
         assert_eq!(block(false, None, false), agency);
+        let name = BlockAtDeparture {
+            block: DataBlock::Name,
+            has_fact: false,
+            replaced_at: None,
+            has_kept_value: false,
+        };
+        assert_eq!(name.fate(TODAY), BlockFate::Goes { changed_on: None });
         let goes = |changed_on| BlockFate::Goes { changed_on };
         assert_eq!(block(true, None, false), goes(None));
         assert_eq!(
