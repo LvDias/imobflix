@@ -249,6 +249,23 @@ Taken by the developer of the task; reversible:
   - The question of a closing recorded while there is a request to erase is only about the parties of the deal. It has to reach the owners of the property too.
   - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test.
 
+## 2026-12-24 — Photos of properties (P2a), server side
+
+Taken by the developer of the task; reversible:
+
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 570 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
+- **A photo narrower than a size gets one version at its own width** and no larger one.
+- **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
+- **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
+- **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
+- **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
+- **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
+- **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.
+- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation and the alert depend on it.
+- **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
+- **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
+- **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

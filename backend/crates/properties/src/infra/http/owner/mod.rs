@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use self::dto::{PropertyOwnersResponse, SetPropertyOwnersBody};
 use super::property::dto::{PropertyListResponse, PropertyPageQuery};
-use super::property::{desk, page, property_id};
+use super::property::{desk, page, property_id, with_covers};
 use crate::application::usecases::owner::OwnerDesk;
 use crate::application::usecases::owner::list::{
     ListPropertyOwnersRequest, ListPropertyOwnersUseCase,
@@ -23,6 +23,7 @@ use crate::application::usecases::owner::list_properties::{
 use crate::application::usecases::owner::set::{
     SetPropertyOwnersRequest, SetPropertyOwnersUseCase,
 };
+use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresOwnerRepository;
 
@@ -32,12 +33,13 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct OwnerState {
+    list_covers: Arc<ListCoversUseCase>,
     list: Arc<ListPropertyOwnersUseCase>,
     set: Arc<SetPropertyOwnersUseCase>,
     list_properties: Arc<ListPropertiesOfOwnerUseCase>,
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
+pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {
     let desk = OwnerDesk {
         property_desk: desk(context),
         owner_repository: Arc::new(PostgresOwnerRepository::new(
@@ -56,6 +58,7 @@ pub fn router(context: &PropertiesContext) -> Router {
             get(list_properties_of_owner),
         )
         .with_state(OwnerState {
+            list_covers,
             list: Arc::new(ListPropertyOwnersUseCase::new(desk.clone())),
             set: Arc::new(SetPropertyOwnersUseCase::new(desk.clone())),
             list_properties: Arc::new(ListPropertiesOfOwnerUseCase::new(desk)),
@@ -145,8 +148,6 @@ async fn list_properties_of_owner(
         page: page(query)?,
     };
     let response = state.list_properties.handle(&actor, request).await?;
-    Ok(Json(PropertyListResponse::new(
-        response.data,
-        response.meta,
-    )))
+    let rows = with_covers(&state.list_covers, &actor, response.data).await?;
+    Ok(Json(PropertyListResponse::new(rows, response.meta)))
 }

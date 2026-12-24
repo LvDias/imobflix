@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use customers::{Exported, ExportedProperty, OwnedProperties, OwnedProperty};
+use customers::{ErasedProperties, Exported, ExportedProperty, OwnedProperties, OwnedProperty};
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -95,7 +95,11 @@ impl OwnedProperties for PropertiesOfCustomers {
         workspace_id: Uuid,
         contact_id: Uuid,
         now: OffsetDateTime,
-    ) -> Result<Vec<Uuid>, UseCaseError> {
-        properties::erase_owner(conn, workspace_id, contact_id, now).await
+    ) -> Result<ErasedProperties, UseCaseError> {
+        let erased = properties::erase_owner(conn, workspace_id, contact_id, now).await?;
+        Ok(ErasedProperties {
+            ids: erased.ids,
+            storage_keys: erased.photo_keys,
+        })
     }
 }

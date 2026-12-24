@@ -2,32 +2,18 @@ use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
-use shared_kernel::Encryption;
+use shared_kernel::{Encryption, InMemoryStorage};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
+use crate::PropertiesContext;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{
     InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
-use crate::infra::database::OwnerLock;
-use crate::test_support::{actor, migrated};
-
-struct NoCustomers;
-
-#[async_trait::async_trait]
-impl OwnerLock for NoCustomers {
-    async fn hold(
-        &self,
-        _: &mut sqlx::PgConnection,
-        _: &Actor,
-        _: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        Err(UseCaseError::NotFound("contact"))
-    }
-}
+use crate::test_support::{NoCustomers, actor, ample_space, migrated};
 
 struct Api {
     router: Router,
@@ -41,6 +27,8 @@ impl Api {
         let router = crate::router(&PropertiesContext {
             pool: pool.clone(),
             members: members.clone(),
+            storage: Arc::new(InMemoryStorage::default()),
+            photo_space: ample_space(),
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             owner_lock: Arc::new(NoCustomers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),

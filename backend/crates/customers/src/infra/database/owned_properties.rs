@@ -4,7 +4,9 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Exported, ExportedProperty, OwnedProperty};
+use crate::application::repositories::traits::{
+    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+};
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
 /// after the contacts and the deals (ADR 0004).
@@ -40,12 +42,12 @@ pub trait OwnedProperties: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    /// The ids of the ones that were emptied, because nobody else owns them.
+    /// The ones that were emptied, because nobody else owns them.
     async fn erase_owner(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
         now: OffsetDateTime,
-    ) -> Result<Vec<Uuid>, UseCaseError>;
+    ) -> Result<ErasedProperties, UseCaseError>;
 }

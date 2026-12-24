@@ -8,7 +8,9 @@ pub use application::ports::{
     PasswordCheck, PropertyDirectory, RegisteredProperty, SiteFormLimits, WaitingEmail,
     WaitingMailer,
 };
-pub use application::repositories::traits::{Exported, ExportedProperty, OwnedProperty};
+pub use application::repositories::traits::{
+    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+};
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;

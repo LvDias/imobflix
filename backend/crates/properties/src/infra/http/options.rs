@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 use crate::application::repositories::traits::PropertySort;
 use crate::enterprise::entities::Missing;
 use crate::enterprise::value_objects::{
-    AreaUnit, Category, Guarantee, PriceKind, Purpose, Section, Status, TaxPeriod,
+    AreaUnit, Category, Guarantee, PhotoStatus, PriceKind, Purpose, Section, Status, TaxPeriod,
 };
 
 macro_rules! option_dtos {
@@ -54,6 +54,7 @@ option_dtos! {
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
     RegistryNumber }
+    impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }
 }
 

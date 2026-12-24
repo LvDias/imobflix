@@ -9,7 +9,8 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 5] = [
+const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 6] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -21,6 +22,7 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 5] = [
         "/api/erasure-requests/{id}/attachment",
         Some("customer:manage"),
     ),
+    ("POST", PROPERTY_PHOTOS, Some("property:write")),
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
 ];
@@ -30,6 +32,7 @@ const RETRY_WHEN_BUSY: Duration = Duration::seconds(30);
 pub struct UploadLimits {
     pub per_person_per_day: usize,
     pub per_account_per_day: usize,
+    pub photos_per_person_per_hour: usize,
     pub at_once: usize,
     pub at_once_per_account: usize,
     pub at_once_per_person: usize,
@@ -41,6 +44,7 @@ impl Default for UploadLimits {
         Self {
             per_person_per_day: 200,
             per_account_per_day: 1_000,
+            photos_per_person_per_hour: 120,
             at_once: 10,
             at_once_per_account: 3,
             at_once_per_person: 2,
@@ -120,7 +124,7 @@ async fn before_the_body(
     mut request: Request,
     next: Next,
 ) -> Result<Response, UseCaseError> {
-    let Some(permission) = file_route(&request) else {
+    let Some((path, permission)) = file_route(&request) else {
         return Ok(next.run(request).await);
     };
     let actor = request.extract_parts::<Actor>().await?;
@@ -132,6 +136,12 @@ async fn before_the_body(
         workspace_id: actor.workspace_id(),
     };
     let _slot = Slot::take(&uploads, sender)?;
+    let [person, account] = [actor.user_id(), actor.workspace_id()].map(|id| id.to_string());
+    let of_photos = RateLimit::rolling(
+        "app.property_photos_per_user",
+        uploads.limits.photos_per_person_per_hour,
+        Duration::HOUR,
+    );
     let per_person = RateLimit::daily(
         "app.file_uploads_per_user",
         uploads.limits.per_person_per_day,
@@ -140,16 +150,14 @@ async fn before_the_body(
         "app.file_uploads_per_workspace",
         uploads.limits.per_account_per_day,
     );
-    let _ = uploads
-        .limiter
-        .reserve(
-            &[
-                (per_person, &actor.user_id().to_string()),
-                (per_account, &actor.workspace_id().to_string()),
-            ],
-            clock::now(),
-        )
-        .await?;
+    let limits = match path {
+        PROPERTY_PHOTOS => vec![(of_photos, person.as_str())],
+        _ => vec![
+            (per_person, person.as_str()),
+            (per_account, account.as_str()),
+        ],
+    };
+    let _ = uploads.limiter.reserve(&limits, clock::now()).await?;
     let deadline = std::time::Duration::from_secs(uploads.limits.seconds as u64);
     tokio::time::timeout(deadline, next.run(request))
         .await
@@ -161,11 +169,11 @@ async fn before_the_body(
         })
 }
 
-fn file_route(request: &Request) -> Option<Option<&'static str>> {
+fn file_route(request: &Request) -> Option<(&'static str, Option<&'static str>)> {
     let path = request.extensions().get::<MatchedPath>()?.as_str();
     let method = request.method().as_str();
     FILE_ROUTES
         .iter()
         .find(|route| (route.0, route.1) == (method, path))
-        .map(|route| route.2)
+        .map(|route| (route.1, route.2))
 }

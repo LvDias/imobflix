@@ -7,7 +7,9 @@ use time::macros::date;
 use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
-use crate::application::repositories::traits::{Exported, ExportedProperty, OwnedProperty};
+use crate::application::repositories::traits::{
+    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+};
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
     Activity, Address, Contact, ContactData, Deal, DealData, DealParty, LeadFormData, Property,
@@ -266,7 +268,7 @@ impl OwnedProperties for NoProperties {
         _: Uuid,
         _: Uuid,
         _: OffsetDateTime,
-    ) -> Result<Vec<Uuid>, UseCaseError> {
-        Ok(Vec::new())
+    ) -> Result<ErasedProperties, UseCaseError> {
+        Ok(ErasedProperties::default())
     }
 }

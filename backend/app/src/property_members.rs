@@ -1,10 +1,35 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use auth::AuthContext;
-use properties::{Member, MemberDirectory};
+use customers::CustomersContext;
+use properties::{Member, MemberDirectory, PhotoSpace, PropertiesContext};
 use shared_kernel::UseCaseError;
+use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
+
 pub struct AuthPropertyMembers(pub AuthContext);
+
+pub fn properties_context(
+    pool: PgPool,
+    auth: &AuthContext,
+    customers: &CustomersContext,
+    photo_space: PhotoSpace,
+) -> PropertiesContext {
+    let owners = Arc::new(CustomersAsOwners { pool: pool.clone() });
+    PropertiesContext {
+        pool,
+        members: Arc::new(AuthPropertyMembers(auth.clone())),
+        owners: owners.clone(),
+        owner_lock: owners,
+        reveal_limit: Arc::new(RevealsOfCustomers(customers.limits.clone())),
+        encryption: customers.encryption.clone(),
+        storage: customers.storage.clone(),
+        photo_space,
+    }
+}
 
 #[async_trait]
 impl MemberDirectory for AuthPropertyMembers {

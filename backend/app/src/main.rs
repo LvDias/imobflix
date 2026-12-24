@@ -21,6 +21,7 @@ mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
+mod photo_space;
 mod property_members;
 mod property_owners;
 mod spend_mailer;
@@ -53,6 +54,8 @@ use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::photo_space::EmailSpaceAlert;
+use crate::property_members::properties_context;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 
@@ -122,6 +125,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let ceilings = chat.config.ceilings;
         tokio::spawn(assistant::warn_of_spend(pool.clone(), ceilings, mailer));
     }
+    let email_gateway = config.gateways.email.clone();
+    let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -166,7 +171,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
-    let router = http::router(pool, auth, customers, chat, config.upload_limits);
+    let properties =
+        properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
+    tokio::spawn(properties::clean_up_photos(properties.clone()));
+    if auth.properties_enabled() {
+        let space_alert = EmailSpaceAlert {
+            to: alert_email,
+            email_gateway,
+            rate_limiter: auth.rate_limiter(),
+        };
+        tokio::spawn(properties::watch_photo_space(
+            properties.clone(),
+            Arc::new(space_alert),
+        ));
+        tokio::spawn(properties::prepare_photos(properties));
+    }
+    let router = http::router(
+        pool,
+        auth,
+        customers,
+        chat,
+        config.photo_space,
+        config.upload_limits,
+    );
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

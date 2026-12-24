@@ -6,7 +6,7 @@ use super::*;
 use crate::test_support::migrated;
 
 /// Of a property that nobody else owns, once the person is anonymized (criterion 20).
-const STAYS: [&str; 14] = [
+const STAYS: [&str; 15] = [
     "action_id",
     "category",
     "city",
@@ -14,6 +14,7 @@ const STAYS: [&str; 14] = [
     "created_at",
     "deleted_at",
     "id",
+    "photos_version",
     "purpose",
     "registered_by_member_id",
     "removed_by_member_id",
@@ -97,7 +98,7 @@ const FEATURE: &str = "a feature of the building, which criterion 19 does not li
 const TERMS: &str = "a term of the offer, which criterion 19 does not list";
 const INTERNAL: &str = "of the system, and says nothing about the owner";
 const TEAM: &str = "who works in the account, not the owner";
-const NOT_EXPORTED: [(&str, &str); 28] = [
+const NOT_EXPORTED: [(&str, &str); 29] = [
     ("accepts_exchange", TERMS),
     ("accepts_financing", TERMS),
     ("action_id", INTERNAL),
@@ -116,6 +117,10 @@ const NOT_EXPORTED: [(&str, &str); 28] = [
     ("guarantees", TERMS),
     ("id", INTERNAL),
     ("parking_spaces", FEATURE),
+    (
+        "photos_version",
+        "a counter of the order of the photos, and says nothing about the owner",
+    ),
     ("private_area", FEATURE),
     ("private_bathroom", FEATURE),
     ("registered_by_member_id", TEAM),
@@ -219,9 +224,9 @@ async fn every_column_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     assert_eq!(filled.count(), columns.len() - 1);
 
     let elsewhere = erase_owner(conn, Uuid::now_v7(), ana, clock::now()).await;
-    assert!(elsewhere.unwrap().is_empty());
+    assert!(elsewhere.unwrap().ids.is_empty());
     let erased = erase_owner(conn, account, ana, clock::now()).await.unwrap();
-    assert_eq!(erased, [alone]);
+    assert_eq!(erased.ids, [alone]);
 
     let after = row(conn, alone).await;
     for column in STAYS {
@@ -302,7 +307,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
     }
 }
 
-/// They have ids, dates, prices, status and names of sections, never a text of a person.
+/// They have ids, dates, prices, status and names of sections, never a text of a person. The
+/// photos, with their captions, are erased with the property.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -321,6 +327,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "code_counters: last_number workspace_id",
             "history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id",
             "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
+            "photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
             "price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id",
         ],
         "decide what the anonymization does with it"

@@ -3,16 +3,21 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::ports::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit};
+pub use application::ports::{
+    Disk, DiskSpace, Member, MemberDirectory, OwnerContact, OwnerDirectory, PhotoSpace,
+    RevealLimit, SpaceAlert, SpaceWarning,
+};
 pub use context::PropertiesContext;
 pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
-    OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned, move_owner, owns_any,
+    ErasedProperties, OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned,
+    move_owner, owns_any,
 };
 pub use infra::database::{
     DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
 };
 pub use infra::http::{ApiDoc, router};
+pub use infra::jobs::{clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

@@ -81,6 +81,8 @@ options!(Section {
     RegistryNumber = "registry_number",
 });
 
+options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
+
 impl Purpose {
     pub fn has_sale(self) -> bool {
         self != Self::Rent

@@ -6,11 +6,12 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
-use crate::enterprise::entities::property_code;
+use crate::enterprise::entities::{Photo, property_code};
 use crate::enterprise::value_objects::{HistoryKind, Status};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,14 +202,21 @@ pub async fn move_owner(
     advance(conn, workspace_id, &moved, now).await
 }
 
-/// Takes the person out of every property, and empties the ones that nobody else owns, whose ids
-/// are the answer.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ErasedProperties {
+    pub ids: Vec<Uuid>,
+    /// The files of their photos, for the caller to delete after the commit.
+    pub photo_keys: Vec<String>,
+}
+
+/// Takes the person out of every property, and empties the ones that nobody else owns, which are
+/// the answer.
 pub async fn erase_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
     now: OffsetDateTime,
-) -> Result<Vec<Uuid>, UseCaseError> {
+) -> Result<ErasedProperties, UseCaseError> {
     lock_owned(conn, workspace_id, contact_id).await?;
     let left: Vec<Uuid> = sqlx::query_scalar(
         "DELETE FROM properties.owners WHERE workspace_id = $1 AND contact_id = $2 \
@@ -272,7 +280,32 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
-    Ok(erased)
+    let photo_keys = erase_photos(conn, workspace_id, &erased).await?;
+    Ok(ErasedProperties {
+        ids: erased,
+        photo_keys,
+    })
+}
+
+async fn erase_photos(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+) -> Result<Vec<String>, UseCaseError> {
+    let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "DELETE FROM properties.photos ph WHERE ph.workspace_id = $1 AND ph.property_id = ANY ($2) \
+         RETURNING {}",
+        photo_row::COLUMNS
+    )))
+    .bind(workspace_id)
+    .bind(property_ids)
+    .fetch_all(conn)
+    .await?;
+    let mut keys = Vec::new();
+    for row in rows {
+        keys.extend(Photo::try_from(row)?.keys());
+    }
+    Ok(keys)
 }
 
 #[cfg(test)]

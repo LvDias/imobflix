@@ -17,8 +17,10 @@ use self::dto::{
     ListPropertiesQuery, PropertyHistoryListResponse, PropertyListResponse,
     PropertyMatchListResponse, PropertyMatchesBody, PropertyPageQuery, PropertyPlacesResponse,
     PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
-    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody,
+    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody, WithCover,
 };
+use crate::application::repositories::traits::StoredProperty;
+use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
 use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
@@ -68,6 +70,7 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct PropertyState {
+    list_covers: Arc<ListCoversUseCase>,
     list: Arc<ListPropertiesUseCase>,
     register: Arc<RegisterPropertyUseCase>,
     list_places: Arc<ListPlacesUseCase>,
@@ -89,9 +92,10 @@ pub fn desk(context: &PropertiesContext) -> PropertyDesk {
     )
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
+pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {
     let desk = desk(context);
     let state = PropertyState {
+        list_covers,
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
         list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
@@ -163,10 +167,25 @@ async fn list_properties(
         filter: query.filter(),
     };
     let response = state.list.handle(&actor, request).await?;
-    Ok(Json(PropertyListResponse::new(
-        response.data,
-        response.meta,
-    )))
+    let rows = with_covers(&state.list_covers, &actor, response.data).await?;
+    Ok(Json(PropertyListResponse::new(rows, response.meta)))
+}
+
+pub async fn with_covers(
+    list_covers: &ListCoversUseCase,
+    actor: &Actor,
+    properties: Vec<StoredProperty>,
+) -> Result<Vec<WithCover>, UseCaseError> {
+    let property_ids = properties.iter().map(|row| row.property.record().id);
+    let request = ListCoversRequest {
+        property_ids: property_ids.collect(),
+    };
+    let mut covers = list_covers.handle(actor, request).await?.data;
+    let rows = properties.into_iter().map(|row| {
+        let cover = covers.remove(&row.property.record().id);
+        (row, cover)
+    });
+    Ok(rows.collect())
 }
 
 #[utoipa::path(

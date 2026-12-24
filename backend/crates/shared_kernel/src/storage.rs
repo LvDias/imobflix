@@ -486,6 +486,7 @@ mod tests {
                     storage.presigned_get(workspace_id, key, MINUTE).await,
                     "key",
                 );
+                assert_invalid(storage.read(workspace_id, key).await, "key");
                 assert_invalid(storage.delete(workspace_id, key).await, "key");
                 assert_invalid(storage.list(workspace_id, key).await, "key");
             }

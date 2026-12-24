@@ -80,7 +80,8 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
+    let api =
+        http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
@@ -341,7 +342,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "lead-forms",
             json!({ "consent_text": "Texto", "intent": "buy", "name": "Site", "sites": ["https://example.com"], "version": 1 }),
         ),
-        ("order", json!({ "stage_ids": [id] })),
+        (
+            "order",
+            json!({ "stage_ids": [id], "photo_ids": [id], "version": 1 }),
+        ),
         (
             "contest",
             json!({ "is_attached": false, "reason": "Motivo" }),
@@ -361,7 +365,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         (
             "properties",
             json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",
-                "city": "Goiânia", "district": "Centro", "status": "sold", "version": 1 }),
+                "city": "Goiânia", "district": "Centro", "status": "sold", "caption": "Sala",
+                "version": 1 }),
         ),
         (
             "contacts",

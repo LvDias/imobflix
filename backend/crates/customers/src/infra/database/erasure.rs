@@ -142,7 +142,7 @@ pub async fn erase(
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
-    let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
+    let (contact_document_ids, mut storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
         _,
         (Uuid, String),
     >(
@@ -161,9 +161,10 @@ pub async fn erase(
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
     delete_from_departures(conn, workspace_id, &contact_document_ids).await?;
-    let property_ids = properties.erase_owner(conn, workspace_id, id, now).await?;
+    let erased_properties = properties.erase_owner(conn, workspace_id, id, now).await?;
+    storage_keys.extend(erased_properties.storage_keys);
     Ok(Erased {
-        property_ids,
+        property_ids: erased_properties.ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

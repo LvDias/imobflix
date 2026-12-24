@@ -37,6 +37,13 @@ pub enum MergeResult {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ErasedProperties {
+    pub ids: Vec<Uuid>,
+    /// For the caller to delete after the commit.
+    pub storage_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Erased {
     /// The ones that nobody else owned.
     pub property_ids: Vec<Uuid>,

@@ -40,6 +40,7 @@ pub(super) fn router_asking_for(pool: &PgPool, versions: &str) -> Router {
         auth,
         customers,
         assistant_on(),
+        roomy(),
         UploadLimits::default(),
     ))
 }

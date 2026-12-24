@@ -513,6 +513,7 @@ fn web_with(pool: &PgPool, model: Arc<dyn Model>, account: i64) -> Router {
         auth,
         customers,
         Some(chat),
+        roomy(),
         limits,
     ))
 }

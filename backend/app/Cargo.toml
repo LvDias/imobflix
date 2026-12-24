@@ -20,6 +20,7 @@ finance.workspace = true
 properties.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

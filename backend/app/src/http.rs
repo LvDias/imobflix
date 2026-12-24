@@ -10,7 +10,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
 use finance::FinanceContext;
-use properties::PropertiesContext;
+use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
@@ -23,8 +23,7 @@ use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
-use crate::property_members::AuthPropertyMembers;
-use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
+use crate::property_members::properties_context;
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -49,9 +48,10 @@ pub fn router(
     auth: AuthContext,
     customers: CustomersContext,
     chat: Option<Chat>,
+    photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
-    let api = closed_api(pool, &auth, customers, chat, upload_limits);
+    let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
     Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -64,11 +64,12 @@ pub fn closed_api(
     auth: &AuthContext,
     customers: CustomersContext,
     chat: Option<Chat>,
+    photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
     let config = chat.as_ref().map(|chat| chat.config.clone());
-    let api = routes(pool.clone(), auth, customers, config);
+    let api = routes(pool.clone(), auth, customers, config, photo_space);
     let api = close(uploads::limit(api, upload_limits, auth.rate_limiter()));
     let asking = close(asking(pool, auth, chat, api.clone()));
     api.merge(asking)
@@ -96,9 +97,10 @@ pub fn routes_without_the_lock(
     auth: &AuthContext,
     customers: CustomersContext,
     chat: Option<Chat>,
+    photo_space: PhotoSpace,
 ) -> Router {
     let config = chat.as_ref().map(|chat| chat.config.clone());
-    let api = routes(pool.clone(), auth, customers, config);
+    let api = routes(pool.clone(), auth, customers, config, photo_space);
     api.clone().merge(asking(pool, auth, chat, api))
 }
 
@@ -130,9 +132,9 @@ fn routes(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
 ) -> Router {
-    let encryption = customers.encryption.clone();
-    let reveal_limit = Arc::new(RevealsOfCustomers(customers.limits.clone()));
+    let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
@@ -140,17 +142,7 @@ fn routes(
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
     let properties = match auth.properties_enabled() {
-        true => {
-            let owners = Arc::new(CustomersAsOwners { pool: pool.clone() });
-            properties::router(&PropertiesContext {
-                pool: pool.clone(),
-                members: Arc::new(AuthPropertyMembers(auth.clone())),
-                owners: owners.clone(),
-                owner_lock: owners,
-                reveal_limit,
-                encryption,
-            })
-        }
+        true => properties::router(&properties_context),
         false => Router::new(),
     };
     Router::new()

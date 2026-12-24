@@ -12,9 +12,9 @@ use crate::uploads;
 const PHOTO: &str = "/api/profile/photo";
 const CRECI_CARD: &str = "/api/profile/creci-card";
 const DOCUMENTS: &str = "/api/contact-documents?kind=cpf";
-const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
+pub(super) const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 
-async fn upload(
+pub(super) async fn upload(
     router: &Router,
     session: &str,
     (method, uri): (&str, &str),
@@ -108,6 +108,41 @@ async fn files_are_limited_per_person_and_per_account_before_they_are_read(pool:
     assert_eq!(refused, (429, json!("daily_limit_reached"), true));
     let removed = upload(&router, &ana, ("DELETE", PHOTO), Vec::new()).await;
     assert_eq!(removed.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn photos_of_properties_have_a_limit_of_their_own_for_each_person(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let limits = UploadLimits {
+        per_person_per_day: 1,
+        per_account_per_day: 2,
+        photos_per_person_per_hour: 2,
+        ..UploadLimits::default()
+    };
+    let router = showing_the_active_account(limited_router(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+        limits,
+    ));
+    let ana = Person::ana(&pool).await.sign_in(&router).await;
+    let property = super::properties::body();
+    let (_, created) = call(&router, &ana, "POST", "/api/properties", property).await;
+    let id = created["data"]["id"].as_str().unwrap();
+    let send = async |place: u8| {
+        let uri = format!(
+            "/api/properties/{id}/photos?action_id={}&batch_id={id}&place={place}",
+            Uuid::now_v7()
+        );
+        let bytes = [JPG, &[place]].concat();
+        upload(&router, &ana, ("POST", &uri), bytes).await
+    };
+    for place in 1..=2 {
+        assert_eq!(send(place).await, (201, Value::Null, false));
+    }
+    assert_eq!(send(3).await, (429, json!("rate_limited"), true));
+    let saved = upload(&router, &ana, ("PUT", PHOTO), JPG.to_vec()).await;
+    assert_eq!(saved.0, 200);
 }
 
 #[sqlx::test(migrations = false)]

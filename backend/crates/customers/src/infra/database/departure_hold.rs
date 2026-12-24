@@ -337,3 +337,87 @@ async fn let_customers_go(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::test_support::{insert_contact, insert_deal};
+
+    /// With the first of them taken by another write, nobody after it is held yet: the ones of the
+    /// departure, of the deal and of its property wait in one line.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_closing_holds_the_held_the_parties_and_the_owners_in_one_line(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let mut people = Vec::new();
+        for name in ["Dono", "Parte", "Retido", "Alheio"] {
+            people.push(insert_contact(&pool, workspace_id, name).await);
+        }
+        let deal = insert_deal(&pool, &[&people[1]]).await;
+        let departure_id = Uuid::now_v7();
+        for sql in [
+            "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+             SELECT $1, $2, $1, $1, $1, now() WHERE num_nonnulls($3, $4) = 2",
+            "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id) \
+             SELECT $2, $1, $3 WHERE $4 IS NOT NULL",
+            "INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, \
+             held_by_proposal, held_by_documentation, held_until, follows_the_broker) \
+             SELECT $2, $1, $4, 'held', true, true, false, current_date + 30, true WHERE $3 IS NOT NULL",
+        ] {
+            sqlx::query(sql)
+                .bind(departure_id)
+                .bind(workspace_id)
+                .bind(people[2].id())
+                .bind(deal.id())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let free = async || -> Vec<Uuid> {
+            sqlx::query_scalar(
+                "SELECT id FROM customers.contacts WHERE workspace_id = $1 ORDER BY id FOR SHARE SKIP LOCKED",
+            )
+            .bind(workspace_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
+        let [owner, party, held, other] = [0, 1, 2, 3].map(|index| people[index].id());
+
+        let mut before = pool.begin().await.unwrap();
+        sqlx::query("SELECT FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(owner)
+            .execute(&mut *before)
+            .await
+            .unwrap();
+        let mut closing = pool.begin().await.unwrap();
+        let hold = async {
+            let with = Held {
+                parties: true,
+                owner_ids: &[owner],
+            };
+            hold_customers(&mut closing, (workspace_id, deal.id()), with)
+                .await
+                .unwrap();
+        };
+        let look = async {
+            let waiting = "SELECT EXISTS (SELECT FROM pg_stat_activity \
+                WHERE datname = current_database() AND wait_event_type = 'Lock')";
+            while !sqlx::query_scalar::<_, bool>(waiting)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            {
+                tokio::task::yield_now().await;
+            }
+            let free = free().await;
+            before.commit().await.unwrap();
+            free
+        };
+        let ((), while_waiting) = tokio::join!(hold, look);
+
+        assert_eq!(while_waiting, [party, held, other]);
+        assert_eq!(free().await, [other]);
+    }
+}

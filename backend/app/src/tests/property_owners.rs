@@ -1,3 +1,4 @@
+use super::uploads::{JPG, upload};
 use super::*;
 
 pub(super) async fn contact(router: &Router, session: &str, body: Value) -> String {
@@ -482,5 +483,66 @@ async fn nobody_becomes_an_owner_while_being_removed_merged_or_anonymized(pool: 
         .unwrap();
         assert_eq!(wrong, 0, "{round} {linked:?} {left:?}");
     }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (auth, customers) = assistant_locks::contexts(&app);
+    let storage = customers.storage.clone();
+    let router = showing_the_active_account(http::router(
+        app.clone(),
+        auth,
+        customers,
+        assistant_on(),
+        roomy(),
+        UploadLimits::default(),
+    ));
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let rui = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+    let rui = contact(&router, &session, rui).await;
+    let lia = json!({ "name": "Lia Vizinha", "whatsapp": "62911112222" });
+    let lia = contact(&router, &session, lia).await;
+    let mut ids = Vec::new();
+    for owners in [vec![rui.as_str()], vec![&rui, &lia]] {
+        let id = property(&router, &session, json!({})).await;
+        let set = set_owners(&router, &session, &id, (1, &owners)).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        ids.push(id);
+    }
+    let send = async |id: &str| {
+        let key = Uuid::now_v7();
+        let uri = format!("/api/properties/{id}/photos?action_id={key}&batch_id={key}&place=1");
+        let bytes = [JPG, key.as_bytes()].concat();
+        upload(&router, &session, ("POST", &uri), bytes).await
+    };
+    for id in &ids {
+        assert_eq!(send(id).await.0, 201);
+    }
+    let files = async || {
+        let listed = storage.list(ana.workspace_id, "property-photos").await;
+        listed.unwrap()
+    };
+    assert_eq!(files().await.len(), 2);
+
+    let anonymization = format!("/api/contacts/{rui}/anonymize");
+    let name = json!({ "name": "Rui Inventado" });
+    let done = call(&router, &session, "POST", &anonymization, name).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+
+    let left: Vec<(String, String)> =
+        sqlx::query_as("SELECT property_id::text, file_id::text FROM properties.photos")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].0, ids[1]);
+    let kept = format!("property-photos/{}/original", left[0].1);
+    assert_eq!(files().await, [kept]);
+    assert_eq!(send(&ids[0]).await, (409, json!("refused"), false));
+    assert_eq!(send(&ids[1]).await.0, 201);
+    assert_eq!(files().await.len(), 2);
     app.close().await;
 }

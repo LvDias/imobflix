@@ -125,14 +125,15 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
      -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', id) FROM customers.contacts WHERE anonymized_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" \
-     -c "SELECT format('UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = registered_by_member_id WHERE id = %L AND deleted_at IS NULL;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL OR deleted_at IS NOT NULL" > hide.sql
+     -c "SELECT format('UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = registered_by_member_id WHERE id = %L AND deleted_at IS NULL;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL OR deleted_at IS NOT NULL" \
+     -c "SELECT format('DELETE FROM properties.photos WHERE property_id = %L;', id) FROM properties.properties WHERE anonymized_at IS NOT NULL" > hide.sql
    docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
    ```
 
-   **The last `-c` is only for when both versions have properties.** This must answer `t` twice; with any other answer, leave that line out, and end the one before it with `> hide.sql`:
+   **The last two `-c` are only for when both versions have properties, and the very last one, photos too.** This must answer `t|t` twice. Without the first `t` in both, leave the two lines out; without the second, only the last one. The line that becomes the last ends with `> hide.sql`:
 
    ```
-   for database in imobflix_before imobflix; do docker exec <postgres container> psql -U imobflix -d $database -Atc "SELECT count(*) = 2 FROM information_schema.columns WHERE table_schema = 'properties' AND table_name = 'properties' AND column_name IN ('anonymized_at', 'removed_by_member_id')"; done
+   for database in imobflix_before imobflix; do docker exec <postgres container> psql -U imobflix -d $database -Atc "SELECT count(*) = 2, to_regclass('properties.photos') IS NOT NULL FROM information_schema.columns WHERE table_schema = 'properties' AND table_name = 'properties' AND column_name IN ('anonymized_at', 'removed_by_member_id')"; done
    ```
 
    The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
@@ -159,11 +160,14 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
+   **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the files of the photos of properties sent after the copy, because no photo of the restored database points to them. Going back to `imobflix_before` later would show those photos without their images.
+
 7. **Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received. With the second, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. It also empties their properties, which came back hidden: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and for removed properties too if step 4 had no line for them, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
+   - tell the same accounts that the photos sent after the copy are lost, and that one erased after it may come back, with its image if step 6 was done: remove it;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again;
    - the files of a departure made after the copy stay under its id, and no routine erases them: list the ids in `customers.departures` of `imobflix_before` that are not in `imobflix`, and erase the folder of each one;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
