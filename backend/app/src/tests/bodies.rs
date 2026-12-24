@@ -10,15 +10,18 @@ use shared_kernel::ClientIp;
 use tokio::sync::Semaphore;
 
 use super::*;
-use crate::bodies;
+use crate::bodies::{self, AtOnce};
 
 const SMALL: usize = 16 * 1024;
 
+fn at_once(total: usize, per_address: usize) -> AtOnce {
+    AtOnce { total, per_address }
+}
+
 fn limits() -> BodyLimits {
     BodyLimits {
-        small_at_once: 1,
-        large_at_once: 2,
-        large_at_once_per_address: 1,
+        small: at_once(2, 1),
+        large: at_once(2, 1),
         seconds: 1,
     }
 }
@@ -124,53 +127,70 @@ async fn a_body_has_one_deadline_from_its_start_to_its_end(pool: PgPool) {
 }
 
 #[tokio::test]
-async fn large_bodies_have_a_limit_per_address_and_one_in_all() {
+async fn small_and_large_bodies_have_limits_apart_per_address_and_in_all() {
     let read = Router::new().route("/", post(async |_: Bytes| {}));
     let limits = BodyLimits {
         seconds: 60,
         ..limits()
     };
-    let router = bodies::limit(read, limits);
-    let [ana, bia, caio] = [1, 2, 3].map(|last| from_address(&router, last));
     let is_ok = (200, None);
     let wait = Some("30".to_owned());
+    for (full, other) in [(SMALL, SMALL + 1), (SMALL + 1, SMALL)] {
+        let router = bodies::limit(read.clone(), limits);
+        let [ana, bia, caio] = [1, 2, 3].map(|last| from_address(&router, last));
 
-    let from_ana = started(&ana, without_end(Some(SMALL + 1))).await;
-    assert_eq!(answer(&ana, body_of(SMALL + 1)).await, (429, wait.clone()));
-    assert_eq!(answer(&ana, without_end(None)).await, (429, wait.clone()));
-    assert_eq!(answer(&ana, body_of(SMALL)).await, is_ok);
-    assert_eq!(answer(&bia, body_of(SMALL + 1)).await, is_ok);
+        let from_ana = started(&ana, without_end(Some(full))).await;
+        assert_eq!(answer(&ana, body_of(full)).await, (429, wait.clone()));
+        assert_eq!(answer(&ana, body_of(other)).await, is_ok);
+        assert_eq!(answer(&bia, body_of(full)).await, is_ok);
 
-    let from_bia = started(&bia, without_end(None)).await;
-    assert_eq!(answer(&caio, body_of(SMALL + 1)).await, (503, wait));
-    assert_eq!(answer(&caio, body_of(SMALL)).await, is_ok);
+        let from_bia = started(&bia, without_end(Some(full))).await;
+        assert_eq!(answer(&caio, body_of(full)).await, (503, wait.clone()));
+        assert_eq!(answer(&caio, body_of(other)).await, is_ok);
 
-    for sending in [from_ana, from_bia] {
-        sending.abort();
-        assert!(sending.await.unwrap_err().is_cancelled());
-    }
-    for router in [&ana, &bia, &caio] {
-        assert_eq!(answer(router, body_of(SMALL + 1)).await, is_ok);
+        for sending in [from_ana, from_bia] {
+            sending.abort();
+            assert!(sending.await.unwrap_err().is_cancelled());
+        }
+        for router in [&ana, &bia, &caio] {
+            assert_eq!(answer(router, body_of(full)).await, is_ok);
+        }
     }
 }
 
 #[tokio::test]
-async fn small_bodies_have_a_limit_of_their_own() {
+async fn a_body_that_does_not_say_its_size_counts_as_large() {
     let read = Router::new().route("/", post(async |_: Bytes| {}));
     let limits = BodyLimits {
         seconds: 60,
         ..limits()
     };
     let router = from_address(&bodies::limit(read, limits), 1);
-
-    let sending = started(&router, without_end(Some(SMALL))).await;
+    let sending = started(&router, without_end(None)).await;
     let wait = Some("30".to_owned());
-    assert_eq!(answer(&router, body_of(1)).await, (503, wait));
-    assert_eq!(answer(&router, body_of(SMALL + 1)).await, (200, None));
-
+    assert_eq!(answer(&router, body_of(SMALL + 1)).await, (429, wait));
+    assert_eq!(answer(&router, body_of(SMALL)).await, (200, None));
     sending.abort();
-    assert!(sending.await.unwrap_err().is_cancelled());
-    assert_eq!(answer(&router, body_of(1)).await, (200, None));
+}
+
+#[tokio::test]
+async fn an_address_with_200_small_bodies_waits_and_another_one_does_not() {
+    let read = Router::new().route("/", post(async |_: Bytes| {}));
+    let router = bodies::limit(read, BodyLimits::default());
+    let [ana, bia] = [1, 2].map(|last| from_address(&router, last));
+    let sending: Vec<_> = (0..200)
+        .map(|_| {
+            let ana = ana.clone();
+            tokio::spawn(async move { answer(&ana, without_end(Some(SMALL))).await })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let wait = Some("30".to_owned());
+    assert_eq!(answer(&ana, body_of(1)).await, (429, wait));
+    assert_eq!(answer(&bia, body_of(1)).await, (200, None));
+    for sending in sending {
+        sending.abort();
+    }
 }
 
 #[tokio::test]
@@ -206,8 +226,8 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
     let closed = BodyLimits {
-        small_at_once: 0,
-        large_at_once: 0,
+        small: at_once(0, 1),
+        large: at_once(0, 1),
         ..BodyLimits::default()
     };
     let router = router_with_limits(pool, auth, UploadLimits::default(), closed);
@@ -221,17 +241,7 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
                 continue;
             };
             let kind = content.keys().next().unwrap();
-            let uri = path
-                .replace("{channel}", "email")
-                .replace("{closing_on}", "2026-12-24")
-                .replace("{year}", "2026")
-                .split('/')
-                .map(|part| match part.starts_with('{') {
-                    true => ana.workspace_id.to_string(),
-                    false => part.to_owned(),
-                })
-                .collect::<Vec<_>>()
-                .join("/");
+            let uri = super::assistant_locks::with_ids(path);
             let query = match path.as_str() {
                 "/api/contact-documents" => "?kind=cpf",
                 "/api/properties/{id}/photos" => &photo,
@@ -268,7 +278,7 @@ async fn each_address_has_places_of_its_own(pool: PgPool) {
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
     let limits = BodyLimits {
-        large_at_once_per_address: 1,
+        large: at_once(400, 1),
         ..BodyLimits::default()
     };
     let router = router_with_limits(pool, auth, UploadLimits::default(), limits);
@@ -306,11 +316,11 @@ async fn the_site_of_a_form_can_read_a_refusal_and_another_site_cannot(pool: PgP
         ..BodyLimits::default()
     };
     let no_large = BodyLimits {
-        large_at_once: 0,
+        large: at_once(0, 1),
         ..BodyLimits::default()
     };
     let none_per_address = BodyLimits {
-        large_at_once_per_address: 0,
+        large: at_once(400, 0),
         ..BodyLimits::default()
     };
     for (limits, expected) in [(short, 408), (none_per_address, 429), (no_large, 503)] {
@@ -354,8 +364,8 @@ async fn a_refusal_that_does_not_need_the_body_comes_before_its_limits(pool: PgP
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
     let closed = BodyLimits {
-        small_at_once: 0,
-        large_at_once: 0,
+        small: at_once(0, 1),
+        large: at_once(0, 1),
         ..BodyLimits::default()
     };
     let router = router_with_limits(pool, auth, UploadLimits::default(), closed);
