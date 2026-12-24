@@ -4,7 +4,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::application::action::Action;
-use crate::application::entry_batch::EntryBatch;
+use crate::application::entry_batch::{CardInstallments, EntryBatch};
 use crate::enterprise::entities::{Entry, EntryData, EntryRecord, Installment};
 use crate::enterprise::value_objects::{
     Amount, EntryGroup, EntryOrigin, EntryStatus, Frequency, OriginKind, PaymentMethod,
@@ -143,6 +143,9 @@ pub async fn write_entries(
     lock_references(conn, batch).await?;
     lock_entries(conn, batch).await?;
     insert_all(conn, batch.workspace_id(), batch.created()).await?;
+    if let Some(installments) = batch.card_installments() {
+        bill(conn, installments).await?;
+    }
     for (before, after) in batch.updated() {
         if before != after {
             update(conn, batch.workspace_id(), before, after).await?;
@@ -313,6 +316,36 @@ async fn insert_all(
     .execute(conn)
     .await
     .map_err(group_changed_meanwhile)?;
+    Ok(())
+}
+
+async fn bill(
+    conn: &mut PgConnection,
+    installments: &CardInstallments,
+) -> Result<(), UseCaseError> {
+    let card = &installments.card;
+    let (ids, days): (Vec<Uuid>, Vec<Date>) = installments.billed_on.iter().copied().unzip();
+    let billed = sqlx::query(
+        "INSERT INTO finance.invoice_moves \
+         (workspace_id, book_id, entry_id, card_id, entry_date, billed_on) \
+         SELECT entry.workspace_id, entry.book_id, entry.id, entry.card_id, entry.entry_date, \
+         part.billed_on FROM unnest($5::uuid[], $6::date[]) AS part (entry_id, billed_on) \
+         JOIN finance.entries AS entry ON entry.workspace_id = $1 AND entry.book_id = $2 \
+         AND entry.card_id = $3 AND entry.id = part.entry_id \
+         JOIN finance.cards AS card ON card.workspace_id = $1 AND card.book_id = $2 \
+         AND card.id = $3 AND card.version = $4",
+    )
+    .bind(card.workspace_id())
+    .bind(card.book_id())
+    .bind(card.id())
+    .bind(card.version())
+    .bind(&ids)
+    .bind(&days)
+    .execute(conn)
+    .await?;
+    if usize::try_from(billed.rows_affected()).ok() != Some(ids.len()) {
+        return Err(UseCaseError::Conflict("card".into()));
+    }
     Ok(())
 }
 

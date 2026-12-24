@@ -8034,7 +8034,7 @@
             }
           },
           "409": {
-            "description": "Something chosen was removed meanwhile",
+            "description": "Something chosen was removed meanwhile, or the card changed",
             "content": {
               "application/json": {
                 "schema": {
