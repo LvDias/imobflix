@@ -1,0 +1,186 @@
+use shared_kernel::{Encryption, UseCaseError};
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::contacts::STILL_STORED;
+use crate::application::repositories::traits::ExportedPreviousContact;
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{Contact, ContactData, OwnerNoticeKind, PreviousContact};
+use crate::enterprise::value_objects::Email;
+
+#[derive(Default)]
+pub struct Notice<'a> {
+    pub deal_id: Option<Uuid>,
+    pub fields: &'a [String],
+    pub removed_user_ids: &'a [Uuid],
+    pub previous: Option<(&'a Encryption, PreviousContact)>,
+}
+
+fn context(notice_id: Uuid) -> String {
+    format!("customers.owner_notice:{notice_id}")
+}
+
+/// Tells who brought the contact, unless they are the one acting. Says whether somebody was told.
+pub async fn tell_owner(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_id: Uuid,
+    kind: OwnerNoticeKind,
+    notice: Notice<'_>,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let Some(actor) = scope.agency_member_id() else {
+        return Ok(false);
+    };
+    let id = Uuid::now_v7();
+    let previous = notice
+        .previous
+        .filter(|(_, previous)| *previous != PreviousContact::default())
+        .map(|(encryption, previous)| {
+            let text = serde_json::to_string(&previous)
+                .map_err(|error| UseCaseError::Internal(error.to_string()))?;
+            encryption.encrypt(&context(id), &text)
+        })
+        .transpose()?;
+    let told = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, \
+         actor_member_id, fields, removed_user_ids, previous_value, occurred_at) \
+         SELECT $1, workspace_id, owner_member_id, id, $4, $5, $6, $7, $8, $9, $10 \
+         FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND {STILL_STORED} \
+         AND owner_member_id <> $6"
+    )))
+    .bind(id)
+    .bind(scope.workspace_id())
+    .bind(contact_id)
+    .bind(notice.deal_id)
+    .bind(kind.as_str())
+    .bind(actor)
+    .bind(notice.fields)
+    .bind(notice.removed_user_ids)
+    .bind(previous)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(told.rows_affected() > 0)
+}
+
+/// About a request: the broker of it, who may not be the owner of the contact. What cancels it
+/// alone names nobody, as in the history: the name would tell the cause.
+pub async fn tell_broker(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_id: Uuid,
+    broker_member_id: Uuid,
+    (kind, is_automatic): (OwnerNoticeKind, bool),
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let Some(actor) = scope
+        .agency_member_id()
+        .filter(|actor| *actor != broker_member_id)
+    else {
+        return Ok(());
+    };
+    let about = (kind, (!is_automatic).then_some(actor));
+    tell_member(
+        conn,
+        scope.workspace_id(),
+        contact_id,
+        broker_member_id,
+        about,
+        now,
+    )
+    .await
+}
+
+/// The caller never tells somebody about what they did themselves.
+pub async fn tell_member(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    member_id: Uuid,
+    (kind, actor): (OwnerNoticeKind, Option<Uuid>),
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, \
+         actor_member_id, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(contact_id)
+    .bind(kind.as_str())
+    .bind(actor)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// What `after` no longer has. The first record that differs wins.
+pub fn lost<const N: usize>(from: [&Contact; N], after: &Contact) -> PreviousContact {
+    let lost = |value: fn(&ContactData) -> Option<&str>| {
+        from.iter()
+            .map(|contact| value(contact.data()))
+            .find(|old| old.is_some() && *old != value(after.data()))
+            .flatten()
+            .map(String::from)
+    };
+    PreviousContact {
+        name: lost(|data| Some(&data.name)),
+        whatsapp: lost(|data| Some(data.whatsapp.as_e164())),
+        email: lost(|data| data.email.as_ref().map(Email::address)),
+    }
+}
+
+pub fn readable(
+    encryption: &Encryption,
+    notice_id: Uuid,
+    value: &[u8],
+) -> Result<PreviousContact, UseCaseError> {
+    let text = encryption.decrypt(&context(notice_id), value)?;
+    serde_json::from_str(&text)
+        .map_err(|_| UseCaseError::Internal("an old value of a notice is not readable".into()))
+}
+
+pub async fn erase_previous(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.owner_notices SET previous_value = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2 AND previous_value IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_previous(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<ExportedPreviousContact>, UseCaseError> {
+    let rows: Vec<(Uuid, Vec<u8>, OffsetDateTime)> = sqlx::query_as(
+        "SELECT id, previous_value, occurred_at FROM customers.owner_notices \
+         WHERE workspace_id = $1 AND contact_id = $2 AND previous_value IS NOT NULL \
+         ORDER BY occurred_at, id",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(id, value, replaced_at)| {
+            Ok(ExportedPreviousContact {
+                previous: readable(encryption, id, &value)?,
+                replaced_at,
+            })
+        })
+        .collect()
+}

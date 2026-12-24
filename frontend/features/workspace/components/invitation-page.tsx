@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -19,6 +19,7 @@ import {
   type OpenedInvitation,
 } from "../api/use-opened-invitation";
 import { ruleChanged } from "../api/use-agency-rule";
+import { AccountReady } from "./account-ready";
 import { profilePath } from "./profile-path";
 import { roles } from "./roles";
 import { RuleConsent, ruleChangedText, useRuleConsent } from "./rule-consent";
@@ -34,12 +35,27 @@ export function InvitationPage() {
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
   const failed = signedOut || user.data ? invitation : user;
+  // The invitation asked about gave place to one that cannot be answered here: what the page says is about the first.
+  const [undone, setUndone] = useState<{ answer: Answer; account: string }>();
 
   useEffect(() => {
     window.addEventListener("hashchange", reloadOnNewLink);
     return () => window.removeEventListener("hashchange", reloadOnNewLink);
   }, []);
 
+  if (undone) {
+    return (
+      <div key="undone" className="space-y-6">
+        <PageHeader
+          title={`Nada foi ${undone.answer}`}
+          description={`Você abriu outro convite neste navegador. Para ${verbs[undone.answer]} o da conta ${undone.account}, abra o link dele de novo.`}
+        />
+        <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
+        </Button>
+      </div>
+    );
+  }
   if (invitation.error instanceof ApiError && invitation.error.status === 404) {
     return (
       <PageHeader
@@ -49,11 +65,26 @@ export function InvitationPage() {
       />
     );
   }
+  // The link of an invitation this person has already accepted.
+  if (invitation.error instanceof ApiError && invitation.error.status === 409) {
+    return (
+      <div key="joined" className="space-y-6">
+        <PageHeader title="Você já aceitou este convite" description="Você já participa da conta, e ela aparece na sua lista." />
+        <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
+        </Button>
+      </div>
+    );
+  }
   if (invitation.data) {
     const Content = { signed_out: SignedOut, recipient: Recipient, other_email: OtherEmail }[invitation.data.viewer];
     return (
       <div key={invitation.data.viewer} className="space-y-6">
-        <Content invitation={invitation.data} onChanged={() => void invitation.refetch()} />
+        <Content
+          invitation={invitation.data}
+          onChanged={() => invitation.refetch()}
+          onUndone={(answer) => setUndone({ answer, account: invitation.data.workspace_name })}
+        />
       </div>
     );
   }
@@ -81,7 +112,17 @@ export function InvitationPage() {
   );
 }
 
-type ContentProps = { invitation: OpenedInvitation; onChanged: () => void };
+type Answer = "aceito" | "recusado";
+const verbs = { aceito: "aceitar", recusado: "recusar" };
+
+type ContentProps = {
+  invitation: OpenedInvitation;
+  onChanged: () => Promise<{ data?: OpenedInvitation; error: Error | null }>;
+  onUndone: (answer: Answer) => void;
+};
+
+const conflictCode = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 ? (error.detail?.code ?? "conflict") : undefined;
 
 function SignedOut({ invitation }: ContentProps) {
   return (
@@ -114,26 +155,63 @@ function OtherEmail({ invitation }: ContentProps) {
   );
 }
 
-function Recipient({ invitation, onChanged }: ContentProps) {
+function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
+  const { data: user, refetch } = useCurrentUser();
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
-  const busy = accept.isPending || accept.isSuccess || dismiss.isPending || dismiss.isSuccess;
-  const joined = accept.error instanceof ApiError && accept.error.status === 409 && accept.error.detail?.code !== "refused";
-  const error = accept.error ?? dismiss.error;
-  const consent = useRuleConsent(invitation.rule);
+  // Another invitation took the place of this one: what had been asked of the first was not done.
+  const [notDone, setNotDone] = useState<Answer>();
+  const [reading, setReading] = useState(false);
+  const accepting = accept.isPending || accept.isSuccess || reading;
+  const busy = accepting || dismiss.isPending || (dismiss.isSuccess && !dismiss.data);
+  const code = conflictCode(accept.error);
+  const joined = code !== undefined && code !== "refused" && code !== "invitation_changed";
+  const error = reading ? null : (accept.error ?? dismiss.error);
+  const consent = useRuleConsent(invitation.rule, invitation.id);
+
+  // As the page opened: joining adds one, and a later read of the person would count it.
+  const [hasOtherAccounts] = useState(Boolean(user?.workspace || user?.workspaces?.length));
+
+  if (accept.data && hasOtherAccounts) {
+    const { id, name, role } = accept.data;
+    return (
+      <AccountReady
+        title="Convite aceito"
+        description="Você já participa da conta, e ela aparece na sua lista."
+        label="Conta do convite"
+        account={{ id, name, role, kind: invitation.workspace_kind }}
+        current={user?.workspaces?.find((account) => account.id === user.workspace?.id)}
+      />
+    );
+  }
 
   const join = () => {
     if (busy) return;
     const answer = consent.answer();
     if (answer === null) return;
     dismiss.reset();
-    accept.mutate(answer, {
-      onSuccess: ({ name, role }) =>
-        replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`),
-      onError: (failure) => {
+    setNotDone(undefined);
+    accept.mutate({ invitation_id: invitation.id, rule: answer }, {
+      onSuccess: ({ name, role }) => {
+        if (hasOtherAccounts) return void refetch();
+        replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`);
+      },
+      onError: async (failure) => {
+        if (conflictCode(failure) === "invitation_changed") {
+          setReading(true);
+          const { data: other, error: unread } = await onChanged();
+          setReading(false);
+          if (unread) {
+            const gone = unread instanceof ApiError && (unread.status === 404 || unread.status === 409);
+            return gone ? onUndone("aceito") : undefined;
+          }
+          if (other?.viewer !== "recipient") return onUndone("aceito");
+          accept.reset();
+          return setNotDone("aceito");
+        }
         if (ruleChanged(failure)) consent.untick();
         if (ruleChanged(failure) || (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))) {
-          onChanged();
+          void onChanged();
         }
       },
     });
@@ -141,7 +219,16 @@ function Recipient({ invitation, onChanged }: ContentProps) {
   const leave = () => {
     if (busy) return;
     accept.reset();
-    dismiss.mutate(undefined, { onSuccess: () => replaceDocument("/") });
+    setNotDone(undefined);
+    // Not the callbacks of mutate: an invitation to another e-mail takes this component off the screen.
+    void dismiss.mutateAsync(invitation.id).then(
+      (other) => {
+        if (!other) replaceDocument("/");
+        else if (other.viewer === "recipient") setNotDone("recusado");
+        else onUndone("recusado");
+      },
+      () => {},
+    );
   };
 
   return (
@@ -157,10 +244,20 @@ function Recipient({ invitation, onChanged }: ContentProps) {
           continuam na conta.
         </p>
       )}
-      {(consent.changed || ruleChanged(error)) && (
-        <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{ruleChangedText}</FormAlert>
+      {notDone ? (
+        <div key={invitation.id} ref={focusOnMount} tabIndex={-1} className="wrap-anywhere">
+          <FormAlert>
+            Nada foi {notDone}. Você abriu outro convite neste navegador, e esta página agora mostra o da conta{" "}
+            {invitation.workspace_name}. Para {verbs[notDone]} o anterior, abra o link
+            dele de novo.
+          </FormAlert>
         </div>
+      ) : (
+        (consent.changed || ruleChanged(error)) && (
+          <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>{ruleChangedText}</FormAlert>
+          </div>
+        )
       )}
       {invitation.rule && (
         <RuleConsent terms={invitation.rule} missingText="Marque a caixa para aceitar o convite." box={consent.box} />
@@ -168,20 +265,26 @@ function Recipient({ invitation, onChanged }: ContentProps) {
       {error && !ruleChanged(error) && (
         <FormAlert>
           {joined
-            ? "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só."
+            ? "Você já participa desta conta. Ela aparece na sua lista de contas."
             : failureText(error)}
         </FormAlert>
       )}
-      <div className="space-y-3">
-        {consent.readable && (
-          <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
-            {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
-          </Button>
-        )}
-        <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>
-          Agora não
+      {joined ? (
+        <Button ref={focusOnMount} className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
         </Button>
-      </div>
+      ) : (
+        <div className="space-y-3">
+          {consent.readable && (
+            <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
+              {accepting ? "Aceitando…" : "Aceitar convite"}
+            </Button>
+          )}
+          <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>
+            Agora não
+          </Button>
+        </div>
+      )}
     </>
   );
 }

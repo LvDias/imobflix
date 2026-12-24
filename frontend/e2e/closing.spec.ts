@@ -27,6 +27,7 @@ const openDeal: Schemas["DealDto"] = {
   assignees: [],
   labels: [],
   leads: [],
+  erasure_request_ids: [],
   missing: {
     deal: ["fee"],
     contacts: [
@@ -124,6 +125,24 @@ async function expectNothingCut(page: Page) {
       .map((element) => element.textContent),
   );
   expect(cut).toEqual([]);
+}
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`closing warns about a request to erase at ${width}px ${colorScheme}`, async ({ page }) => {
+      const { sent } = await serve(page, { erasure_request_ids: ["pedido"], fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" }, missing: { deal: [], contacts: [] } });
+      await open(page, `/negocios/${id}`, width, colorScheme);
+      await button(page, "Fechar negócio").click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet.getByText("Há um pedido para apagar os dados deste cliente.")).toBeVisible();
+      await expectAccessible(page, width);
+      await expectNothingCut(page);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fechar-${width}-${colorScheme}.png` });
+      await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+      await expect(page.getByText("Negócio fechado.")).toBeVisible();
+      expect(sent.at(-1)?.body.erasure_request_ids).toEqual(["pedido"]);
+    });
+  }
 }
 
 for (const width of [360, 768, 1024, 1280]) {

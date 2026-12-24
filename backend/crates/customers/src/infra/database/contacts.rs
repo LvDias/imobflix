@@ -1,4 +1,4 @@
-use shared_kernel::{Document, DocumentType, Encryption, UseCaseError};
+use shared_kernel::{Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
 use sqlx::{PgConnection, Postgres};
@@ -6,10 +6,13 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::data_facts;
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::add_history;
 use super::scope::sees_contact;
 use super::stored;
+use crate::application::audit::changed_contact_fields;
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Address, Contact, ContactData};
+use crate::enterprise::entities::{Address, Contact, ContactData, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadSource, LegalBasis, MaritalStatus, Origin, Rg, WhatsApp,
 };
@@ -162,9 +165,58 @@ pub async fn update(
     before: &Contact,
     after: &Contact,
 ) -> Result<(), UseCaseError> {
+    refuse_document_of_another(conn, scope, before, after).await?;
     update_row(conn, encryption, before, after).await?;
-    if let Some(member_id) = scope.agency_member_id() {
-        data_facts::record_changes(conn, encryption, member_id, before, after).await?;
+    let Some(member_id) = scope.agency_member_id() else {
+        return Ok(());
+    };
+    data_facts::record_changes(conn, encryption, member_id, before, after).await?;
+    let fields = changed_contact_fields(before, after);
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let notice = Notice {
+        fields: &fields,
+        previous: Some((encryption, owner_notices::lost([before], after))),
+        ..Notice::default()
+    };
+    let (id, kind) = (after.id(), OwnerNoticeKind::ContactEdited);
+    if owner_notices::tell_owner(conn, scope, id, kind, notice, clock::now()).await? {
+        let change = HistoryChange::ContactEdited {
+            contact_id: id,
+            fields,
+        };
+        add_history(conn, after.workspace_id(), scope.author_id(), change).await?;
+    }
+    Ok(())
+}
+
+// Before the number meets the unique indexes, which would tell what other customers exist.
+async fn refuse_document_of_another(
+    conn: &mut PgConnection,
+    scope: Scope,
+    before: &Contact,
+    after: &Contact,
+) -> Result<(), UseCaseError> {
+    let (old, new) = (before.data(), after.data());
+    let Some(me) = scope.only_member() else {
+        return Ok(());
+    };
+    if old.document == new.document && old.contact_type == new.contact_type {
+        return Ok(());
+    }
+    let owner: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(scope.workspace_id())
+    .bind(before.id())
+    .fetch_optional(conn)
+    .await?;
+    if owner.flatten().is_some_and(|owner| owner != me) {
+        return Err(UseCaseError::Refused(
+            "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."
+                .into(),
+        ));
     }
     Ok(())
 }
@@ -386,6 +438,23 @@ pub async fn hold_parties(
     } else {
         Err(UseCaseError::NotFound("contact"))
     }
+}
+
+pub async fn is_brought_by_another(
+    conn: &mut PgConnection,
+    scope: Scope,
+    id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let owner: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+    )
+    .bind(scope.workspace_id())
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(owner
+        .flatten()
+        .is_some_and(|owner| scope.agency_member_id() != Some(owner)))
 }
 
 pub async fn hold_unchanged(

@@ -175,6 +175,18 @@ impl BillingCalendar {
         self.invoice_of(day_after(period.closing_on))
     }
 
+    pub fn installment_days(&self, dates: impl IntoIterator<Item = Date>) -> Vec<Date> {
+        let mut dates = dates.into_iter().peekable();
+        let mut invoice = dates.peek().map(|first| self.invoice_of(*first));
+        dates
+            .map_while(|date| {
+                let current = invoice?;
+                invoice = Some(self.after(&current));
+                Some(current.nearest_day_to(date))
+            })
+            .collect()
+    }
+
     fn closing_from(&self, day: Date) -> (Date, BillingDays) {
         let mut from = day;
         for old in &self.previous {
@@ -332,6 +344,30 @@ mod tests {
                 assert_eq!(calendar.invoice_of(day), period, "{day}");
                 assert!(period.due_on > period.closing_on);
                 day = day.next_day().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn each_installment_has_its_own_invoice_and_none_is_skipped() {
+        let changed = until(date!(2027 - 02 - 14), 5, 12);
+        for closing in 1..=31 {
+            for previous in [vec![], vec![changed]] {
+                let calendar = BillingCalendar::new(days(closing, 10), previous);
+                let mut bought = date!(2027 - 01 - 01);
+                while bought < date!(2028 - 03 - 01) {
+                    let dates =
+                        (0..12).map(|part| Month::of(bought).plus(part).same_day_as(bought));
+                    let mut invoice = calendar.invoice_of(bought);
+                    let billed = calendar.installment_days(dates);
+                    assert_eq!(billed.len(), 12);
+                    assert_eq!(billed[0], bought);
+                    for day in billed {
+                        assert_eq!(calendar.invoice_of(day), invoice, "{closing} {bought}");
+                        invoice = calendar.after(&invoice);
+                    }
+                    bought = bought.next_day().unwrap();
+                }
             }
         }
     }

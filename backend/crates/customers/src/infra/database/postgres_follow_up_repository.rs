@@ -6,6 +6,7 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::activities;
+use super::hold_facts;
 use super::scope::push_sees_target;
 use super::targets::{self, visible};
 use crate::application::repositories::traits::{
@@ -325,6 +326,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
 
     async fn complete(
         &self,
+        scope: Scope,
         completed: &FollowUp,
         result: Option<&Activity>,
         events: &[OutboxEvent],
@@ -357,6 +359,8 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         require_one(updated)?;
         if let Some(result) = result {
             activities::insert(&mut tx, result).await?;
+            hold_facts::activity_changed(&mut tx, scope.agency_member_id(), None, Some(result))
+                .await?;
         }
         for event in events {
             outbox::publish(&mut tx, event).await?;
