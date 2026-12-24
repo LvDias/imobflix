@@ -244,7 +244,7 @@ Taken by the developer of the task; reversible:
 - **When this is merged with `feat/departure-holds`,** which also changes the closing: the owners stay in the one query that holds the customers by id, before the deal (`hold_contacts` in `erasure_closings.rs`). Holding the owners afterwards may end in a deadlock.
 - **Mandatory before properties open to agencies (P3)** [Maestro and security-qa]:
   - The question of a closing recorded while there is a request to erase is only about the parties of the deal. It has to reach the owners of the property too.
-  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test.
+  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test. The screens need the same answer: with an owner the broker does not see, "O imóvel não tem proprietário informado." would be false.
 
 ## 2026-12-23 — Rule of the agency (T4)
 

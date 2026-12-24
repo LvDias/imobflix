@@ -728,6 +728,7 @@ describe("the owner of the linked property", () => {
   const linked = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: true };
   const warning = "O proprietário do imóvel não está neste negócio.";
   const buyerOnly = [{ contact_id: "bia", role: "buyer" }];
+  const named = "Rui Inventado, proprietário do imóvel, não está neste negócio.";
   const show = (owners: (typeof rui)[], lacks = true, permissions = everything) => {
     deal = {
       ...ready,
@@ -755,9 +756,9 @@ describe("the owner of the linked property", () => {
 
   it("is included before closing", async () => {
     show([rui]);
-    expect(await screen.findByText(warning)).toBeInTheDocument();
+    expect(await screen.findByText(named)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Incluir proprietário" }));
-    await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(named)).not.toBeInTheDocument());
     expect(sent.filter(({ path }) => path === "deal")).toEqual([
       { path: "deal", body: { version: 4, parties: [...buyerOnly, { contact_id: "rui", role: "seller" }] } },
     ]);
@@ -766,6 +767,7 @@ describe("the owner of the linked property", () => {
 
   it("is chosen when there are several", async () => {
     show([rui, rita]);
+    expect(await screen.findByText(warning)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Incluir proprietário" }));
     await userEvent.click(screen.getByRole("button", { name: "Incluir proprietário" }));
     expect(await screen.findByText("Escolha quem incluir.")).toBeInTheDocument();
@@ -780,7 +782,7 @@ describe("the owner of the linked property", () => {
 
   it("does not stop the closing, which leads to the property", async () => {
     show([rui]);
-    await screen.findByText(warning);
+    await screen.findByText(named);
     await confirm();
     expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
     await press("Ver imóvel");
@@ -789,7 +791,7 @@ describe("the owner of the linked property", () => {
 
   it("leads to the commission and to the property", async () => {
     show([rui], true, [...everything, "finance:manage"]);
-    await screen.findByText(warning);
+    await screen.findByText(named);
     await confirm();
     expect(await screen.findByRole("button", { name: "Ver comissões" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver imóvel" })).toBeInTheDocument();
@@ -799,5 +801,27 @@ describe("the owner of the linked property", () => {
     show([], false);
     expect(await screen.findByText("O imóvel não tem proprietário informado.")).toBeInTheDocument();
     expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  });
+
+  it("is not said to be missing when the only one was removed from the customers", async () => {
+    const read = vi.fn<() => void>();
+    show([{ ...rui, is_removed: true }], false);
+    server.events.on("response:mocked", ({ request }) => {
+      if (request.url.endsWith("/api/properties/imovel/owners")) read();
+    });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    server.events.removeAllListeners();
+    expect(screen.queryByText("O imóvel não tem proprietário informado.")).not.toBeInTheDocument();
+  });
+
+  it("can be read again after a failure, and the focus goes to the button that includes", async () => {
+    show([rui]);
+    server.use(http.get("*/api/properties/imovel/owners", () => refuse(500), { once: true }));
+    expect(await screen.findByText("Não foi possível carregar os proprietários.")).toBeInTheDocument();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    await press("Tentar novamente");
+    expect(await screen.findByText(named)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Incluir proprietário" })).toHaveFocus());
   });
 });

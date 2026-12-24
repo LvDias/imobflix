@@ -28,7 +28,7 @@ const isMissing = (error: unknown) => error instanceof ApiError && error.status 
 
 function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
   const reason = as_owner
-    ? "Esta pessoa era proprietária de um imóvel vendido em"
+    ? "Esta pessoa era proprietária do imóvel de um negócio fechado em"
     : "Este cliente participou de um negócio fechado em";
   return `${reason} ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
 }

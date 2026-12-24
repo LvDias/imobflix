@@ -23,6 +23,7 @@ import {
   type Property,
 } from "../../shared/api/use-properties";
 import { useRemovedProperties } from "../../shared/api/use-removed";
+import { searchRefusal } from "../../shared/text";
 import { NewPropertyForm } from "./new-property-form";
 import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
 import { PropertyList } from "./property-list";
@@ -94,7 +95,7 @@ export function PropertiesPage() {
           </div>
         </div>
         <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-          {refused && "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042."}
+          {refused && searchRefusal}
         </p>
       </div>
       <ResultMessage

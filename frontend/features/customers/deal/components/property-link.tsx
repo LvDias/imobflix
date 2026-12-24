@@ -5,6 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
@@ -191,6 +192,12 @@ function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [from] = useState(deal);
   useEffect(() => headingRef.current?.focus(), []);
+  const { linked_property: replaced } = from;
+  const wasReplaced = replaced && !replaced.is_removed && replaced.id !== property.id;
+  const { data: oldOwners = [] } = useLinkedOwners(wasReplaced ? replaced.id : undefined);
+  const oldSellers = from.parties.filter(
+    ({ contact_id, role }) => role === "seller" && oldOwners.some((owner) => owner.contact_id === contact_id),
+  );
   const useText = (use: FoundProperty["use"] | undefined) => (use ? propertyUseLabels[use] : "não informado");
   const changes = [
     { label: "Título", old: quoted(from.property_title), next: quoted(property.title) },
@@ -220,6 +227,11 @@ function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }
         </p>
       )}
       {changes.length === 0 && !fillsValue && !keepsValue && <p>Os dados do negócio já são estes.</p>}
+      {oldSellers.map(({ contact_id, name }) => (
+        <p key={contact_id} className="wrap-anywhere">
+          {name} continua como vendedor neste negócio. Se não for mais, tire em Participantes.
+        </p>
+      ))}
     </section>
   );
 }

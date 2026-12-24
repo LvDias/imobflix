@@ -3,6 +3,10 @@ import type { components } from "@/lib/api/schema";
 
 type OwnedProperty = components["schemas"]["OwnedPropertyDto"];
 
+const copiedTitle = (
+  <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
+);
+
 export function WhatHappensToProperties({ id, properties }: { id: string; properties: OwnedProperty[] }) {
   if (properties.length === 0) return null;
   const erased = properties.filter(({ has_other_owners }) => !has_other_owners);
@@ -28,7 +32,7 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
             <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de
             aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>
-          <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
+          {copiedTitle}
         </div>
       )}
       {kept.length > 0 && (
@@ -43,6 +47,7 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
               </li>
             ))}
           </ul>
+          {copiedTitle}
         </div>
       )}
     </section>

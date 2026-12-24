@@ -8,6 +8,7 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { rowAfter } from "@/components/shared/focus-next";
+import { shownElement } from "@/components/shared/shown-element";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -50,7 +51,7 @@ export function PartiesSection({
   const [registered, setRegistered] = useState<Customer | null>(null);
   const role = useSheet(headingRef);
   const landingRef = useRef<HTMLElement>(null);
-  const focusRow = (contactId: string) => document.getElementById(rowId(contactId));
+  const focusRow = (contactId: string) => shownElement(`#${rowId(contactId)}`);
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
@@ -103,7 +104,7 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
-              adding.landOn(() => document.getElementById(rowId(contactId)));
+              adding.landOn(() => focusRow(contactId));
             }}
           />
         )}

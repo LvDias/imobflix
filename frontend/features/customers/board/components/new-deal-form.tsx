@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
-import { useOwnersToInclude } from "@/features/customers/shared/api/use-owners-to-include";
+import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
@@ -68,7 +68,7 @@ export function NewDealForm({
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
   const intent = useWatch({ control, name: "intent" });
-  const { data: owners } = useOwnersToInclude(property?.id);
+  const { data: owners } = useLinkedOwners(property?.id);
   const buysOwn = intent === "buy" && owners?.some(({ contact_id }) => contact_id === contact?.id);
 
   const { getValues, resetField } = form;
