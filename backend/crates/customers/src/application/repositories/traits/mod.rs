@@ -24,15 +24,15 @@ pub use contact_repository::{
     ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest,
     RepeatedContact,
 };
-pub use deal_repository::{DealOutcome, DealRepository, NewCard};
+pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
 pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
     DepartureSnapshot, Leaver,
 };
 pub use erasure_request_repository::{
-    ErasureAnswer, ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
-    ErasureRequestRepository, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
-    SettledErasure,
+    ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
+    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
+    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,

@@ -22,6 +22,7 @@ const MANAGER: &[&str] = &[
 async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     crate::infra::http::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),
@@ -173,6 +174,10 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
     .await
     .unwrap();
     let anonymize = format!("/contacts/{}/anonymize", ana.id());
+    let with_null = json!({ "name": format!("{}\0", ana.data().name) });
+    let (status, refused) = send(&app, &manager, "POST", &anonymize, with_null).await;
+    assert_eq!(status, 422);
+    assert_eq!(refused["error"]["code"], "validation_error");
     let name = json!({ "name": ana.data().name });
     let (status, refused) = send(&app, &manager, "POST", &anonymize, name.clone()).await;
     assert_eq!(status, 409);

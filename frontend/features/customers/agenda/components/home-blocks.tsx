@@ -1,11 +1,12 @@
 "use client";
 
-import { Hourglass, UserRoundPlus } from "lucide-react";
+import { Hourglass, TriangleAlert, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HomeBlock } from "@/components/shared/home-block";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
@@ -79,8 +80,19 @@ export function ErasuresBlock() {
   const total = query.data?.meta.total;
   if (!query.data || !total) return null;
   const rows = query.data.data
-    .map((request) => ({ request, until: (request.can_contest ? request.contest_until : request.attach_until) ?? "" }))
-    .sort((a, b) => a.until.localeCompare(b.until))
+    .map((request) => ({
+      request,
+      isQuestion: request.waits_for_answer && !request.can_contest,
+      until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
+    }))
+    // A question waits forever, so it is the one that only ends with an answer: the oldest first.
+    .sort(
+      (a, b) =>
+        Number(b.isQuestion) - Number(a.isQuestion) ||
+        (a.isQuestion
+          ? (a.request.waiting_since ?? "").localeCompare(b.request.waiting_since ?? "")
+          : a.until.localeCompare(b.until)),
+    )
     .slice(0, 5);
   return (
     <HomeBlock
@@ -92,7 +104,7 @@ export function ErasuresBlock() {
       action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
     >
       <ul className="divide-y">
-        {rows.map(({ request, until }) => (
+        {rows.map(({ request, isQuestion, until }) => (
           <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">Apagar {erasedItem(request)}</p>
             <p>
@@ -110,7 +122,21 @@ export function ErasuresBlock() {
               )}
             </p>
             <p>
-              {request.can_contest ? "Contestar" : "Anexar"} até {formatDay(until)}
+              {isQuestion ? (
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <Link
+                    href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
+                    className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                  >
+                    Responder <span className="sr-only">ao pedido para apagar {erasedItem(request)}</span>
+                  </Link>
+                  {request.is_late && (
+                    <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
+                  )}
+                </span>
+              ) : (
+                `${request.can_contest ? "Contestar" : "Anexar"} até ${formatDay(until)}`
+              )}
             </p>
           </li>
         ))}

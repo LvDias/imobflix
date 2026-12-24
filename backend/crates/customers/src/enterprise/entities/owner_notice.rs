@@ -43,6 +43,8 @@ notice_kinds! {
     ErasureApplied = "erasure_applied",
     ErasureFallen = "erasure_fallen",
     ErasureTermEnding = "erasure_term_ending",
+    ErasureQuestion = "erasure_question",
+    ErasureRetained = "erasure_retained",
 }
 
 /// What the customer was called and where they answered before the change. Without it the broker

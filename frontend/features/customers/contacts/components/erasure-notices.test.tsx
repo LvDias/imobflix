@@ -26,6 +26,11 @@ const request: ErasureRequest = {
   attach_needs_password: false,
   can_cancel: false,
   can_open_document: false,
+  can_answer_closing: false,
+  closings: [],
+  is_late: false,
+  nobody_can_answer: false,
+  waits_for_answer: false,
 };
 let rows: ErasureRequest[];
 let asked: string[];

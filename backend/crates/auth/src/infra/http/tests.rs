@@ -25,6 +25,7 @@ use crate::test_support::{
 };
 
 mod agency_rule;
+mod sent_invitations;
 mod several_accounts;
 mod workspace_kind;
 

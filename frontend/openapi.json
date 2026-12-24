@@ -477,6 +477,482 @@
         }
       }
     },
+    "/api/assistant": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "getAssistant",
+        "responses": {
+          "200": {
+            "description": "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "chooseAssistant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseAssistantBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The owner turned the chat on or off, or accepted a new text by turning it on again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "text_version is not the current text: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/acceptances": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "acceptAssistantText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAssistantTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The person accepted the current text. Repeating changes nothing"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat is not on, or text_version is not the current text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/conversations": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "listAssistantConversations",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/conversations/{id}": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "getAssistantConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A conversation of the person asking. An unavailable one comes without dates nor messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, of somebody else, or the server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "eraseAssistantConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The texts and the links were erased for good"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, of somebody else, or the server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/personal-books": {
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "chooseAssistantPersonalBooks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseAssistantPersonalBooksBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The owner let the chat read their personal books, or stopped it, only in their own conversations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Turning it on while the chat is not on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-records": {
       "get": {
         "tags": [
@@ -1124,6 +1600,16 @@
           },
           "422": {
             "description": "Field file: wrong type, too large or already 50 files. Field deal_id: the contact is not in the deal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many files today or at the same time, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -5196,6 +5682,100 @@
         }
       }
     },
+    "/api/erasure-requests/{id}/closing-answer": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "answerErasureClosing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerClosingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Answered. A no never erases before the days to contest end"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin any more, the broker of the request, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the deals are not the ones the page showed. refused, with the message to show: nothing to answer, already a no, or no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/erasure-requests/{id}/contest": {
       "post": {
         "tags": [
@@ -8919,7 +9499,7 @@
             }
           },
           "409": {
-            "description": "Something chosen was removed meanwhile",
+            "description": "Something chosen was removed meanwhile, or the card changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -15649,6 +16229,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many files today or at the same time, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "502": {
             "description": "Storage unavailable",
             "content": {
@@ -15830,6 +16420,16 @@
           },
           "422": {
             "description": "Wrong type or too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many files today or at the same time, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -17652,6 +18252,18 @@
   },
   "components": {
     "schemas": {
+      "AcceptAssistantTextBody": {
+        "type": "object",
+        "required": [
+          "text_version"
+        ],
+        "properties": {
+          "text_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AcceptInvitationBody": {
         "type": "object",
         "properties": {
@@ -17972,6 +18584,34 @@
           }
         }
       },
+      "AnswerClosingBody": {
+        "type": "object",
+        "required": [
+          "keeps_data",
+          "closing_ids"
+        ],
+        "properties": {
+          "closing_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed."
+          },
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only when keeps_data is false."
+          },
+          "keeps_data": {
+            "type": "boolean",
+            "description": "true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on."
+          }
+        }
+      },
       "AssetDto": {
         "type": "object",
         "description": "value is in cents",
@@ -18164,6 +18804,94 @@
             "type": "string"
           }
         }
+      },
+      "AssistantDto": {
+        "type": "object",
+        "required": [
+          "status",
+          "text_version",
+          "accepted",
+          "can_manage",
+          "has_conversations",
+          "enabled_at",
+          "enabled_by_name",
+          "personal_books"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "enabled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "enabled_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_conversations": {
+            "type": "boolean"
+          },
+          "personal_books": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssistantPersonalBooksDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssistantStatusDto"
+          },
+          "text_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AssistantPersonalBooksDto": {
+        "type": "object",
+        "required": [
+          "exists",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "exists": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssistantResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AssistantDto"
+          }
+        }
+      },
+      "AssistantStatusDto": {
+        "type": "string",
+        "enum": [
+          "off",
+          "new_text",
+          "on"
+        ]
       },
       "AttachErasureBody": {
         "type": "object",
@@ -19687,6 +20415,33 @@
           }
         }
       },
+      "ChooseAssistantBody": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "text_version"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "text_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChooseAssistantPersonalBooksBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "ChosenLineBody": {
         "type": "object",
         "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out",
@@ -19731,6 +20486,17 @@
               "null"
             ],
             "format": "date"
+          },
+          "erasure_request_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held."
           },
           "fee": {
             "oneOf": [
@@ -21063,6 +21829,174 @@
           }
         }
       },
+      "ConversationDetailDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ConversationDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages"
+            ],
+            "properties": {
+              "messages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConversationMessageDto"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ConversationDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "read_only_reason",
+          "created_at",
+          "last_message_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_message_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "read_only_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadOnlyReasonDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConversationStatusDto"
+          }
+        }
+      },
+      "ConversationLinkDto": {
+        "type": "object",
+        "required": [
+          "label",
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "ConversationMessageDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "text",
+          "created_at",
+          "links",
+          "has_outside_contact",
+          "is_interrupted",
+          "answer_to"
+        ],
+        "properties": {
+          "answer_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The question of this answer. Two asked at the same time may come before either answer"
+          },
+          "author": {
+            "$ref": "#/components/schemas/MessageAuthorDto"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "has_outside_contact": {
+            "type": "boolean",
+            "description": "The answer has a contact or an address that did not come from a field of a record"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_interrupted": {
+            "type": "boolean",
+            "description": "The person stopped the answer"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationLinkDto"
+            },
+            "description": "Screens and records of the answer, built by the server"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConversationDetailDto"
+          }
+        }
+      },
+      "ConversationStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "read_only",
+          "unavailable"
+        ]
+      },
       "CreateDealBody": {
         "type": "object",
         "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact",
@@ -21599,7 +22533,8 @@
           "possible_duplicate",
           "is_late",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "erasure_request_ids"
         ],
         "properties": {
           "assignees": {
@@ -21651,6 +22586,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "erasure_request_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing."
           },
           "external_reference": {
             "type": [
@@ -22636,6 +23579,55 @@
           }
         }
       },
+      "ErasureClosingDto": {
+        "type": "object",
+        "description": "A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed",
+        "required": [
+          "closing_id",
+          "deal_id",
+          "closed_on",
+          "keeps_until",
+          "closed_by_id",
+          "recorded_at",
+          "is_confirmed"
+        ],
+        "properties": {
+          "closed_by_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "closed_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "closing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_confirmed": {
+            "type": "boolean"
+          },
+          "keeps_until": {
+            "type": "string",
+            "format": "date",
+            "description": "Confirmed, it keeps the data until this day."
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ErasureDocumentDto": {
         "type": "object",
         "required": [
@@ -22660,7 +23652,7 @@
       },
       "ErasureDto": {
         "type": "object",
-        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day",
+        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer",
         "required": [
           "id",
           "contact_id",
@@ -22674,7 +23666,12 @@
           "can_attach",
           "attach_needs_password",
           "can_cancel",
-          "can_open_document"
+          "can_open_document",
+          "waits_for_answer",
+          "is_late",
+          "nobody_can_answer",
+          "can_answer_closing",
+          "closings"
         ],
         "properties": {
           "attach_needs_password": {
@@ -22716,6 +23713,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "can_answer_closing": {
+            "type": "boolean"
+          },
           "can_attach": {
             "type": "boolean"
           },
@@ -22741,6 +23741,12 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "closings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureClosingDto"
+            }
           },
           "contact_id": {
             "type": "string",
@@ -22798,11 +23804,42 @@
             "type": "boolean",
             "description": "The customer has no page anymore: show the name without a link."
           },
+          "is_late": {
+            "type": "boolean",
+            "description": "15 days or more without an answer."
+          },
+          "kept_anyway_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several."
+          },
+          "nobody_can_answer": {
+            "type": "boolean",
+            "description": "Nobody of the account can answer: another admin has to be invited."
+          },
           "reason": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "refused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The no, which also covers what is closed later. It can still become a yes."
+          },
+          "refused_by_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "requested_by_id": {
             "type": "string",
@@ -22817,6 +23854,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/ErasureStatusDto"
+          },
+          "waiting_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "waits_for_answer": {
+            "type": "boolean",
+            "description": "A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data."
           }
         }
       },
@@ -24758,7 +25806,7 @@
       },
       "LoanDto": {
         "type": "object",
-        "description": "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0",
+        "description": "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day",
         "required": [
           "id",
           "version",
@@ -24768,9 +25816,15 @@
           "paid_installments",
           "remaining_installments",
           "next_due_on",
+          "due_day",
           "outstanding"
         ],
         "properties": {
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "external_reference": {
             "type": [
               "string",
@@ -24826,6 +25880,7 @@
       },
       "LoanFields": {
         "type": "object",
+        "description": "due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change",
         "required": [
           "name",
           "installment",
@@ -24835,6 +25890,15 @@
           "monthly_rate"
         ],
         "properties": {
+          "due_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
           "installment": {
             "type": "integer",
             "format": "int64",
@@ -25261,6 +26325,13 @@
             "$ref": "#/components/schemas/MergedContactDto"
           }
         }
+      },
+      "MessageAuthorDto": {
+        "type": "string",
+        "enum": [
+          "person",
+          "assistant"
+        ]
       },
       "MissingDealFieldDto": {
         "type": "string",
@@ -25765,7 +26836,9 @@
           "erasure_cancelled",
           "erasure_applied",
           "erasure_fallen",
-          "erasure_term_ending"
+          "erasure_term_ending",
+          "erasure_question",
+          "erasure_retained"
         ]
       },
       "OwnerNoticeListResponse": {
@@ -26672,6 +27745,13 @@
             }
           }
         }
+      },
+      "ReadOnlyReasonDto": {
+        "type": "string",
+        "enum": [
+          "anonymized",
+          "personal_book"
+        ]
       },
       "ReceivedDto": {
         "type": "object",

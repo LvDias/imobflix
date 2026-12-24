@@ -18,6 +18,11 @@ const request: ErasureRequest = {
   attach_needs_password: false,
   can_cancel: false,
   can_open_document: false,
+  can_answer_closing: false,
+  closings: [],
+  is_late: false,
+  nobody_can_answer: false,
+  waits_for_answer: false,
 };
 const contested = { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" };
 const attached = { attached_at: "2027-01-02T01:00:00Z", attached_by_id: "ana" };
@@ -39,6 +44,15 @@ async function shows(over: Partial<ErasureRequest>, isBroker: boolean, text: str
 }
 
 describe("status of a request to erase", () => {
+  it("does not announce an erasure while a question waits", async () => {
+    const { container } = renderSignedIn(
+      <ErasureStatus request={{ ...request, contest_until: "2027-01-01", waits_for_answer: true }} isBroker={false} />,
+      ["customer:read"],
+      "agency",
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it.each<[string, Partial<ErasureRequest>, string, string]>([
     [
       "waits for the contest, also on the last day",

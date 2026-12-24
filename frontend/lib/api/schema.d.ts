@@ -84,6 +84,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistant"];
+        put: operations["chooseAssistant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptAssistantText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssistantConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantConversation"];
+        put?: never;
+        post?: never;
+        delete: operations["eraseAssistantConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/personal-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["chooseAssistantPersonalBooks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -832,6 +912,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelErasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erasure-requests/{id}/closing-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerErasureClosing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2764,6 +2860,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptAssistantTextBody: {
+            /** Format: int32 */
+            text_version: number;
+        };
         AcceptInvitationBody: {
             /** Format: uuid */
             invitation_id?: string | null;
@@ -2855,6 +2955,14 @@ export interface components {
             field?: string | null;
             message: string;
         };
+        AnswerClosingBody: {
+            /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
+            closing_ids: string[];
+            /** @description Only when keeps_data is false. */
+            current_password?: string | null;
+            /** @description true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on. */
+            keeps_data: boolean;
+        };
         /** @description value is in cents */
         AssetDto: {
             external_reference?: string | null;
@@ -2908,6 +3016,27 @@ export interface components {
             id: string;
             name: string;
         };
+        AssistantDto: {
+            accepted: boolean;
+            can_manage: boolean;
+            /** Format: date-time */
+            enabled_at: string | null;
+            enabled_by_name: string | null;
+            has_conversations: boolean;
+            personal_books: components["schemas"]["AssistantPersonalBooksDto"] | null;
+            status: components["schemas"]["AssistantStatusDto"];
+            /** Format: int32 */
+            text_version: number;
+        };
+        AssistantPersonalBooksDto: {
+            enabled: boolean;
+            exists: boolean;
+        };
+        AssistantResponse: {
+            data: components["schemas"]["AssistantDto"];
+        };
+        /** @enum {string} */
+        AssistantStatusDto: "off" | "new_text" | "on";
         /** @description file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. current_password only after contest_until (attach_needs_password) */
         AttachErasureBody: {
             current_password?: string | null;
@@ -3326,6 +3455,14 @@ export interface components {
         ChecklistResponse: {
             data: components["schemas"]["ChecklistItemDto"][];
         };
+        ChooseAssistantBody: {
+            enabled: boolean;
+            /** Format: int32 */
+            text_version: number;
+        };
+        ChooseAssistantPersonalBooksBody: {
+            enabled: boolean;
+        };
         /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
         ChosenLineBody: {
             /** Format: uuid */
@@ -3339,6 +3476,8 @@ export interface components {
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
+            /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
+            erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
             property_title?: string | null;
             /** Format: int64 */
@@ -3670,6 +3809,51 @@ export interface components {
             property_title?: string | null;
             reason: components["schemas"]["ContestReasonDto"];
         };
+        ConversationDetailDto: components["schemas"]["ConversationDto"] & {
+            messages: components["schemas"]["ConversationMessageDto"][];
+        };
+        ConversationDto: {
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_message_at: string | null;
+            read_only_reason: components["schemas"]["ReadOnlyReasonDto"] | null;
+            status: components["schemas"]["ConversationStatusDto"];
+        };
+        ConversationLinkDto: {
+            href: string;
+            label: string;
+        };
+        ConversationListResponse: {
+            data: components["schemas"]["ConversationDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ConversationMessageDto: {
+            /**
+             * Format: uuid
+             * @description The question of this answer. Two asked at the same time may come before either answer
+             */
+            answer_to: string | null;
+            author: components["schemas"]["MessageAuthorDto"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The answer has a contact or an address that did not come from a field of a record */
+            has_outside_contact: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The person stopped the answer */
+            is_interrupted: boolean;
+            /** @description Screens and records of the answer, built by the server */
+            links: components["schemas"]["ConversationLinkDto"][];
+            text: string;
+        };
+        ConversationResponse: {
+            data: components["schemas"]["ConversationDetailDto"];
+        };
+        /** @enum {string} */
+        ConversationStatusDto: "open" | "read_only" | "unavailable";
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
         CreateDealBody: {
             /** Format: uuid */
@@ -3817,6 +4001,8 @@ export interface components {
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
+            /** @description The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
+            erasure_request_ids: string[];
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
@@ -4074,13 +4260,33 @@ export interface components {
             /** Format: uuid */
             id?: string | null;
         };
+        /** @description A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed */
+        ErasureClosingDto: {
+            /** Format: uuid */
+            closed_by_id: string;
+            /** Format: date */
+            closed_on: string;
+            /** Format: uuid */
+            closing_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            is_confirmed: boolean;
+            /**
+             * Format: date
+             * @description Confirmed, it keeps the data until this day.
+             */
+            keeps_until: string;
+            property_title?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+        };
         ErasureDocumentDto: {
             url: string;
         };
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -4093,6 +4299,7 @@ export interface components {
             block?: components["schemas"]["DataBlockDto"] | null;
             /** Format: uuid */
             broker_id: string;
+            can_answer_closing: boolean;
             can_attach: boolean;
             can_cancel: boolean;
             can_contest: boolean;
@@ -4101,6 +4308,7 @@ export interface components {
             closed_at?: string | null;
             /** Format: uuid */
             closed_by_id?: string | null;
+            closings: components["schemas"]["ErasureClosingDto"][];
             /** Format: uuid */
             contact_id: string;
             contact_name?: string | null;
@@ -4118,12 +4326,32 @@ export interface components {
             id: string;
             /** @description The customer has no page anymore: show the name without a link. */
             is_contact_removed: boolean;
+            /** @description 15 days or more without an answer. */
+            is_late: boolean;
+            /**
+             * Format: date
+             * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
+             */
+            kept_anyway_until?: string | null;
+            /** @description Nobody of the account can answer: another admin has to be invited. */
+            nobody_can_answer: boolean;
             reason?: string | null;
+            /**
+             * Format: date-time
+             * @description The no, which also covers what is closed later. It can still become a yes.
+             */
+            refused_at?: string | null;
+            /** Format: uuid */
+            refused_by_id?: string | null;
             /** Format: uuid */
             requested_by_id: string;
             /** Format: date */
             retained_until?: string | null;
             status: components["schemas"]["ErasureStatusDto"];
+            /** Format: date-time */
+            waiting_since?: string | null;
+            /** @description A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data. */
+            waits_for_answer: boolean;
         };
         ErasureListResponse: {
             data: components["schemas"]["ErasureDto"][];
@@ -4613,8 +4841,10 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
-        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
+        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day */
         LoanDto: {
+            /** Format: int32 */
+            due_day: number;
             external_reference?: string | null;
             /** Format: uuid */
             id: string;
@@ -4636,7 +4866,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change */
         LoanFields: {
+            /** Format: int64 */
+            due_day?: number | null;
             /** Format: int64 */
             installment: number;
             /** @example 1.2 */
@@ -4764,6 +4997,8 @@ export interface components {
         MergedContactResponse: {
             data: components["schemas"]["MergedContactDto"];
         };
+        /** @enum {string} */
+        MessageAuthorDto: "person" | "assistant";
         /** @enum {string} */
         MissingDealFieldDto: "property_title" | "value_cents" | "fee" | "closed_on" | "buyer";
         MissingPartyDto: {
@@ -4900,7 +5135,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -5143,6 +5378,8 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        /** @enum {string} */
+        ReadOnlyReasonDto: "anonymized" | "personal_book";
         ReceivedDto: {
             received: boolean;
         };
@@ -6658,6 +6895,413 @@ export interface operations {
             };
         };
     };
+    getAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantBody"];
+            };
+        };
+        responses: {
+            /** @description The owner turned the chat on or off, or accepted a new text by turning it on again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description text_version is not the current text: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptAssistantText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAssistantTextBody"];
+            };
+        };
+        responses: {
+            /** @description The person accepted the current text. Repeating changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The chat is not on, or text_version is not the current text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAssistantConversations: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A conversation of the person asking. An unavailable one comes without dates nor messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    eraseAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts and the links were erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistantPersonalBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantPersonalBooksBody"];
+            };
+        };
+        responses: {
+            /** @description The owner let the chat read their personal books, or stopped it, only in their own conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turning it on while the chat is not on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listAuditRecords: {
         parameters: {
             query?: {
@@ -7146,6 +7790,15 @@ export interface operations {
             };
             /** @description Field file: wrong type, too large or already 50 files. Field deal_id: the contact is not in the deal */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10157,6 +10810,84 @@ export interface operations {
             };
         };
     };
+    answerErasureClosing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerClosingBody"];
+            };
+        };
+        responses: {
+            /** @description Answered. A no never erases before the days to contest end */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin any more, the broker of the request, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the deals are not the ones the page showed. refused, with the message to show: nothing to answer, already a no, or no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     contestErasure: {
         parameters: {
             query?: never;
@@ -12857,7 +13588,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the card changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18030,6 +18761,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Storage unavailable */
             502: {
                 headers: {
@@ -18191,6 +18931,15 @@ export interface operations {
             };
             /** @description Wrong type or too large */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

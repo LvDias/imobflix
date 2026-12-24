@@ -10,7 +10,9 @@ import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
+import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
 import {
+  documentLocked,
   RgField,
   RgIssuerField,
   TaxDocumentField,
@@ -52,8 +54,14 @@ export function BuyerBlock({
   const canSeeDocuments = useCanSeeDocuments();
   const query = useBuyer(contactId);
   const [reloads, setReloads] = useState(0);
-  const fillable = fields.filter((field) => field === "address" || canSeeDocuments);
-  const locked = fields.length > fillable.length;
+  const lock = useDocumentLock(query.data?.origin);
+  const asksDocument = fields.includes("document");
+  const contact = asksDocument && lock.isPending ? undefined : query.data;
+  const lockedByBroker = asksDocument && lock.isLocked;
+  const fillable = fields.filter(
+    (field) => field === "address" || (canSeeDocuments && !(field === "document" && lockedByBroker)),
+  );
+  const locked = fields.filter((field) => !fillable.includes(field));
 
   useImperativeHandle(ref, () => ({
     focus: () => headingRef.current?.focus(),
@@ -68,7 +76,7 @@ export function BuyerBlock({
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
         {name}
       </h4>
-      {!query.data && !query.isError && <LoadingRows />}
+      {!contact && !query.isError && <LoadingRows />}
       {!query.data && query.isError && (
         <LoadFailure
           retrying={query.isFetching}
@@ -80,22 +88,25 @@ export function BuyerBlock({
           Não foi possível carregar os dados.
         </LoadFailure>
       )}
-      {query.data && locked && (
+      {contact && locked.length > 0 && (
         <p className="text-sm">
           Falta:{" "}
-          {fields
-            .filter((field) => !fillable.includes(field))
-            .map((field) => (field === "rg" ? "RG" : documentLabels[documentTypeOf(query.data)]))
+          {locked
+            .map((field) => (field === "rg" ? "RG" : documentLabels[documentTypeOf(contact)]))
             .join(", ")}
-          . <span className="text-muted-foreground">Peça a quem tem acesso aos documentos.</span>
+          .{" "}
+          <span className="text-muted-foreground">
+            {lockedByBroker && `${documentLocked} `}
+            {!canSeeDocuments && (!lockedByBroker || locked.length > 1) && "Peça a quem tem acesso aos documentos."}
+          </span>
         </p>
       )}
-      {query.data && fillable.length > 0 && (
+      {contact && fillable.length > 0 && (
         <BuyerForm
           {...props}
           key={reloads}
           ref={formRef}
-          contact={query.data}
+          contact={contact}
           fields={fillable}
           onSaved={() => {
             setReloads((count) => count + 1);

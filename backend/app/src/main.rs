@@ -1,3 +1,8 @@
+#[cfg(test)]
+mod assistant_chat;
+mod assistant_config;
+mod assistant_members;
+mod assistant_records;
 mod channel_routes;
 mod charge_mailer;
 mod config;
@@ -11,7 +16,9 @@ mod limits;
 mod members;
 mod owner_notice_mailer;
 mod passwords;
+mod personal_books;
 mod storage;
+mod uploads;
 
 use std::error::Error;
 use std::net::SocketAddr;
@@ -29,7 +36,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
-use crate::members::AuthMemberDirectory;
+use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::storage::PublicUrlStorage;
@@ -65,6 +72,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
+    let assistant = assistant_config::assistant_config(|name| std::env::var(name).ok())
+        .unwrap_or_else(|wrong| {
+            tracing::error!(wrong, "the chat stays off");
+            None
+        });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(
@@ -92,11 +104,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.email,
         config.gateways.whatsapp,
         storage.clone(),
-    );
+    )
+    .with_manager_guard(Arc::new(ManagersOfAccount));
     let customers = CustomersContext {
         pool: pool.clone(),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        managers: Arc::new(ManagersOfAccount),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         passwords: Arc::new(AuthPasswords(auth.clone())),
         deal_stopped_after_days: 7,
@@ -117,7 +131,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         finance,
         Arc::new(charge_mailer),
     ));
-    let router = http::router(pool, auth, customers);
+    tokio::spawn(assistant::clean_up(pool.clone()));
+    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -132,7 +147,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     auth::migrate(pool).await?;
     billing::migrate(pool).await?;
     customers::migrate(pool).await?;
-    finance::migrate(pool).await
+    finance::migrate(pool).await?;
+    assistant::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {
