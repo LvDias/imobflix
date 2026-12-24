@@ -40,6 +40,7 @@ const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Pa
 const unique = () => newPhone().slice(3);
 
 const refusal = ({ status, body }: { status: number; body?: Partial<Failure> }) => [status, body?.error?.code, body?.error?.field ?? null];
+const needsRequest = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
 const message = ({ status, body }: { status: number; body?: Partial<Failure> }) => [status, body?.error?.message];
 
 async function upload({ context }: Member, contactId: string, name: string, dealId?: string) {
@@ -119,7 +120,7 @@ test("nobody contests: nothing is erased before the term, and after it the perso
   const reason = `A pessoa ${mark} pediu`;
 
   const atOnce = await call<Failure>(context, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name });
-  expect(refusal(atOnce)).toEqual([409, "refused", null]);
+  expect(message(atOnce)).toEqual([409, needsRequest]);
   const { contest_until: promised } = await get<{ contest_until: string }>(context, `/contacts/${bia.id}/anonymize`);
 
   await test.step("the owner asks on the record, with the password, and reads that nothing was erased", async () => {
@@ -594,7 +595,7 @@ test("removing the customer of a broker first does not skip the request, nor wha
     ]);
     for (const member of [ana, davi]) {
       const atOnce = await call<Failure>(member.context, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name });
-      expect(refusal(atOnce), member.name).toEqual([409, "refused", null]);
+      expect(message(atOnce), member.name).toEqual([409, needsRequest]);
     }
     for (const member of [bruno, caio]) expect((await tryToAsk(member, bia.id)).status, member.name).toBe(403);
     expect(message(await tryToAsk(ana, house.id))).toEqual([409, "Este apagamento não precisa de pedido. Faça direto na ficha."]);
@@ -610,14 +611,22 @@ test("removing the customer of a broker first does not skip the request, nor wha
     await send(context, "POST", `/contacts/${bia.id}/exports`);
     const told = await noticesOf(bruno);
     expect(told.map(({ kind, actor_id }) => [kind, actor_id])).toEqual([["contact_exported", ana.id]]);
+    expect(told[0].about).toMatchObject({ contact_name: bia.name, is_contact_removed: true });
     await theirs.goto("/clientes/avisos");
     await expect(theirs.getByRole("main").getByText("Dados do cliente exportados")).toBeVisible();
+    await expect(theirs.getByRole("main").getByText(bia.name)).toBeVisible();
     await expect(theirs.getByRole("main").getByRole("link", { name: bia.name })).toHaveCount(0);
   });
 
   await test.step("the owner asks on the list, and the broker contests it, though the record is gone", async () => {
     await rowOf(bia.name).getByRole("button", { name: /^Pedir para apagar/ }).click();
     await sendAsking(page, ana);
+    await expect(rowOf(bia.name).getByText("Pedido em aberto")).toBeVisible();
+    await expect(rowOf(bia.name).getByRole("button", { name: /^(Pedir para apagar|Anonimizar)/ })).toHaveCount(0);
+    expect((await removedPeople()).map(({ id, has_open_request }) => [id, has_open_request])).toEqual([
+      [house.id, false],
+      [bia.id, true],
+    ]);
     const [{ id }] = await erasuresOf(ana);
     expect(await erasure(bruno, id)).toMatchObject({ contact_name: bia.name, is_contact_removed: true, can_contest: true, block: null, document_id: null });
     expect(await toldTo(bruno)).toEqual(["erasure_requested"]);
