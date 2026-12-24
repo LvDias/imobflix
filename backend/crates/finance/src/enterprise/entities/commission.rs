@@ -129,7 +129,7 @@ impl Commission {
         if self.0.status == expected {
             return Ok(());
         }
-        let message = if expected == CommissionStatus::ToReview && self.0.reopened_at.is_some() {
+        let message = if expected != CommissionStatus::Issue && self.0.reopened_at.is_some() {
             "O negócio foi reaberto, e esta comissão não pode mais ser revisada."
         } else {
             "Esta comissão já foi revisada."
