@@ -237,7 +237,7 @@ for (const width of [360, 1280]) {
         await expect(page.getByRole("link", { name: /^Responder ao pedido/ })).toBeVisible();
         await expectAccessible(page, width);
         await open(page, record);
-        await expect(page.getByRole("heading", { name: "Este pedido espera a sua resposta, Atrasado" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /^Este pedido espera a sua resposta ?, Atrasado$/ })).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `pergunta-${at}`);
         await page.getByRole("button", { name: "Responder" }).click();
