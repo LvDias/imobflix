@@ -3487,3 +3487,30 @@ async fn the_departures_of_an_agency_are_read_in_pages_from_the_newest(pool: PgP
     assert_eq!(listed.concat().join(" "), newest);
     assert_eq!(listed.iter().map(Vec::len).collect::<Vec<_>>(), [1, 1, 0]);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_hold_says_that_someone_already_out_of_the_deal_leaves_too(pool: PgPool) {
+    let settling = settling(&pool, &["Cliente Fora", "Cliente Dentro"]).await;
+    let [of_who_is_out, sale] = settling.sales[..] else {
+        panic!("{:?}", settling.sales);
+    };
+    let hold_of = async |deal: Uuid| {
+        let uri = format!("/api/deals/{deal}");
+        let (_, read) = get_as(&settling.router, &settling.of_ana, &uri).await;
+        let hold = &read["data"]["hold"];
+        let named = hold["leaving_contact_ids"].as_array().unwrap().len();
+        json!([hold["customer_leaves"], named, hold["leaves_outside_deal"]])
+    };
+    assert_eq!(hold_of(sale).await, json!([true, 1, false]));
+
+    let taken_out = sqlx::query("DELETE FROM customers.deal_parties WHERE deal_id = $1");
+    let taken_out = taken_out.bind(of_who_is_out).execute(&pool).await.unwrap();
+    assert_eq!(taken_out.rows_affected(), 1);
+    assert_eq!(hold_of(sale).await, json!([true, 1, true]));
+    assert_eq!(hold_of(of_who_is_out).await, json!([true, 0, true]));
+
+    let (status, answer) = settling.release(sale).await;
+    assert_eq!(status, 204, "{answer}");
+    let left = "SELECT count(*)::text FROM customers.departure_contacts WHERE left_at IS NOT NULL";
+    assert_eq!(text(&pool, left).await, "2");
+}
