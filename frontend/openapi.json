@@ -21203,7 +21203,7 @@
           },
           "saw_document": {
             "type": "boolean",
-            "description": "The is_attached the page showed, to contest while is_held. false when it is not sent."
+            "description": "The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent."
           }
         }
       },
@@ -25352,6 +25352,8 @@
           "recorded_on",
           "has_arrived",
           "is_held",
+          "was_removed",
+          "was_applied",
           "is_attached",
           "contested_before"
         ],
@@ -25360,7 +25362,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CustomerRequestAnswerDto",
-                "description": "expired: it ended without an answer of its own, and what waited was erased. cancelled: the agency gave it up, or it fell, while the customer was held."
+                "description": "expired: it ended without an answer of its own, and what waited was erased. cancelled: the agency gave it up, or it fell, while the customer was still there, also after done: nothing was erased."
               },
               {
                 "type": "null"
@@ -25439,7 +25441,7 @@
           },
           "is_attached": {
             "type": "boolean",
-            "description": "Held, and the agency has the written request: contesting counts only for what this person takes later. Send it back as saw_document."
+            "description": "Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document."
           },
           "is_held": {
             "type": "boolean",
@@ -25458,6 +25460,14 @@
           "recorded_on": {
             "type": "string",
             "format": "date"
+          },
+          "was_applied": {
+            "type": "boolean",
+            "description": "The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more."
+          },
+          "was_removed": {
+            "type": "boolean",
+            "description": "This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held."
           }
         }
       },

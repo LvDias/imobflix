@@ -3451,7 +3451,7 @@ export interface components {
             current_password?: string | null;
             /** @description Required to contest. */
             reason?: string | null;
-            /** @description The is_attached the page showed, to contest while is_held. false when it is not sent. */
+            /** @description The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent. */
             saw_document?: boolean;
         };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
@@ -4554,7 +4554,7 @@ export interface components {
             has_arrived: boolean;
             /** Format: uuid */
             id: string;
-            /** @description Held, and the agency has the written request: contesting counts only for what this person takes later. Send it back as saw_document. */
+            /** @description Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document. */
             is_attached: boolean;
             /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
             is_held: boolean;
@@ -4563,6 +4563,10 @@ export interface components {
             note?: string | null;
             /** Format: date */
             recorded_on: string;
+            /** @description The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more. */
+            was_applied: boolean;
+            /** @description This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held. */
+            was_removed: boolean;
         };
         /** @enum {string} */
         CustomerRequestKindDto: "correction" | "erasure";
