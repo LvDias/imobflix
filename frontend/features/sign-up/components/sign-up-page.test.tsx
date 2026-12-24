@@ -312,10 +312,19 @@ describe("SignUpPage", () => {
   });
 
   it("shows the form after 5 seconds without an answer", async () => {
-    const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
-    server.use(http.get(urls.signUps, () => new Promise<never>(() => {})));
+    // Only this limit runs out: the longer one of every request stays, and must not take its place.
+    const fiveSeconds = new AbortController();
+    const start = AbortSignal.timeout.bind(AbortSignal);
+    const limit = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((time) => (time === 5_000 ? fiveSeconds.signal : start(time)));
+    server.use(
+      http.get(urls.signUps, () => {
+        fiveSeconds.abort();
+        return new Promise<never>(() => {});
+      }),
+    );
     await openForm();
-    expect(limit).toHaveBeenCalledWith(5_000);
     limit.mockRestore();
   });
 
