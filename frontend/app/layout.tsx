@@ -8,6 +8,8 @@ import "./globals.css";
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
+  // The chat may repeat a phone or an address that came from a file: only what we made a link is one.
+  formatDetection: { telephone: false, email: false, address: false, date: false },
   title: { template: `%s · ${brandName}`, default: brandName },
 };
 

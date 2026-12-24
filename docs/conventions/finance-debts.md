@@ -26,7 +26,7 @@ Card debts, loans, assets and net worth of a book. Read `finance-base.md` first.
 - Lists are not paginated and stop at 500 active records per book (409 `refused`).
 - **Plan.** `debts` follow the payment order. `payoff` has `months`, the `year` and `month` it ends and the `interest`; null is "Não quita com o pagamento atual." `total` is null when any debt does not end, and `saving` when either plan has no total. Do not promise that an extra helps every debt: when the first one never ends, it can take money that would reach the others.
 - **Balance.** It is at least 1 cent: a debt that was paid is removed.
-- **Loan.** `number` of a payment is `paid_installments + 1`. A repeated one gives 409 `refused` with "Esta parcela já foi registrada." The category suggested, Amortização, comes from the catalog. `next_due_on` means nothing when `remaining_installments` is 0.
+- **Loan.** `number` of a payment is `paid_installments + 1`. A repeated one gives 409 `refused` with "Esta parcela já foi registrada." The category suggested, Amortização, comes from the catalog. `next_due_on` means nothing when `remaining_installments` is 0. `due_day` is the day of every month: ask it when the date typed is the last day of a month with fewer than 31 days, because 28/02 may be day 28, 29, 30 or 31. Left out, it is the day of the date, or the saved one when the date does not change.
 - The paid count may be typed again, but never below the last installment recorded here. If it was raised by hand, undoing is refused until it goes back.
 - A loan with installments recorded cannot be removed: undo them first, or its expenses would have no origin to be changed at.
 - An expense paired with another book (3B3) keeps its payment until the pair is undone.

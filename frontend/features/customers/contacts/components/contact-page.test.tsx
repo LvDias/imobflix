@@ -45,6 +45,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
   replace.mockReset();
   serveMembers([member("membro-ana", "Ana Exemplo", true)]);
@@ -58,6 +59,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: contact });
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("data", () => {

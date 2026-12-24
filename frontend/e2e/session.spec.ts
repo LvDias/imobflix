@@ -208,6 +208,7 @@ test("the sign-in form follows the tab order of the spec", async ({ page, contex
   await fakeSession(context, { access: false, refresh: false });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/entrar");
+  await expect(page.getByLabel("E-mail")).toBeEnabled();
   await page.getByRole("link", { name: brandName }).focus();
   for (const target of [
     page.getByLabel("E-mail"),

@@ -1,9 +1,15 @@
 use serde_json::Value;
 use shared_kernel::{Actor, OutboxEvent, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use super::audit::{self, AuditField, FinanceEntity};
-use crate::enterprise::entities::Entry;
+use crate::enterprise::entities::{Card, Entry};
+
+pub struct CardInstallments {
+    pub card: Card,
+    pub billed_on: Vec<(Uuid, Date)>,
+}
 
 pub struct EntryBatch {
     workspace_id: Uuid,
@@ -11,6 +17,7 @@ pub struct EntryBatch {
     created: Vec<Entry>,
     updated: Vec<(Entry, Entry)>,
     removed: Vec<Entry>,
+    card_installments: Option<CardInstallments>,
 }
 
 impl EntryBatch {
@@ -28,11 +35,17 @@ impl EntryBatch {
             created: Vec::new(),
             updated: Vec::new(),
             removed: Vec::new(),
+            card_installments: None,
         }
     }
 
     pub fn create(mut self, entries: impl IntoIterator<Item = Entry>) -> Self {
         self.created.extend(entries);
+        self
+    }
+
+    pub fn bill(mut self, installments: Option<CardInstallments>) -> Self {
+        self.card_installments = installments;
         self
     }
 
@@ -62,6 +75,10 @@ impl EntryBatch {
 
     pub fn removed(&self) -> &[Entry] {
         &self.removed
+    }
+
+    pub fn card_installments(&self) -> Option<&CardInstallments> {
+        self.card_installments.as_ref()
     }
 
     pub fn created_ids(&self) -> Vec<Uuid> {
