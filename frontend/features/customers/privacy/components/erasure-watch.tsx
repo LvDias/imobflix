@@ -2,10 +2,11 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { showNotice } from "@/components/shared/lasting-notice";
+import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { replaceDocument } from "@/lib/session";
-import { dropPersonalData, mustReload, onErasure, rememberShown, type Erasure, type ErasureNotice } from "@/features/customers/shared/api/erasure";
+import { dropPersonalData, mustReload, onErasure, rememberShown, replaceWithoutAsking, type Erasure, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 
 const reopen = (notice?: ErasureNotice) => replaceDocument(window.location.pathname + window.location.search, notice);
 
@@ -14,13 +15,18 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [shown] = useState(() => new Set<string>());
   const [staleOn, setStaleOn] = useState<string>();
+  const hasUnsavedText = useUnsavedText();
+  const lostText = useRef(false);
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
     // After a merge, a hidden page may show who is erased now under the id of the discarded record.
     const hasForgotten = staleOn !== undefined && erasure.reason !== "merged";
     if (hasForgotten || mustReload(queryClient, shown, erasure)) {
-      reopen(notice);
+      if (erasure.reason === "merged") return reopen(notice);
+      // Each customer who leaves comes by itself, and after the first the browser is no longer held.
+      lostText.current ||= hasUnsavedText() || document.querySelector("[data-dirty]") !== null;
+      replaceWithoutAsking(window.location.pathname + window.location.search, notice, lostText.current);
       return;
     }
     dropPersonalData(queryClient, erasure.reason);
