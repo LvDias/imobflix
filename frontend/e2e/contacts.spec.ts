@@ -48,6 +48,7 @@ const deal = {
   stage_id: "visita",
   value_cents: 35_000_000,
   updated_at: "2026-12-01T15:00:00Z",
+  customer: { contact_id: bia.id, name: longName },
   parties: [{ contact_id: bia.id, role: "buyer", name: longName, whatsapp: bia.whatsapp, is_main: true }],
 };
 

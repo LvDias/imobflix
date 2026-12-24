@@ -95,6 +95,8 @@ export function ContactsPage() {
   const chosen = [perfil, label, origem, chegada].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
   const total = query.data?.meta.total;
+  // The empty list of the other filters says nothing about these.
+  const awaited = query.isPlaceholderData && total === 0;
   const onlyArrived = chegada !== null && chosen === 1 && !search;
   const allChecked = "Você já avisou e conferiu todos.";
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
@@ -299,8 +301,8 @@ export function ContactsPage() {
               Não foi possível atualizar seus clientes.
             </LoadFailure>
           )}
-          {query.isPending && <LoadingRows rows={10} />}
-          {query.data && total === 0 && !filtered && (
+          {(query.isPending || awaited) && <LoadingRows rows={10} />}
+          {query.data && total === 0 && !awaited && !filtered && (
             <EmptyState
               icon={Users}
               title="Nenhum cliente ainda"
@@ -312,8 +314,8 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && total === 0 && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
-          {query.data && total === 0 && filtered && !onlyArrived && (
+          {query.data && total === 0 && !awaited && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {query.data && total === 0 && !awaited && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"

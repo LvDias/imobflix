@@ -372,6 +372,30 @@ describe("Clientes que chegaram", () => {
     expect(screen.getByRole("button", { name: "Ver todos os clientes" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["everybody", "?chegada=pendentes", "Você já avisou e conferiu todos.", "Nenhum cliente ainda"],
+    ["another filter", "?chegada=pendentes&perfil=comprador", "Nada encontrado com estes filtros", "Você já avisou e conferiu todos."],
+  ])("says nothing false while the list of %s is loading", async (_, from, before, after) => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    let isFirst = true;
+    server.use(
+      http.get("*/api/contacts", async () => {
+        if (!isFirst) await held;
+        isFirst = false;
+        return list([]);
+      }),
+    );
+    open(from);
+    await screen.findByText(before);
+    if (from.includes("perfil")) await userEvent.selectOptions(screen.getByLabelText("Perfil"), "");
+    else await userEvent.click(screen.getByRole("button", { name: "Ver todos os clientes" }));
+    await waitFor(() => expect(screen.queryByText(before)).not.toBeInTheDocument());
+    expect(screen.queryByText(after)).not.toBeInTheDocument();
+    release();
+    // On the screen, and for the screen reader.
+    expect((await screen.findAllByText(after)).length).toBeGreaterThan(0);
+  });
+
   it("does not mark who a search by document found, because it does not use the filter", async () => {
     open("?chegada=pendentes");
     await screen.findAllByText("Chegou agora");

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { documentLabels } from "@/components/shared/document-number";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -53,18 +53,21 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
   const broker = useBrokerName();
   const { mutate, isPending, variables, error } = useMarkArrival(contact.id);
   const { told_at, reviewed_at } = arrival;
+  const marked = useRef<"told" | "reviewed">(undefined);
+  // The query redraws after the mutation succeeds, so this waits for the day and not for the answer. Whatever had the
+  // focus may be gone with the step; who went somewhere that is still there stays.
+  useLayoutEffect(() => {
+    const step = marked.current;
+    if (!step || !(step === "told" ? told_at : reviewed_at)) return;
+    marked.current = undefined;
+    if (document.activeElement === document.body) (step === "told" ? toldRef : headingRef).current?.focus();
+  }, [told_at, reviewed_at]);
   const text = broker && messageTo(contact, broker);
 
-  function mark(step: "told" | "reviewed", button: HTMLElement) {
+  function mark(step: "told" | "reviewed") {
     if (isPending) return;
-    mutate(step, {
-      onSuccess() {
-        // The button goes away. Who already went somewhere else stays there.
-        const { activeElement } = document;
-        if (activeElement && activeElement !== document.body && activeElement !== button) return;
-        (step === "told" ? toldRef : headingRef).current?.focus();
-      },
-    });
+    marked.current = step;
+    mutate(step);
   }
 
   return (
@@ -105,7 +108,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
                 )}
                 {text && <CopyButton text={text}>Copiar texto</CopyButton>}
                 {canWrite && (
-                  <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={(event) => mark("told", event.currentTarget)}>
+                  <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={() => mark("told")}>
                     {isPending && variables === "told" ? "Salvando…" : "Já avisei"}
                   </Button>
                 )}
@@ -115,7 +118,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
           {!reviewed_at && <ToReview contact={contact} arrival={arrival} onMerge={onMerge} />}
         </ul>
         {!reviewed_at && canWrite && (
-          <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={(event) => mark("reviewed", event.currentTarget)}>
+          <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={() => mark("reviewed")}>
             {isPending && variables === "reviewed" ? "Salvando…" : "Já conferi"}
           </Button>
         )}

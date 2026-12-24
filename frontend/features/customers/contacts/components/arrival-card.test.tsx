@@ -131,7 +131,10 @@ it("marks each step once, keeps the day and leaves the focus on what changed", a
   expect(sent).toEqual(["told", "reviewed"]);
 });
 
-it("leaves the focus where the person went while the mark was being saved", async () => {
+it.each([
+  ["somewhere that stays", "Editar Contato", "Editar Contato"],
+  ["a button that goes away with the step", "Copiar texto", null],
+])("handles who went to %s while the mark was being saved", async (_, name, kept) => {
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   server.use(
     http.post("*/api/contacts/:id/arrival/told", async () => {
@@ -143,12 +146,12 @@ it("leaves the focus where the person went while the mark was being saved", asyn
   open();
   const shown = await card();
   await userEvent.click(shown.getByRole("button", { name: "Já avisei" }));
-  const elsewhere = screen.getByRole("button", { name: "Editar Contato" });
+  const elsewhere = screen.getByRole("button", { name });
   elsewhere.focus();
   release();
-  expect(await shown.findByText("Avisado em 25/12/2026.")).toBeInTheDocument();
+  const told = await shown.findByText("Avisado em 25/12/2026.");
   await waitFor(() => expect(shown.getByRole("button", { name: "Já conferi" })).toHaveAttribute("aria-disabled", "false"));
-  expect(elsewhere).toHaveFocus();
+  await waitFor(() => expect(kept ? elsewhere : told).toHaveFocus());
 });
 
 it("goes to the legal basis of this record, not of one kept hidden, and leaves the address alone", async () => {
