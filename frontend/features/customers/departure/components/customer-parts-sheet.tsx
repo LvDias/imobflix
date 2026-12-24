@@ -45,7 +45,7 @@ function Changed({ part: { changed_on, is_my_value } }: { part: Going }) {
 
 export function CustomerPartsSheet({ customer, sheet }: { customer: DepartingCustomer; sheet: SheetControl["sheet"] }) {
   return (
-    <FormSheet title="O que vai e o que fica" description={customer.name} startsAtTitle {...sheet}>
+    <FormSheet title="O que vai e o que fica" description={customer.name} startsAtTitle readOnly {...sheet}>
       <Parts id={customer.id} />
     </FormSheet>
   );

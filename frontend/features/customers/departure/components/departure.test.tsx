@@ -212,6 +212,8 @@ describe("leaving", () => {
     expect(staying).toHaveTextContent("ProfissãoPreenchido pela imobiliária");
     expect(staying).toHaveTextContent("O arquivo é de um negócio com outra pessoa, que não é sua cliente.");
     expect(sheet.getByText(/confira antes de usar/)).toBeInTheDocument();
+    await userEvent.tab();
+    expect(sheet.getByRole("region", { name: "O que vai e o que fica" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(button).toHaveFocus());
   });
