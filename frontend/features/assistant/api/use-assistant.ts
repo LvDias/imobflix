@@ -6,6 +6,9 @@ import { assistantTextVersion } from "../text-version";
 
 export type Assistant = components["schemas"]["AssistantDto"];
 
+export const choosesPersonalBooks = ({ status, personal_books }: Assistant) =>
+  status === "on" && Boolean(personal_books?.exists);
+
 export const assistantKey = ["assistant"];
 
 // null: the server has no chat for this account, and nothing about it may appear.
@@ -35,6 +38,20 @@ export function useChooseAssistant() {
       const { data, error, response } = await api.PUT("/api/assistant", {
         body: { enabled, text_version: assistantTextVersion },
       });
+      if (!data) throw new ApiError(response, error);
+      return data.data;
+    },
+    onSuccess: (assistant) => client.setQueryData(assistantKey, assistant),
+    onError: () => client.invalidateQueries({ queryKey: assistantKey }),
+  });
+}
+
+export function useChoosePersonalBooks() {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (enabled: boolean) => {
+      const { data, error, response } = await api.PUT("/api/assistant/personal-books", { body: { enabled } });
       if (!data) throw new ApiError(response, error);
       return data.data;
     },

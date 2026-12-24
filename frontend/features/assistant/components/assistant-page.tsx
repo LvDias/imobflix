@@ -1,11 +1,12 @@
 "use client";
 
 import { notFound } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -14,15 +15,21 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
-import { useTabTitle } from "@/components/shared/use-tab-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
-import { useAssistant, useChooseAssistant, type Assistant } from "../api/use-assistant";
+import {
+  choosesPersonalBooks,
+  useAssistant,
+  useChooseAssistant,
+  useChoosePersonalBooks,
+  type Assistant,
+} from "../api/use-assistant";
 import { assistantTextVersion } from "../text-version";
 import { AccountText, TextToReload } from "./acceptance-text";
+import { OpenerContext } from "./assistant-entry";
 
 export function AssistantPage() {
   const { data: assistant, isError, isFetching, refetch } = useAssistant();
@@ -56,7 +63,6 @@ export function AssistantPage() {
 }
 
 function Content({ assistant }: { assistant: Assistant }) {
-  useTabTitle("Ajuda com IA");
   const textRef = useRef<HTMLHeadingElement>(null);
   const turnedOnRef = useRef(false);
   const landing = useCallback((heading: HTMLElement | null) => {
@@ -104,10 +110,56 @@ function Content({ assistant }: { assistant: Assistant }) {
           <h2 ref={landing} tabIndex={-1} className="text-base font-semibold">
             Situação
           </h2>
-          <p className="text-sm">Ligada.</p>
+          <p className="text-sm">{sinceText(assistant)}</p>
           {assistant.can_manage && <TurnOff textRef={textRef} />}
         </Card>
       )}
+      {choosesPersonalBooks(assistant) && <PersonalBooks enabled={Boolean(assistant.personal_books?.enabled)} />}
+      {!isOn && assistant.has_conversations && <OwnConversations textRef={textRef} />}
+    </div>
+  );
+}
+
+function sinceText({ enabled_at, enabled_by_name }: Assistant) {
+  if (!enabled_at) return "Ligada.";
+  return `Ligada em ${formatDateTime(enabled_at)}${enabled_by_name ? ` por ${enabled_by_name}` : ""}.`;
+}
+
+function PersonalBooks({ enabled }: { enabled: boolean }) {
+  const { isPending, mutate, variables } = useChoosePersonalBooks();
+  return (
+    <Card className="gap-3 p-4">
+      <h2 className="text-base font-semibold">Seu financeiro pessoal</h2>
+      <CheckboxRow
+        label="Deixar a Ajuda com IA ler o meu financeiro pessoal"
+        hint="Vale só para você. O que ela ler do seu financeiro pessoal vai para a Anthropic."
+        checked={isPending ? variables : enabled}
+        aria-disabled={isPending}
+        onCheckedChange={(checked) => {
+          if (!isPending) mutate(checked === true, { onError: (failure) => toast.error(failureText(failure)) });
+        }}
+      />
+      <p className="text-sm text-muted-foreground">
+        Ao desligar, as conversas que usaram esse livro ficam só para leitura.
+      </p>
+    </Card>
+  );
+}
+
+function OwnConversations({ textRef }: { textRef: React.RefObject<HTMLHeadingElement | null> }) {
+  const opener = useContext(OpenerContext);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useLandingAfterRow(rowRef, textRef);
+  return (
+    <div ref={rowRef}>
+      <Button
+        variant="outline"
+        className="h-11 w-full md:h-9 md:w-auto"
+        aria-haspopup="dialog"
+        onClick={(event) => opener?.openFrom(event.currentTarget)}
+      >
+        Ver as minhas conversas
+      </Button>
     </div>
   );
 }
