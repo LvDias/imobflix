@@ -37,11 +37,24 @@ const theirs: Schemas["MemberDepartureDto"] = {
   id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
 };
 
+const request: Schemas["CustomerRequestDto"] = {
+  id: "esperando", kind: "erasure", customer_name: "Bia I.", note: null, recorded_on: "2026-12-21", answer_until: "2099-01-02",
+  has_arrived: false, arrived_contact_id: null, answer: null, answered_on: null, contest_reason: null, block: null, document_kind: null,
+  is_held: false, was_removed: false, was_applied: false, is_attached: false, contested_before: true,
+};
+const requests: Schemas["CustomerRequestDto"][] = [
+  request,
+  { ...request, id: "retido", customer_name: `${"Sobrenome".repeat(8)} T.`, is_held: true, is_attached: true, document_kind: "proof_of_income" },
+  { ...request, id: "correcao", kind: "correction", answer_until: null, note: "O endereço. ".repeat(30) },
+  { ...request, id: "contestado", customer_name: null, answer_until: null, answer: "contested", answered_on: "2026-12-22", contest_reason: "Ainda atendo. ".repeat(20) },
+];
+
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost] } }));
+  await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
   await page.route("**/api/member-departures?*", (route) => route.fulfill({ json: list([theirs]) }));
   await page.route(`**/api/member-departures/${id}`, (route) =>
     route.fulfill({
@@ -73,6 +86,20 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: /^Contestar e pedir comissão/ }).click();
         await page.getByRole("radio", { name: "Porcentagem dos honorários" }).click();
         await expect(page.getByLabel("Porcentagem", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the person answers the customers who asked", async ({ page }) => {
+        await page.goto(`/configuracoes/seguranca/saidas/${id}`);
+        await expect(page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem")).toHaveCount(4);
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Apagar dados: os dados de Bia I." }).click();
+        await expect(page.getByLabel("Senha atual", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("button", { name: "Apagar dados: os dados de Bia I." })).toBeFocused();
+        await page.getByRole("button", { name: /^Contestar: um arquivo/ }).click();
+        await expect(page.getByText(/já foi anexado\. A sua contestação fica registrada/)).toBeVisible();
         await expectAccessible(page, width);
       });
 

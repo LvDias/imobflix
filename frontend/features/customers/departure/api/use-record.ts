@@ -8,6 +8,8 @@ export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
 export type MemberDeparture = Schemas["MemberDepartureDto"];
 
+export type CustomerRequest = Schemas["CustomerRequestDto"];
+
 export const departuresPerPage = 20;
 const recordKey = ["customers", "departure-record"];
 
@@ -37,6 +39,15 @@ export function useMyDeparture(id: string) {
   return useQuery({
     queryKey: [...recordKey, "mine", "one", id],
     queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+// "one" in the key: it says the name of customers, so a tab that read it is replaced when one is erased.
+export function useCustomerRequests(id: string) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "one", id, "requests"],
+    queryFn: async ({ signal }) =>
+      (await whole(api.GET("/api/departures/{id}/requests", { params: { path: { id } }, signal }))).data,
   });
 }
 
@@ -85,6 +96,8 @@ export function useMyDepartureWrites(id: string) {
     reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
     answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
+    answerRequest: (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) =>
+      done(api.POST("/api/departures/{id}/requests/{request_id}/answer", { params: { path: { id, request_id } }, body })),
     contest: (dealId: string, body: Schemas["ContestSettlementBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/contest", { ...path(dealId), body })),
   };

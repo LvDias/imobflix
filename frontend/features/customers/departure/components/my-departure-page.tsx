@@ -17,6 +17,7 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
 import { ContestSheet } from "./contest-sheet";
+import { CustomerRequests } from "./customer-requests";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { commissionText, reasonErased } from "./record-texts";
@@ -51,6 +52,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
+      {departure && <CustomerRequests departureId={id} />}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
     </div>
   );

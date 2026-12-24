@@ -1,0 +1,227 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import type { CustomerRequest } from "../api/use-record";
+import { MyDeparturePage } from "./my-departure-page";
+
+const waiting: CustomerRequest = {
+  id: "pedido",
+  kind: "erasure",
+  customer_name: "Bia I.",
+  note: null,
+  recorded_on: "2026-12-21",
+  answer_until: "2099-01-02",
+  has_arrived: false,
+  arrived_contact_id: null,
+  answer: null,
+  answered_on: null,
+  contest_reason: null,
+  block: null,
+  document_kind: null,
+  is_held: false,
+  was_removed: false,
+  was_applied: false,
+  is_attached: false,
+  contested_before: false,
+};
+const closed = { customer_name: null, note: null, answer_until: null, answered_on: "2026-12-23" };
+
+let requests: CustomerRequest[];
+let sent: unknown[];
+let respond: () => Response;
+const refused = (code: string, message: string, status = 409, field: string | null = null) =>
+  HttpResponse.json({ error: { code, field, message } }, { status });
+
+beforeEach(() => {
+  requests = [waiting];
+  sent = [];
+  respond = () => new HttpResponse(null, { status: 204 });
+  const departure = {
+    id: "saida",
+    agency_name: "Imobiliária Exemplo",
+    left_on: "2026-12-20",
+    was_removed: false,
+    hold_days: 90,
+    held_deals: 0,
+    commissions_to_answer: 0,
+    without_commission: 0,
+  };
+  server.use(
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [] })),
+    http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: requests })),
+    http.post("*/api/departures/:id/requests/:request/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return respond();
+    }),
+  );
+});
+
+const open = (kind: "individual" | "agency" = "individual") =>
+  renderSignedIn(<><MyDeparturePage id="saida" /><Toaster /></>, [], kind);
+const section = async () => within(await screen.findByRole("region", { name: "Pedidos de clientes" }));
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const sheet = async (name: string) => within(await screen.findByRole("dialog", { name }));
+
+describe("the requests of customers who left", () => {
+  it("are not on the page when there is none, and say that one may have a term when they cannot be read", async () => {
+    requests = [];
+    const none = open();
+    expect(await screen.findByText(/Nenhum negócio ficou pendente/)).toBeInTheDocument();
+    await waitFor(() => expect(none.client.isFetching()).toBe(0));
+    expect(screen.queryByText("Pedidos de clientes")).not.toBeInTheDocument();
+    none.unmount();
+    server.use(http.get("*/api/departures/:id/requests", () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    requests = [waiting];
+    open();
+    expect(await screen.findByText(/Pode haver um com prazo\./)).toBeInTheDocument();
+    await press("Tentar novamente");
+    expect(await screen.findByText(/^Responda até o fim do dia 02\/01\/2099\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("erases what waits with the password, and empties a wrong one", async () => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    expect(form.getByText(/^Eles não vão chegar à sua conta\./)).toHaveTextContent("Não dá para desfazer.");
+    respond = () => refused("validation", "Senha incorreta.", 422, "current_password");
+    const password = form.getByLabelText("Senha atual");
+    await userEvent.type(password, "errada");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await form.findByText("Senha incorreta.")).toBeInTheDocument();
+    expect(password).toHaveValue("");
+    expect(password).toHaveFocus();
+    respond = () => {
+      requests = [{ ...waiting, ...closed, answer: "done" }];
+      return new HttpResponse(null, { status: 204 });
+    };
+    await userEvent.type(password, "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await screen.findByText("Você apagou em 23/12/2026.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Pedido para apagar os dados de um cliente" })).toHaveFocus());
+    expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa" });
+    expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
+  });
+
+  it("contests what waits without telling the agency", async () => {
+    open();
+    await press("Contestar: os dados de Bia I.");
+    const form = await sheet("Contestar o pedido");
+    expect(form.getByText(/A imobiliária não fica sabendo\./)).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Enviar contestação" }));
+    expect(await form.findByText("Diga por que você contesta.")).toBeInTheDocument();
+    await userEvent.type(form.getByLabelText("Motivo da contestação"), "Ainda atendo.");
+    await userEvent.click(form.getByRole("button", { name: "Enviar contestação" }));
+    expect(await screen.findByText("Contestação enviada.")).toBeInTheDocument();
+    expect(sent).toEqual([{ answer: "contested", reason: "Ainda atendo.", saw_document: false }]);
+  });
+
+  it("shows the written request that arrived meanwhile before a new click, with what was typed", async () => {
+    requests = [{ ...waiting, is_held: true }];
+    open();
+    expect(await screen.findByText(/negócio retido\. A imobiliária vê a sua resposta\./)).toBeInTheDocument();
+    await press("Contestar: os dados de Bia I.");
+    const form = await sheet("Contestar o pedido");
+    expect(form.getByText("Se anexar, os dados são apagados.")).toBeInTheDocument();
+    await userEvent.type(form.getByLabelText("Motivo da contestação"), "Ainda atendo.");
+    respond = () => {
+      requests = [{ ...waiting, is_held: true, is_attached: true }];
+      return refused("conflict", "Mudou.");
+    };
+    await userEvent.click(form.getByRole("button", { name: "Enviar contestação" }));
+    const warning = await form.findByText(/A sua contestação fica registrada, mas não impede/);
+    await waitFor(() => expect(warning.closest("[tabindex='-1']")).toHaveFocus());
+    expect(form.getByLabelText("Motivo da contestação")).toHaveValue("Ainda atendo.");
+    expect(sent).toHaveLength(1);
+    respond = () => new HttpResponse(null, { status: 204 });
+    await userEvent.click(form.getByRole("button", { name: "Enviar contestação" }));
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ saw_document: true }));
+  });
+
+  it("sends who arrived to the record, and only in the individual account", async () => {
+    requests = [{ ...waiting, answer_until: null, has_arrived: true, arrived_contact_id: "bia" }];
+    const own = open();
+    expect(await screen.findByRole("link", { name: "Abrir cadastro" })).toHaveAttribute("href", "/clientes/bia");
+    expect(screen.getByText(/use Anonimizar no cadastro\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /apag/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Responda até/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contestar: os dados de Bia I." })).toBeInTheDocument();
+    own.unmount();
+    open("agency");
+    expect(await screen.findByText("Abra a sua conta individual para ver o cadastro.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Abrir cadastro" })).not.toBeInTheDocument();
+  });
+
+  it("only records that one item of who arrived was erased", async () => {
+    requests = [{ ...waiting, answer_until: null, has_arrived: true, arrived_contact_id: "bia", block: "address" }];
+    open();
+    await press("Já apaguei: endereço de Bia I.");
+    const form = await sheet("Você já apagou endereço de Bia I.?");
+    expect(form.getByText(/nada é apagado por aqui/)).toBeInTheDocument();
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Já apaguei" }));
+    expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+  });
+
+  it("says what each situation changes", async () => {
+    requests = [
+      { ...waiting, id: "1", contested_before: true, document_kind: "cpf" },
+      { ...waiting, id: "2", was_removed: true },
+      { ...waiting, id: "3", is_held: true, was_applied: true },
+      { ...waiting, id: "4", answer_until: "2026-01-01" },
+      { ...waiting, ...closed, id: "5", answer: "cancelled" },
+      { ...waiting, ...closed, id: "6", answer: "expired" },
+      { ...waiting, ...closed, id: "7", answer: "contested", contest_reason: "Ainda atendo.", is_held: true, was_applied: true },
+      { ...waiting, ...closed, id: "8", answer: "done", is_held: true },
+    ];
+    open();
+    const items = (await section()).getAllByRole("listitem");
+    const says = (index: number, text: string) => expect(items[index]).toHaveTextContent(text);
+    says(0, "Pedido para apagar um arquivo (CPF) de Bia I.");
+    says(0, "A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.");
+    says(1, "Você tinha removido este cliente. Os dados ficaram na imobiliária, que vê a sua resposta.");
+    says(2, "A imobiliária já apagou estes dados. Eles não vão mais para a sua conta.");
+    says(3, "O prazo terminou. Os dados serão apagados em breve.");
+    says(4, "Encerrado em 23/12/2026. Nada foi apagado por este pedido.");
+    says(5, "Encerrado em 23/12/2026, sem uma resposta sua. Os dados foram apagados.");
+    says(6, "Você contestou em 23/12/2026.Ainda atendo.A imobiliária já apagou estes dados.");
+    says(7, "A imobiliária apaga em seguida, menos o que um negócio fechado exige.");
+    for (const index of [2, 3, 4, 5, 6, 7]) {
+      expect(within(items[index] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+    }
+  });
+
+  it("asks before a correction is marked as done, and lands on it", async () => {
+    requests = [{ ...waiting, kind: "correction", answer_until: null, note: "O endereço está antigo." }];
+    open();
+    expect(await screen.findByText("O que corrigir: O endereço está antigo.")).toBeInTheDocument();
+    await press("Já resolvi: correção de Bia I.");
+    respond = () => {
+      requests = [{ ...waiting, ...closed, kind: "correction", answer: "done" }];
+      return new HttpResponse(null, { status: 204 });
+    };
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Já resolvi" }));
+    expect(await screen.findByText("Você resolveu em 23/12/2026.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pedido para corrigir dados de um cliente" })).toHaveFocus();
+    expect(sent).toEqual([{ answer: "done" }]);
+  });
+
+  it("reads the page again when the request was already answered, and keeps the sheet with the reason", async () => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => {
+      requests = [{ ...waiting, ...closed, answer: "expired" }];
+      return refused("refused", "Este pedido já foi respondido.");
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await screen.findByText("Este pedido já foi respondido.")).toBeInTheDocument();
+    expect(await screen.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Apagar os dados de Bia I.?" })).toBeInTheDocument();
+  });
+});

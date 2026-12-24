@@ -80,6 +80,7 @@ beforeEach(() => {
   server.use(
     http.get("*/api/departures", () => list([mine])),
     http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals })),
+    http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
     http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals })),
     ...["departures", "member-departures"].map((side) =>

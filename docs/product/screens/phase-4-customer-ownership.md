@@ -286,10 +286,18 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
 - **The person:** `/configuracoes/seguranca/saidas` and `/{id}`, also without an active account. Segurança has the card "Suas saídas" only for who left an agency, or when that read fails (never on 404).
   - Order: "Esperando você" (commissions to answer, each takes the focus to its deal), "Negócios retidos", the deals the agency ended in the 30 days before, the commission of the others.
   - "Aceitar" and "Não concordo" ask first. A contest needs a reason (up to 500) and is sent once per deal; of an ended deal it also asks for a commission, in reais or as a share of the fee.
+  - **"Pedidos de clientes"** comes first, only when there is one, or when that read fails. Texts with † wait for Nanquim.
+    - Waiting: "Responda até o fim do dia {answer_until}. Sem resposta, os dados são apagados." The day is always the one of the API. "Apagar dados" asks for the password, "Contestar" for a reason. Only one item (`block`, `document_kind`) is named in the title and in the question.
+    - Still in the agency (`is_held`, `was_removed`): the page says that the agency reads the answer †. With the written request attached, the warning comes before the reason; when it arrives meanwhile (409 `conflict`), the sheet stays, shows it with the focus and asks for a new click.
+    - Arrived: no term. The whole customer is only erased in the record ("Abrir cadastro", in the individual account). For one item, "Já apaguei" † records the answer and erases nothing.
+    - `contested_before`: "A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo."
+    - Correction: "Já resolvi" asks first †, because the name and the text leave the page for good.
+    - Over: answered, "Encerrado… Nada foi apagado por este pedido." † (`cancelled`), "Encerrado…, sem uma resposta sua. Os dados foram apagados." † (`expired`), "A imobiliária já apagou estes dados." † (`was_applied`). The API no longer says who asked.
+    - Known limit: another tab keeps the first name and the initial of who was erased here until it reads again.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.
 - **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros, which is there only when somebody left. Each deal is in one group: held, contested, the others, left with the broker. "Alterar comissão" goes away after one is accepted. The sheet shows the commission it replaces (`replaces_id`). When another person changed it, the save is refused, the sheet stays with what was typed, the warning says the new value, and the next save replaces that one, unless it was accepted. When the new one cannot be read, the old one is not shown, and there is a new try.
   - "Liberar" is in the page of the deal, which has what the confirmation needs; here there is a link to it.
 - **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
 - **No reason:** "O texto não foi guardado, porque os dados de um cliente deste negócio foram apagados.", to both. Known limit: this tells that somebody of the deal had their data erased, without saying who.
 - **Another commission** recorded while the question of the answer is open: the question closes, with "A comissão mudou. Confira e responda de novo." in focus.
-- **Not here yet:** the block of Início, customers on the way, what went and what stayed, requests of customers, and the version of the accepted rule, which the API does not bring.
+- **Not here yet:** the block of Início, customers on the way, what went and what stayed, the requests that this person records, and the version of the accepted rule, which the API does not bring.
