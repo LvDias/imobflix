@@ -11,7 +11,7 @@ import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
@@ -123,6 +123,7 @@ export function ContactsPage() {
     void setAddress({ novo: "1" });
   }
 
+  const afterSuccess = useAfterSuccess();
   async function goToRecord(id: string) {
     await setAddress({ novo: null });
     router.push(`/clientes/${id}`);
@@ -378,7 +379,7 @@ export function ContactsPage() {
           onCreated={(id, labelsSaved) => {
             if (labelsSaved) toast.success("Cliente cadastrado.");
             else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
-            void goToRecord(id);
+            afterSuccess(() => void goToRecord(id), () => void setAddress({ novo: null }));
           }}
           onUse={(id) => void goToRecord(id)}
         />

@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
@@ -66,10 +66,11 @@ export function PropertiesPage() {
     void address.setAdding(true);
   }
 
-  async function goToRecord({ code, id }: Property) {
+  const afterSuccess = useAfterSuccess();
+  function finish({ code, id }: Property) {
     toast.success(`Imóvel cadastrado: ${code}.`);
-    await address.setAdding(false);
-    router.push(`/imoveis/${id}`);
+    const close = () => address.setAdding(false);
+    afterSuccess(() => void close().then(() => router.push(`/imoveis/${id}`)), () => void close());
   }
 
   return (
@@ -226,7 +227,7 @@ export function PropertiesPage() {
           opener?.focus();
         }}
       >
-        <NewPropertyForm onCreated={(property) => void goToRecord(property)} />
+        <NewPropertyForm onCreated={finish} />
       </FormSheet>
       <FormSheet
         title="Filtros"

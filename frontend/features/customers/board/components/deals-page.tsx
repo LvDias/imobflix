@@ -5,7 +5,7 @@ import { CalendarDays, KanbanSquare, List, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const openerRef = useRef<HTMLElement>(null);
   const customer = useContactName(address.novo && address.cliente);
   const refresh = useRefreshDeals();
+  const afterSuccess = useAfterSuccess();
   const stagesQuery = useStages();
   const stages = stagesQuery.data ?? [];
   const pickedStage = stages.find(({ id }) => id === picked?.stage_id);
@@ -216,7 +217,8 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
             onCreated={async () => {
               await refresh();
               toast.success("Negócio criado.");
-              await setAddress({ novo: null, cliente: null });
+              const close = () => void setAddress({ novo: null, cliente: null });
+              afterSuccess(close, close);
             }}
           />
         )}

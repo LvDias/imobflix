@@ -95,13 +95,13 @@ export function PropertyForm<Input extends FieldValues, Output>({
   before: (values: Output) => Promise<boolean>;
   // `isLeaving` says, at any moment, whether the sheet was discarded or is asking about it. False stops without a failure.
   save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
-  // What to say when the sheet was discarded and the answer of `save` was lost.
+  // What to say when the answer of `save` was lost.
   unconfirmed?: () => string | undefined;
   notice: string;
   submitLabel?: string;
   children: React.ReactNode;
 }) {
-  const [failure, setFailure] = useState<Error>();
+  const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
   const saidLate = useLateFailure();
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
@@ -122,7 +122,9 @@ export function PropertyForm<Input extends FieldValues, Output>({
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) setFailure(error);
+      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) {
+        setFailure({ error, unconfirmed: unconfirmed?.() });
+      }
       return;
     }
     toast.success(notice);
@@ -139,7 +141,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
         if (!isSubmitting) void form.handleSubmit(submit)();
       }}
     >
-      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      {failure && <SaveFailure {...failure} onReload={onReload} />}
       {children}
       <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
         {submitLabel}

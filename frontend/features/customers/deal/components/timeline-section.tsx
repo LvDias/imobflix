@@ -92,7 +92,7 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
 
 function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure(undefined, "Escreva um comentário");
+  const saidLate = useLateFailure(undefined, "Comentário");
   const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
   const { errors, isDirty, isSubmitting } = form.formState;
 

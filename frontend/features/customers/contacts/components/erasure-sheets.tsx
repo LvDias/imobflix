@@ -105,12 +105,15 @@ function useFinish(onDone: FormProps["onDone"]) {
 
 const contestSchema = z.object({ reason: text(500).refine((reason) => reason !== "", "Diga por que você contesta.") });
 
+const contestUnconfirmed =
+  "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.";
+const attachUnconfirmed =
+  "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.";
+
 function ContestForm({ request, onDone }: FormProps) {
   const { contest, readAgain } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure(
-    "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.",
-  );
+  const saidLate = useLateFailure(contestUnconfirmed);
   const afterRedraw = useAfterRedraw();
   const [checking, setChecking] = useState(true);
   const [refusedAsAttached, setRefusedAsAttached] = useState(false);
@@ -142,7 +145,7 @@ function ContestForm({ request, onDone }: FormProps) {
 
   return (
     <form id={formId} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={contestUnconfirmed} />}
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">
           Pedido: apagar {erasedItem(request)}
@@ -197,9 +200,7 @@ function ContestForm({ request, onDone }: FormProps) {
 function AttachForm({ request, onDone }: FormProps) {
   const { attach } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure(
-    "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.",
-  );
+  const saidLate = useLateFailure(attachUnconfirmed);
   const afterRedraw = useAfterRedraw();
   const [passwordAsked, setPasswordAsked] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -232,7 +233,7 @@ function AttachForm({ request, onDone }: FormProps) {
 
   return (
     <form id={formId} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={attachUnconfirmed} />}
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">
           Anexe o documento em que {request.contact_name ?? "a pessoa"} pede para apagar os dados.

@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { SheetPage } from "@/components/shared/form-sheet";
+import { SheetPage, useSheetPlace } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -244,6 +244,7 @@ function Privacy({
   const [failure, setFailure] = useState<Error>();
   const { remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
+  const placeOf = useSheetPlace();
   // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
   const leave = useEffectEvent(() => {
     if (isRemoved.current) forget(contact.id);
@@ -265,7 +266,9 @@ function Privacy({
     }
     isRemoved.current = true;
     toast.success("Cliente removido.");
-    router.replace("/clientes");
+    // The page was already left: the address is of another one.
+    if (placeOf() === "hidden") forget(contact.id);
+    else router.replace("/clientes");
   }
 
   return (

@@ -1,9 +1,9 @@
 import { Activity, useEffect, useState } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "./form-sheet";
+import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure } from "./form-sheet";
 
 function NameForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
@@ -170,5 +170,88 @@ describe("useLateFailure", () => {
     rerender(page("hidden"));
     act(() => sending.fail());
     expect(await screen.findByText("O envio de “Descrição” falhou depois que você saiu da página.")).toBeInTheDocument();
+  });
+
+  it("does not say that the person left when the form went away with the page in sight", async () => {
+    const page = (isGone: boolean) => (
+      <>
+        <Toaster />
+        <FormSheet title="Contato" open onOpenChange={() => undefined}>
+          {!isGone && <Sending />}
+        </FormSheet>
+      </>
+    );
+    const { rerender } = render(page(false));
+    rerender(page(true));
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou.")).toBeInTheDocument();
+  });
+});
+
+describe("useAfterSuccess", () => {
+  const saving = { finish: () => {} };
+  const onShown = vi.fn();
+  const onReturn = vi.fn();
+  function Saving() {
+    const afterSuccess = useAfterSuccess();
+    useEffect(() => {
+      saving.finish = () => afterSuccess(onShown, onReturn);
+    });
+    return null;
+  }
+  const page = ({ isLeft = false, isClosed = false, opening = 1 }) => (
+    <Activity mode={isLeft ? "hidden" : "visible"}>
+      <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+        <Saving key={opening} />
+      </FormSheet>
+    </Activity>
+  );
+  const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  beforeEach(() => {
+    onShown.mockClear();
+    onReturn.mockClear();
+  });
+
+  it("goes on when the form is on screen", () => {
+    render(page({}));
+    act(() => saving.finish());
+    expect(onShown).toHaveBeenCalledOnce();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("waits on a page left behind, and ends once when it is shown again", async () => {
+    const { rerender } = render(page({}));
+    rerender(page({ isLeft: true }));
+    act(() => saving.finish());
+    await wait();
+    expect(onReturn).not.toHaveBeenCalled();
+    rerender(page({}));
+    await wait();
+    rerender(page({ isLeft: true }));
+    rerender(page({}));
+    await wait();
+    expect(onReturn).toHaveBeenCalledOnce();
+    expect(onShown).not.toHaveBeenCalled();
+  });
+
+  it("does not close the sheet that starts over on the way back", async () => {
+    const { rerender } = render(page({}));
+    rerender(page({ isLeft: true }));
+    act(() => saving.finish());
+    rerender(page({ opening: 2 }));
+    await wait();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a sheet that was closed, or a form that another one replaced", async () => {
+    const { rerender } = render(page({}));
+    const { finish } = saving;
+    rerender(page({ opening: 2 }));
+    act(() => finish());
+    rerender(page({ opening: 2, isClosed: true }));
+    act(() => saving.finish());
+    await wait();
+    expect(onShown).not.toHaveBeenCalled();
+    expect(onReturn).not.toHaveBeenCalled();
   });
 });

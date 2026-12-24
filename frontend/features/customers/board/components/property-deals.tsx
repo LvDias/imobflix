@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { reais } from "@/features/customers/shared/components/history-text";
@@ -46,6 +46,7 @@ function CreateButton({ property, ...button }: { property: DealProperty; variant
   const { show, sheet } = useSheet(buttonRef);
   const refresh = useRefreshDeals();
   const router = useRouter();
+  const afterSuccess = useAfterSuccess();
   return (
     <>
       <Button {...button} ref={buttonRef} className="h-11 w-fit md:h-9" onClick={(event) => show(event.currentTarget)}>
@@ -56,10 +57,14 @@ function CreateButton({ property, ...button }: { property: DealProperty; variant
           customer={null}
           property={property}
           onCreated={async ({ id }) => {
-            await refresh();
             toast.success("Negócio criado.");
-            sheet.onOpenChange(false);
-            router.push(`/negocios/${id}`);
+            const close = () => sheet.onOpenChange(false);
+            afterSuccess(() => {
+              close();
+              router.push(`/negocios/${id}`);
+            }, close);
+            // After: the first deal of the property takes this button away.
+            await refresh();
           }}
         />
       </FormSheet>

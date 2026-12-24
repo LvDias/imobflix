@@ -1696,7 +1696,7 @@ test.describe("an answer that arrives with the page left behind", () => {
   const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
   const forms = {
     Contato: { list: "/clientes", path: `contacts/${uuid("b1")}`, name: "Editar Contato", label: "Nome", save: "Salvar", saved: undefined },
-    Comentário: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Escreva um comentário", label: "Escreva um comentário", save: "Comentar", saved: "Comentário salvo." },
+    Comentário: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Comentário", label: "Escreva um comentário", save: "Comentar", saved: "Comentário salvo." },
     Descrição: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Descrição", label: "Descrição", save: "Salvar", saved: "Dados salvos." },
   };
   type Form = (typeof forms)[keyof typeof forms];
@@ -1739,6 +1739,45 @@ test.describe("an answer that arrives with the page left behind", () => {
       });
     }
   }
+
+  test("Contato: the field that the API refuses has the focus on the way back", async ({ page }) => {
+    const { answer, box } = await sendAndLeave(page, forms.Contato);
+    answer.resolve({ status: 422, json: { error: { code: "invalid", field: "name", message: "Informe o nome completo." } } });
+    await expect(page.getByText("O envio de “Editar Contato” falhou depois que você saiu da página.")).toHaveCount(1);
+    await page.goForward();
+    await expect(box).toHaveValue(typed);
+    await expect(box).toBeFocused();
+    await expect(page.getByText("Informe o nome completo.").filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("Contestar: an answer that is lost is not said to have failed, there or in the form", async ({ page }) => {
+    const answer = Promise.withResolvers<Reply>();
+    let sent = 0;
+    await serve(page, {
+      special: (path, method) => {
+        if (path === "erasure-requests") return { json: { data: [erasure], meta: { page: 1, per_page: 20, total: 1 } } };
+        if (method !== "POST" || !path.endsWith("/contest")) return undefined;
+        sent += 1;
+        return answer.promise;
+      },
+    });
+    await page.goto("/clientes");
+    await toContact(page, "Bia Teste");
+    await press(page, "Contestar");
+    const sheet = page.getByRole("dialog", { name: "Contestar o pedido" });
+    await sheet.getByRole("textbox").fill("Ainda atendo.");
+    await sheet.getByRole("button", { name: "Enviar contestação" }).click();
+    await expect.poll(() => sent).toBe(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/clientes$/);
+    answer.resolve(internal);
+    const text = "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.";
+    await expect(page.locator("[data-sonner-toast]").getByText(text)).toHaveCount(1);
+    await page.goForward();
+    await expect(sheet.locator("[data-slot=save-failure]")).toHaveText(text);
+    await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+    await expect(sheet.getByRole("textbox")).toHaveValue("Ainda atendo.");
+  });
 
   for (const area of ["Comentário", "Descrição"] as const) {
     for (const isSaved of [true, false]) {

@@ -260,7 +260,7 @@ function AcceptForm({
   return (
     <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
       {!checking && changed && (
-        <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
+        <div key={accept.submittedAt} ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
           <FormAlert>{ruleChangedText}</FormAlert>
         </div>
       )}

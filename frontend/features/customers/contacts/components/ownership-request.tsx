@@ -327,7 +327,7 @@ function AskForm({ contact, origin, onSaved }: { contact: Contact; origin: Origi
         <form noValidate className="space-y-6" onSubmit={submit}>
           {failure &&
             (isConflict(failure) ? (
-              <div ref={focusOnMount} tabIndex={-1}>
+              <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
                 <FormAlert>{changedText}</FormAlert>
               </div>
             ) : (

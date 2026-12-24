@@ -3,6 +3,7 @@ import { useEffect, useId, useRef } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
@@ -24,11 +25,14 @@ export function showFieldFailure<Values extends FieldValues>(
 export function SaveFailure({
   error,
   staleText = staleVersion,
+  unconfirmed,
   onReload,
   children,
 }: {
   error: Error;
   staleText?: string;
+  // Takes the place of a failure that may have been done, as in `useLateFailure`.
+  unconfirmed?: string;
   onReload?: () => Promise<unknown>;
   children?: React.ReactNode;
 }) {
@@ -40,7 +44,13 @@ export function SaveFailure({
   return (
     <div ref={ref} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
-        {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
+        {stale && onReload ? (
+          <StaleVersion text={staleText} onReload={onReload} />
+        ) : unconfirmed && isUnconfirmed(error) ? (
+          unconfirmed
+        ) : (
+          failureText(error)
+        )}
         {children}
       </FormAlert>
     </div>

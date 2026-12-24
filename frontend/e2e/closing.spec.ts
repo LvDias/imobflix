@@ -358,6 +358,29 @@ test.describe("the page left behind", () => {
       expect(sent[0]?.body).toMatchObject({ property_title: "Casa Exemplo", fee: { amount_cents: 910_000 } });
     });
 
+    test(`${where}: what is missing, told while away, has the focus on the way back`, async ({ page }) => {
+      await serve(page, { missing: { deal: [], contacts: [] }, fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" } });
+      const answer = Promise.withResolvers<void>();
+      const missing = { deal: ["property_title"], contacts: [] };
+      let sent = 0;
+      await page.route("**/api/deals/*/close", async (route) => {
+        sent += 1;
+        await answer.promise;
+        await route.fulfill({ status: 422, json: { error: { code: "missing_to_close", field: null, message: "x", missing } } });
+      });
+      await open(page, path, 1280);
+      await askFor(page, "Fechado");
+      await sheet(page).getByRole("button", { name: "Fechar negócio" }).click();
+      await expect.poll(() => sent).toBe(1);
+      await goTo(page, "/configuracoes/perfil");
+      answer.resolve();
+      await expect(page.getByText("O negócio não foi fechado: faltam dados.")).toHaveCount(1);
+      await page.goBack();
+      const alert = sheet(page).locator("[data-slot=save-failure]");
+      await expect(alert).toHaveText("Falta 1 item para fechar.");
+      await expect(alert).toBeFocused();
+    });
+
     test(`${where}: ended while away, the sheet is closed on the way back and another opens`, async ({ page }) => {
       await serve(page);
       const answer = Promise.withResolvers<void>();

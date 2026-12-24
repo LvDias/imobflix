@@ -334,14 +334,7 @@ function AskForm({
 
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {failure &&
-        (isUnconfirmed(failure) ? (
-          <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{unconfirmed(isRemoved)}</FormAlert>
-          </div>
-        ) : (
-          <SaveFailure error={failure} />
-        ))}
+      {failure && <SaveFailure error={failure} unconfirmed={unconfirmed(isRemoved)} />}
       {changes > 0 && (
         <div key={changes} ref={focusOnMount} tabIndex={-1}>
           <FormAlert>Mudou o prazo ou o que será apagado. Confira antes de enviar.</FormAlert>
