@@ -223,8 +223,9 @@ mod tests {
     #[test]
     fn the_accepted_version_is_the_one_shown_on_the_legal_pages() {
         let legal = include_str!("../../../../../../frontend/lib/legal.ts");
-        for version in [TERMS_VERSION, MARKETING_CONSENT_VERSION] {
-            assert!(legal.contains(&format!("number: \"{version}\"")));
-        }
+        assert!(legal.contains(&format!("number: \"{TERMS_VERSION}\"")));
+        assert!(legal.contains(&format!(
+            "marketingConsentVersion = \"{MARKETING_CONSENT_VERSION}\""
+        )));
     }
 }
