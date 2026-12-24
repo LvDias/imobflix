@@ -91,7 +91,7 @@ Last section, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" 
 
 ## States
 
-Loading: header and section skeletons. 404: shared. The main request failing: "Não foi possível carregar este cliente."; deals, follow-ups, timeline and files fail on their own.
+Loading: header and section skeletons. 404: shared. The main request failing: "Não foi possível carregar este cliente."; deals, follow-ups, timeline and files fail on their own. A block that was on screen and could not be read again stays, with "Não foi possível atualizar." and "Tentar novamente" above it.
 
 ## Keyboard and screen readers
 

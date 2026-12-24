@@ -37,6 +37,7 @@ const forms = [
     path: "follow-ups",
     button: "Novo follow-up",
     saved: "Follow-up salvo.",
+    list: { path: "follow-ups", block: "Follow-ups" },
     fill: async (sheet: Locator) => {
       await sheet.getByLabel("O que fazer?").fill("Ligar");
       await sheet.getByRole("button", { name: "Amanhã" }).click();
@@ -48,6 +49,7 @@ const forms = [
     path: "activities",
     button: "Registrar contato",
     saved: "Registro salvo.",
+    list: { path: `contacts/${contact.id}/timeline`, block: "Linha do tempo" },
     fill: (sheet: Locator) => sheet.getByLabel("Detalhes (opcional)").fill("Ligou de volta"),
   },
 ];
@@ -99,6 +101,26 @@ for (const form of forms) {
       await expect.poll(() => sent.length).toBe(3);
       expect(sent[2]!.action_id).toMatch(/^[\da-f-]{36}$/);
       expect(sent[2]!.action_id).not.toBe(sent[0]!.action_id);
+    });
+
+    test("a lost answer and a list that cannot be read again: the block says so, and trying again clears it", async ({ page }) => {
+      let isDown = true;
+      const { sheet } = await start(page, async () => {
+        await page.route(`**/api/${form.list.path}?**`, (route) =>
+          isDown ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "x" } } }) : route.fallback(),
+        );
+        return "lost";
+      });
+      await expect(sheet.getByRole("alert")).toBeVisible();
+      await sheet.getByRole("button", { name: "Cancelar" }).click();
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(sheet).toHaveCount(0);
+      const block = page.getByRole("region", { name: form.list.block, exact: true });
+      await expect(block.getByText("Não foi possível atualizar.")).toBeVisible({ timeout: 10_000 });
+      isDown = false;
+      await block.getByRole("button", { name: "Tentar novamente" }).click();
+      await expect(block.getByRole("alert")).toHaveCount(0);
+      await expect(block.getByRole("heading", { name: form.list.block })).toBeFocused();
     });
 
     test("left while sending: coming back sends nothing, and saving again repeats the code", async ({ page }) => {
