@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useContext, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
@@ -36,6 +36,11 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const reads = isHeld || wasRefused;
   const query = useDealToEnd(deal.id, reads);
   const loaded = reads ? query.data : undefined;
+  // The version that the person saw. A reading with the sheet in sight does not change it: the API answers 409.
+  const version = useRef<number>(undefined);
+  useEffect(() => {
+    if (loaded) version.current ??= loaded.version;
+  }, [loaded]);
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
     afterSending(page, (isTextLost) => {
@@ -59,7 +64,8 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { forget, say, shown } = useLeavingChanges(loaded && leavingKey(hold), isSending);
   const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, isSending, (now, before) => {
     if (hasEnded(now)) return void onReload();
-    if (now.version === before.version) return;
+    if (now.version === version.current) return;
+    version.current = now.version;
     // When what leaves changed too, its own warning takes the focus.
     return { text: changedOnReturn, takesFocus: leavingKey(now.hold) === leavingKey(before.hold) };
   });
@@ -69,8 +75,9 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const reason = useWatch({ control, name: "reason" });
 
   async function readAgain(refused = wasRefused) {
-    const { isSuccess } = await query.refetch();
+    const { data, isSuccess } = await query.refetch();
     if (!isSuccess || !refused) return;
+    version.current = data.version;
     setMustRead(false);
     say();
   }
@@ -80,7 +87,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     void readAgain();
   }
 
-  const submit = form.handleSubmit(async ({ reason, text }) => {
+  const submit = () => form.handleSubmit(async ({ reason, text }) => {
     if (!reason || checking) return;
     if (isUnread) return void readAgain();
     forget();
@@ -88,7 +95,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     const saved = await attempt(
       () =>
         lose({
-          version: loaded?.version ?? deal.version,
+          version: (reads ? version.current : undefined) ?? deal.version,
           reason,
           ...(reason === "other" && { text }),
           ...confirmsLeaving(hold),
@@ -110,10 +117,18 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         hold,
       });
     }
-  });
+  })();
 
   return (
-    <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
+    <form
+      ref={rootRef}
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       <Controller

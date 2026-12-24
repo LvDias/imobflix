@@ -1236,6 +1236,19 @@ test.describe("the page left behind", () => {
       await expect.poll(() => sent.map(({ path }) => path)).toEqual(["contact"]);
     });
 
+    for (const ending of ["close", "lose"] as const) {
+      test(`${ending}: another version read with the sheet in sight does not go with the click`, async ({ page }) => {
+        const { sent, send, state } = await openSheet(page, ending, [{ version: 7, property_title: "Casa de outro título" }]);
+        Object.assign(state, { isAway: true, reads: 0 });
+        await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        await expect.poll(() => state.reads).toBeGreaterThan(0);
+        await page.waitForTimeout(300);
+        await send.click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]).toMatchObject({ body: { version: 1 } });
+      });
+    }
+
     test("lose without a hold: does not wait nor read, and sends the version of the opening", async ({ page }) => {
       const { sent } = await serve(page);
       await open(page, "/negocios", 1280);

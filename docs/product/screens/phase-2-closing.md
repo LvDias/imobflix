@@ -81,4 +81,6 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
   - Coming back while it is still being sent, and the sending fails: the same notices of another version and of what leaves show without the focus, which stays on the failure, and a screen reader hears them after it. A deal that somebody else ended closes the sheet.
   - Data of who buys goes with the version just read only when the record still lacks everything that is sent and has the same issuer of the RG and, when the address is asked, the same address in every part. **Limit:** otherwise it goes with the version read before, and the API answers 409, because what was typed could take the place of something newer.
   - Losing a deal that is not held does not read nor wait: it sends the version of the opening.
+  - Another version read with the page in sight, as when the window gets the focus back, does not go with the click: the version is the one that the person saw, and the API answers 409.
+  - **Known limits:** when the API saved the ending but answered 500, the sheet closes saying "Este negócio foi alterado por outra pessoa.", although the same person did it. Nothing is lost.
 - Closing the sheet returns focus to the card, or to the button that opened it.
