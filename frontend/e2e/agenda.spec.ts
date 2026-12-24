@@ -224,6 +224,8 @@ test("a failure to bring more keeps the focus of who uses the keyboard, until th
   await page.keyboard.press("Enter");
   const again = page.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
   await expect(again).toBeFocused();
+  // A link half under the bar on top would be measured by the half that shows.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page, 360);
   const refused = page.waitForResponse((response) => secondPage.test(response.url()));
   await page.keyboard.press("Enter");
