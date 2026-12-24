@@ -40,5 +40,16 @@ A compensation does not repair the first case: an export cannot be undone.
 
 - This is **not a precedent.** Any other write that crosses modules goes through an event. Another exception needs its own ADR.
 - Both schemas must stay in the same database while this holds.
-- The transaction grows with the number of customers. It is measured with 5,000 before T6b is closed; if it holds the locks for too long, this decision is reviewed.
+- The transaction grows with the number of customers. It was measured with 5,000, and the decision stays. **Measured on 2026-12-24**, through `POST /api/member-departures/start` at `cd118d08`: release build, invented data, a broker with 5,000 customers and 2,000 deals, Postgres 18.7 on the same machine (Xeon at 2.1 GHz, 15 GB). The files were only rows.
+
+  | | 4 cores, 4 runs | 2 cores, 3 runs |
+  |---|---|---|
+  | Whole request, median and worst | 2.3 s, 2.4 s | 2.1 s, 2.2 s |
+  | Locks held, median and worst | 2.2 s, 2.3 s | 2.0 s, 2.1 s |
+  | Moving the card of another broker during it, worst | 0.06 s | 0.06 s |
+  | Editing the customer of another broker during it, worst | 0.07 s | 0.07 s |
+
+  With 500 customers and 200 deals the request takes 0.4 s. Who edits a customer of the one who leaves waits for the end and gets 409. The memory of the process grew by 27 MB. The departure makes 676 commands, and only the open erasure requests still add to them: three for each one, 200 in this measure.
+- The routine that copies the packages runs outside the transaction. It took 67 to 79 s for the 4,540 customers who left at once, without copying files.
+- **The limit accepted is 5 s.** A change that adds a command for each customer or deal is measured again. Before those were joined and the stages left unlocked, the same departure took 6.0 s and stopped every card of the agency.
 - Tests hold the lock on purpose and run the departure against a registration, an edit, a file being sent, an export, a merge and an accepted request.
