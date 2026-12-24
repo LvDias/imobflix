@@ -5,6 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation};
+use aws_sdk_s3::operation::get_object::GetObjectError;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
 use uuid::Uuid;
@@ -22,6 +23,8 @@ pub trait Storage: Send + Sync {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<(), UseCaseError>;
+    /// None: there is no such file.
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError>;
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -111,6 +114,29 @@ impl Storage for S3Storage {
             .await
             .map_err(external)?;
         Ok(())
+    }
+
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let found = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .send()
+            .await;
+        match found {
+            Ok(object) => Ok(Some(
+                object.body.collect().await.map_err(external)?.to_vec(),
+            )),
+            Err(error)
+                if error
+                    .as_service_error()
+                    .is_some_and(GetObjectError::is_no_such_key) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(external(error)),
+        }
     }
 
     async fn presigned_get(
@@ -212,6 +238,11 @@ impl Storage for InMemoryStorage {
         Ok(())
     }
 
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let key = scoped_key(workspace_id, key)?;
+        Ok(self.objects()?.get(&key).map(|object| object.bytes.clone()))
+    }
+
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -279,6 +310,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(storage.get(other, "a.pdf"), None);
+        assert_eq!(storage.read(other, "a.pdf").await.unwrap(), None);
         assert_eq!(
             storage.content_type(owner, "a.pdf").as_deref(),
             Some("application/pdf")
@@ -320,6 +352,39 @@ mod tests {
 
         let headers = receiver.recv().await.unwrap();
         assert_eq!(headers["content-type"], "image/png");
+    }
+
+    #[tokio::test]
+    async fn s3_storage_reads_a_file_and_tells_a_missing_one_from_a_failure() {
+        use axum::http::StatusCode;
+
+        let workspace_id = Uuid::now_v7();
+        let server = axum::Router::new().fallback(async move |uri: axum::http::Uri| {
+            let error = |code: &str| format!("<Error><Code>{code}</Code></Error>");
+            if uri.path() == format!("/imobflix/{workspace_id}/a.pdf") {
+                (StatusCode::OK, "pdf".to_string())
+            } else if uri.path().ends_with("/gone.pdf") {
+                (StatusCode::NOT_FOUND, error("NoSuchKey"))
+            } else {
+                (StatusCode::FORBIDDEN, error("AccessDenied"))
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(listener, server).await.unwrap() });
+        let storage = S3Storage::new(S3Config {
+            endpoint,
+            region: "us-east-1".into(),
+            bucket: "imobflix".into(),
+            access_key: "dev-access".into(),
+            secret_key: "dev-secret".into(),
+        });
+
+        let found = storage.read(workspace_id, "a.pdf").await.unwrap();
+        assert_eq!(found, Some(b"pdf".to_vec()));
+        assert_eq!(storage.read(workspace_id, "gone.pdf").await.unwrap(), None);
+        let refused = storage.read(workspace_id, "refused.pdf").await;
+        assert!(matches!(refused, Err(UseCaseError::ExternalService(_))));
     }
 
     #[tokio::test]
