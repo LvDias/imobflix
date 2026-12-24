@@ -856,8 +856,8 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
         let session = ana.sign_in(&router).await;
         for (_, route, uri, _) in &reads {
             let (status, shown) = get_as(&router, &session, uri).await;
-            if role == "finance" {
-                assert_eq!(status, StatusCode::FORBIDDEN, "{route}");
+            if role == "finance" || route.starts_with("/api/departure-preview") {
+                assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
                 continue;
             }
             let is_restricted = route.ends_with("/anonymize") || *route == "/api/contact-documents";
