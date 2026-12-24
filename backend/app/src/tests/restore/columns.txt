@@ -37,7 +37,7 @@ customers.erasure_requests: attach_until attached_at attached_by_member_id attac
 customers.follow_ups: action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
 customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
-customers.lead_form_consents: created_at form_id text version workspace_id
+customers.lead_form_consents: created_at form_id notice policy_name policy_url text version workspace_id
 customers.lead_forms: consent_version created_at id intent is_active name public_key sites updated_at version workspace_id
 customers.lead_submissions: accepted_at consent_version form_id lead_id page_url submission_id workspace_id
 customers.leads: campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id

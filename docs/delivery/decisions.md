@@ -183,6 +183,14 @@ Taken by the developer of the task; reversible:
 - **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
 - **Going back to a backup keeps the acceptances.** `restore-keep.sql` copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails` when the restored version has the tables. `backup.md`, which does not run it, saves the acceptances in a file.
 
+## 2026-12-23 — Notice in the site form (L1)
+
+Spec: `docs/product/legal-and-own-account.md`, L1. Found in the review:
+
+- **The API and the screen of L1 are published together.** The older screen writes the code of the site without the notice. With only the new API published, each new or reworded form would record that the visitor read a notice that was not on the page, and that proof is never changed.
+- **An unknown text gives the legal basis Procedimentos para contrato,** not Consentimento, because we do not know what the person read. `security-qa` decided. [confirmar] A person who was already a customer keeps the basis they had.
+- **An agency has no public name yet,** so its link says only "Política de privacidade".
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**

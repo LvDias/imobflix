@@ -1,22 +1,37 @@
 "use client";
 
+import { useRef } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import type { LeadForm } from "../api/use-lead-forms";
+import { AddNotice } from "./add-notice";
 import { leadFormHtml } from "./lead-form-html";
 
-export function LeadFormCode({ form, notice }: { form: LeadForm; notice?: string }) {
+export function LeadFormCode({
+  form,
+  notice,
+  onNoticeAdded,
+  onGone,
+}: {
+  form: LeadForm;
+  notice?: string;
+  onNoticeAdded: (saved: LeadForm) => void;
+  onGone: () => Promise<void>;
+}) {
+  const copyRef = useRef<HTMLDivElement>(null);
   const code = leadFormHtml(form, window.location.origin);
   return (
     <>
       {notice && (
-        <p ref={focusOnMount} tabIndex={-1} className="rounded-md border p-3 text-sm">
+        // Another version is another code: the sentence takes the focus again, even when it is the same.
+        <p key={form.version} ref={focusOnMount} tabIndex={-1} className="rounded-md border p-3 text-sm">
           {notice}
         </p>
       )}
-      <div className="space-y-2">
+      {!form.is_notice_current && <AddNotice form={form} headingRef={copyRef} onAdded={onNoticeAdded} onGone={onGone} />}
+      <div ref={copyRef} tabIndex={-1} className="space-y-2">
         <CopyButton text={code}>Copiar código</CopyButton>
       </div>
       <FormField label="Código do formulário">

@@ -13,7 +13,7 @@ pub struct SiteSubmission {
     pub id: Uuid,
     pub form_id: Uuid,
     pub form_name: String,
-    pub consent_version: i32,
+    pub consent_version: Option<i32>,
     pub page_url: String,
 }
 
@@ -37,7 +37,11 @@ pub struct ContactConsent {
     pub accepted_at: OffsetDateTime,
     pub page_url: Option<String>,
     pub form_name: String,
-    pub text: String,
+    pub consent_version: Option<i32>,
+    pub text: Option<String>,
+    pub notice: Option<String>,
+    pub policy_url: Option<String>,
+    pub policy_name: Option<String>,
 }
 
 impl SiteLead {
