@@ -4,7 +4,7 @@ API: `../../conventions/assistant.md`, "The answer by lines". Code: `frontend/fe
 
 - `use-chat.ts` holds the conversation in use, above the sheet: closing the sheet, or changing page, does not stop the answer. With the sheet closed and nothing being answered, what was read is dropped and asked again on opening; the text being typed stays until the page is reloaded.
 - Each answer goes under its question (`answer_to`). What the server stored wins over what the page saw arriving.
-- "Parar" takes the place of "Enviar", in the same button. The part that came stays, with "Você interrompeu a resposta."; stopped, or left for another conversation, before the question was stored, the question goes back to the field, above what was typed meanwhile.
+- "Parar" takes the place of "Enviar", in the same button. The part that came stays, with "A resposta foi interrompida."; stopped, or left for another conversation, before the question was stored, the question goes back to the field, above what was typed meanwhile.
 - An error gives the question back to the field, unless something else was typed there. The daily and monthly limits and a conversation too long take the place of the field; they are tried again when the sheet closes and opens.
 - `conflict` and `not_found` read the state again: the screen then says that the chat was turned off, or that the conversation closed.
 - The answer draws only the marks of the guide (`answer-text.tsx`). Only `links` are links.

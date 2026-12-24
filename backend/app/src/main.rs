@@ -24,6 +24,7 @@ mod personal_books;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod shutdown;
 mod spend_mailer;
 mod storage;
 mod terms_routes;
@@ -33,7 +34,6 @@ mod uploads;
 mod waiting_mailer;
 
 use std::error::Error;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use assistant::SpendMailer;
@@ -90,10 +90,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
-    let chat = assistant_config::chat(|name| std::env::var(name).ok()).unwrap_or_else(|wrong| {
-        tracing::error!(%wrong, "the chat stays off");
-        None
-    });
+    let stopping = shutdown::on_signal()?;
+    let chat = assistant_config::chat(|name| std::env::var(name).ok(), stopping.clone())
+        .unwrap_or_else(|wrong| {
+            tracing::error!(%wrong, "the chat stays off");
+            None
+        });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(
@@ -194,12 +196,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.photo_space,
         config.upload_limits,
     );
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
-    Ok(())
+    shutdown::serve(listener, router, stopping, shutdown::LIMIT).await?;
+    // Returning would wait, without a limit, for the blocking work of a request that was cut.
+    std::process::exit(0)
 }
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {

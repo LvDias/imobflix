@@ -87,7 +87,7 @@ export function Messages({ turns, onSamePage, children }: { turns: Turn[]; onSam
                 )}
                 {written && "links" in written && written.has_outside_contact && <Note warning>{outsideContactText}</Note>}
                 {(isInterrupted || (written && "links" in written && written.is_interrupted)) && (
-                  <Note>Você interrompeu a resposta.</Note>
+                  <Note>A resposta foi interrompida.</Note>
                 )}
               </li>
             )}

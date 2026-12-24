@@ -4,13 +4,13 @@ use assistant::{
 };
 use async_trait::async_trait;
 use axum::response::Response;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use super::assistant_locks::{contexts, session_of};
 use super::assistant_reading::{account, api, every_input};
 use super::terms::{IN_FORCE, auth_asking_for, router_asking_for};
 use super::*;
-use crate::assistant_chat::{ApiTools, SignedInSession, definitions};
+use crate::assistant_chat::{ApiTools, Chat, SignedInSession, definitions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 
@@ -171,6 +171,7 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
             Arc::new(context.ask(tools, model)),
             Box::new(session),
             request,
+            watch::channel(false).1,
         )
         .await
     };
@@ -268,6 +269,7 @@ async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_canno
             Arc::new(context.ask(tools, model.clone())),
             Box::new(session),
             request,
+            watch::channel(false).1,
         )
         .await;
         let body = match answer {
@@ -506,6 +508,10 @@ fn web_with(pool: &PgPool, model: Arc<dyn Model>, account: i64) -> Router {
     let mut chat = assistant_on().unwrap();
     chat.model = model;
     chat.config.ceilings.account = account;
+    web_of(pool, chat)
+}
+
+fn web_of(pool: &PgPool, chat: Chat) -> Router {
     let (auth, customers) = contexts(pool);
     let limits = UploadLimits::default();
     showing_the_active_account(http::router(
@@ -604,5 +610,52 @@ async fn a_limit_reached_before_the_question_answers_429_and_stores_nothing(pool
     .await
     .unwrap();
     assert_eq!(stored, (0, 0, 30));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_server_that_stops_ends_the_answer_and_charges_it_as_one_the_person_stopped(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let (stop, stopping) = watch::channel(false);
+    let hanging = two_lines(true);
+    let web = web_of(
+        &app,
+        Chat {
+            model: hanging.clone(),
+            stopping,
+            ..assistant_on().unwrap()
+        },
+    );
+    let ana = Person::ana(&pool).await.sign_in(&web).await;
+    turn_on(&web, &ana).await;
+    let question = json!({ "question": "Pergunta parada" });
+    let asked = ask_by_the_route(&web, &ana, &question);
+    let stopped = async {
+        while !*hanging.has_said.lock().unwrap() {
+            tokio::task::yield_now().await;
+        }
+        stop.send_replace(true);
+    };
+    let ((status, _, lines), ()) = tokio::join!(asked, stopped);
+
+    assert_eq!(status, 200);
+    let kinds: Vec<_> = lines.iter().map(|line| line["type"].clone()).collect();
+    assert_eq!(kinds, ["started", "lines", "error"]);
+    assert_eq!(lines[2]["code"], "answer_cut");
+    let kept: (String, bool) = sqlx::query_as(
+        "SELECT body, is_interrupted FROM assistant.messages WHERE author = 'assistant'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, ("Primeira linha.\n".into(), true));
+    let charged: Option<i64> =
+        sqlx::query_scalar("SELECT charged_micros FROM assistant.model_calls")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(charged, Some(7));
     app.close().await;
 }

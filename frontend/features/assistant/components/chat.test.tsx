@@ -204,7 +204,7 @@ it("sends once on a double click, and stops only on another click", async () => 
   const stop = await button("Parar");
   expect(stop).toHaveFocus();
   await userEvent.click(stop);
-  expect(await screen.findByText("Você interrompeu a resposta.")).toBeInTheDocument();
+  expect(await screen.findByText("A resposta foi interrompida.")).toBeInTheDocument();
   expect(screen.getByText("Uma parte.")).toBeInTheDocument();
   expect(status()).toHaveTextContent("Resposta interrompida.");
   expect(await button("Enviar")).toHaveFocus();
@@ -350,7 +350,7 @@ it("goes on with a stored conversation, each answer under its own question", asy
   const rows = within(screen.getByRole("region", { name: "Conversa" })).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual([
     "Você: Primeira",
-    "Ajuda com IA: Resposta umVocê interrompeu a resposta.",
+    "Ajuda com IA: Resposta umA resposta foi interrompida.",
     "Você: Segunda",
     "Ajuda com IA: Resposta dois",
     "Você: Sem resposta",

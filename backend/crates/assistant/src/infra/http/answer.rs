@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use futures_util::stream;
 use serde::Serialize;
 use shared_kernel::UseCaseError;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinError;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -89,6 +89,10 @@ impl From<Asked> for AnswerEventDto {
         };
         match asked {
             Ok(Ok(asked)) => match asked.answer {
+                // Only a server that stops interrupts an answer somebody is still reading.
+                Answer::Written { message, .. } if message.is_interrupted => {
+                    error("answer_cut", CUT)
+                }
                 Answer::Written { message, is_stored } => Self::Done {
                     answer: message.into(),
                     is_stored,
@@ -109,11 +113,13 @@ impl From<Asked> for AnswerEventDto {
 
 /// One JSON object in each line, until `done` or `error`. What fails before the question is
 /// stored is an ordinary error of the API. The answer runs in a task of its own, so that closing
-/// the response stops it and still keeps what had been shown.
+/// the response stops it and still keeps what had been shown. `stopping`, true when the server is
+/// asked to stop, does the same and then ends the response.
 pub async fn answer_lines(
     ask: Arc<AskUseCase>,
     session: Box<dyn ChatSession>,
     request: AskRequest,
+    stopping: watch::Receiver<bool>,
 ) -> Result<Response, UseCaseError> {
     let (events, mut receiver) = mpsc::unbounded_channel();
     let task = tokio::spawn(async move { ask.handle(&*session, request, &events).await });
@@ -123,22 +129,37 @@ pub async fn answer_lines(
             _ => UseCaseError::Internal("the answer did not start".into()),
         });
     };
-    let lines = stream::unfold(Some((Some(started), receiver, task)), |state| async move {
-        let (started, mut receiver, task) = state?;
-        let event = match started {
-            Some(event) => Some(event),
-            None => receiver.recv().await,
-        };
-        Some(match event {
-            Some(event) => (line(&event.into()), Some((None, receiver, task))),
-            None => (line(&task.await.into()), None),
-        })
-    });
+    let lines = stream::unfold(
+        Some((Some(started), receiver, task, stopping)),
+        |state| async move {
+            let (started, mut receiver, task, mut stopping) = state?;
+            let event = match started {
+                Some(event) => Some(event),
+                None => tokio::select! {
+                    event = receiver.recv() => event,
+                    () = asked_to_stop(&mut stopping) => {
+                        receiver.close();
+                        receiver.recv().await
+                    }
+                },
+            };
+            Some(match event {
+                Some(event) => (line(&event.into()), Some((None, receiver, task, stopping))),
+                None => (line(&task.await.into()), None),
+            })
+        },
+    );
     let headers = [
         (CONTENT_TYPE, "application/x-ndjson"),
         (CACHE_CONTROL, "no-store"),
     ];
     Ok((headers, Body::from_stream(lines)).into_response())
+}
+
+async fn asked_to_stop(stopping: &mut watch::Receiver<bool>) {
+    if stopping.wait_for(|stopping| *stopping).await.is_err() {
+        std::future::pending().await
+    }
 }
 
 fn line(event: &AnswerEventDto) -> Result<String, Infallible> {

@@ -7,6 +7,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde::Deserialize;
 use shared_kernel::{Actor, ErrorBody, SignedInUser, UseCaseError};
+use tokio::sync::watch;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -20,6 +21,7 @@ pub(super) struct AskState {
     config: Option<AssistantConfig>,
     ask: Arc<AskUseCase>,
     sessions: Arc<dyn ChatSessions>,
+    stopping: watch::Receiver<bool>,
 }
 
 /// Apart from `router`, because `tools` call the rest of the API.
@@ -28,11 +30,13 @@ pub fn ask_router(
     sessions: Arc<dyn ChatSessions>,
     tools: Arc<dyn ChatTools>,
     model: Arc<dyn Model>,
+    stopping: watch::Receiver<bool>,
 ) -> Router {
     let state = AskState {
         config: context.config.clone(),
         ask: Arc::new(context.ask(tools, model)),
         sessions,
+        stopping,
     };
     Router::new()
         .route("/assistant/messages", post(ask_assistant))
@@ -77,5 +81,5 @@ pub(super) async fn ask_assistant(
         conversation_id: body.conversation_id,
         question: body.question,
     };
-    answer_lines(state.ask, session, request).await
+    answer_lines(state.ask, session, request, state.stopping).await
 }

@@ -25,4 +25,8 @@ Create only the folders a module actually uses.
 - A module never depends on another module. Cross-module writes go through events (transactional outbox, idempotent consumers). Cross-module reads go through ports implemented in `app`.
 - Each module owns its Postgres schema (e.g. `finance.entries`) and its migrations. No foreign keys and no `JOIN` across modules.
 
+## Stopping
+
+On SIGTERM or SIGINT, `app/src/shutdown.rs` stops accepting connections, waits up to 8 seconds for the requests that are running and ends the process, before the 10 seconds after which Docker kills it. A response that may last longer follows `Stopping` and ends by itself. The jobs of `tokio::spawn` are not waited for: write each step as one transaction that may be cut at any point and done again. Known limit: the e-mail to recover a password leaves in a loose task after the answer, so a stop in that instant loses it, and the person asks again.
+
 See `usecase-pattern.md`, `errors.md`, `data-conventions.md`, `multi-tenancy.md`.
