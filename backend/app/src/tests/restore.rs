@@ -54,6 +54,15 @@ fn close_what_nobody_can_check() -> &'static str {
     command_of(GUIDE)
 }
 
+/// The command of the guide that erases an authorization left without who gave it.
+pub(super) fn erase_authorization(id: &str) -> String {
+    let start = GUIDE
+        .find("DELETE FROM properties.authorization_events")
+        .unwrap();
+    let end = start + GUIDE[start..].find('"').unwrap();
+    GUIDE[start..end].replace("<id>", id)
+}
+
 fn command_of(guide: &str) -> &str {
     let start = guide.find("DO $$ BEGIN").unwrap();
     let end = start + guide[start..].find("\nSQL").unwrap();
@@ -263,20 +272,12 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(signers, ["6 by 7", "7 by 6", "7 by 7"]);
-    // The command of the guide for the one that no screen reaches.
-    let start = GUIDE
-        .find("DELETE FROM properties.authorization_events")
-        .unwrap();
-    let end = start + GUIDE[start..].find('"').unwrap();
+    // The one that no screen reaches.
     let id: Uuid = sqlx::query_scalar("SELECT id('iz', 3)")
         .fetch_one(&restored)
         .await
         .unwrap();
-    run(
-        &restored,
-        &GUIDE[start..end].replace("<id>", &id.to_string()),
-    )
-    .await;
+    run(&restored, &erase_authorization(&id.to_string())).await;
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.authorizations")
         .fetch_one(&restored)
         .await

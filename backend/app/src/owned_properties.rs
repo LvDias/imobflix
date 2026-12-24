@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use customers::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, KeptPropertyFile, OwnedProperties, OwnedProperty,
+    ExportedPropertyPhoto, KeptInProperties, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties,
+    OwnedProperty,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -41,14 +42,15 @@ impl OwnedProperties for PropertiesOfCustomers {
         Ok(owned.collect())
     }
 
-    async fn list_kept_files(
+    async fn find_kept(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<Vec<KeptPropertyFile>, UseCaseError> {
-        let kept = properties::list_kept_files(conn, workspace_id, contact_id).await?;
-        let kept = kept.into_iter().map(|file| KeptPropertyFile {
+    ) -> Result<KeptInProperties, UseCaseError> {
+        let files = properties::list_kept_files(conn, workspace_id, contact_id).await?;
+        let photos = properties::count_kept_photos(conn, workspace_id, contact_id).await?;
+        let files = files.into_iter().map(|file| KeptPropertyFile {
             property_id: file.property_id,
             code: file.code,
             is_removed: file.is_removed,
@@ -56,7 +58,16 @@ impl OwnedProperties for PropertiesOfCustomers {
             id: file.id,
             file_name: file.file_name,
         });
-        Ok(kept.collect())
+        let photos = photos.into_iter().map(|photos| KeptPropertyPhotos {
+            property_id: photos.property_id,
+            code: photos.code,
+            is_removed: photos.is_removed,
+            count: photos.count,
+        });
+        Ok(KeptInProperties {
+            files: files.collect(),
+            photos: photos.collect(),
+        })
     }
 
     async fn export_authorizations(

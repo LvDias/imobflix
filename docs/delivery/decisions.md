@@ -1098,7 +1098,7 @@ Decided by the Maestro:
 - **The signed file can be sent or replaced also when another authorization took the place,** while the property is open, so that the data of somebody can leave it.
 - **An authorization registered by mistake is not removed, for now:** it is corrected, and its file replaced.
 - **An authorization that has not started is corrected, not ended.**
-- **The confirmation of anonymizing lists every file that stays,** of the properties that the person owns or gave an authorization for, in `kept_property_files`. The ones about to be erased are not listed. **Limit:** a former owner who gave no authorization is not found.
+- **The confirmation of anonymizing lists every file that stays,** of the properties that the person owns or gave an authorization for, in `kept_property_files`. The ones about to be erased are not listed. The photos that stay are only counted, by property, in `kept_property_photos`. **Limit:** a former owner who gave no authorization is not found.
 - **The notice of an authorization that ended stays until it is ended by hand, replaced, or the status of the property changes.** It has no date to go away.
 - **When the last person who gave it is anonymized, data and file are erased,** even if the property has today other owners, who did not give it.
 - **"To whom it was given" is required,** up to 120 characters, and never filled in by the system.

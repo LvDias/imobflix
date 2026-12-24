@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, KeptPropertyFile,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, KeptInProperties,
     OwnedProperty,
 };
 
@@ -28,13 +28,12 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
-    /// What speaks of the person and stays after they are anonymized, to be reviewed by hand.
-    async fn list_kept_files(
+    async fn find_kept(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<Vec<KeptPropertyFile>, UseCaseError>;
+    ) -> Result<KeptInProperties, UseCaseError>;
 
     async fn export_authorizations(
         &self,

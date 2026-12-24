@@ -23,6 +23,15 @@ pub struct KeptFile {
     pub file_name: String,
 }
 
+/// The photos that stay in a property, only counted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptPhotos {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub count: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct GivenAuthorization {
     #[sqlx(skip)]
@@ -118,6 +127,44 @@ pub async fn list_kept_files(
             file_name,
         },
     );
+    Ok(kept.collect())
+}
+
+/// Of the same properties as the files, without the ones that nobody else owns.
+pub async fn count_kept_photos(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<KeptPhotos>, UseCaseError> {
+    let rows: Vec<(Uuid, i32, bool, i64)> = sqlx::query_as(
+        "WITH owned AS (SELECT o.property_id, EXISTS (SELECT 1 FROM properties.owners other \
+         WHERE other.workspace_id = $1 AND other.property_id = o.property_id \
+         AND other.contact_id <> $2) AS is_shared \
+         FROM properties.owners o WHERE o.workspace_id = $1 AND o.contact_id = $2), \
+         given AS (SELECT a.property_id FROM properties.authorization_signers s \
+         JOIN properties.authorizations a \
+         ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
+         WHERE s.workspace_id = $1 AND s.contact_id = $2) \
+         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, count(*) \
+         FROM properties.properties p JOIN properties.photos ph \
+         ON ph.workspace_id = p.workspace_id AND ph.property_id = p.id \
+         WHERE p.workspace_id = $1 \
+         AND p.id IN (SELECT property_id FROM owned UNION SELECT property_id FROM given) \
+         AND p.id NOT IN (SELECT property_id FROM owned WHERE NOT is_shared) \
+         GROUP BY p.id ORDER BY p.code_number",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let kept = rows
+        .into_iter()
+        .map(|(property_id, code_number, is_removed, count)| KeptPhotos {
+            property_id,
+            code: property_code(code_number),
+            is_removed,
+            count,
+        });
     Ok(kept.collect())
 }
 

@@ -3,7 +3,9 @@
 
 mod authorizations;
 
-pub use authorizations::{GivenAuthorization, KeptFile, export_given, list_kept_files};
+pub use authorizations::{
+    GivenAuthorization, KeptFile, KeptPhotos, count_kept_photos, export_given, list_kept_files,
+};
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::{AssertSqlSafe, PgConnection};

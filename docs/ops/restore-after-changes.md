@@ -147,7 +147,21 @@ It ends with a list of what needs a person:
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 
-**An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it. For the authorization to be erased, with its history, run this with its `id`, after the API is up. The API erases the signed file by itself in up to two hours. It cannot be undone:
+**An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it.
+
+It can also be erased, with its history. The person who gave it still exists: only their record was lost. Run it only when the account asks for it in writing, after the account has opened the signed file and kept a copy if it needs the proof.
+
+The file opens in the page of the property. If the property was removed, restore it first. One that lost the data of its owner cannot be restored: take the file out by hand, before anything is erased. The first command shows its `<path>` and its name, with a `|` between them, and the second one saves it:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -Atc "SELECT workspace_id || '/' || storage_key, file_name FROM properties.authorizations WHERE id = '<id>'"
+umask 077
+docker exec <rustfs container> sh -c 'encode() { jq -rn --arg value "$1" "\$value | @uri"; }; RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000" rc cat "r/imobflix-private/$1"' sh '<path>' > signed-authorization
+```
+
+Open the copy to check it, hand it over only to the owner or an administrator of the account (`workspace_id`), by a way that only they can read, and delete it: it holds personal data.
+
+Then erase, with the site up. It does nothing if somebody who gave it is still registered. The API erases the signed file by itself in up to two hours, and it cannot be undone:
 
 ```
 docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 --single-transaction -c "DELETE FROM properties.authorization_events e WHERE e.authorization_id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = e.authorization_id); DELETE FROM properties.authorizations a WHERE a.id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id)"

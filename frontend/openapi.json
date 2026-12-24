@@ -22124,7 +22124,8 @@
         "required": [
           "deals_with_other_people",
           "properties",
-          "kept_property_files"
+          "kept_property_files",
+          "kept_property_photos"
         ],
         "properties": {
           "contest_until": {
@@ -22147,6 +22148,13 @@
               "$ref": "#/components/schemas/KeptPropertyFileDto"
             },
             "description": "Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file."
+          },
+          "kept_property_photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptPropertyPhotosDto"
+            },
+            "description": "How many photos stay in each of the same properties. Only the ones that have any."
           },
           "properties": {
             "type": "array",
@@ -29520,6 +29528,32 @@
           },
           "kind": {
             "type": "string"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "KeptPropertyPhotosDto": {
+        "type": "object",
+        "required": [
+          "property_id",
+          "code",
+          "is_removed",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_removed": {
+            "type": "boolean"
           },
           "property_id": {
             "type": "string",

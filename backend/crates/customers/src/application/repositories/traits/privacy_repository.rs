@@ -86,6 +86,21 @@ pub struct KeptPropertyFile {
     pub file_name: String,
 }
 
+/// The photos that stay in a property.
+pub struct KeptPropertyPhotos {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub count: i64,
+}
+
+/// What stays in the properties of a person after they are anonymized, to be reviewed by hand.
+#[derive(Default)]
+pub struct KeptInProperties {
+    pub files: Vec<KeptPropertyFile>,
+    pub photos: Vec<KeptPropertyPhotos>,
+}
+
 /// Without the content.
 pub struct ExportedPropertyPhoto {
     pub caption: Option<String>,
@@ -275,11 +290,11 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
-    async fn list_kept_property_files(
+    async fn find_kept_in_properties(
         &self,
         scope: Scope,
         id: Uuid,
-    ) -> Result<Vec<KeptPropertyFile>, UseCaseError>;
+    ) -> Result<KeptInProperties, UseCaseError>;
 
     async fn list_shared_deals(
         &self,
