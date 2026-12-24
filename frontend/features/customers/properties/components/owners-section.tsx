@@ -92,9 +92,9 @@ function OwnerList({
 
   useEffect(() => {
     if (!landingRef.current || document.activeElement !== document.body) return;
-    landingRef.current.focus();
+    (landingRef.current.isConnected ? landingRef.current : headingRef.current)?.focus();
     landingRef.current = null;
-  }, [owners]);
+  }, [headingRef, owners]);
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
     landingRef.current = rowAfter(row) ?? headingRef.current;
@@ -105,7 +105,8 @@ function OwnerList({
         owners.map(({ contact_id }) => contact_id).filter((id) => id !== owner.contact_id),
       );
     } catch (error) {
-      landingRef.current = null;
+      // After a refusal the list is read again, and the row may be gone from it.
+      if (!(error instanceof ApiError)) landingRef.current = null;
       if (!(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
       toast.error(isStale ? changeNotSaved : failureText(error));
