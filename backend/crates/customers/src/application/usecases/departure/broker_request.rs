@@ -129,14 +129,20 @@ impl BrokerRequestUseCase {
                     .ok_or_else(|| UseCaseError::validation("reason", "Escreva o motivo."))?;
                 BrokerRequestAnswer::Refused { reason }
             }
-            BrokerRequestAnswer::Done => {
+            BrokerRequestAnswer::Done { saw_held } => {
                 if kind == CustomerRequestKind::Erasure {
+                    if saw_held.is_none() {
+                        return Err(UseCaseError::validation(
+                            "saw_held",
+                            "Atualize a página para ver o que será apagado.",
+                        ));
+                    }
                     let password = request.current_password.unwrap_or_default();
                     self.passwords
                         .check(actor.user_id(), &password, &request.ip_subject)
                         .await?;
                 }
-                BrokerRequestAnswer::Done
+                BrokerRequestAnswer::Done { saw_held }
             }
         };
         let people = self.people_of(workspace_id).await?;

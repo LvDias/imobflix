@@ -63,8 +63,13 @@ pub struct BrokerRequest {
 }
 
 pub enum BrokerRequestAnswer {
-    Done,
-    Refused { reason: String },
+    /// `saw_held`: whether the page said that everything is erased. Required to erase.
+    Done {
+        saw_held: Option<bool>,
+    },
+    Refused {
+        reason: String,
+    },
 }
 
 /// What a person who left records that a customer asked them for (criterion 73).
