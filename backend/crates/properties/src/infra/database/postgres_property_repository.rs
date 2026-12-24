@@ -270,7 +270,7 @@ impl PropertyRepository for PostgresPropertyRepository {
         let kind = HistoryKind::Registered;
         record_event(&mut tx, kind, property, property, member_id).await?;
         let prices = property.data().informed_prices();
-        record_prices(&mut tx, prices, registered, member_id).await?;
+        record_prices(&mut tx, prices, record_, member_id).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(record_.id)
