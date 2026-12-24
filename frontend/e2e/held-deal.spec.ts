@@ -98,9 +98,10 @@ for (const width of [320, 360, 1280]) {
         await open(page, `/negocios/${deal.id}`, width, colorScheme);
         const notice = page.getByRole("note").filter({ hasText: "Retido até o fim do dia" });
         const whoLeft = name ? `${name}, que trouxe este cliente,` : "O corretor que trouxe este cliente";
-        await expect(notice).toHaveText(
+        await expect(notice).toContainText(
           `Retido até o fim do dia 10/01/2027. ${whoLeft} saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio.`,
         );
+        await expect(notice.getByRole("button", { name: `Liberar negócio de ${customer.name}` })).toBeVisible();
         await expectWholeBadge(page);
         await expectAccessible(page, width);
 
