@@ -362,7 +362,7 @@ describe("prices", () => {
     const dialog = await screen.findByRole("dialog", { name: "Histórico de preços" });
     const rows = await within(dialog).findAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("de R$ 650.000,00 → para R$ 630.000,00VendaAna Exemplo, 23/12/2026 14:05");
-    expect(rows[1]).toHaveTextContent("Preço retiradoVendaPessoa que saiu da conta");
+    expect(rows[1]).toHaveTextContent("Preço retiradoVendaAutor não disponível");
     await userEvent.click(within(dialog).getByRole("button", { name: "Carregar mais" }));
     expect(await within(dialog).findByText(/Preço informado:/)).toBeInTheDocument();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
@@ -553,7 +553,7 @@ describe("history", () => {
       "Localização alterada. Anotações internas alteradas",
       "Imóvel cadastrado",
     ]);
-    expect(rows[2]).toHaveTextContent("Pessoa que saiu da conta, 21/12/2026 14:05");
+    expect(rows[2]).toHaveTextContent("Autor não disponível, 21/12/2026 14:05");
   });
 
   it("fails alone", async () => {

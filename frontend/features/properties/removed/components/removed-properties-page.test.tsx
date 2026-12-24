@@ -10,8 +10,8 @@ import type { RemovedProperty } from "../../shared/api/use-removed";
 import { flat, list, refuse, renderSignedIn } from "../../shared/test-support";
 import { RemovedPropertiesPage } from "./removed-properties-page";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const { back, push } = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ back, push }) }));
 
 let removed: RemovedProperty[];
 let restored: string[];
@@ -28,9 +28,9 @@ const property = (index: number, more: Partial<RemovedProperty> = {}): RemovedPr
   ...more,
 });
 
-const open = () =>
+const open = (searchParams = "") =>
   renderSignedIn(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter searchParams={searchParams} hasMemory>
       <RemovedPropertiesPage />
       <Toaster />
     </NuqsTestingAdapter>,
@@ -41,6 +41,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  back.mockReset();
   push.mockReset();
   removed = [property(1), property(2, { removed_by: null })];
   restored = [];
@@ -79,6 +80,30 @@ it("lands on the next row", async () => {
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
   await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Casa 2/));
+});
+
+it("goes to the last page that exists when the one it is on gets empty", async () => {
+  removed = Array.from({ length: 21 }, (_, index) => property(index + 10));
+  server.use(
+    http.get("*/api/properties/removed", ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get("page"));
+      return list(removed.slice((page - 1) * 20, page * 20), removed.length, page);
+    }),
+  );
+  open("?pagina=2");
+  await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-00030" }));
+  expect(await screen.findByText("Casa 10")).toBeInTheDocument();
+  expect(screen.queryByText("Esta página não existe")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+});
+
+it("goes back to the list as it was", async () => {
+  const entries = () => [{ url: "http://localhost/imoveis?situacao=vendido" }, { url: "http://localhost/imoveis/removidos" }];
+  vi.stubGlobal("navigation", { currentEntry: { index: 1 }, entries });
+  open();
+  await userEvent.click(screen.getByRole("link", { name: "Imóveis" }));
+  expect(back).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });
 
 it("shows the current list when somebody else restored it first", async () => {
