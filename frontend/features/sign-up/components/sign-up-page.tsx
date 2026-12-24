@@ -256,7 +256,7 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
                   aria-disabled={terms.isFetching}
                   onClick={terms.isFetching ? undefined : retryTerms}
                 >
-                  {terms.isFetching ? "Tentando…" : "Tentar de novo"}
+                  {terms.isFetching ? "Tentando…" : "Tentar novamente"}
                 </Button>
               </FormAlert>
             )}
