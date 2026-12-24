@@ -13,7 +13,6 @@ pub struct WarnOfSpendUseCase {
     ceiling: i64,
     spend_repository: Arc<dyn SpendRepository>,
     mailer: Option<Arc<dyn SpendMailer>>,
-    email_id: Uuid,
 }
 
 impl WarnOfSpendUseCase {
@@ -27,7 +26,6 @@ impl WarnOfSpendUseCase {
             ceiling,
             spend_repository,
             mailer,
-            email_id: Uuid::now_v7(),
         }
     }
 
@@ -44,7 +42,8 @@ impl WarnOfSpendUseCase {
         }
         tracing::error!("the chat used 80% of the ceiling of everybody this month");
         if let Some(mailer) = &self.mailer {
-            mailer.warn(self.email_id).await?;
+            let id = Uuid::from_u128(month.to_julian_day().unsigned_abs().into());
+            mailer.warn(id).await?;
         }
         self.spend_repository.store_warning(month, now).await
     }
@@ -111,10 +110,12 @@ mod tests {
         assert_eq!(sent(JANUARY).await, 1);
         spend(&repository, 95, JANUARY);
         assert_eq!([sent(JANUARY).await, sent(JANUARY).await], [2, 2]);
+        let tried = mailbox.tried.lock().unwrap();
+        assert_ne!(tried[0], tried[1]);
     }
 
     #[tokio::test]
-    async fn a_failed_email_goes_again_as_the_same_one() {
+    async fn a_failed_email_goes_again_as_the_same_one_also_after_a_restart() {
         let repository = Arc::new(InMemorySpendRepository::default());
         let mailbox = Arc::new(Mailbox::default());
         let warn = WarnOfSpendUseCase::new(100, repository.clone(), Some(mailbox.clone()));
@@ -123,6 +124,7 @@ mod tests {
         assert!(warn.handle(DECEMBER).await.is_err());
         assert!(repository.warnings.lock().unwrap().is_empty());
         *mailbox.is_down.lock().unwrap() = false;
+        let warn = WarnOfSpendUseCase::new(100, repository.clone(), Some(mailbox.clone()));
         warn.handle(DECEMBER).await.unwrap();
         let tried = mailbox.tried.lock().unwrap().clone();
         assert_eq!(tried, [tried[0], tried[0]]);
