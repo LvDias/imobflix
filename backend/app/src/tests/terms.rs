@@ -1,3 +1,5 @@
+use jsonwebtoken::{EncodingKey, Header, encode};
+
 use super::assistant_locks::{contexts, operations, session_of, stored, with_ids};
 use super::*;
 use crate::terms_routes;
@@ -6,12 +8,14 @@ const ACCEPTANCES: &str = "/api/me/terms-acceptances";
 const NOTICES: &str = "/api/me/terms-notices";
 const IN_FORCE: &str = "1.0@2026-01-01";
 const ANNOUNCED: &str = "1.0@2999-01-01";
+const WEBHOOK_KEY: &str = "0123456789abcdef0123456789abcdef";
 
 fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
     AuthContext::new(
         pool.clone(),
         AuthConfig {
             terms: TermsSchedule::parse(versions).unwrap(),
+            evolution_webhook_key: Some(WEBHOOK_KEY.into()),
             ..auth_config()
         },
         Arc::new(InMemoryEmailGateway::default()),
@@ -76,6 +80,31 @@ async fn every_route_is_closed_to_whoever_did_not_accept_except_an_exact_list(po
         (status, &body["error"]["code"]),
         (401, &json!("unauthorized"))
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_whatsapp_webhook_is_answered_without_a_session_while_terms_are_pending(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router_asking_for(&pool, IN_FORCE);
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let (_, me) = get_as(&router, &session, "/api/me").await;
+    assert_eq!(me["data"]["pending_terms"]["outdated"], true);
+    let expires_at = clock::now().unix_timestamp() + 600;
+    let claims = json!({ "exp": expires_at, "app": "evolution", "action": "webhook" });
+    let key = EncodingKey::from_secret(WEBHOOK_KEY.as_bytes()).unwrap();
+    let token = encode(&Header::default(), &claims, &key).unwrap();
+    let event = json!({ "event": "connection.update", "data": { "state": "open" } });
+
+    for (authorization, status) in [(format!("Bearer {token}"), 204), (String::new(), 401)] {
+        let request = Request::post("/api/webhooks/evolution")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, authorization)
+            .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+            .body(Body::from(event.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status().as_u16(), status);
+    }
 }
 
 #[sqlx::test(migrations = false)]
