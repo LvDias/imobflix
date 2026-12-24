@@ -270,28 +270,36 @@ async function expectForgotten(page: Page, before: number) {
   await expect(async () => expect(await page.content()).not.toContain(customer.name)).toPass({ timeout: 8_000 });
 }
 
-async function lose(page: Page) {
+async function start(page: Page, action: Action) {
+  if (action === "lose") {
+    await page.getByRole("button", { name: "Mover para" }).click();
+    await moveToLost(page);
+  } else await page.getByRole("button", { name: action === "close" ? "Fechar negócio" : /^Liberar/ }).click();
+}
+
+async function moveToLost(page: Page) {
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: "Perdido" }).click();
   await sheet.getByRole("button", { name: "Mover" }).click();
-  await sheet.getByRole("radio", { name: "Outro" }).click();
-  await sheet.getByRole("textbox").fill("Motivo inventado");
-  await sheet.getByRole("button", { name: "Marcar como perdido" }).click();
 }
 
-async function end(page: Page, action: Action) {
+async function confirm(page: Page, action: Action) {
+  const sheet = page.getByRole("dialog");
   if (action === "release") {
-    await page.getByRole("button", { name: /^Liberar/ }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Liberar" }).click();
+    await page.getByRole("alertdialog", { name: /^Liberar o negócio/ }).getByRole("button", { name: "Liberar" }).click();
   } else if (action === "lose") {
-    await page.getByRole("button", { name: "Mover para" }).click();
-    await lose(page);
+    await sheet.getByRole("radio", { name: "Outro" }).click();
+    await sheet.getByRole("textbox").fill("Motivo inventado");
+    await sheet.getByRole("button", { name: "Marcar como perdido" }).click();
   } else {
-    await page.getByRole("button", { name: "Fechar negócio" }).click();
-    const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Honorários em %").fill("3");
     await sheet.getByRole("button", { name: "Fechar negócio" }).click();
   }
+}
+
+async function end(page: Page, action: Action) {
+  await start(page, action);
+  await confirm(page, action);
 }
 
 async function describe(page: Page) {
@@ -354,14 +362,32 @@ for (const width of [360, 1280]) {
       });
     }
 
-    test(`${action} with a description being written does not ask to stay with who left at ${width}px`, async ({ page, context }) => {
+    test(`${action} asks about a description being written, and the browser does not, at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);
       const { questions, before } = await visit(page, dealPath, width);
       await describe(page);
-      await end(page, action);
+      await start(page, action);
+      await page.getByRole("alertdialog", { name: "Descartar o que você digitou?" }).getByRole("button", { name: "Descartar" }).click();
+      await confirm(page, action);
       await expect.soft(page.getByText(done[action])).toBeVisible();
       expect.soft(questions).toEqual([]);
       await expectForgotten(page, before);
+    });
+
+    test(`${action} goes back to the description being written, at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      await visit(page, dealPath, width);
+      await describe(page);
+      await start(page, action);
+      const question = page.getByRole("alertdialog", { name: "Descartar o que você digitou?" });
+      await expect(question).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await question.getByRole("button", { name: "Continuar editando" }).click();
+      await expect(question).toHaveCount(0);
+      const text = page.getByRole("region", { name: "Descrição" }).getByRole("textbox");
+      await expect(text).toHaveValue("Texto que ainda não foi salvo");
+      await expect(text).toBeFocused();
     });
   }
 
@@ -369,7 +395,8 @@ for (const width of [360, 1280]) {
     await serveLeaving(context);
     const { questions, before } = await visit(page, "/negocios", width);
     await page.getByRole("button", { name: `Mover negócio de ${customer.name}` }).click();
-    await lose(page);
+    await moveToLost(page);
+    await confirm(page, "lose");
     await expect(page.getByText(done.lose)).toBeVisible();
     await expectForgotten(page, before);
     expect(questions).toEqual([]);
