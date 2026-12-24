@@ -366,9 +366,6 @@ async fn a_new_one_takes_the_place_of_the_current_from_its_start(pool: PgPool) {
     let refused = [
         scene.put(&first, scene.terms(json!({}))).await,
         scene.end(&first, &in_days(0)).await,
-        scene
-            .send_file(&scene.owner, &first, "&replaces_file=true")
-            .await,
     ];
     for refused in refused {
         assert_eq!(
@@ -376,7 +373,35 @@ async fn a_new_one_takes_the_place_of_the_current_from_its_start(pool: PgPool) {
             (409, &json!("refused"))
         );
     }
-    assert_eq!(scene.files().await.len(), 1);
+
+    // The signed file is still taken, the first one too.
+    let before = scene.files().await;
+    let replace = scene.send_file(&scene.owner, &first, "&replaces_file=true");
+    let (status, replaced) = replace.await;
+    assert_eq!(
+        (status, &replaced["data"]["is_changeable"]),
+        (200, &json!(false))
+    );
+    let after = scene.files().await;
+    assert!(after.len() == 1 && after.is_disjoint(&before));
+    let without_file = scene
+        .given(json!({ "starts_on": in_days(-20) }), None)
+        .await;
+    assert_eq!(without_file["is_changeable"], false);
+    let sent = scene.send_file(&scene.owner, &without_file, "").await;
+    assert_eq!((sent.0, scene.files().await.len()), (200, 2));
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_that_has_not_started_is_corrected_and_not_ended(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let one = scene.given(json!({ "starts_on": in_days(5) }), None).await;
+    let refused = scene.end(&one, &in_days(6)).await;
+    assert_eq!(
+        (refused.0, &refused.1["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    assert_eq!(scene.list().await, [one]);
 }
 
 #[sqlx::test(migrations = false)]

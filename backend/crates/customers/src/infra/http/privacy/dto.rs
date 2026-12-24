@@ -8,7 +8,8 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyPhoto, KeptPropertyFile, KeptValue, OwnedProperty,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile, KeptValue,
+    OwnedProperty,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -168,12 +169,13 @@ impl From<OwnedProperty> for OwnedPropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "kind is registry_record, property_tax or authorization, which is the signed file. id is the one of the document or of the authorization"
+    description = "kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored"
 )]
 struct KeptPropertyFileDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
+    is_removed: bool,
     kind: String,
     id: Uuid,
     file_name: String,
@@ -184,6 +186,7 @@ impl From<KeptPropertyFile> for KeptPropertyFileDto {
         Self {
             property_id: file.property_id,
             code: file.code,
+            is_removed: file.is_removed,
             kind: file.kind,
             id: file.id,
             file_name: file.file_name,
@@ -196,7 +199,7 @@ struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
-    /// The files of properties that speak of the person and stay, because they are of others too. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file.
+    /// Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file.
     kept_property_files: Vec<KeptPropertyFileDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
@@ -477,7 +480,7 @@ pub struct ContactExportDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Given by the person, also for a property they do not own any more. The signed file is only named: it is opened with revealPropertyAuthorizationFile, and may have the data of others"
+    description = "Given by the person, also for a property they do not own any more. file_sent_at is null without the signed file, whose name is left out because it may have the one of somebody else. It is opened with revealPropertyAuthorizationFile"
 )]
 struct ExportedAuthorizationDto {
     #[schema(example = "IM-0042")]
@@ -495,7 +498,6 @@ struct ExportedAuthorizationDto {
     ended_on: Option<Date>,
     fee_cents: Option<i64>,
     fee_percentage: Option<String>,
-    file_name: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     file_sent_at: Option<OffsetDateTime>,
 }
@@ -513,8 +515,24 @@ impl From<ExportedAuthorization> for ExportedAuthorizationDto {
             ended_on: given.ended_on,
             fee_cents: given.fee_cents,
             fee_percentage: given.fee_percentage,
-            file_name: given.file_name,
             file_sent_at: given.file_sent_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "kind is registry_record, property_tax, floor_plan or other")]
+struct ExportedPropertyDocumentDto {
+    kind: String,
+    #[serde(with = "time::serde::rfc3339")]
+    sent_at: OffsetDateTime,
+}
+
+impl From<ExportedPropertyDocument> for ExportedPropertyDocumentDto {
+    fn from(document: ExportedPropertyDocument) -> Self {
+        Self {
+            kind: document.kind,
+            sent_at: document.sent_at,
         }
     }
 }
@@ -569,6 +587,8 @@ struct ExportedPropertyDto {
     private_notes: Option<String>,
     /// Only what they are. The images are seen in the property.
     photos: Vec<ExportedPropertyPhotoDto>,
+    /// Without the name of the file, which may have the one of another owner.
+    documents: Vec<ExportedPropertyDocumentDto>,
 }
 
 impl From<ExportedProperty> for ExportedPropertyDto {
@@ -600,6 +620,7 @@ impl From<ExportedProperty> for ExportedPropertyDto {
             description: property.description,
             private_notes: property.private_notes,
             photos: property.photos.into_iter().map(Into::into).collect(),
+            documents: property.documents.into_iter().map(Into::into).collect(),
         }
     }
 }

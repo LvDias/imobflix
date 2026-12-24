@@ -162,7 +162,7 @@ impl From<&SignedFile> for PropertyAuthorizationFileDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, which standing only says while it would still be in force"
+    description = "ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, when only the signed file can still be sent or replaced, which standing only says while it would still be in force"
 )]
 pub struct PropertyAuthorizationDto {
     id: Uuid,

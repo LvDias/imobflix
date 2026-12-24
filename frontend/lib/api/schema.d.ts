@@ -3465,7 +3465,7 @@ export interface components {
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
-            /** @description The files of properties that speak of the person and stay, because they are of others too. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
+            /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
@@ -5004,7 +5004,6 @@ export interface components {
             /** Format: int64 */
             fee_cents?: number | null;
             fee_percentage?: string | null;
-            file_name?: string | null;
             /** Format: date-time */
             file_sent_at?: string | null;
             given_to: string;
@@ -5073,6 +5072,8 @@ export interface components {
             condominium_name?: string | null;
             description?: string | null;
             district: string;
+            /** @description Without the name of the file, which may have the one of another owner. */
+            documents: components["schemas"]["ExportedPropertyDocumentDto"][];
             /** Format: date-time */
             linked_at: string;
             number?: string | null;
@@ -5161,6 +5162,12 @@ export interface components {
             /** Format: date-time */
             replaced_at: string;
             whatsapp?: string | null;
+        };
+        /** @description kind is registry_record, property_tax, floor_plan or other */
+        ExportedPropertyDocumentDto: {
+            kind: string;
+            /** Format: date-time */
+            sent_at: string;
         };
         ExportedPropertyPhotoDto: {
             caption?: string | null;
@@ -5367,13 +5374,14 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
-        /** @description kind is registry_record, property_tax or authorization, which is the signed file. id is the one of the document or of the authorization */
+        /** @description kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored */
         KeptPropertyFileDto: {
             /** @example IM-0042 */
             code: string;
             file_name: string;
             /** Format: uuid */
             id: string;
+            is_removed: boolean;
             kind: string;
             /** Format: uuid */
             property_id: string;
@@ -6062,7 +6070,7 @@ export interface components {
             data: components["schemas"]["PropertyAuthorizationChangeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, which standing only says while it would still be in force */
+        /** @description ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, when only the signed file can still be sent or replaced, which standing only says while it would still be in force */
         PropertyAuthorizationDto: {
             /** Format: date-time */
             created_at: string;
@@ -21744,7 +21752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed */
+            /** @description conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21824,7 +21832,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed */
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed */
             409: {
                 headers: {
                     [name: string]: unknown;

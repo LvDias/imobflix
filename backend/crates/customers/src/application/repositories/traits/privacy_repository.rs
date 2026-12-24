@@ -78,6 +78,7 @@ pub struct OwnedProperty {
 pub struct KeptPropertyFile {
     pub property_id: Uuid,
     pub code: String,
+    pub is_removed: bool,
     /// As `properties` names it.
     pub kind: String,
     /// Of the document, or of the authorization.
@@ -88,6 +89,13 @@ pub struct KeptPropertyFile {
 /// Without the content.
 pub struct ExportedPropertyPhoto {
     pub caption: Option<String>,
+    pub sent_at: OffsetDateTime,
+}
+
+/// Without the content and the name, which may be of another owner.
+pub struct ExportedPropertyDocument {
+    /// As `properties` names it.
+    pub kind: String,
     pub sent_at: OffsetDateTime,
 }
 
@@ -103,7 +111,6 @@ pub struct ExportedAuthorization {
     pub ended_on: Option<Date>,
     pub fee_cents: Option<i64>,
     pub fee_percentage: Option<String>,
-    pub file_name: Option<String>,
     pub file_sent_at: Option<OffsetDateTime>,
 }
 
@@ -135,6 +142,7 @@ pub struct ExportedProperty {
     pub description: Option<String>,
     pub private_notes: Option<String>,
     pub photos: Vec<ExportedPropertyPhoto>,
+    pub documents: Vec<ExportedPropertyDocument>,
 }
 
 pub struct SharedDeal {

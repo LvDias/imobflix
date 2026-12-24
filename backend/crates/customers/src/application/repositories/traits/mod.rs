@@ -50,8 +50,8 @@ pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasedProperties, ErasureAudit, Exported,
     ExportedActivity, ExportedAuthorization, ExportedDeal, ExportedErasureRequest,
     ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
-    ExportedPropertyPhoto, KeptPropertyFile, KeptValue, MergeResult, OwnedProperty,
-    PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile, KeptValue, MergeResult,
+    OwnedProperty, PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

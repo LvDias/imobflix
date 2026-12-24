@@ -40,7 +40,8 @@ impl SendAuthorizationFileUseCase {
 
         let (property_id, id) = (request.property_id, request.id);
         let (uploaded, signed) = read_file(request.file)?;
-        let before = self.desk.changeable(actor, property_id, id).await?;
+        // Also when another one took its place: its file may have to lose the data of somebody.
+        let before = self.desk.view(actor, property_id, id).await?.authorization;
         let after = before.with_file(request.version, signed.clone())?;
         let replaced = before.record().file.as_ref();
         if replaced.is_some() && !request.replaces_file {

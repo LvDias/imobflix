@@ -52,6 +52,11 @@ SELECT id('id', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), 'other
 DELETE FROM properties.authorization_events WHERE authorization_id = id('iz', 1);
 DELETE FROM properties.authorization_signers WHERE authorization_id = id('iz', 1);
 DELETE FROM properties.authorizations WHERE id = id('iz', 1);
+-- Customer 7 was merged into 6.
+UPDATE customers.contacts SET deleted_at = now(), merged_into_id = id('c', 6), version = 2 WHERE id = id('c', 7);
+DELETE FROM properties.authorization_signers WHERE contact_id = id('c', 7);
+INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 6), id('c', 6));
+UPDATE properties.authorizations SET file_name = 'Autorização assinada.pdf', version = 2 WHERE id = id('iz', 5);
 UPDATE properties.authorizations SET given_to = 'new', version = 2, file_name = 'new', storage_key = 'property-authorizations/2',
        content_type = 'application/pdf', size_bytes = 10, sent_at = '2026-01-02T12:00Z' WHERE id = id('iz', 2);
 INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at)

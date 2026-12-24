@@ -1092,6 +1092,14 @@ Chosen by the developer of P1b; the Maestro may revisit:
 Decided by the Maestro:
 
 - **An authorization given with others stays, with its signed file, also when the property is left without an owner** and the other person who gave it no longer owned it (criterion 20). Erasing cannot be undone, and keeping can be corrected later. The one-year keeping of the contract against a request of the owner is another question, and is still open. **[confirmar]**
+- **An authorization that was given only by someone else stays in a property that is left without an owner:** it goes with the person who gave it. **[confirmar]**
+- **A signed file that stays is renamed "Autorização assinada",** with its extension, when who gave it is anonymized, and so are all the ones of a property left without an owner: the name may have the one of who left.
+- **The export of an owner never has the name of a file of a property,** which may have the one of another owner: only the kind and the date.
+- **The signed file can be sent or replaced also when another authorization took the place,** while the property is open, so that the data of somebody can leave it.
+- **An authorization registered by mistake is not removed, for now:** it is corrected, and its file replaced.
+- **An authorization that has not started is corrected, not ended.**
+- **The confirmation of anonymizing lists every file that stays,** of the properties that the person owns or gave an authorization for, in `kept_property_files`. The ones about to be erased are not listed. **Limit:** a former owner who gave no authorization is not found.
+- **The notice of an authorization that ended stays until it is ended by hand, replaced, or the status of the property changes.** It has no date to go away.
 - **When the last person who gave it is anonymized, data and file are erased,** even if the property has today other owners, who did not give it.
 - **"To whom it was given" is required,** up to 120 characters, and never filled in by the system.
 - **A new authorization takes the place of the current one from its start, and the old one never comes back,** also when the new one ends first. The history shows both.
@@ -1101,6 +1109,3 @@ Decided by the Maestro:
 Taken by the developer of the task; reversible:
 
 - **At most 100 authorizations per property.**
-- **An authorization that has not started is corrected, not ended.**
-- **The confirmation of anonymizing lists the files that stay** in `kept_property_files`, by property and name. The ones about to be erased are not listed.
-- **An authorization that was given only by someone else stays in a property that is left without an owner:** it goes with the person who gave it. **[confirmar]**

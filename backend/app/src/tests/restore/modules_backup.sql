@@ -35,5 +35,12 @@ SELECT id('ih', n), id('a', 1), id('i', n), 'registered', NULL, NULL, '{}', id('
 INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at)
 SELECT id('iz', n), id('a', 1), id('i', 2), id('iy', n), 'sale', 'old', false, '2026-01-01', id('m', 3), 1, '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.authorization_signers SELECT id('a', 1), id('iz', n), id('c', 5) FROM generate_series(1, 2) n;
+INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at, file_name, storage_key, content_type, size_bytes, sent_at)
+VALUES (id('iz', 5), id('a', 1), id('i', 4), id('iy', 5), 'sale', 'emptied', false, '2026-01-03', id('m', 3), 1, '2026-01-01T12:00Z', 'Pessoa.pdf', 'property-authorizations/5.pdf', 'application/pdf', 10, '2026-01-01T12:00Z');
+INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 5), id('c', 5));
+-- Customer 7 is merged into 6 later: 6 was given by 7, and 7 by both.
+INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at)
+SELECT id('iz', n), id('a', 1), id('i', 2), id('iy', n), 'sale', 'merged', false, '2026-01-04', id('m', 3), 1, '2026-01-01T12:00Z' FROM generate_series(6, 7) n;
+INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 6), id('c', 7)), (id('a', 1), id('iz', 7), id('c', 6)), (id('a', 1), id('iz', 7), id('c', 7));
 INSERT INTO properties.authorization_events
 SELECT id('ix', n), id('a', 1), id('iz', n), 'registered', '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;

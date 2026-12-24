@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use customers::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyPhoto,
-    KeptPropertyFile, OwnedProperties, OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, KeptPropertyFile, OwnedProperties, OwnedProperty,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -51,6 +51,7 @@ impl OwnedProperties for PropertiesOfCustomers {
         let kept = kept.into_iter().map(|file| KeptPropertyFile {
             property_id: file.property_id,
             code: file.code,
+            is_removed: file.is_removed,
             kind: file.kind,
             id: file.id,
             file_name: file.file_name,
@@ -78,7 +79,6 @@ impl OwnedProperties for PropertiesOfCustomers {
                 ended_on: given.ended_on,
                 fee_cents: given.fee_cents,
                 fee_percentage: given.fee_percentage.map(|fee| fee.to_string()),
-                file_name: given.file_name,
                 file_sent_at: given.sent_at,
             },
         });
@@ -127,6 +127,14 @@ impl OwnedProperties for PropertiesOfCustomers {
                     .map(|photo| ExportedPropertyPhoto {
                         caption: photo.caption,
                         sent_at: photo.sent_at,
+                    })
+                    .collect(),
+                documents: property
+                    .documents
+                    .into_iter()
+                    .map(|document| ExportedPropertyDocument {
+                        kind: document.kind,
+                        sent_at: document.sent_at,
                     })
                     .collect(),
             },

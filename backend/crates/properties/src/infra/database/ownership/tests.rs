@@ -339,13 +339,12 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
     );
 }
 
-const GIVEN: [&str; 12] = [
+const GIVEN: [&str; 11] = [
     "ended_on",
     "ends_on",
     "exclusive_until",
     "fee_cents",
     "fee_percentage",
-    "file_name",
     "given_to",
     "is_exclusive",
     "property_id",
@@ -353,14 +352,15 @@ const GIVEN: [&str; 12] = [
     "sent_at",
     "starts_on",
 ];
-const NOT_GIVEN: [(&str, &str); 10] = [
+const NOT_GIVEN: [(&str, &str); 11] = [
     ("action_id", INTERNAL),
     ("anonymized_signers", "it says that there was another owner"),
-    ("content_type", "of the file, which is only named"),
+    ("content_type", "of the file, which is only counted"),
     ("created_at", INTERNAL),
+    ("file_name", "it may have the name of another owner"),
     ("id", INTERNAL),
     ("registered_by_member_id", TEAM),
-    ("size_bytes", "of the file, which is only named"),
+    ("size_bytes", "of the file, which is only counted"),
     ("storage_key", INTERNAL),
     ("version", INTERNAL),
     ("workspace_id", INTERNAL),

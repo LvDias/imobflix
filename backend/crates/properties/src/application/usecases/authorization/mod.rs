@@ -37,7 +37,7 @@ pub struct AuthorizationForm {
 pub struct AuthorizationView {
     pub authorization: Authorization,
     pub standing: Standing,
-    /// Not once another one took its place.
+    /// Not once another one took its place, when only the signed file is.
     pub is_changeable: bool,
     pub signers: Vec<OwnerContact>,
 }

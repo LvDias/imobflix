@@ -9,12 +9,14 @@ use uuid::Uuid;
 
 use crate::enterprise::entities::property_code;
 
-/// It speaks of the person and stays after they are anonymized, because others need it too.
+/// It may speak of the person and stays after they are anonymized, because others need it too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptFile {
     pub property_id: Uuid,
     pub code: String,
-    /// `registry_record`, `property_tax` or `authorization`.
+    /// The property was, and its files do not open.
+    pub is_removed: bool,
+    /// The one of the document, or `authorization`.
     pub kind: String,
     /// Of the document, or of the authorization.
     pub id: Uuid,
@@ -35,7 +37,7 @@ pub struct GivenAuthorization {
     pub ended_on: Option<Date>,
     pub fee_cents: Option<i64>,
     pub fee_percentage: Option<Decimal>,
-    pub file_name: Option<String>,
+    /// Without the name of the file, which may have the one of somebody else.
     pub sent_at: Option<OffsetDateTime>,
 }
 
@@ -72,44 +74,50 @@ pub async fn export_given(
     Ok(given.collect())
 }
 
-/// The signed ones that somebody else gave too, and the ones of the properties with another owner.
+/// Every file, whatever its kind, of the properties that the person owns or gave an authorization for.
+/// Not the ones erased with them: the authorizations that nobody else gave, and the files of a
+/// property that nobody else owns.
 pub async fn list_kept_files(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<KeptFile>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, String, Uuid, String)> = sqlx::query_as(
-        "SELECT p.id, p.code_number, file.kind, file.id, file.file_name FROM (\
-         SELECT a.property_id, 'authorization' AS kind, a.id, a.file_name \
-         FROM properties.authorizations a JOIN properties.authorization_signers s \
-         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id AND s.contact_id = $2 \
-         WHERE a.workspace_id = $1 AND a.file_name IS NOT NULL \
-         AND EXISTS (SELECT 1 FROM properties.authorization_signers other \
-         WHERE other.workspace_id = a.workspace_id AND other.authorization_id = a.id \
-         AND other.contact_id <> $2) \
+    let rows: Vec<(Uuid, i32, bool, String, Uuid, String)> = sqlx::query_as(
+        "WITH owned AS (SELECT o.property_id, EXISTS (SELECT 1 FROM properties.owners other \
+         WHERE other.workspace_id = $1 AND other.property_id = o.property_id \
+         AND other.contact_id <> $2) AS is_shared \
+         FROM properties.owners o WHERE o.workspace_id = $1 AND o.contact_id = $2), \
+         given AS (SELECT a.id, a.property_id, EXISTS (SELECT 1 \
+         FROM properties.authorization_signers other WHERE other.workspace_id = $1 \
+         AND other.authorization_id = a.id AND other.contact_id <> $2) AS is_shared \
+         FROM properties.authorization_signers s JOIN properties.authorizations a \
+         ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
+         WHERE s.workspace_id = $1 AND s.contact_id = $2), \
+         files AS (SELECT a.property_id, 'authorization' AS kind, a.id, a.file_name \
+         FROM properties.authorizations a WHERE a.workspace_id = $1 AND a.file_name IS NOT NULL \
+         AND a.id NOT IN (SELECT id FROM given WHERE NOT is_shared) \
          UNION ALL SELECT d.property_id, d.kind, d.id, d.file_name \
-         FROM properties.documents d JOIN properties.owners o \
-         ON o.workspace_id = d.workspace_id AND o.property_id = d.property_id AND o.contact_id = $2 \
-         WHERE d.workspace_id = $1 AND d.kind IN ('registry_record', 'property_tax') \
-         AND EXISTS (SELECT 1 FROM properties.owners other \
-         WHERE other.workspace_id = d.workspace_id AND other.property_id = d.property_id \
-         AND other.contact_id <> $2)) file \
-         JOIN properties.properties p ON p.workspace_id = $1 AND p.id = file.property_id \
-         ORDER BY p.code_number, file.kind, file.id",
+         FROM properties.documents d WHERE d.workspace_id = $1 \
+         AND d.property_id NOT IN (SELECT property_id FROM owned WHERE NOT is_shared)) \
+         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, files.kind, files.id, files.file_name \
+         FROM files JOIN properties.properties p ON p.workspace_id = $1 AND p.id = files.property_id \
+         WHERE p.id IN (SELECT property_id FROM owned UNION SELECT property_id FROM given) \
+         ORDER BY p.code_number, files.kind, files.id",
     )
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(conn)
     .await?;
-    let kept = rows
-        .into_iter()
-        .map(|(property_id, code_number, kind, id, file_name)| KeptFile {
+    let kept = rows.into_iter().map(
+        |(property_id, code_number, is_removed, kind, id, file_name)| KeptFile {
             property_id,
             code: property_code(code_number),
+            is_removed,
             kind,
             id,
             file_name,
-        });
+        },
+    );
     Ok(kept.collect())
 }
 
@@ -142,6 +150,7 @@ pub async fn erase_signer(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
+    emptied: &[Uuid],
 ) -> Result<Vec<String>, UseCaseError> {
     let given: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.authorization_signers \
@@ -177,7 +186,20 @@ pub async fn erase_signer(
     )
     .bind(workspace_id)
     .bind(&alone)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
+    .await?;
+    // The name may have the one of who left.
+    sqlx::query(
+        "UPDATE properties.authorizations SET version = version + 1, \
+         file_name = $4 || coalesce(substring(storage_key FROM '\\.[a-z]+$'), '') \
+         WHERE workspace_id = $1 AND (id = ANY ($2) OR property_id = ANY ($3)) \
+         AND file_name IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(&given)
+    .bind(emptied)
+    .bind("Autorização assinada")
+    .execute(conn)
     .await?;
     Ok(keys.into_iter().flatten().collect())
 }

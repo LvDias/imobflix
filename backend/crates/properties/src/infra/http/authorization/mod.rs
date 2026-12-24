@@ -332,7 +332,7 @@ async fn correct_property_authorization(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: the property is closed", body = ErrorBody),
         (status = 422, description = "Field replaces_file: there is one already, and nobody confirmed. Field file: wrong type or too large. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -405,7 +405,7 @@ async fn reveal_property_authorization_file(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed", body = ErrorBody),
         (status = 422, description = "Field last_day: before the start or after the end", body = ErrorBody),
     )
 )]

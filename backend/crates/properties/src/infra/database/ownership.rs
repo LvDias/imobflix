@@ -59,12 +59,22 @@ pub struct OwnedPropertyData {
     pub private_notes: Option<String>,
     #[sqlx(json)]
     pub photos: Vec<OwnedPhoto>,
+    #[sqlx(json)]
+    pub documents: Vec<OwnedDocument>,
 }
 
 /// Without the content.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct OwnedPhoto {
     pub caption: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub sent_at: OffsetDateTime,
+}
+
+/// Without the name of the file, which may have the one of another owner.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct OwnedDocument {
+    pub kind: String,
     #[serde(with = "time::serde::rfc3339")]
     pub sent_at: OffsetDateTime,
 }
@@ -138,7 +148,10 @@ pub async fn export_owned(
         "SELECT p.*, p.deleted_at IS NOT NULL AS is_removed, o.linked_at, \
          (SELECT coalesce(json_agg(json_build_object('caption', ph.caption, 'sent_at', ph.created_at) \
          ORDER BY ph.position), '[]') FROM properties.photos ph \
-         WHERE ph.workspace_id = p.workspace_id AND ph.property_id = p.id) AS photos \
+         WHERE ph.workspace_id = p.workspace_id AND ph.property_id = p.id) AS photos, \
+         (SELECT coalesce(json_agg(json_build_object('kind', d.kind, 'sent_at', d.created_at) \
+         ORDER BY d.created_at, d.id), '[]') FROM properties.documents d \
+         WHERE d.workspace_id = p.workspace_id AND d.property_id = p.id) AS documents \
          FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
          WHERE o.workspace_id = $1 AND o.contact_id = $2 ORDER BY p.code_number",
@@ -305,7 +318,8 @@ pub async fn erase_owner(
     }
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
-    storage_keys.extend(authorizations::erase_signer(conn, workspace_id, contact_id).await?);
+    let given = authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
+    storage_keys.extend(given);
     Ok(ErasedProperties {
         ids: erased,
         storage_keys,

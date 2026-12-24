@@ -1,4 +1,4 @@
-use shared_kernel::{Actor, AuditAction, UseCaseError};
+use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
@@ -38,7 +38,8 @@ impl EndAuthorizationUseCase {
 
         let (property_id, id) = (request.property_id, request.id);
         let before = self.desk.changeable(actor, property_id, id).await?;
-        let after = before.ended(request.version, request.last_day)?;
+        let today = clock::business_date(clock::now());
+        let after = before.ended(request.version, request.last_day, today)?;
         let update = AuthorizationUpdate {
             actor,
             authorization: &after,

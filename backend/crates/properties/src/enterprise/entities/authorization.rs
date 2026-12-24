@@ -221,7 +221,12 @@ impl Authorization {
         Ok(corrected)
     }
 
-    pub fn ended(&self, version: i64, last_day: Date) -> Result<Self, UseCaseError> {
+    pub fn ended(&self, version: i64, last_day: Date, today: Date) -> Result<Self, UseCaseError> {
+        if !self.started(today) {
+            return Err(UseCaseError::Refused(
+                "Esta autorização ainda não começou. Corrija os dados em vez de encerrar.".into(),
+            ));
+        }
         self.check_last_day(last_day, "last_day")?;
         Ok(Self(AuthorizationRecord {
             ended_on: Some(last_day),
@@ -426,20 +431,25 @@ mod tests {
     #[test]
     fn one_ended_by_hand_is_in_force_until_its_last_day_and_gives_no_notice() {
         let endless = given(Purpose::Sale, date!(2026 - 01 - 01), None);
-        let ended = endless.ended(1, TODAY).unwrap();
+        let ended = endless.ended(1, TODAY, TODAY).unwrap();
         assert_eq!(
             (alone(&ended), ended.record().version),
             (Standing::InForce, 2)
         );
-        let ended = endless.ended(1, date!(2026 - 12 - 23)).unwrap();
+        let ended = endless.ended(1, date!(2026 - 12 - 23), TODAY).unwrap();
         assert_eq!(alone(&ended), Standing::Ended);
         assert!(matches!(
-            endless.ended(2, TODAY),
+            endless.ended(2, TODAY, TODAY),
             Err(UseCaseError::Conflict(_))
         ));
-        assert!(endless.ended(1, date!(2025 - 12 - 31)).is_err());
+        assert!(endless.ended(1, date!(2025 - 12 - 31), TODAY).is_err());
         let term = given(Purpose::Sale, date!(2026 - 01 - 01), Some(TODAY));
-        assert!(term.ended(1, date!(2026 - 12 - 25)).is_err());
+        assert!(term.ended(1, date!(2026 - 12 - 25), TODAY).is_err());
+        let later = given(Purpose::Sale, date!(2026 - 12 - 29), None);
+        assert!(matches!(
+            later.ended(1, date!(2026 - 12 - 30), TODAY),
+            Err(UseCaseError::Refused(_))
+        ));
         let moved = terms(Purpose::Sale, date!(2026 - 12 - 24), None);
         assert!(ended.corrected(2, moved, vec![Uuid::now_v7()]).is_err());
     }
