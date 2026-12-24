@@ -24,5 +24,7 @@ export function retryAdvice(error: Error | null) {
 }
 
 export function focusOnMount(node: HTMLElement | null) {
+  // Safari only scrolls to an element that already has a layout, and this one was just inserted.
+  node?.getBoundingClientRect();
   node?.focus();
 }
