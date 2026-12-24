@@ -34,8 +34,9 @@ export function useAccountEntry(enabled: boolean) {
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/opened-invitation");
       if (data) return "/convite";
-      // 409: the one this browser kept has already been accepted.
-      if (response.status === 404 || response.status === 409) return "/criar-conta";
+      if (response.status === 404) return "/criar-conta";
+      // Already accepted: the person has an account, which the page did not know of yet.
+      if (response.status === 409) return "/";
       throw new ApiError(response, error);
     },
   });
