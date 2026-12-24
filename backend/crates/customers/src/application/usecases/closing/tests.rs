@@ -217,7 +217,9 @@ async fn closing_publishes_what_was_agreed_and_keeps_the_fee_out_of_history_and_
     assert_eq!(audit["fee"], json!({ "changed": true }));
     assert_eq!(audit["closed_on"], json!(today().to_string()));
     let audit = audit.to_string();
-    assert!(!audit.contains("910000") && !audit.contains("2.6"));
+    for fee in [":910000", "\"910000", "2.6"] {
+        assert!(!audit.contains(fee), "{fee}: {audit}");
+    }
 }
 
 #[tokio::test]

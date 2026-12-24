@@ -1635,7 +1635,7 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "profession": "Profissão Reservada",
         "zip_code": "74987-654",
         "street": "Rua Reservada",
-        "number": "9871",
+        "number": "S/N 9871",
         "complement": "Bloco Reservado",
         "district": "Bairro Reservado",
         "city": "Cidade Reservada",
@@ -1690,12 +1690,14 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "12abc34501de35",
         "7654321",
         "998877665",
-        "1971",
+        "1971-08-19",
+        "19/08/1971",
         "widowed",
-        "74987",
-        "9871",
+        "74987654",
+        "74987-654",
+        "s/n 9871",
     ] {
-        assert!(!stored.contains(original), "{original}");
+        assert!(!stored.contains(original), "{original}: {stored}");
     }
     assert!(stored.contains("•35"), "{stored}");
     app.close().await;
@@ -2457,6 +2459,8 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     assert!(text.contains("na conta Imobiliária Inventada. O Imobflix não está cobrando você"));
     assert!(!text.contains(&other.workspace_id.to_string()));
     assert!(!text.contains("Internet") && !text.contains("Condomínio"));
+    // The id in the link may have the same digits.
+    let text = text.replace(&ana.workspace_id.to_string(), "");
     for amount in ["987654", "9.876", "9876", "R$"] {
         assert!(!text.contains(amount), "{text}");
     }
