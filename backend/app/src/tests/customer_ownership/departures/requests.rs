@@ -386,14 +386,20 @@ async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
         assert_eq!(status, expected, "{answer}");
     }
     assert_eq!(asked.found(CPFS[0]).await, uri, "still found");
-    let read = asked.read(bia).await;
-    assert_eq!(read["note"], "O telefone\nO e-mail");
+    let theirs = asked.departure_of(bia).await;
+    let of_bia = bia.sign_in(&asked.router).await;
+    let (_, read) = get_as(&asked.router, &of_bia, &theirs).await;
+    let words = |read: &Value| -> Vec<String> {
+        let rows = read["data"].as_array().unwrap().iter();
+        rows.map(|row| row["note"].as_str().unwrap_or("-").to_owned())
+            .collect()
+    };
+    assert_eq!(words(&read), ["O e-mail", "O telefone"]);
     // The agency reads the audit: the same id again would tell that the first has no answer yet.
     let ids = "SELECT count(DISTINCT substring(payload::text from \
                'customer_request_id.*?([0-9a-f]{8}-[0-9a-f-]{27})'))::text FROM kernel.outbox";
     assert_eq!(text(&asked.pool, ids).await, "3");
-    assert_eq!(read["answer_until"], Value::Null);
-    let theirs = asked.departure_of(bia).await;
+    assert_eq!(read["data"][0]["answer_until"], Value::Null);
     let of_ana = ana.sign_in(&asked.router).await;
     let (status, _) = get_as(&asked.router, &of_ana, &theirs).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -403,15 +409,81 @@ async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
     assert_eq!(asked.copies().await, "agency true, waits 1");
     let sent = asked.emails.sent();
     assert!(!sent[0].text.contains("Responda até"), "{}", sent[0].text);
+    assert_eq!(sent.len(), 1, "one tells both");
+
+    // Asked after the page was read: the answer ends only the one it was about.
+    let later = json!({ "kind": "correction", "note": "O endereço" });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, later).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.settle(11).await;
+    assert_eq!(asked.emails.sent().len(), 1, "at most one a day");
+    asked.settle(12).await;
+    assert_eq!(asked.emails.sent().len(), 2);
+    let one = read["data"][1]["id"].as_str().unwrap();
+    let answers = format!("{theirs}/{one}/answer");
     let contest = json!({ "answer": "contested", "reason": "Não" });
-    assert_eq!(asked.answer(bia, contest).await.0, 422);
-    assert_eq!(asked.answer(bia, json!({ "answer": "done" })).await.0, 204);
+    let (status, _) = call(&asked.router, &of_bia, "POST", &answers, contest).await;
+    assert_eq!(status, 422);
+    let done = json!({ "answer": "done" });
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &answers, done).await;
+    assert_eq!(status, 204, "{answer}");
+    let (_, read) = get_as(&asked.router, &of_bia, &theirs).await;
+    assert_eq!(words(&read), ["O endereço", "O e-mail", "-"]);
+    assert_eq!(read["data"][2]["answer"], "done");
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn corrections_at_the_same_moment_are_both_kept_and_equal_ones_once(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let uri = asked.found(CPFS[0]).await;
+    let ask = |note: &str| {
+        let body = json!({ "kind": "correction", "note": note });
+        call(&asked.router, &asked.of_ana, "POST", &uri, body)
+    };
+    for (one, other) in [("O telefone", "O e-mail"), ("O nome", "O nome")] {
+        let (one, other) = one_behind_the_other(&asked.pool, ask(one), ask(other)).await;
+        assert_eq!((one.0, other.0), (204, 204));
+    }
+    let notes = "SELECT string_agg(note, ', ' ORDER BY note) FROM customers.departure_requests";
+    assert_eq!(
+        text(&asked.pool, notes).await,
+        "O e-mail, O nome, O telefone"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_was_already_erased_in_the_other_account_is_answered_as_done(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    let there: Uuid = sqlx::query_scalar("SELECT contact_id FROM customers.arrivals")
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+    let of_bia = bia.sign_in(&asked.router).await;
+    let anonymize = format!("/api/contacts/{there}/anonymize");
+    let name = json!({ "name": "Cliente Inventada" });
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &anonymize, name).await;
+    assert_eq!(status, 204, "{answer}");
+
+    asked.ask_to_erase(CPFS[0]).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(bia, done).await;
+    assert_eq!(status, 204, "{answer}");
     let read = asked.read(bia).await;
     assert_eq!(
-        (&read["answer"], &read["note"]),
+        (&read["answer"], &read["customer_name"]),
         (&json!("done"), &Value::Null)
     );
-    assert_eq!(asked.copies().await, "agency true, waits 1");
+    let told = "SELECT count(*)::text FROM kernel.outbox WHERE payload::text LIKE '%\"done\"%'";
+    assert_eq!(
+        text(&asked.pool, told).await,
+        "0",
+        "the agency reads the audit"
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -456,6 +528,9 @@ async fn the_term_waits_for_the_email_until_the_fifteenth_day(pool: PgPool) {
         panic!("{} e-mails", sent.len());
     };
     assert_eq!(alert.to, ALERTS);
+    let day = clock::business_date(clock::now() + time::Duration::days(4)).to_julian_day();
+    let of_another = Uuid::from_u128(day.unsigned_abs().into());
+    assert_ne!(alert.id, of_another, "another alert may use only the day");
     asked.settle(15).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
     asked.settle(16).await;

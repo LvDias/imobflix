@@ -127,7 +127,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         number: &SearchedNumber,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
 
-    /// A correction joins the one still open. Answers the files of the agency to delete. The caller
+    /// The same words again, while open, are not another request. Answers the files of the agency to delete. The caller
     /// tells nobody whether there was any.
     async fn record(
         &self,
@@ -164,9 +164,11 @@ pub trait DepartureRequestRepository: Send + Sync {
     /// Whether an open request recorded until `since` still has no e-mail.
     async fn is_someone_unreached(&self, since: OffsetDateTime) -> Result<bool, UseCaseError>;
 
-    /// False: another run took it, or it is not time to try again.
+    /// False: another run took it, or it is not time to try again, or a correction of the same
+    /// customer was told in the last day.
     async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
 
+    /// One e-mail tells every correction of the customer recorded until `now`.
     async fn told(&self, request_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError>;
 
     /// The ones past the term, and the ones whose copy the agency still has.

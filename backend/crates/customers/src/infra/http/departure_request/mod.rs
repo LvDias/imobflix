@@ -89,7 +89,7 @@ async fn search_departed_customers(
     params(("id" = Uuid, Path), ("contact_id" = Uuid, Path)),
     request_body = RecordCustomerRequestBody,
     responses(
-        (status = 204, description = "Recorded, and who left is told. A correction asked for again joins the one still open. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"),
+        (status = 204, description = "Recorded, and who left is told. Of several corrections of a customer, at most one e-mail a day. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a customer who left in this departure, or one who already asked to be erased", body = ErrorBody),
