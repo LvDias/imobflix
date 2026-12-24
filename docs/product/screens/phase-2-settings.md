@@ -61,7 +61,7 @@ After creating, the code opens. Editing the text or the intent of an existing fo
 
 An answer that arrives late never replaces a sheet, or covers a confirmation, opened after the request. A late new key shows a warning that stays until closed: "A chave de {nome} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site."
 
-- **`has_old_code`:** warning `Alert` in the card: "Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo." + "Ver código".
+- **`has_old_code`:** warning `Alert` in the card: "Nos últimos 30 dias, podem ter chegado envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo." + "Ver código".
 - **`is_notice_current` false:** the card and "Ver código" offer "Incluir o aviso de privacidade". `ConfirmDialog` "Incluir o aviso no formulário?", "O código do site muda, e você precisa colar de novo. O texto de autorização continua o mesmo.", "Incluir aviso". Then the new code opens.
 - **Desligar:** `ConfirmDialog` "Desligar este formulário?", "Quem tentar enviar verá uma mensagem de erro no seu site.".
 - **Trocar chave:** `ConfirmDialog` "Trocar a chave deste formulário?", "O código que está no site para de funcionar agora. Você precisará colar o novo.". Then the new code opens.

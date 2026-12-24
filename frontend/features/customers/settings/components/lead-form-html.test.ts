@@ -51,7 +51,7 @@ it("shows the notice and the links after the label, and only what the number sho
 });
 
 it("escapes the notice, the address and the public name, and never has the internal name", () => {
-  const typed = `"><script>alert('x')</script>`;
+  const typed = `"><script>alert('x')</script>&`;
   const given = { ...form, name: "Nome interno", notice: typed, policy_url: `https://exemplo.com.br/${typed}`, policy_name: typed };
   const html = leadFormHtml(given, origin);
   expect(html.match(/<script>/g)).toHaveLength(1);
@@ -66,10 +66,16 @@ it.each([
   ["javascript:alert(1)", undefined],
   ["exemplo.com.br", undefined],
   ["https://", undefined],
+  ["HTTPS://exemplo.com.br", undefined],
 ])("reads the address of the policy: %s", (typed, kept) => {
   const { data, error } = leadFormSchema.shape.policy_url.safeParse(typed);
   expect(data).toBe(kept);
   expect(error?.issues[0].message).toBe(kept === undefined ? "Use um endereço que comece com https://." : undefined);
+});
+
+it.each([`"`, "'", "<", ">"])("refuses %s in the address of the policy, as the server does", (character) => {
+  const { error } = leadFormSchema.shape.policy_url.safeParse(`https://exemplo.com.br/${character}x`);
+  expect(error?.issues[0].message).toBe("Use um link sem aspas nem os sinais < e >.");
 });
 
 it("escapes the consent text and keeps its lines", () => {

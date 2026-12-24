@@ -310,7 +310,7 @@ function LeadFormCard({
             <TriangleAlert className="text-warning!" aria-hidden />
             <AlertDescription className="text-foreground">
               <p>
-                Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário
+                Nos últimos 30 dias, podem ter chegado envios de um código antigo. Copie e cole o novo no seu site. O formulário
                 continua recebendo.
               </p>
               <Button {...button} onClick={(event) => void showCode(event.currentTarget)}>

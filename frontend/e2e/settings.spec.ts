@@ -126,7 +126,7 @@ for (const width of [360, 768, 1024, 1280]) {
     test(`a site form with an old code has no axe violations at ${at}`, async ({ page }) => {
       await serve(page, { old: true });
       await open(page, "formularios", width, colorScheme);
-      await expect(page.getByText(/^Nos últimos 30 dias, chegaram envios de um código antigo\./)).toBeVisible();
+      await expect(page.getByText(/^Nos últimos 30 dias, podem ter chegado envios de um código antigo\./)).toBeVisible();
       await expectAccessible(page, width);
       await button(page, `Editar ${siteForm.name}`).click();
       await button(page, "Ver o texto sugerido").click();

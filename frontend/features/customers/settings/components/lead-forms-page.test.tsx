@@ -203,7 +203,7 @@ it("says that a site still sends an old code, and opens the new one", async () =
   forms = [{ ...site, has_old_code: true }];
   open();
   const warning = await screen.findByText(
-    "Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo.",
+    "Nos últimos 30 dias, podem ter chegado envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo.",
   );
   await userEvent.click(within(warning.parentElement!).getByRole("button", { name: "Ver código Página inicial" }));
   expect((await code()).value).toContain('data-version="1"');
