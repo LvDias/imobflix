@@ -299,6 +299,8 @@ CALL pg_temp.replace_rows('assistant.model_calls');
 -- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos, files and authorizations of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
 CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE signerless_authorizations (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE guessed_owners (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE guessed_signers (id uuid) ON COMMIT DROP;
 -- A merge made after the backup is undone, so what it moved goes back to who had it in the backup.
 CREATE TEMP TABLE undone_merges ON COMMIT DROP AS
 WITH RECURSIVE undone AS (
@@ -339,13 +341,14 @@ DO $$ BEGIN
             INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
             SELECT workspace_id, property_id, contact_id, linked_by_member_id, linked_at FROM moved_owners ON CONFLICT DO NOTHING;
             -- Merged into a record that is lost: without an owner of the backup to go back to, all the ones merged into it.
-            INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
+            WITH linked AS (INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
             SELECT w.workspace_id, w.property_id, u.merged_id, w.linked_by_member_id, w.linked_at
               FROM was_properties.owners w JOIN undone_merges u ON u.kept_id = w.contact_id
               JOIN properties.properties p ON p.id = w.property_id
              WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
                AND NOT EXISTS (SELECT 1 FROM moved_owners m WHERE m.property_id = w.property_id AND m.kept_id = w.contact_id)
-                ON CONFLICT DO NOTHING;
+                ON CONFLICT DO NOTHING RETURNING property_id)
+            INSERT INTO guessed_owners SELECT DISTINCT property_id FROM linked;
             INSERT INTO ownerless_properties
             SELECT p.id FROM properties.properties p
              WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
@@ -367,13 +370,14 @@ DO $$ BEGIN
                 SELECT 1 FROM backup_signers b WHERE b.authorization_id = t.authorization_id AND b.contact_id = t.contact_id);
             INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
             SELECT workspace_id, authorization_id, contact_id FROM moved_signers ON CONFLICT DO NOTHING;
-            INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
+            WITH linked AS (INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
             SELECT w.workspace_id, w.authorization_id, u.merged_id
               FROM was_properties.authorization_signers w JOIN undone_merges u ON u.kept_id = w.contact_id
               JOIN properties.authorizations a ON a.id = w.authorization_id
              WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
                AND NOT EXISTS (SELECT 1 FROM moved_signers m WHERE m.authorization_id = w.authorization_id AND m.kept_id = w.contact_id)
-                ON CONFLICT DO NOTHING;
+                ON CONFLICT DO NOTHING RETURNING authorization_id)
+            INSERT INTO guessed_signers SELECT DISTINCT authorization_id FROM linked;
             INSERT INTO signerless_authorizations
             SELECT a.id FROM properties.authorizations a
              WHERE NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id);
@@ -440,7 +444,11 @@ SELECT 'deal left without anyone', d.id FROM customers.deals d
 UNION ALL
 SELECT 'property left without an owner', id FROM ownerless_properties
 UNION ALL
-SELECT 'authorization left without who gave it', id FROM signerless_authorizations;
+SELECT 'authorization left without who gave it', id FROM signerless_authorizations
+UNION ALL
+SELECT 'property to check who owns it', id FROM guessed_owners
+UNION ALL
+SELECT 'authorization to check who gave it', id FROM guessed_signers;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.
