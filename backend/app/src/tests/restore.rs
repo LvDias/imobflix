@@ -164,6 +164,9 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .unwrap();
     assert_eq!(closed, (0, false));
 
+    let only_in_the_copy = "INSERT INTO assistant.spend_warnings VALUES ('2025-11-01', now())";
+    run(&restored, only_in_the_copy).await;
+
     run(&restored, &KEEP.replace("imobflix_before", &current)).await;
 
     // Conversation 4 is of a membership that was lost.
@@ -184,7 +187,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 15);
+    assert_eq!(kept.len(), 17);
     assert_eq!(kept, chat(&pool).await);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
