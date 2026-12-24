@@ -4,9 +4,7 @@
 
 1. **Accounts and team** (`accounts-and-team.md`), in this order: T1 with T1.1, T2, T3, T3.1, T4, T5, T6. Agencies are turned on (`AGENCY_CREATION_ENABLED`) only after T6, P3 of the properties, the legal review and Luan's GO.
 2. **Properties for sale and for rent, and the captor** (`properties.md`): P1a may be built now; P1b and P1c after T5; P2a (photos) after P1a and P2b (files and authorization) after P1b; then P3 (agency), P4 (rent), P5 and P6 (captor across accounts), P7 (launches, with a spec of its own). Luan decides whether launches come before rent.
-3. Next, without a spec yet:
-   - **Referral** ("indicador"): the affiliate of Phase 4.1.
-   - **Reviews** between the sides of a deal.
+3. **Referral and reviews** (`referral-and-reviews.md`), only the two smallest starts: R1a (who referred a customer) after T5, R1b (a property) after P1b, and V1 (the customer reviews the broker, in private) after T5. No amount and nothing public. The portal of the referrer (Phase 4.1), payment and reviews between the other sides have no spec yet.
 
 ## Ideas without a phase
 

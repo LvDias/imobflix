@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Referral and reviews
+
+Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-reviews.md`.
+
+- **Two small starts:** "Indicado por" on the customer and on the property, and a private review by the customer after a closed deal. No amount, no payment and nothing public.
+- **Who referred is a customer record,** so that protecting, exporting and erasing work as they already do.
+- **A review taken by link is never published,** because the link does not prove who answered.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
