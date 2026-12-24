@@ -144,7 +144,12 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         },
       },
       ...(seeProperty && { cancel: seeProperty }),
-      classNames,
+      // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
+      classNames: {
+        actionButton: `${classNames.actionButton} ${seeProperty ? "ml-0!" : ""}`,
+        cancelButton: classNames.cancelButton,
+        ...(seeProperty && { toast: "flex-wrap!", content: "grow basis-[calc(100%-2rem)]!" }),
+      },
     });
   }
 

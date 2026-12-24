@@ -276,6 +276,8 @@ test("at 320 px, the notice of the closing holds the commission and the property
     expect(box?.x).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 321)).toBeLessThanOrEqual(320);
   }
+  const text = await notice.getByText(/^Negócio fechado\./).boundingBox();
+  expect(text?.width).toBeGreaterThanOrEqual(190);
   const clipped = await notice.evaluate((element) => element.scrollWidth > element.clientWidth);
   expect(clipped).toBe(false);
   await expectAccessible(page, 320);
