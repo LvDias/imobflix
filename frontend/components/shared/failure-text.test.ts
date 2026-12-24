@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { TermsOutdatedError } from "@/lib/api/send";
-import { failureText, retryAdvice } from "./failure-text";
+import { failureText, focusOnMount, retryAdvice } from "./failure-text";
 import { revealFailure } from "./sensitive-field";
 
 const refused = (status: number, code: string) =>
@@ -22,4 +22,16 @@ it("says that nothing was saved because the terms changed, also when the form on
   expect(retryAdvice(new TermsOutdatedError("Refused"))).toMatch(/^Os Termos de uso mudaram\./);
   expect(revealFailure(refused(403, "terms_outdated"))).toMatch(/^Os Termos de uso mudaram\./);
   expect(failureText(refused(403, "forbidden"))).toBe("Você não tem permissão para fazer isso.");
+});
+
+it("measures an element that was just inserted before focusing it, so that Safari scrolls to it", () => {
+  const node = document.createElement("div");
+  const calls: string[] = [];
+  node.getBoundingClientRect = () => {
+    calls.push("measure");
+    return new DOMRect();
+  };
+  node.focus = () => calls.push("focus");
+  focusOnMount(node);
+  expect(calls).toEqual(["measure", "focus"]);
 });
