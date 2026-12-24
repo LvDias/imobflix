@@ -225,17 +225,29 @@ describe("the authorization of a property", () => {
     expect(givenTo).toHaveValue("Outra Corretora");
   });
 
-  it("does not turn a correction into a new one when the authorization is gone", async () => {
-    answerTo("put", "/atual", () => refuse(409, "conflict"));
+  const signed = () => new NodeFile(["%PDF"], "nova.pdf", { type: "application/pdf" }) as unknown as File;
+  const gone = "Esta autorização não existe mais. O que você digitou não foi salvo.";
+
+  it.each([
+    [/^Corrigir/, "Corrigir autorização", "Salvar", "/atual", "put"],
+    [/^Encerrar/, "Encerrar autorização", "Salvar", "/atual/ending", "post"],
+    [/^Enviar arquivo/, "Arquivo assinado", "Enviar", "/atual/file", "post"],
+  ] as const)("says, after %s, that the authorization is gone, and keeps the sheet", async (button, title, save, route, method) => {
+    answerTo(method, route, () => refuse(409, "conflict"));
     open();
-    await press(/^Corrigir/);
-    const sheet = await dialog("Corrigir autorização");
+    await press(button);
+    const sheet = await dialog(title);
+    if (title === "Encerrar autorização") day("Último dia", "2026-03-10");
+    if (title === "Arquivo assinado") await userEvent.upload(sheet.getByLabelText("Arquivo", { selector: "input" }), signed());
     all = [];
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(sheet.getByRole("button", { name: save }));
     await userEvent.click(await sheet.findByRole("button", { name: "Recarregar" }));
-    await waitFor(() => expect(sheet.getByRole("button", { name: "Recarregar" })).toBeEnabled());
-    expect(sheet.queryByText("Arquivo assinado (opcional)")).not.toBeInTheDocument();
-    expect(sheet.getByLabelText("A quem foi dada")).toHaveValue("Corretora Exemplo");
+    const notice = await sheet.findByText(gone);
+    await waitFor(() => expect(document.activeElement).toContainElement(notice));
+    expect(sheet.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+    if (title === "Corrigir autorização") expect(sheet.getByLabelText("A quem foi dada")).toHaveValue("Corretora Exemplo");
+    if (title === "Encerrar autorização") expect(sheet.getByLabelText("Último dia")).toHaveValue("2026-03-10");
+    if (title === "Arquivo assinado") expect(sheet.getByText(/nova\.pdf/)).toBeInTheDocument();
   });
 
   it.each([
@@ -345,8 +357,6 @@ describe("the authorization of a property", () => {
     expect(await screen.findByText("Último dia da autorização salvo.")).toBeInTheDocument();
     expect(sent).toEqual([{ address: "/atual/ending", body: { version: 4, last_day: "2026-03-10" } }]);
   });
-
-  const signed = () => new NodeFile(["%PDF"], "nova.pdf", { type: "application/pdf" }) as unknown as File;
 
   it("only replaces the signed file after a confirmation", async () => {
     all = [{ ...current, file }];

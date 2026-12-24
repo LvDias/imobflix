@@ -32,7 +32,7 @@ import {
 } from "../api/use-authorizations";
 import { usePropertyOwners, type Property, type PropertyOwner } from "../api/use-property";
 import { AuthorizationForm, EndingForm, purposeTexts, SignedFileForm, type AuthorizationStart } from "./authorization-forms";
-import { PropertySheet } from "./property-form";
+import { Gone, PropertySheet } from "./property-form";
 
 type OfferedProperty = Property & { purpose: Purpose };
 type Section = { id: string; title: string; property: OfferedProperty };
@@ -124,7 +124,7 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
     if (!list.data || !people.data) return;
     const authorization = list.data.find((one) => one.id === id);
     // Gone, for example with the data of who gave it: a correction must not become a new one.
-    if (id && !authorization) return;
+    if (id && !authorization) throw new Gone("Esta autorização não existe mais. O que você digitou não foi salvo.");
     return startOf(people.data.owners, list.data, authorization);
   }
   const reloadChosen = async () => (await reload(chosen?.id))?.authorization;
@@ -211,6 +211,7 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
       )}
       {chosen && query.data && owners.data && (
         <PropertySheet
+          key={chosen.id}
           title="Corrigir autorização"
           data={startOf(owners.data.owners, query.data, chosen)}
           reload={() => reload(chosen.id)}
@@ -221,10 +222,10 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
       )}
       {chosen && (
         <>
-          <PropertySheet title="Encerrar autorização" data={chosen} reload={reloadChosen} control={ending}>
+          <PropertySheet key={`ending ${chosen.id}`} title="Encerrar autorização" data={chosen} reload={reloadChosen} control={ending}>
             {(props) => <EndingForm {...props} propertyId={property.id} />}
           </PropertySheet>
-          <PropertySheet title="Arquivo assinado" data={chosen} reload={reloadChosen} control={sending}>
+          <PropertySheet key={`sending ${chosen.id}`} title="Arquivo assinado" data={chosen} reload={reloadChosen} control={sending}>
             {(props) => <SignedFileForm {...props} propertyId={property.id} />}
           </PropertySheet>
         </>

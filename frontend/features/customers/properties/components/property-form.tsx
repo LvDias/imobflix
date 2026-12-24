@@ -3,11 +3,16 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 type Landing = Parameters<SheetControl["landOn"]>[0];
+
+// Thrown by `reload` when what the sheet changes no longer exists: there is nothing newer to show, only the reason.
+export class Gone extends Error {}
 
 export type PropertyFormProps<Data> = {
   start: Data;
@@ -116,6 +121,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
     };
   }, [isLeaving]);
 
+  async function reload() {
+    try {
+      await onReload();
+    } catch (error) {
+      if (!(error instanceof Gone)) throw error;
+      setFailure(error);
+    }
+  }
+
   async function submit(values: Output) {
     setFailure(undefined);
     try {
@@ -141,7 +155,13 @@ export function PropertyForm<Input extends FieldValues, Output>({
         if (!isSubmitting) void form.handleSubmit(submit)();
       }}
     >
-      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      {failure instanceof Gone ? (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{failure.message}</FormAlert>
+        </div>
+      ) : (
+        failure && <SaveFailure error={failure} onReload={reload} />
+      )}
       {children}
       <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
         {submitLabel}
