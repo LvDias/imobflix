@@ -143,6 +143,9 @@ Spec: `docs/product/accounts-and-team.md`.
 
 - **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
+- **After the departure, a held deal only stops being held** when it closes, is marked Perdido, is released or reaches the deadline. Moving it between stages ends nothing, and removing it is refused (42, 45, 46).
+- **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
+- **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
