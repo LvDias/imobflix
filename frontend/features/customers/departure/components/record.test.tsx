@@ -390,6 +390,29 @@ describe("who left, for the agency", () => {
     await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: "outra" }));
   });
 
+  it("does not take the focus from who types while the new commission is read", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    const value = sheet.getByLabelText("Valor em reais");
+    await userEvent.type(value, "100,00");
+    refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
+    server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await press("Salvar");
+    const again = await sheet.findByRole("button", { name: "Tentar novamente" });
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
+    server.use(http.get("*/api/member-departures/:id", () => waiting.then(() => HttpResponse.json({ data: theirs, deals }))));
+    await userEvent.click(again);
+    await userEvent.click(value);
+    release();
+    expect(await sheet.findByText(/^Agora ela é R\$ 2\.000,00/)).toBeInTheDocument();
+    expect(value).toHaveFocus();
+  });
+
   it("does not take the focus from who went on while the answer was sent", async () => {
     deals = [{ ...held, contest }];
     openTheirs();

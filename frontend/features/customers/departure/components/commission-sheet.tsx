@@ -45,7 +45,10 @@ function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { 
       const isNew = current && (current.id !== shown?.id || current.answer === "accepted");
       if (current !== undefined) setShown(current);
       if (current) onGotOne();
-      setNews(({ turn }) => ({ turn: turn + 1, is: isNew ? "changed" : undefined }));
+      // A new turn draws the warning again, which takes the focus: not from who went on to a field meanwhile.
+      const { activeElement, body } = document;
+      const takesFocus = !activeElement || activeElement === body || activeElement.closest("[role=alert]");
+      setNews(({ turn }) => ({ turn: takesFocus ? turn + 1 : turn, is: isNew ? "changed" : undefined }));
     } catch {
       setNews(({ turn }) => ({ turn, is: "unread" }));
     }
