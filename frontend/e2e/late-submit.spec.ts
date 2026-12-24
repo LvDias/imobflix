@@ -75,6 +75,7 @@ function answerOf(path: string, query: URLSearchParams) {
   if (path === "me") return { data: owner };
   if (path === "finance/books") return { data: financeBooks };
   if (path === `contacts/${contact.id}`) return { data: contact };
+  if (path === `contacts/${contact.id}/arrival`) return { data: null };
   if (path === "members") {
     return { data: [{ id: owner.id, name: owner.name, role: "owner", is_current_user: true }], meta: page1(1) };
   }
