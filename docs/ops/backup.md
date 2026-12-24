@@ -241,7 +241,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    ```
    docker stop <rustfs container>
-   docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
+   docker run --rm -i --network none -v <project>_rustfs-data-2:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
    **When the files were not lost, some may still be missing:** the ones of customers who left with a broker and that the system erased after the copy. Put them back now: "Files that left the bucket", below. After step 7 it is too late: the API erases what is left of them.
@@ -315,7 +315,7 @@ A customer who leaves an agency with a broker has their files copied. When they 
 
    ```
    test -s files-to-put-back.txt && docker stop <rustfs container> &&
-     docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 \
+     docker run --rm -i --network none -v <project>_rustfs-data-2:/data postgres:18.7 \
        tar xv -C /data $(sed 's|^|./imobflix-private/|' files-to-put-back.txt) < rustfs.tar
    docker start <rustfs container>
    ```
