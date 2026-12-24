@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -28,10 +28,12 @@ export function useOpenedInvitation(userId: string | null | undefined) {
     staleTime: Infinity,
     queryFn: async () => {
       takeToken();
+      // The link is sent once: again, it would put this invitation over one opened in another tab.
       const { data, error, response } = linkToken.current
         ? await api.POST("/api/opened-invitation", { body: { token: linkToken.current } })
         : await api.GET("/api/opened-invitation");
       if (!data) throw new ApiError(response, error);
+      linkToken.current = undefined;
       return data.data;
     },
   });
@@ -39,17 +41,24 @@ export function useOpenedInvitation(userId: string | null | undefined) {
 
 export function useAcceptInvitation() {
   return useMutation({
-    mutationFn: async (rule: components["schemas"]["RuleAnswerBody"] | undefined) => {
-      const { data, error, response } = await api.POST("/api/opened-invitation/accept", rule && { body: { rule } });
+    mutationFn: async (body: components["schemas"]["AcceptInvitationBody"]) => {
+      const { data, error, response } = await api.POST("/api/opened-invitation/accept", { body });
       if (!data) throw new ApiError(response, error);
       return data.data;
     },
   });
 }
 
+// The browser keeps one invitation, the last one opened. Another than the one shown is not forgotten, but returned.
 export function useDismissInvitation() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (shownId: string) => {
+      const { data: kept } = await api.GET("/api/opened-invitation");
+      if (kept && kept.data.id !== shownId) {
+        queryClient.setQueriesData({ queryKey: ["opened-invitation"] }, kept.data);
+        return kept.data;
+      }
       const { error, response } = await api.DELETE("/api/opened-invitation");
       if (!response.ok) throw new ApiError(response, error);
     },

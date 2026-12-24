@@ -49,9 +49,10 @@ async function openInvitation(owner: BrowserContext, context: BrowserContext, na
   await signUp(context, person);
   await send(owner, "POST", "/invitations", { email: person.email, role });
   const page = await context.newPage();
-  await page.goto(await emailLink(person.email, "Você recebeu um convite no Imobflix"));
+  const link = await emailLink(person.email, "Você recebeu um convite no Imobflix");
+  await page.goto(link);
   await expect(button(page, "Aceitar convite")).toBeVisible();
-  return { person, page };
+  return { person, page, link };
 }
 
 test("nobody joins an agency without ticking the rule, and what was accepted is kept", async ({ context, newContext }) => {
@@ -287,18 +288,52 @@ test("each person reads every rule they accepted, and nobody else's, not even th
   await expect(owner.getByRole("link", { name: "Ver regras" })).toHaveCount(0);
 });
 
+test("a tab left behind by another invitation accepts neither, and then the one it shows", async ({ context, newContext }) => {
+  const ana = await signUpAgency(context, "Ana");
+  const carla = await newContext();
+  const outra = await signUpAgency(carla, "Carla");
+  await setDeadline(carla, 30);
+  const bruno = await newContext();
+  const { person, page } = await openInvitation(context, bruno, "Bruno");
+  await box(page).check();
+
+  await send(carla, "POST", "/invitations", { email: person.email, role: "broker" });
+  const other = await bruno.newPage();
+  await other.goto(await emailLink(person.email, "Você recebeu um convite no Imobflix"));
+  await expect(heading(other, `Convite para ${outra.account}`)).toBeVisible();
+
+  await button(page, "Aceitar convite").click();
+  await expect(page.getByText(/^Nada foi aceito\./)).toContainText(outra.account);
+  await expect(heading(page, `Convite para ${outra.account}`)).toBeVisible();
+  await expect(deadlineIn(page, "30 dias")).toBeVisible();
+  await expect(box(page)).not.toBeChecked();
+  expect(await get(bruno, "/me")).toMatchObject({ workspace: null });
+
+  await box(page).check();
+  await button(page, "Aceitar convite").click();
+  await expect(page.getByText(`Agora você participa da conta ${outra.account}.`)).toBeVisible();
+  expect(await acceptances(bruno)).toEqual([[outra.account, 1, 30]]);
+  expect(await team(context)).toEqual([ana.name]);
+});
+
 test("the invitation of an individual account has no rule and joins as before", async ({ page: owner, context, newContext }) => {
   const ana = await signUpOwner(context, "Ana");
   const bruno = await newContext();
-  const { page } = await openInvitation(context, bruno, "Bruno");
+  const { page, link } = await openInvitation(context, bruno, "Bruno");
   expect(await get(bruno, "/opened-invitation")).not.toHaveProperty("rule");
   await expect(page.getByText(/^Quem tem acesso a clientes nesta conta vê todos eles/)).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText(/regra|retidos/i)).toHaveCount(0);
   const sent = page.waitForRequest("**/api/opened-invitation/accept");
+  const { id: invitation_id } = await get<Schemas["OpenedInvitationDto"]>(bruno, "/opened-invitation");
   await button(page, "Aceitar convite").click();
-  expect((await sent).postData()).toBeNull();
+  expect((await sent).postDataJSON()).toEqual({ invitation_id });
   await expect(page.getByText(`Agora você participa da conta ${ana.account}.`)).toBeVisible();
+  for (const again of ["/convite", link]) {
+    await page.goto(again);
+    await expect(heading(page, "Você já aceitou este convite")).toBeVisible();
+    await page.goto("/");
+  }
 
   expect(await acceptances(bruno)).toEqual([]);
   for (const member of [context, bruno]) {

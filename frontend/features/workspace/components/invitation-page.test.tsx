@@ -22,7 +22,7 @@ vi.mock("@/lib/session", async (original) => ({
 const url = "*/api/opened-invitation";
 const invitation = (changes: Partial<OpenedInvitation> = {}) =>
   HttpResponse.json({
-    data: { workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
+    data: { id: "convite-a", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
   });
 const accept = (respond: () => Response) => http.post(`${url}/accept`, respond);
 const title = "Convite para Corretora Exemplo";
@@ -122,7 +122,7 @@ describe("InvitationPage", () => {
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledWith(path, "Agora você participa da conta Corretora Exemplo."),
     );
-    expect(accepted.mock.calls).toEqual([[""]]);
+    expect(accepted.mock.calls).toEqual([['{"invitation_id":"convite-a"}']]);
   });
 
   it("forgets the invitation with Agora não", async () => {
@@ -256,7 +256,7 @@ describe("InvitationPage", () => {
       await userEvent.click(await box());
       await click("Aceitar convite");
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-      expect(bodies).toEqual([{ rule: { accepted: true, text_version: 1, hold_days: 90 } }]);
+      expect(bodies).toEqual([{ invitation_id: "convite-a", rule: { accepted: true, text_version: 1, hold_days: 90 } }]);
     });
 
     it("shows the new deadline, unticked, when it changed while the page was open", async () => {
@@ -278,7 +278,68 @@ describe("InvitationPage", () => {
       await userEvent.click(await box("30\u00a0dias"));
       await click("Aceitar convite");
       await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-      expect(bodies.at(-1)).toEqual({ rule: { accepted: true, text_version: 1, hold_days: 30 } });
+      expect(bodies.at(-1)).toEqual({ invitation_id: "convite-a", rule: { accepted: true, text_version: 1, hold_days: 30 } });
+    });
+
+    const other = { id: "convite-b", workspace_name: "Imobiliária Outra", workspace_kind: "agency", role: "broker" } as const;
+    const terms = { text_version: 1, hold_days: 90 };
+    const moved = (start: string, verb: string) =>
+      `${start} Você abriu outro convite neste navegador, e esta página agora mostra o da conta Imobiliária Outra. Para ${verb} o anterior, abra o link dele de novo.`;
+
+    it("accepts nothing when another tab opened another invitation, and shows that one unticked", async () => {
+      const { bodies, record } = sent();
+      const opened: string[] = [];
+      server.use(
+        http.post(url, () => {
+          opened.push("link");
+          return invitation({ workspace_kind: "agency", role: "broker", rule: terms });
+        }),
+        http.get(url, () => {
+          opened.push("kept");
+          return invitation({ ...other, rule: terms });
+        }),
+        record(() => {
+          server.use(record(joined));
+          return fail(409, null, "Erro", "invitation_changed");
+        }),
+      );
+      window.history.replaceState(null, "", "/convite#token=a");
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      expect(await screen.findByRole("heading", { level: 1, name: "Convite para Imobiliária Outra" })).toBeInTheDocument();
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(moved("Nada foi aceito.", "aceitar"));
+      expect(alert.parentElement).toHaveFocus();
+      expect(opened).toEqual(["link", "kept"]);
+      expect(await box()).not.toBeChecked();
+      await click("Aceitar convite");
+      expect(bodies).toHaveLength(1);
+      expect(screen.getByText("Marque a caixa para aceitar o convite.")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Nada foi aceito.");
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(bodies).toEqual([
+        { invitation_id: "convite-a", rule: { accepted: true, ...terms } },
+        { invitation_id: "convite-b", rule: { accepted: true, ...terms } },
+      ]);
+    });
+
+    it("does not refuse the invitation of another tab, only what the page shows", async () => {
+      const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+      server.use(agency(), http.delete(url, dismissed));
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      server.use(http.get(url, () => invitation({ ...other, rule: terms })));
+      await click("Agora não");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(moved("Nada foi recusado.", "recusar"));
+      expect(await box()).not.toBeChecked();
+      expect(dismissed).not.toHaveBeenCalled();
+      await click("Agora não");
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+      expect(dismissed).toHaveBeenCalledOnce();
     });
 
     it("asks to reload, and accepts nothing, when the API wants a text this page does not have", async () => {
