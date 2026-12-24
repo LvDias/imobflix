@@ -533,7 +533,8 @@ async fn arrive_files(
             files.unnamed.push(original_id);
         }
         if is_missing {
-            let text = format!("Arquivo não encontrado: {}", file.file_name);
+            // Who does not read documents reads the history.
+            let text = "Um arquivo não foi encontrado".into();
             note(conn, workspace_id, contact_id, text, now).await?;
             files.missing.push(file.file_name);
             continue;

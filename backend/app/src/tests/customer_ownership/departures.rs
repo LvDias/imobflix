@@ -1878,6 +1878,15 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
     let of_buyer = card(*buyer_there).await;
     assert_eq!(of_buyer["changes"][0]["block"], "whatsapp", "{of_buyer}");
     assert_eq!(of_buyer["missing_files"], json!(["sumiu.pdf"]));
+    assert_eq!(of_buyer["missing_files_count"], 1);
+    let in_history: Vec<String> = sqlx::query_scalar(
+        "SELECT body FROM customers.activities WHERE contact_id = $1 AND body LIKE '%arquivo%'",
+    )
+    .bind(*buyer_there)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(in_history, ["Um arquivo não foi encontrado"]);
     assert_eq!(of_buyer["same_document_as"], Value::Null);
     let of_partner = card(partner_there).await;
     assert_eq!(
