@@ -613,6 +613,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         )
         .await?
         else {
+            tx.commit().await?;
             return Ok(Vec::new());
         };
         sqlx::query("UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1")

@@ -322,6 +322,9 @@ pub fn contact_anonymized(
     if !erased.property_ids.is_empty() {
         changes = changes.value("property_ids", ids(&erased.property_ids));
     }
+    if !erased.authorization_ids.is_empty() {
+        changes = changes.value("authorization_ids", ids(&erased.authorization_ids));
+    }
     if !erased.erasure_request_ids.is_empty() {
         let cancelled = ids(&erased.erasure_request_ids);
         changes = changes.value("cancelled_erasure_request_ids", cancelled);

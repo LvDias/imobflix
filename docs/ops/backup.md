@@ -67,9 +67,11 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 **If people used the system after the copy, and the current database can be read or a newer copy exists, follow `restore-after-changes.md` instead:** it keeps what must not go back. The steps below are for the other cases.
 
+**If only the files were lost and the database is whole, do not bring back the files by themselves: stop and ask for help.** The copy may bring back files that were already erased.
+
 **First empty `KEEP_DAYS` in `backup.env`, or the next run may delete the copy you need;** put the number back only after the restore is checked. Then, if the site still answers, run `./backup.sh` to keep the current state, and write down the ID of the copy you want, because `latest` is now the current state.
 
-1. Get the copy. `latest` is the last one; for another, use its ID from `./backup.sh snapshots`:
+1. Get the copy. It needs free disk for one more copy of everything (`df -h /`). `latest` is the last one; for another, use its ID from `./backup.sh snapshots`:
 
    ```
    cd /opt/imobflix-backup
@@ -392,7 +394,7 @@ docker volume create restore-files
 docker run --rm -i -v restore-files:/data postgres:18.7 tar x -C /data < rustfs.tar
 docker run -d --name restore-rustfs --env-file rustfs.env -v restore-files:/data rustfs/rustfs:1.0.7
 docker exec restore-rustfs sh -c 'until curl -fsS http://localhost:9000/health/ready; do sleep 1; done'
-docker exec restore-rustfs sh -c 'RC_CONFIG_DIR=/tmp RC_HOST_r="http://$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY@localhost:9000" rc object list --recursive r/imobflix-private/'
+docker exec restore-rustfs sh -c 'encode() { jq -rn --arg value "$1" "\$value | @uri"; }; RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000" rc object list --recursive r/imobflix-private/'
 ```
 
 It passes when the counts and the last date match production at the time of the backup, and the photos in the table are in the list. Open one of them: replace `list --recursive r/imobflix-private/` with `show r/imobflix-private/<name>` and send the output to a file.

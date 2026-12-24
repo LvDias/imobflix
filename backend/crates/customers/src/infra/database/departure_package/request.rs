@@ -10,8 +10,8 @@ use crate::enterprise::entities::ErasureTarget;
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
 use crate::infra::database::erasure::{
-    Cause, Closings, Reach, erase, erase_package, erase_what_may_be_of, last_closing, lock_deals,
-    lock_deals_of_person,
+    Cause, Closings, Reach, deals_of, erase, erase_package, erase_what_may_be_of, last_closing,
+    lock_deals, lock_deals_of_person,
 };
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
@@ -49,7 +49,8 @@ pub async fn erase_copy(
 }
 
 /// The agency loses its own copy, and what waits for the broker stays. None: a closed deal keeps it, or
-/// the package was not checked yet, when this is all there is. The caller called `hold`.
+/// the package was not checked yet, when this is all there is. What was already erased stays erased, so
+/// the caller commits also then. The caller called `hold`.
 pub async fn take_copy(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -82,19 +83,68 @@ pub async fn take_copy(
     .bind(contact_id)
     .fetch_one(&mut *conn)
     .await?;
-    if !is_there {
-        // Erased by the term, which left what may be of them with the other customers of their deals.
-        lock_deals_of_person(conn, workspace_id, contact_id).await?;
-        erase_what_may_be_of(conn, workspace_id, contact_id).await?;
-        return Ok(Some(Vec::new()));
-    }
-    let Some(erased) = erase_original(conn, properties, departed, now).await? else {
+    let erased = if is_there {
+        erase_original(conn, properties, departed, now).await?
+    } else {
+        erase_what_the_term_left(conn, properties, departed, now).await?
+    };
+    let Some(erased) = erased else {
         return Ok(None);
     };
-    // In the name of who recorded the request, now or later: the time says nothing of the broker.
-    let actor = Actor::new(recorded_by, workspace_id, Vec::new(), Channel::System);
-    outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
+    let is_anything_gone =
+        is_there || !erased.property_ids.is_empty() || !erased.authorization_ids.is_empty();
+    if is_anything_gone {
+        // In the name of who recorded the request, now or later: the time says nothing of the broker.
+        let actor = Actor::new(recorded_by, workspace_id, Vec::new(), Channel::System);
+        outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
+    }
     Ok(Some(erased.storage_keys))
+}
+
+/// The term erased the copy, and left what may be of them with the other customers of their deals, and
+/// the properties with the agency. None: a property of theirs that was sold keeps it.
+async fn erase_what_the_term_left(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departed: Departed,
+    now: OffsetDateTime,
+) -> Result<Option<Erased>, UseCaseError> {
+    let Departed {
+        workspace_id,
+        contact_id,
+        ..
+    } = departed;
+    lock_deals_of_person(conn, workspace_id, contact_id).await?;
+    erase_what_may_be_of(conn, workspace_id, contact_id).await?;
+    // Not the locked ones, which are also the ones they were taken out of.
+    let deal_ids = deals_of(conn, workspace_id, contact_id).await?;
+    if is_kept(conn, departed, &deal_ids, now).await? {
+        return Ok(None);
+    }
+    let gone = properties
+        .erase_owner(conn, workspace_id, contact_id, now)
+        .await?;
+    Ok(Some(Erased {
+        property_ids: gone.ids,
+        authorization_ids: gone.authorization_ids,
+        storage_keys: gone.storage_keys,
+        ..Erased::default()
+    }))
+}
+
+async fn is_kept(
+    conn: &mut PgConnection,
+    departed: Departed,
+    deal_ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let Departed {
+        workspace_id,
+        contact_id,
+        ..
+    } = departed;
+    let closed_on = last_closing(conn, workspace_id, contact_id, deal_ids, Closings::Every).await?;
+    Ok(closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)))
 }
 
 /// None: a closed deal still keeps it.
@@ -110,9 +160,7 @@ async fn erase_original(
         ..
     } = departed;
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
-    let closed_on =
-        last_closing(conn, workspace_id, contact_id, &deal_ids, Closings::Every).await?;
-    if closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)) {
+    if is_kept(conn, departed, &deal_ids, now).await? {
         return Ok(None);
     }
     let cause = Cause::Request {
