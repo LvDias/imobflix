@@ -4851,8 +4851,10 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description has_mixed_deal: a deal the reader opens also has someone who is not their customer */
+        /** @description has_mixed_deal: a deal the reader opens also has someone who is not their customer. agency_copy_days: as in the preview */
         DepartureCustomerDetailDto: {
+            /** Format: int64 */
+            agency_copy_days?: number | null;
             goes: components["schemas"]["GoingItemDto"][];
             has_mixed_deal: boolean;
             stays: components["schemas"]["StayingItemDto"][];
@@ -4884,8 +4886,10 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how long the agency keeps its copy of a customer after they leave, unless a closed deal requires more. Null: nothing erases it, so the page may not promise a term */
         DeparturePreviewDto: {
+            /** Format: int64 */
+            agency_copy_days?: number | null;
             attended_by_colleagues: number;
             contestable_deals: components["schemas"]["ContestableDealDto"][];
             contestable_total: number;
