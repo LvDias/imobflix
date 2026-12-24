@@ -252,6 +252,24 @@ describe("owners", () => {
     expect(screen.getByText(/falhou depois que você fechou/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["the server failed", () => refuse(503)],
+    ["the network fell", () => HttpResponse.error()],
+  ])("does not say that the customer is out of the property when %s after the discard", async (_, answer) => {
+    const link = hold("put", "*/api/properties/imovel/owners", answer);
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await link.asked();
+    await discard();
+    await link.release();
+    expect(
+      await screen.findByText("Não deu para confirmar se Nova Pessoa entrou neste imóvel. Confira em Proprietários."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/não entrou neste imóvel|falhou depois/)).not.toBeInTheDocument();
+  });
+
   it("does not close the sheet that was opened again when a late save ends", async () => {
     const link = hold("put", "*/api/properties/imovel/owners", () =>
       HttpResponse.json({ data: { property_version: 4, owners: [bia, caio] } }),
@@ -309,6 +327,21 @@ describe("owners", () => {
       { version: 3, contact_ids: ["caio"] },
       { version: 4, contact_ids: [] },
     ]);
+  });
+
+  it.each([
+    ["the next one", [caio], () => document.getElementById("proprietario-caio")],
+    ["the title when the next one is gone too", [], () => screen.getByRole("heading", { name: "Proprietários" })],
+  ])("takes the focus to %s when somebody else had taken the owner out", async (_, left, target) => {
+    owners = [bia, caio];
+    open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    version = 5;
+    owners = left;
+    await press("Tirar");
+    expect(await screen.findByText(/^Sua alteração não foi salva/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
+    await waitFor(() => expect(target()).toHaveFocus());
   });
 
   it("changes nothing when the property changed before the removal, and shows it as it is", async () => {

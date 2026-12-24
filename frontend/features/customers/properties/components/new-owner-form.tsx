@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
@@ -42,7 +43,7 @@ export function NewOwnerForm({
   const canRegister = useCurrentUser().data?.workspace?.permissions.includes("customer:write");
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
-  const added = useRef("");
+  const linking = useRef<Customer>(null);
   const afterRedraw = useAfterRedraw();
   const [start] = useState(registered);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -76,12 +77,18 @@ export function NewOwnerForm({
       formRef={formRef}
       fieldNames={{ contact_ids: "contact" }}
       notice="Proprietário adicionado."
-      onSaved={() => onSaved(() => landingOf(added.current))}
+      onSaved={() => onSaved(() => (linking.current ? landingOf(linking.current.id) : null))}
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
+      unconfirmed={() =>
+        linking.current
+          ? `Não deu para confirmar se ${linking.current.name} entrou neste imóvel. Confira em Proprietários.`
+          : undefined
+      }
       save={async ({ contact, name, whatsapp, source }, isLeaving) => {
         let customer = contact;
+        linking.current = null;
         const isOpen = () => Boolean(formRef.current);
         const isNewHere = !contact || contact.id === registered?.id;
         const tellWhereItIs = (name: string) => toast.info(`O cadastro de ${name} ficou em Clientes, mas não entrou neste imóvel.`);
@@ -97,11 +104,12 @@ export function NewOwnerForm({
             return false;
           }
         }
-        added.current = customer.id;
+        linking.current = customer;
         try {
           await onAdd(customer.id);
         } catch (error) {
-          if (isNewHere && !isOpen()) tellWhereItIs(customer.name);
+          const isRefused = error instanceof Error && !isUnconfirmed(error);
+          if (isNewHere && isRefused && !isOpen()) tellWhereItIs(customer.name);
           throw error;
         }
       }}

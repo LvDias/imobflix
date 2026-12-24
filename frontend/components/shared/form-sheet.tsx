@@ -49,8 +49,8 @@ export function useLateFailure(unconfirmed?: string) {
       closed.current = true;
     };
   }, [open]);
-  return (error: unknown) => {
-    if (closed.current && error instanceof Error && unconfirmed && isUnconfirmed(error)) toast.error(unconfirmed);
+  return (error: unknown, unconfirmedNow = unconfirmed) => {
+    if (closed.current && error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
     else if (closed.current && error instanceof Error) {
       toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
     }
