@@ -1839,7 +1839,7 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
     .fetch_all(&pool)
     .await
     .unwrap();
-    let read: Vec<_> = deals.iter().map(|(_, title, kind, reason, people)| {
+    let read = deals.iter().map(|(_, title, kind, reason, people)| {
         (title.as_str(), kind.as_str(), reason.as_deref(), *people)
     });
     let read: Vec<_> = read.collect();
