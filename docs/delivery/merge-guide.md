@@ -106,7 +106,7 @@ Then what the column "Before the next one" says. If something is printed, do not
 - Before `main`, take the screens of #125: `git merge 799975bf`. Already in `cloud/merge-130`.
 - New, not in `joining-fixes.md`: `frontend/e2e/assistant.spec.ts` and `frontend/features/assistant/components/assistant.test.tsx` need the four fields that #130 adds to the chat, or the types fail until #138. The lines are the ones of #138.
 - `backend/app/src/tests/assistant_settings.rs`: `http::router` also takes the limits of files of #133.
-- `5617ddd9`, the part of the chat in `several-accounts.spec.ts`..
+- `5617ddd9`, the part of the chat in `several-accounts.spec.ts`.
 
 ### #136
 
@@ -217,4 +217,3 @@ Then what the column "Before the next one" says. If something is printed, do not
 - **Unit tests of the frontend, at the end:** 1,951, all passing.
 - **The final tree** is the one of `cloud/rehearsal-all`, generated files included. Only two things differ: the test files of #158 that the rehearsal does not have (89fbb1a9 and 66bd4723), and `joining-fixes.md` with this guide, which are only there.
 - **Not run in this rehearsal:** Playwright, `e2e-stack`, the build of the frontend, `cargo deny` and the CI itself.
-
