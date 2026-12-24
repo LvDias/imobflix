@@ -3206,11 +3206,24 @@ async fn the_record_of_a_departure_names_nobody_new_and_keeps_no_word_of_the_era
     assert_eq!(name().await, Value::Null);
     let uri = format!("{mine}/deals/{sale}/contest");
     let contest = json!({ "reason": "Rui pediu para ficar" });
-    let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
+    let (status, answer) = call(&router, &of_bia, "POST", &uri, contest.clone()).await;
     assert_eq!(status, 204, "{answer}");
     let kept =
         "SELECT count(*)::text || coalesce(max(reason), ' none') FROM customers.departure_contests";
     assert_eq!(text(&pool, kept).await, "1 none");
+
+    // The term of the original is not a request: the words are for the agency to answer.
+    run(
+        "DELETE FROM customers.departure_contests WHERE deal_id = $1",
+        sale,
+    )
+    .await;
+    let term = "UPDATE customers.departure_contacts SET left_at = now(), original_erased_at = now() \
+                WHERE contact_id = $1";
+    run(term, held).await;
+    let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(text(&pool, kept).await, "1Rui pediu para ficar");
 }
 
 /// The erasure marks the merged record too, so the person taken out of the deal counts as erased.

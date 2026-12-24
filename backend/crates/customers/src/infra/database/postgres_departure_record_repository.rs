@@ -6,6 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_requests::last_day;
+use super::postgres_departure_repository::ERASED_ON_REQUEST;
 use super::{membership, stored};
 use crate::application::audit::deal_settled;
 use crate::application::repositories::traits::{
@@ -291,15 +292,15 @@ async fn lock_departure(
     .ok_or(UseCaseError::NotFound("departure"))
 }
 
-/// Whether someone who is or was in the deal was already anonymized: then the words are not kept.
+/// Whether someone who is or was in the deal was already erased on request: then the words are not kept.
 /// The history is never removed, so `deleted_at` only lets the index of the activities be used.
 async fn holds_someone_erased(
     conn: &mut PgConnection,
     user_id: Uuid,
     key: SettlementKey,
 ) -> Result<bool, UseCaseError> {
-    let are_erased: Vec<bool> = sqlx::query_scalar(
-        "SELECT c.anonymized_at IS NOT NULL FROM customers.contacts c \
+    let are_erased: Vec<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {ERASED_ON_REQUEST} FROM customers.contacts c \
          WHERE (c.workspace_id, c.id) IN ( \
          SELECT p.workspace_id, p.contact_id FROM customers.departures e \
          JOIN customers.deal_parties p ON p.workspace_id = e.workspace_id AND p.deal_id = $3 \
@@ -308,7 +309,7 @@ async fn holds_someone_erased(
          JOIN customers.activities gone ON gone.workspace_id = e.workspace_id AND gone.deal_id = $3 \
          AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL WHERE e.user_id = $1 AND e.id = $2) \
          ORDER BY c.id FOR SHARE",
-    )
+    )))
     .bind(user_id)
     .bind(key.departure_id)
     .bind(key.deal_id)
