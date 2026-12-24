@@ -4,6 +4,7 @@ import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 import { dropLeftBehind } from "./drop-left-behind";
+import { textLost } from "./use-lost-participants";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
@@ -44,12 +45,28 @@ export function replaceWithoutAsking(path: string, notice: ErasureNotice | undef
 const mayBeLost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
 
 // It stays until it is closed, whatever the notice was.
-export function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): ErasureNotice {
+function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): ErasureNotice {
   const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
   const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
     ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
     : undefined;
   return { warning: [done, lost, codes].filter(Boolean).join(" ") };
+}
+
+export type LostInSheets = "nothing" | "typed" | "sending";
+
+// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose.
+export function lostInSheets(): LostInSheets {
+  const typed = [...document.querySelectorAll("[data-dirty]")].filter((node) => !node.closest("[data-state=closed]"));
+  if (typed.length === 0) return "nothing";
+  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
+}
+
+// For a new document that takes the sheets of every page away.
+export function sayingSheetsAreLost(notice: ErasureNotice | undefined, lost = lostInSheets()) {
+  if (lost === "nothing") return notice;
+  // Nobody knows whether what was on its way arrived.
+  return sayingTextIsLost(notice, lost === "typed" ? textLost : mayBeLost);
 }
 
 // The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because

@@ -1060,6 +1060,49 @@ for (const width of [320, 1280]) {
   });
 }
 
+test("text typed in the page itself, and Voltar after somebody left the agency: the browser does not ask, and the page before opens", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await serve(page, { reader: ana });
+  await page.goto("/negocios");
+  await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "Editar Descrição" }).click();
+  await page.locator("[data-slot=description-form] textarea").pressSequentially("Texto digitado");
+  await page.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-slot=description-form] textarea")).toHaveValue("Texto digitado");
+  await page.goBack();
+  await expect(title(page, "Negócios")).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+test("anonymizing with the sheet of another customer left open behind says that its text is gone", async ({ page }) => {
+  await serve(page, {
+    reader: ana,
+    special: (path, method) => {
+      if (!path.endsWith("/anonymize")) return undefined;
+      const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until: "2099-01-03" };
+      return method === "GET" ? { json: { data: preview } } : { status: 204 };
+    },
+  });
+  await page.goto("/clientes");
+  await toContact(page, "Leo Teste");
+  await page.getByRole("button", { name: "Editar Contato", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill("Texto digitado antes de sair");
+  await page.goBack();
+  await expect(title(page, "Clientes")).toBeVisible();
+  await toContact(page, "Bia Teste");
+  await page.getByRole("button", { name: "Anonimizar", exact: true }).filter({ visible: true }).click();
+  const sheet = page.getByRole("dialog").filter({ visible: true });
+  await sheet.getByLabel(/^Digite/).fill("Bia Teste");
+  await sheet.getByRole("button", { name: "Anonimizar" }).click();
+  await expect(page.locator("[data-sonner-toast]")).toContainText("Dados apagados. O que você digitou não foi salvo.");
+  await expect(title(page, "Clientes")).toBeVisible();
+});
+
 test.describe("what confirms something that cannot be undone is not kept", () => {
   const sheetOf = (page: Page) => page.getByRole("dialog").filter({ visible: true });
   const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();

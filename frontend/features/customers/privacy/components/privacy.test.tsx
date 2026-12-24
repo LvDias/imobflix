@@ -1403,6 +1403,50 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
+    it("says that the text of a sheet was lost when its record is merged from another tab", async () => {
+      window.history.replaceState(null, "", `/clientes/${bia.id}`);
+      onTestFinished(() => window.history.replaceState(null, "", "/"));
+      openTyped(<div data-dirty />);
+      otherTab.postMessage({ id: bia.id, reason: "merged" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "O que você digitou não foi salvo." }),
+      );
+    });
+
+    describe("in a sheet of another customer, on a page left behind", () => {
+      const openBeside = (start?: Person) =>
+        renderSignedIn(
+          <>
+            <Activity mode="hidden"><div data-dirty /></Activity>
+            <Actions start={start} />
+          </>,
+          owner,
+        );
+
+      it.each([
+        [204, "/clientes", "Dados apagados. O que você digitou não foi salvo."],
+        [404, "/clientes", "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro. O que você digitou não foi salvo."],
+      ])("says so after anonymizing, %i", async (status, path, warning) => {
+        server.use(http.post("*/api/contacts/:id/anonymize", () => (status === 204 ? new HttpResponse(null, { status }) : refuse(status))));
+        openBeside();
+        await press("Anonimizar");
+        const sheet = within(await screen.findByRole("dialog"));
+        await userEvent.type(await sheet.findByLabelText(/^Digite/), bia.name);
+        await userEvent.click(sheet.getByRole("button", { name: "Anonimizar" }));
+        await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(path, { warning }));
+      });
+
+      it("says so after a merge", async () => {
+        openBeside(beatriz);
+        await screen.findByRole("region", { name: "Resultado" });
+        await press("Unir cadastros");
+        await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "Cadastros unidos. O que você digitou não foi salvo." }),
+        );
+      });
+    });
+
     it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
       openTyped(<Typed />);
       // One for each customer and one for the deal.
@@ -1472,12 +1516,16 @@ describe("other tabs", () => {
       expect(screen.getByText("Esta página")).toBeInTheDocument();
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+      // Staying would leave the person with nothing on the screen.
+      let asked: boolean | undefined;
+      replaceDocument.mockImplementation(() => void (asked = asks()));
       // Next keeps the earlier pages hidden, with the text of who left.
       const before = route.path;
       onTestFinished(() => void (route.path = before));
       route.path = "/clientes";
       rerender(page("Outra página"));
       await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+      expect(asked).toBe(false);
     });
 
     it.each([

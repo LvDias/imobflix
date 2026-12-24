@@ -3,30 +3,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { Component, useEffect, useEffectEvent, useRef, useState } from "react";
+import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showNotice } from "@/components/shared/lasting-notice";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { replaceDocument } from "@/lib/session";
 import { forgetRefused } from "@/features/customers/shared/api/forget-refused";
-import { dropPersonalData, mustReload, onErasure, rememberShown, replaceWithoutAsking, sayingTextIsLost, type Erasure, type ErasureNotice } from "@/features/customers/shared/api/erasure";
-import { textLost } from "@/features/customers/shared/api/use-lost-participants";
+import { dropPersonalData, lostInSheets, mustReload, onErasure, rememberShown, replaceWithoutAsking, sayingSheetsAreLost, type Erasure, type ErasureNotice, type LostInSheets } from "@/features/customers/shared/api/erasure";
 
 const reopen = (notice?: ErasureNotice) => replaceDocument(window.location.pathname + window.location.search, notice);
 
-type Lost = "nothing" | "typed" | "sending";
-
-// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose.
-function lostInSheets(): Lost {
-  const typed = [...document.querySelectorAll("[data-dirty]")].filter((node) => !node.closest("[data-state=closed]"));
-  if (typed.length === 0) return "nothing";
-  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
-}
-
 // The pages go in the same commit that leaves them, and only a class can read the document before that.
-class Pages extends Component<{ leaving: boolean; onLeave: (lost: Lost) => void; children: React.ReactNode }> {
+class Pages extends Component<{ leaving: boolean; onLeave: (lost: LostInSheets) => void; children: React.ReactNode }> {
   getSnapshotBeforeUpdate(before: { leaving: boolean }) {
     return this.props.leaving && !before.leaving ? lostInSheets() : null;
   }
-  componentDidUpdate(_props: unknown, _state: unknown, lost: Lost | null) {
+  componentDidUpdate(_props: unknown, _state: unknown, lost: LostInSheets | null) {
     if (lost) this.props.onLeave(lost);
   }
   render() {
@@ -51,7 +42,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     if (erasure.reason === "merged") hidesMerged.current ||= shown.has(erasure.id);
     const mayHideMerged = hidesMerged.current && !["merged", "departed"].includes(erasure.reason);
     if (mayHideMerged || mustReload(queryClient, shown, erasure)) {
-      if (erasure.reason === "merged") return reopen(notice);
+      if (erasure.reason === "merged") return reopen(sayingSheetsAreLost(notice));
       // Each customer who leaves comes by itself, and after the first the browser is no longer held.
       lostText.current ||= hasUnsavedText() || document.querySelector("[data-dirty]") !== null;
       replaceWithoutAsking(window.location.pathname + window.location.search, notice, lostText.current);
@@ -64,11 +55,10 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
   useEffect(() => forgetRefused(queryClient), [queryClient]);
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
-  const leave = (lost: Lost) => {
-    const notice = said.current?.isShown() ? said.current.notice : undefined;
-    if (lost === "nothing") return reopen(notice);
-    // Nobody knows whether what was on its way arrived.
-    reopen(sayingTextIsLost(notice, lost === "typed" ? textLost : undefined));
+  const leave = (lost: LostInSheets) => {
+    // The guard of the page that just went is still there, and who stayed would have nothing on the screen.
+    letBrowserGo();
+    reopen(sayingSheetsAreLost(said.current?.isShown() ? said.current.notice : undefined, lost));
   };
 
   return (
