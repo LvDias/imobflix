@@ -37,7 +37,8 @@ impl Workspace {
             return refuse("O nome tem um caractere que não pode ser usado.");
         }
         let lower = name.to_lowercase();
-        if ["://", "www.", "@"].iter().any(|part| lower.contains(part)) {
+        let has_link = ["://", "www.", "@"].iter().any(|part| lower.contains(part));
+        if has_link || has_domain(&lower) {
             return refuse("O nome não pode ter links nem e-mails.");
         }
         Ok(Self {
@@ -93,6 +94,16 @@ impl Workspace {
     }
 }
 
+fn has_domain(name: &str) -> bool {
+    let characters: Vec<char> = name.chars().collect();
+    characters.windows(4).any(|part| {
+        part[0].is_alphanumeric()
+            && matches!(part[1], '.' | '。' | '．' | '｡')
+            && part[2].is_alphabetic()
+            && part[3].is_alphabetic()
+    })
+}
+
 fn is_unprintable(character: char) -> bool {
     character.general_category_group() == GeneralCategoryGroup::Other
         || matches!(
@@ -119,6 +130,15 @@ mod tests {
         assert_eq!(new("  Ana Imóveis ").unwrap().name(), "Ana Imóveis");
         assert!(new(&"á".repeat(80)).is_ok());
         for name in [
+            "Ana Imóveis S/A",
+            "J.R. Imóveis",
+            "Imóveis Ana S.A.",
+            "Dra. Ana",
+            "Ana 2.0",
+        ] {
+            assert_eq!(new(name).unwrap().name(), name);
+        }
+        for name in [
             "",
             "  ",
             &"a".repeat(81),
@@ -129,6 +149,9 @@ mod tests {
             "Atualize em HTTPS://golpe.example",
             "Acesse WWW.golpe.example",
             "ana@example.com",
+            "golpe.example",
+            "Prêmio: golpe.example/x",
+            "Prêmio golpe。example",
         ] {
             let error = new(name).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("name"), "{name:?}");
