@@ -107,6 +107,8 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       ],
       meta: { page: 1, per_page: 20, total: 40 },
     },
+    "/owners": { data: { property_version: 1, owners: [] } },
+    "/registry-number": { data: { property_version: 1, masked: null } },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
       meta: { page: 1, per_page: 20, total: 1 },

@@ -35,7 +35,21 @@ const owned = Array.from({ length: 6 }, (_, index): Schemas["PropertySummaryDto"
   updated_at: "2026-12-22T15:00:00Z",
 }));
 
-async function serve(page: Page, { total = 6 } = {}) {
+const property: Schemas["PropertyDto"] = {
+  ...owned[0]!,
+  id: "imovel",
+  version: 1,
+  title_is_manual: true,
+  automatic_title: "Casa, Centro",
+  guarantees: [],
+  reference_points: [],
+  missing: [],
+  can_manage: false,
+  has_price_history: false,
+  created_at: "2026-12-22T15:00:00Z",
+};
+
+async function serve(page: Page, { total = 6, erased = false } = {}) {
   let version = 1;
   let owners = [{ contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false }];
   const addresses: string[] = [];
@@ -52,6 +66,13 @@ async function serve(page: Page, { total = 6 } = {}) {
     if (path === "me") return reply(user);
     if (path.startsWith("finance")) return route.fallback();
     if (path === `properties/of-owner/${bia.id}`) return list(owned.slice(0, total));
+    if (path === "properties/imovel") {
+      if (!erased) return reply({ ...property, version });
+      return reply({ ...property, title: "Casa, Goiânia", district: "", status: "off_market", anonymized_at: property.created_at });
+    }
+    if (path === "properties/imovel/history") {
+      return list([{ kind: "updated", sections: ["owners"], changed_at: property.created_at, changed_by: { name: "Ana Exemplo" } }]);
+    }
     if (path === "properties/imovel/owners") {
       if (method === "PUT") {
         version += 1;
@@ -112,7 +133,7 @@ for (const width of [360, 768, 1024, 1280]) {
 
     test(`the sections of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
-      await open(page, "/componentes/clientes/imovel", width, colorScheme);
+      await open(page, "/imoveis/imovel", width, colorScheme);
       await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
       await expect(region(page, "Matrícula").getByRole("button", { name: /^Mostrar/ })).toBeVisible();
       await expectAccessible(page, width);
@@ -137,6 +158,17 @@ for (const width of [360, 768, 1024, 1280]) {
   }
 }
 
+for (const width of [360, 1280]) {
+  test(`a property whose owner was anonymized has no axe violations at ${width}px`, async ({ page }) => {
+    const addresses = await serve(page, { erased: true });
+    await open(page, "/imoveis/imovel", width);
+    await expect(page.getByText(/foram apagados a pedido do proprietário/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
+    await expectAccessible(page, width);
+    expect(addresses.filter((address) => /owners|registry-number/.test(address))).toEqual([]);
+  });
+}
+
 test("a customer with one property has nothing more to show", async ({ page }) => {
   await serve(page, { total: 1 });
   await open(page, record, 360);
@@ -149,7 +181,7 @@ test("a customer with one property has nothing more to show", async ({ page }) =
 
 test("an owner is added and taken out by keyboard, and no name or number goes to an address or notice", async ({ page }) => {
   const addresses = await serve(page);
-  await open(page, "/componentes/clientes/imovel", 360);
+  await open(page, "/imoveis/imovel", 360);
   await page.getByRole("button", { name: "Adicionar proprietário" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Adicionar proprietário" });
   await dialog.getByRole("searchbox").fill("exemplo");
@@ -169,5 +201,5 @@ test("an owner is added and taken out by keyboard, and no name or number goes to
   await editing.getByRole("button", { name: "Salvar" }).press("Enter");
   await expect(editing.getByRole("button", { name: "Salvar mesmo assim" })).toBeVisible();
   expect(addresses.filter((address) => /12\.?345|Caio|Inventada/.test(decodeURIComponent(address)))).toEqual([]);
-  await expect(page).toHaveTitle(/^Seções do imóvel/);
+  await expect(page).toHaveTitle(/^Imóvel · /);
 });

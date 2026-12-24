@@ -94,7 +94,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 
 ## Properties (P1b)
 
-- **`features/customers/properties`:** `OwnersSection` and `RegistryNumberSection` take `property` (`id` and `version`) and `readOnly`, for a property already anonymized. They use the search of customers, so they live here and `app/` passes them to the page of the property. Each one draws nothing without its permission (`customer:read`, `customer:document`).
+- **`features/customers/properties`:** `OwnersSection` and `RegistryNumberSection` take `property` (`id` and `version`). They use the search of customers, so they live here and `app/` passes them to the page of the property, which leaves them out of an anonymized one. Each one draws nothing without its permission (`customer:read`, `customer:document`).
 - **Version:** each section reads again when the `version` it receives changes, and after saving it invalidates `["properties"]`, so the page reads the property again.
 - **"Imóveis" in the record of the customer:** `PropertiesBlock`. `usePropertyAccess` says whether to ask for anything: nothing in an agency, nor with `PROPERTIES_ENABLED` off.
 

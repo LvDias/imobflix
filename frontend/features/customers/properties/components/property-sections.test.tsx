@@ -30,20 +30,20 @@ let masked: string | null;
 let sent: { path: string; body: unknown }[];
 let matches: { people: object[]; properties: PropertyMatch[] };
 
-function Page({ readOnly }: { readOnly?: boolean }) {
+function Page() {
   const [seen, setSeen] = useState(3);
   return (
     <>
-      <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: seen }} readOnly={readOnly} />
-      <RegistryNumberSection id="matricula" title="Matrícula" property={{ id: "imovel", version: seen }} readOnly={readOnly} />
+      <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: seen }} />
+      <RegistryNumberSection id="matricula" title="Matrícula" property={{ id: "imovel", version: seen }} />
       <button onClick={() => setSeen(version)}>Atualizar a página</button>
       <Toaster />
     </>
   );
 }
 
-const open = (permissions = broker, readOnly = false) =>
-  renderSignedIn(<Page readOnly={readOnly} />, permissions, "individual", true);
+const open = (permissions = broker) =>
+  renderSignedIn(<Page />, permissions, "individual", true);
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const bodyOf = (path: string) => sent.filter((one) => one.path === path).map(({ body }) => body);
@@ -284,11 +284,8 @@ describe("who sees and changes", () => {
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["without the permission to change properties", without("property:write"), false],
-    ["in a property that takes no change", broker, true],
-  ])("only reads %s", async (_, permissions, readOnly) => {
-    open(permissions, readOnly);
+  it("only reads without the permission to change properties", async () => {
+    open(without("property:write"));
     await screen.findByRole("link", { name: "Bia Inventada" });
     await screen.findByText("terminado em 45");
     const buttons = screen.getAllByRole("button").map(({ textContent }) => textContent);

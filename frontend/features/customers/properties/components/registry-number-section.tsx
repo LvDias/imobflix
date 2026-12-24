@@ -27,7 +27,7 @@ import {
 import { registryNumberSchema } from "../schemas/property";
 import { PropertyForm, PropertySheet, type PropertyFormProps } from "./property-form";
 
-type Section = { id: string; title: string; property: Property; readOnly?: boolean };
+type Section = { id: string; title: string; property: Property };
 
 export function RegistryNumberSection(section: Section) {
   return useCanSeeDocuments() ? <RegistryNumberBlock {...section} /> : null;
@@ -35,11 +35,11 @@ export function RegistryNumberSection(section: Section) {
 
 const endingOf = (masked: string) => masked.slice(masked.lastIndexOf("•") + 1);
 
-function RegistryNumberBlock({ property, readOnly = false, ...section }: Section) {
+function RegistryNumberBlock({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useRegistryNumber(property);
   const editing = useSheet(headingRef);
-  const canEdit = usePropertyAccess().canWrite && !readOnly;
+  const canEdit = usePropertyAccess().canWrite;
   const edit = () => {
     if (document.activeElement instanceof HTMLElement) editing.show(document.activeElement);
   };

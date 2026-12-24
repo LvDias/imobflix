@@ -8,6 +8,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -20,7 +21,7 @@ import type { Customer } from "../schemas/property";
 import { NewOwnerForm } from "./new-owner-form";
 import { PropertySheet } from "./property-form";
 
-type Section = { id: string; title: string; property: Property; readOnly?: boolean };
+type Section = { id: string; title: string; property: Property };
 
 const rowId = (contactId: string) => `proprietario-${contactId}`;
 
@@ -29,10 +30,10 @@ export function OwnersSection(section: Section) {
   return canSeeCustomers ? <Owners {...section} /> : null;
 }
 
-function Owners({ property, readOnly = false, ...section }: Section) {
+function Owners({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePropertyOwners(property);
-  const canEdit = usePropertyAccess().canWrite && !readOnly;
+  const canEdit = usePropertyAccess().canWrite;
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="os proprietários">
@@ -132,7 +133,7 @@ function OwnerList({
             onRegistered={setRegistered}
             onAdd={async (contactId) => {
               await setOwners(start.property_version, [...start.owners.map(({ contact_id }) => contact_id), contactId]);
-              adding.landOn(() => document.getElementById(rowId(contactId)));
+              adding.landOn(() => shownElement(`#${rowId(contactId)}`));
             }}
           />
         )}

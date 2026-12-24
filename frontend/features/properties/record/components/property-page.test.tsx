@@ -564,6 +564,39 @@ describe("history", () => {
   });
 });
 
+describe("a property whose owner was anonymized", () => {
+  it("says so, keeps prices, history and removal, and takes no change", async () => {
+    const erased = { from_status: "available", to_status: "off_market", changed_by: null };
+    server.use(
+      http.get(`${at}/history`, () =>
+        list([
+          { kind: "status_changed", changed_at: "2026-12-23T17:05:00Z", ...erased },
+          { kind: "updated", changed_at: "2026-12-21T17:05:00Z", sections: ["owners", "registry_number"], changed_by: null },
+        ]),
+      ),
+    );
+    const Content = ({ title }: { title: string }) => <h2>{title}</h2>;
+    open(
+      { anonymized_at: "2026-12-23T17:05:00Z", status: "off_market", title: "Apartamento, Goiânia", district: "" },
+      broker,
+      [{ id: "proprietarios", title: "Proprietários", place: "side", Content }],
+    );
+    expect(await screen.findByRole("note")).toHaveTextContent(
+      "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.",
+    );
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Preços",
+      "Histórico",
+      "Remover imóvel",
+    ]);
+    expect(screen.getByText("Venda · Apartamento · Goiânia")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar|Mudar situação/ })).not.toBeInTheDocument();
+    const rows = await within(await section("Histórico")).findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Situação alterada de Disponível para Fora do mercado");
+    expect(rows[1]).toHaveTextContent("Proprietários alterados. Matrícula alterada");
+  });
+});
+
 describe("removing", () => {
   const confirm = async () => {
     await userEvent.click(await screen.findByRole("button", { name: "Remover imóvel" }));

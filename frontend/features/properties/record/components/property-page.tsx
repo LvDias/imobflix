@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import Link from "next/link";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
@@ -43,6 +44,9 @@ const sections = {
   removal: { id: "remover", title: "Remover imóvel" },
 };
 type SectionName = keyof typeof sections;
+
+// What an anonymized owner leaves in the property.
+const staysErased: SectionName[] = ["prices", "history", "removal"];
 
 // A section of another feature, which the route in app/ gives to this page.
 export type ExtraSection = {
@@ -84,7 +88,7 @@ export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSect
           </Link>
         }
         details={property && <PropertyDetails property={property} />}
-        actions={property && canWrite && <StatusAction property={property} editor={editorOf("situacao")} />}
+        actions={property && canWrite && !property.anonymized_at && <StatusAction property={property} editor={editorOf("situacao")} />}
       />
       {gone && (
         <Button asChild className="h-11 md:h-9">
@@ -104,6 +108,14 @@ export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSect
         </LoadFailure>
       )}
       {!property && query.isPending && <LoadingRows rows={8} />}
+      {property?.anonymized_at && (
+        <Alert role="note">
+          <Info aria-hidden />
+          <AlertDescription className="text-foreground">
+            Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.
+          </AlertDescription>
+        </Alert>
+      )}
       {property && <Sections property={property} extra={extra} editorOf={editorOf} />}
     </div>
   );
@@ -114,7 +126,7 @@ function PropertyDetails({ property }: { property: Property }) {
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground wrap-anywhere">
-        {purposeLabels[purpose]} · {categoryLabels[category]} · {district}, {city}
+        {purposeLabels[purpose]} · {categoryLabels[category]} · {[district, city].filter(Boolean).join(", ")}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <StatusBadge status={statuses[status]} />
@@ -156,9 +168,11 @@ function Sections({
 }) {
   const { canWrite } = usePropertyPermissions();
   const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
-  const { can_manage, id, missing } = property;
+  const { anonymized_at, can_manage, id, missing } = property;
 
-  const allowed = extra.filter(({ permission }) => !permission || permissions.includes(permission));
+  const allowed = extra.filter(
+    ({ permission }) => !anonymized_at && (!permission || permissions.includes(permission)),
+  );
   const side = allowed.filter(({ place }) => place === "side");
   const editable = (name: SectionName) => ({ ...sections[name], property, editor: editorOf(sections[name].id) });
   const main: [SectionName, React.ReactNode][] = [
@@ -172,7 +186,7 @@ function Sections({
     ["removal", can_manage && <RemovalSection key="removal" {...sections.removal} property={property} />],
   ];
   const rows = main
-    .filter(([, content]) => content)
+    .filter(([name, content]) => content && (!anonymized_at || staysErased.includes(name)))
     .map(([name, content]) => ({
       name,
       content,
