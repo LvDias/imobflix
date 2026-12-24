@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
@@ -13,6 +14,9 @@ import { EndingSheet } from "./ending-sheet";
 import { useEnding } from "./use-ending";
 
 type Schemas = components["schemas"];
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const cpf = "529.982.247-25";
 const whatsapp = "+5562999990000";
@@ -102,6 +106,7 @@ const confirm = async () => userEvent.click(await screen.findByRole("button", { 
 
 beforeEach(() => {
   onClose = vi.fn();
+  push.mockClear();
   deal = ready;
   contacts = [contact("bia", bia.name)];
   sent = [];
@@ -143,6 +148,8 @@ beforeEach(() => {
   );
 });
 
+afterEach(() => void toast.dismiss());
+
 describe("closing", () => {
   it("starts at the title and sends what was agreed, once, with the version it read", async () => {
     open("close");
@@ -166,6 +173,47 @@ describe("closing", () => {
         },
       },
     ]);
+  });
+
+  const toReview = "Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.";
+
+  it.each([
+    ["Honorários em reais", "9.100"],
+    ["Honorários em %", "2,6"],
+  ])("leads who manages the finances to the commission, with %s", async (label, typed) => {
+    const { client } = open("close", "fechado", [...everything, "finance:manage"]);
+    client.setQueryData(["finance", "commissions", "to_review", 1], { data: [] });
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill(label, typed);
+    await confirm();
+    expect(await screen.findByText(toReview)).toBeInTheDocument();
+    expect(client.getQueryState(["finance", "commissions", "to_review", 1])?.isInvalidated).toBe(false);
+    await press("Ver comissões");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/financeiro/comissoes");
+    expect(client.getQueryState(["finance", "commissions", "to_review", 1])?.isInvalidated).toBe(true);
+  });
+
+  it("keeps the notice of the commission for 10 seconds", async () => {
+    const success = vi.spyOn(toast, "success");
+    onTestFinished(() => success.mockRestore());
+    open("close", "fechado", [...everything, "finance:manage"]);
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "9.100");
+    await confirm();
+    await waitFor(() => expect(success).toHaveBeenCalledWith(toReview, expect.objectContaining({ duration: 10_000 })));
+  });
+
+  it.each([
+    ["a fee of zero in reais", "Honorários em reais", "0", [...everything, "finance:manage"]],
+    ["a fee of zero in %", "Honorários em %", "0", [...everything, "finance:manage"]],
+    ["no permission to manage the finances", "Honorários em reais", "9.100", [...everything, "finance:access"]],
+  ])("says nothing about the commission with %s", async (_, label, typed, permissions) => {
+    open("close", "fechado", permissions);
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill(label, typed);
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver comissões" })).not.toBeInTheDocument();
   });
 
   it("keeps what was typed while the check was loading, and fills in the rest", async () => {
