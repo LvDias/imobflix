@@ -144,7 +144,7 @@ impl Model for Anthropic {
             .await
             .map_err(|error| ModelError {
                 reason: without_text(&error),
-                is_free: false,
+                is_free: error.is_connect(),
             })?;
         let status = response.status().as_u16();
         let request_id = response.headers().get("request-id").cloned();

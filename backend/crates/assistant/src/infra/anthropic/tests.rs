@@ -409,6 +409,29 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
     }
 }
 
+#[tokio::test]
+async fn a_request_that_never_left_is_free_and_one_that_may_have_arrived_is_not() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let anthropic = Anthropic {
+        endpoint: format!("http://{address}/v1/messages"),
+        ..Anthropic::new(KEY, vec![]).unwrap()
+    };
+    let question = [Turn::Person("Quem é?".into())];
+    let mut on_told = |_: Told<'_>| {};
+    let hang_up = async {
+        let (connection, _) = listener.accept().await.unwrap();
+        connection.readable().await.unwrap();
+    };
+    let asked = anthropic.reply(&question, true, &mut on_told);
+    let (asked, ()) = tokio::join!(asked, hang_up);
+    assert!(!asked.unwrap_err().is_free);
+
+    drop(listener);
+    let asked = anthropic.reply(&question, true, &mut on_told).await;
+    assert!(asked.unwrap_err().is_free);
+}
+
 #[test]
 fn the_real_endpoint_is_anthropic() {
     let anthropic = Anthropic::new(KEY, vec![]).unwrap();

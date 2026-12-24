@@ -62,7 +62,7 @@ pub type OnTold<'a> = dyn FnMut(Told<'_>) + Send + 'a;
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelError {
     pub reason: String,
-    /// Only a request that was refused without running is known to be free.
+    /// Only a request that never left, or was refused without running, is known to be free.
     pub is_free: bool,
 }
 
