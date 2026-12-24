@@ -1,3 +1,10 @@
+assistant.account_choices: chosen_at enabled id member_id text_version workspace_id
+assistant.conversation_records: conversation_id kind read_at record_id workspace_id
+assistant.conversations: created_at id last_message_at member_id workspace_id
+assistant.messages: answer_to author body conversation_id created_at has_outside_contact id is_interrupted links workspace_id
+assistant.model_calls: answer_id business_day cache_read_tokens cache_write_tokens charged_micros id input_tokens model output_tokens reserved_micros settled_at started_at user_id workspace_id
+assistant.person_acceptances: accepted_at id member_id text_version workspace_id
+assistant.personal_book_choices: chosen_at enabled id member_id workspace_id
 audit.records: action actor_id changes channel entity entity_id event_id id occurred_at workspace_id
 auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
 auth.contact_changes: address address_normalized channel created_at session_id user_id
@@ -77,3 +84,7 @@ finance.statement_imports: account_id book_id created_at expires_at format id li
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
 finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
+properties.code_counters: last_number workspace_id
+properties.history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id
+properties.price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id
+properties.properties: accepts_exchange accepts_financing action_id available_from bathrooms bedrooms block built_in category city code_number complement condominium_fee_cents condominium_name created_at deleted_at description district floor floors furnished guarantees id parking_spaces private_area private_bathroom private_notes property_tax_cents property_tax_period purpose reference_points registered_by_member_id removed_by_member_id rent_cents rooms sale_price_cents search_text state status street street_number suites title title_is_manual total_area unit updated_at version workspace_id zip_code

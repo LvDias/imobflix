@@ -19,6 +19,19 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
+-- The chat and the properties, only when both versions have them. The generated columns are computed here again.
+CREATE SCHEMA was_assistant;
+CREATE SCHEMA was_properties;
+CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
+DO $$ DECLARE
+    module text;
+BEGIN
+    FOREACH module IN ARRAY ARRAY['assistant', 'properties'] LOOP
+        IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
+            EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
+        END IF;
+    END LOOP;
+END $$;
 
 -- Without the lists, nobody could say any more what each broker who left takes with them.
 DO $$ BEGIN
@@ -49,6 +62,26 @@ BEGIN
     SELECT string_agg(format('%1$I = CASE WHEN w.%1$I IS NULL THEN NULL ELSE t.%1$I END', name), ', ') INTO names
       FROM unnest(columns) name;
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
+END $$;
+
+-- Leaves in the table only the rows of the current database, in the columns that both versions have.
+CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true')
+LANGUAGE plpgsql AS $$
+DECLARE
+    names text;
+BEGIN
+    IF to_regclass(target) IS NULL THEN
+        RETURN;
+    END IF;
+    EXECUTE format('DELETE FROM %s', target);
+    IF to_regclass('was_' || target) IS NULL THEN
+        RETURN;
+    END IF;
+    SELECT string_agg(quote_ident(t.attname), ', ' ORDER BY t.attnum) INTO names
+      FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
+     WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
+       AND s.attnum > 0 AND NOT s.attisdropped;
+    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s', target, names, condition);
 END $$;
 
 CREATE TEMP TABLE edited_contacts ON COMMIT DROP AS
@@ -252,6 +285,35 @@ UPDATE customers.contact_data_facts t SET kept_value = NULL
   FROM was_customers.contact_data_facts w
  WHERE w.contact_id = t.contact_id AND w.block = t.block AND w.member_id = t.member_id AND w.kept_value IS NULL;
 
+-- The chat, only as it is now: a conversation that was erased and a choice that was undone never come from the backup.
+-- A conversation of a membership that was lost stays out, because nobody could open it or erase it.
+CALL pg_temp.replace_rows('assistant.account_choices', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.person_acceptances', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.personal_book_choices', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.conversations', 'w.member_id IN (SELECT id FROM auth.members)');
+CALL pg_temp.replace_rows('assistant.messages', 'w.conversation_id IN (SELECT id FROM assistant.conversations)');
+CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id IN (SELECT id FROM assistant.conversations)');
+-- Every call, also of an account that was lost: the general ceiling adds them all.
+CALL pg_temp.replace_rows('assistant.model_calls');
+
+-- Properties: the removed ones as they are now, with their history, and what was emptied. A code is never given twice.
+DO $$ BEGIN
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
+        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL');
+        CALL pg_temp.keep_empty('properties.properties',
+            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes}');
+        INSERT INTO properties.price_changes
+        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
+          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        INSERT INTO properties.history
+        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
+          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        INSERT INTO properties.code_counters AS t (workspace_id, last_number)
+        SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
+            ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);
+    END IF;
+END $$;
+
 -- History, and nothing already sent goes out again.
 INSERT INTO audit.records
 SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
@@ -328,7 +390,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_properties CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

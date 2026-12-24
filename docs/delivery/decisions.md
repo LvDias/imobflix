@@ -183,6 +183,7 @@ Taken by the developer of the task; reversible:
 - **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
 - **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
 - **Going back to a backup keeps the acceptances.** `restore-keep.sql` copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails` when the restored version has the tables. `backup.md`, which does not run it, saves the acceptances in a file.
+- **Going back to a backup keeps the chat and the removed properties.** `restore-keep.sql` takes every table of `assistant` from the current database, never from the backup, except the conversations of a membership that was lost, which nobody could erase. A property removed since stays removed, with its history; one that was only edited goes back to the backup, as a deal does. Without the current database, the conversations are emptied and the chat is turned off in every account.
 
 ## 2026-12-23 — Notice in the site form (L1)
 

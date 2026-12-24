@@ -9,7 +9,7 @@ const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md"
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'properties') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
@@ -46,6 +46,13 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     for has_t5_tables in [true, false] {
         go_back(&pool, &current, has_t5_tables).await;
     }
+}
+
+/// The command of the guide for when the current database cannot be read.
+fn close_what_nobody_can_check() -> &'static str {
+    let start = GUIDE.find("DO $$ BEGIN").unwrap();
+    let end = start + GUIDE[start..].find("\nSQL").unwrap();
+    &GUIDE[start..end]
 }
 
 async fn empty_database(pool: &PgPool) -> (String, PgPool) {
@@ -122,6 +129,87 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
     let _ = job.await;
     let sent: Vec<String> = emails.sent().into_iter().map(|email| email.to).collect();
     assert_eq!(sent, ["p4@example.com"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/modules_after.sql")).await;
+
+    // Without the current database: no conversation, and the chat off.
+    run(&restored, close_what_nobody_can_check()).await;
+    let closed: (i64, bool) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM assistant.conversations), \
+         (SELECT enabled FROM assistant.account_choices ORDER BY chosen_at DESC LIMIT 1)",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(closed, (0, false));
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    // Conversation 4 is of a membership that was lost.
+    let chat = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT 'account ' || t::text AS line FROM assistant.account_choices t \
+             UNION ALL SELECT 'accepted ' || t::text FROM assistant.person_acceptances t \
+             UNION ALL SELECT 'books ' || t::text FROM assistant.personal_book_choices t \
+             UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
+             UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
+             UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
+             UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
+             ) kept ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let kept = chat(&restored).await;
+    assert_eq!(kept.len(), 15);
+    assert_eq!(kept, chat(&pool).await);
+    let conversations: Vec<bool> =
+        sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(conversations, [true, true]);
+
+    let properties: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', code_number, title, CASE WHEN deleted_at IS NULL THEN 'here' ELSE 'removed' END, \
+         coalesce(street, '-'), coalesce(private_notes, '-'), sale_price_cents, \
+         (SELECT string_agg(kind, ',' ORDER BY changed_at) FROM properties.history h WHERE h.property_id = p.id), \
+         (SELECT count(*) FROM properties.price_changes c WHERE c.property_id = p.id)) \
+         FROM properties.properties p ORDER BY code_number",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(
+        properties,
+        [
+            "1 new removed new new 200 registered,removed 2",
+            "2 old here - - 100 registered 1",
+            "3 old here old old 100 registered 1",
+        ]
+    );
+    let last_code: i32 = sqlx::query_scalar("SELECT last_number FROM properties.code_counters")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(last_code, 5);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -300,9 +388,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             [edited, moved].map(|notice| (notice.0.into(), notice.1, notice.2, 1))
         );
     }
-    let start = GUIDE.find("DO $$ BEGIN").unwrap();
-    let end = start + GUIDE[start..].find("\nSQL").unwrap();
-    run(&restored, &GUIDE[start..end]).await;
+    run(&restored, close_what_nobody_can_check()).await;
     if has_t5_tables {
         let states: Vec<String> =
             sqlx::query_scalar("SELECT status FROM customers.erasure_requests ORDER BY status")
