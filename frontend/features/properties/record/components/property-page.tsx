@@ -10,6 +10,7 @@ import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
+import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -54,8 +55,6 @@ export type ExtraSection = {
   Content: React.ComponentType<{ id: string; title: string; property: Property }>;
 };
 
-const focusTitle = () => document.querySelector("h1")?.focus();
-
 export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSection[] }) {
   const query = useProperty(id);
   const back = useBackToList("/imoveis");
@@ -65,7 +64,7 @@ export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSect
   const property = gone ? undefined : query.data;
 
   function retry() {
-    focusTitle();
+    shownTitle()?.focus();
     void query.refetch();
   }
 

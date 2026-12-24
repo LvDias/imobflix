@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 
 export type Editor = {
   // The field that takes the focus, when the person came from "Falta preencher".
@@ -7,7 +8,8 @@ export type Editor = {
   sheet: { open: boolean; onOpenChange: (open: boolean) => void; onCloseAutoFocus: (event: Event) => void };
 };
 
-// One sheet at a time. `sectionId` is the id of the heading that takes the focus when the button that opened it is gone.
+// One sheet at a time. The focus goes back to the button that opened it, or to the heading with the id `sectionId`, or
+// to the title when the whole property is gone.
 export function useEditors() {
   const [editing, setEditing] = useState<{ sectionId: string; field: string | undefined }>();
   const opener = useRef<HTMLElement>(null);
@@ -24,7 +26,8 @@ export function useEditors() {
       },
       onCloseAutoFocus(event) {
         event.preventDefault();
-        (opener.current?.isConnected ? opener.current : document.getElementById(sectionId))?.focus();
+        const button = opener.current?.isConnected ? opener.current : null;
+        (button ?? shownElement(`#${sectionId}`) ?? shownTitle())?.focus();
       },
     },
   });

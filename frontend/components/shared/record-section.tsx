@@ -5,6 +5,7 @@ import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { shownElement } from "./shown-element";
 
 export function RecordSection({
   id,
@@ -52,7 +53,7 @@ export function SectionJump({ sections }: { sections: { id: string; title: strin
             <Button
               variant="outline"
               className="h-11 md:h-9"
-              onClick={() => document.getElementById(chosen)?.focus()}
+              onClick={() => shownElement(`#${chosen}`)?.focus()}
             >
               Ir<span className="sr-only"> para a seção</span>
             </Button>
