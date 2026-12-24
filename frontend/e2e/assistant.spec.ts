@@ -380,3 +380,31 @@ test("turning the phone keeps the place, even with the focus still in the field"
   await settled(page);
   await expect(line).toBeInViewport();
 });
+
+test("turning the phone keeps the place after an answer arrived further down", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { line } = await readLine20(page);
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/assistant/messages", async (route) => {
+    await release.promise;
+    const second = { ...question, id: "p2", text: "E amanhã?" };
+    const events = [
+      { ...started, question: second },
+      { ...done, answer: { ...lines, id: "r2", answer_to: "p2", text: `Segunda resposta\n\n${long.text}` } },
+    ];
+    return route.fulfill({ contentType: "application/x-ndjson", body: events.map((event) => `${JSON.stringify(event)}\n`).join("") });
+  });
+  await page.getByRole("textbox", { name: "Sua pergunta" }).fill("E amanhã?");
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Parar")).toBeVisible();
+  await line.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await expect(button(page, "Ir para o fim")).toBeVisible();
+  release.resolve();
+  await expect(page.getByText("Segunda resposta", { exact: true })).toBeAttached();
+  await expect(button(page, "Enviar")).toBeVisible();
+  await expect(line).toBeInViewport();
+  await page.setViewportSize({ width: 800, height: 360 });
+  await settled(page);
+  await expect(line).toBeInViewport();
+});

@@ -48,6 +48,9 @@ export function ChatView({
   const follows = useRef(true);
   // Where who is reading further up was, for when the area that scrolls changes.
   const place = useRef({ top: 0, height: 1, width: 0 });
+  const keepPlace = (list: HTMLElement, area: HTMLElement) => {
+    place.current = { top: area.scrollTop, height: list.scrollHeight, width: list.clientWidth };
+  };
   const [isAway, setIsAway] = useState(false);
   const isLost = conversation === null || conversation?.status === "unavailable";
   const shown = isLost ? [] : joinTurns(conversation?.messages ?? [], turns);
@@ -72,7 +75,11 @@ export function ChatView({
     else area.scrollTop = hasTurned ? (top * list.scrollHeight) / height : top;
   }, [isLow]);
   useLayoutEffect(() => {
-    if (follows.current) scrollToEnd(listRef.current, pageRef.current);
+    const list = listRef.current;
+    const area = isLow ? pageRef.current : list;
+    if (follows.current) scrollToEnd(list, pageRef.current);
+    // The conversation grows without a scroll of who is reading further up.
+    else if (list && area) keepPlace(list, area);
   }, [arrived, shown.length, isAnswering, failure, height, isLow]);
   useEffect(() => {
     // What is around the list may take its new size only after the effect above.
@@ -86,7 +93,7 @@ export function ChatView({
     const list = listRef.current;
     const area = isLow ? pageRef.current : list;
     if (!list || !area || event.target !== area) return;
-    place.current = { top: area.scrollTop, height: list.scrollHeight, width: list.clientWidth };
+    keepPlace(list, area);
     follows.current = isAtEnd(area);
     setIsAway(!follows.current);
   };

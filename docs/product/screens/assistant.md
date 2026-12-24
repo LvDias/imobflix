@@ -9,7 +9,7 @@ API: `../../conventions/assistant.md`, "The answer by lines". Code: `frontend/fe
 - `conflict` and `not_found` read the state again: the screen then says that the chat was turned off, or that the conversation closed.
 - The answer draws only the marks of the guide (`answer-text.tsx`). Only `links` are links.
 - Enter sends with a mouse, and breaks the line on a touch screen.
-- Under 600 px of visible height the whole sheet scrolls and only "Enviar" stays fixed. `use-visible-area.ts` measures it, because the keyboard of the iPhone does not make the page smaller. When it opens, the sheet goes to the end again, where the field is. Who is reading further up keeps the place, also when the phone turns.
+- Under 600 px of visible height the whole sheet scrolls and only "Enviar" stays fixed. `use-visible-area.ts` measures it, because the keyboard of the iPhone does not make the page smaller. When it opens, the sheet goes to the end again, where the field is. Who is reading further up keeps about the same place, also when the phone turns.
 - `data-not-copied` keeps what was read out of the copy of a page that stopped; the text being typed, and a question the server did not store yet, are copied.
 - "Plano e uso" shows the owner `used_percent` while the chat is on, with the day it starts again ("Recomeça em"; "Volta em" only at 100%) and no money.
 
