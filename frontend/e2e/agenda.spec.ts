@@ -211,6 +211,30 @@ for (const width of [360, 1280]) {
   });
 }
 
+test("a failure to bring more keeps the focus of who uses the keyboard, until the first new one", async ({ page }) => {
+  await serve(page);
+  const secondPage = /\/api\/follow-ups\?(.*&)?page=2(&|$)/;
+  let fails = true;
+  await page.route(secondPage, (route) =>
+    fails ? route.fulfill({ status: 404, json: {} }) : route.fallback(),
+  );
+  await open(page, "/agenda", 360);
+  const more = page.getByRole("button", { name: "Carregar mais" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const again = page.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
+  await expect(again).toBeFocused();
+  await expectAccessible(page, 360);
+  const refused = page.waitForResponse((response) => secondPage.test(response.url()));
+  await page.keyboard.press("Enter");
+  await refused;
+  await expect(again).toBeFocused();
+  fails = false;
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
+  await expect(again).toBeHidden();
+});
+
 test("the agenda is closed to who cannot read customers", async ({ page }) => {
   await page.route("**/api/me", (route) =>
     route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions: [] } } } }),
