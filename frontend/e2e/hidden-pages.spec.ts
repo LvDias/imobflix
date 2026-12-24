@@ -483,6 +483,114 @@ test.describe("getElementById asks whether the form is still here", () => {
     await expect(page.locator("[data-sonner-toast]")).toContainText("Pedido enviado. Nada foi apagado ainda.");
     await expect(sheet.getByLabel("Motivo")).toHaveValue("Outro motivo.");
   });
+
+  const elsewhere = "É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
+  const outcomes = [
+    { answers: "sent", reply: sent, says: "Pedido enviado. Nada foi apagado ainda." },
+    { answers: "retained", reply: retained, says: kept },
+    { answers: "refused", reply: refusal, says: refused },
+  ];
+  async function toAnother(page: Page) {
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await toContact(page, "Leo Teste");
+  }
+
+  for (const { answers, reply, says } of outcomes) {
+    test(`ask-erasure: with the sheet of another customer open, the notice says that it is about one opened before: ${answers}`, async ({ page }) => {
+      const { sheet, release } = await askAndHold(page, reply);
+      await toAnother(page);
+      await page.getByRole("button", { name: "Pedir para apagar" }).filter({ visible: true }).click();
+      const reason = sheet.getByLabel("Motivo");
+      await reason.fill("O motivo do outro.");
+      await page.clock.install();
+      release();
+      const notice = page.locator("[data-sonner-toast]");
+      await expect(notice).toContainText(says);
+      await expect(notice).toContainText(elsewhere);
+      await expect(notice).not.toContainText(/Bia|Leo/);
+      await expect(reason).toHaveValue("O motivo do outro.");
+      await expect(sheet.getByRole("alert")).toHaveCount(0);
+      await page.clock.runFor(60_000);
+      await expect(notice).toHaveCount(1);
+      await notice.getByText("Fechar", { exact: true }).click();
+      await page.clock.runFor(1_000);
+      await expect(notice).toHaveCount(0);
+      await expect(reason).toHaveValue("O motivo do outro.");
+    });
+
+    for (const width of [320, 360]) {
+      test(`ask-erasure: Abrir ficha opens the customer of the answer, at ${width} px: ${answers}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        const { release } = await askAndHold(page, reply);
+        await toAnother(page);
+        release();
+        const notice = page.locator("[data-sonner-toast]");
+        await expect(notice).toContainText(elsewhere);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const button = notice.getByText("Abrir ficha", { exact: true });
+        for (const part of [notice, button, notice.getByText("Fechar", { exact: true })]) {
+          await expect(part).toBeInViewport({ ratio: 1 });
+        }
+        expect(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await button.click();
+        await expect(page).toHaveURL(new RegExp(`/clientes/${uuid("b1")}$`));
+        await expect(page.locator("h1").filter({ visible: true })).toHaveText("Bia Teste");
+        await expect(notice).toHaveCount(0);
+      });
+    }
+
+    test(`ask-erasure: the notice is still true back on the record without its button: ${answers}`, async ({ page }) => {
+      const { release } = await askAndHold(page, reply);
+      await toAnother(page);
+      await page.clock.install();
+      release();
+      const notice = page.locator("[data-sonner-toast]");
+      await expect(notice).toContainText(elsewhere);
+      await page.goBack();
+      await expect(title(page, "Clientes")).toBeVisible();
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(page.locator("h1").filter({ visible: true })).toHaveText("Bia Teste");
+      await expect(notice).toContainText(says);
+      await expect(notice).toContainText(elsewhere);
+      await expect(notice).not.toContainText("na tela");
+      await notice.getByText("Abrir ficha", { exact: true }).click();
+      await page.clock.runFor(1_000);
+      await expect(notice).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/clientes/${uuid("b1")}$`));
+    });
+
+    test(`ask-erasure: on the record itself, the notice stays as it was: ${answers}`, async ({ page }) => {
+      const { release } = await askAndHold(page, reply);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(page.locator("[data-slot=sheet-title]")).toHaveCount(0);
+      release();
+      const notice = page.locator("[data-sonner-toast]");
+      await expect(notice).toContainText(says);
+      await expect(notice).not.toContainText(elsewhere);
+      await expect(notice).not.toContainText("Abrir ficha");
+    });
+  }
+
+  for (const { now, reply, heading } of [
+    { now: "removed", reply: { status: 404, json: { error: { code: "not_found", field: null, message: "Não existe" } } }, heading: "Não encontramos este cliente" },
+    {
+      now: "anonymized",
+      reply: { json: { data: { id: uuid("b1"), version: 4, name: "Pessoa removida", anonymized_on: "2026-12-24" } } },
+      heading: "Pessoa removida",
+    },
+  ]) {
+    test(`ask-erasure: Abrir ficha of a customer already ${now} shows the page of that case`, async ({ page }) => {
+      const { release } = await askAndHold(page, refusal);
+      await toAnother(page);
+      await page.route(`**/api/contacts/${uuid("b1")}`, (route) => route.fulfill(reply));
+      release();
+      await page.locator("[data-sonner-toast]").getByText("Abrir ficha", { exact: true }).click();
+      await expect(page.locator("h1").filter({ visible: true })).toHaveText(heading);
+      await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
+    });
+  }
 });
 
 test.describe("the sheets are outside the pages, in the order they were opened", () => {

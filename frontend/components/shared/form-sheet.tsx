@@ -29,7 +29,7 @@ export function useLeavingSheet() {
   return asking || !open;
 }
 
-function lateText(error: Error) {
+export function lateText(error: Error) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return stale ? changeNotSaved : failureText(error);
 }

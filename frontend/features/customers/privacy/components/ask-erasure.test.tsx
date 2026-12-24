@@ -10,6 +10,7 @@ import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/featu
 import { server } from "@/test/server";
 import { PrivacyActions } from "./privacy-actions";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument: vi.fn() }));
 
 const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
