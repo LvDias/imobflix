@@ -1,4 +1,5 @@
-use sqlx::Row;
+use sqlx::types::time::OffsetDateTime;
+use sqlx::{Column, Row};
 
 use super::*;
 
@@ -46,6 +47,77 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     }
 }
 
+/// Every request to erase is on the list, and the ones to change who brought a customer only when lost.
+async fn check_requests(restored: &PgPool, rows: &[&sqlx::postgres::PgRow], has_t5_tables: bool) {
+    let columns: Vec<&str> = rows[0]
+        .columns()
+        .iter()
+        .map(|column| column.name())
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            "request",
+            "result",
+            "status",
+            "written_request",
+            "account",
+            "customer",
+            "asked_by",
+            "asked_at"
+        ]
+    );
+    let [account, customer, admin, broker]: [Uuid; 4] =
+        sqlx::query_as::<_, (Uuid, Uuid, Uuid, Uuid)>(
+            "SELECT id('a', 1), id('c', 5), id('m', 1), id('m', 3)",
+        )
+        .fetch_one(restored)
+        .await
+        .unwrap()
+        .into();
+    let mut listed: Vec<(String, String, String, String, Uuid)> = rows
+        .iter()
+        .map(|row| {
+            assert_eq!(row.get::<Uuid, _>("account"), account);
+            assert_eq!(row.get::<Uuid, _>("customer"), customer);
+            assert!(row.get::<Option<OffsetDateTime>, _>("asked_at").is_some());
+            (
+                row.get("request"),
+                row.get("result"),
+                row.get("status"),
+                row.get("written_request"),
+                row.get("asked_by"),
+            )
+        })
+        .collect();
+    listed.sort();
+    let result = if has_t5_tables { "kept" } else { "lost" };
+    let mut expected = vec![
+        ("erase the customer", result, "applied", "yes", admin),
+        ("erase the customer", result, "open", "no", admin),
+    ];
+    if !has_t5_tables {
+        expected.insert(0, ("customer to the agency", "lost", "open", "no", admin));
+        expected.insert(
+            1,
+            ("customer to the agency", "lost", "refused", "no", broker),
+        );
+    }
+    let expected: Vec<_> = expected
+        .into_iter()
+        .map(|row| {
+            (
+                row.0.into(),
+                row.1.into(),
+                row.2.into(),
+                row.3.into(),
+                row.4,
+            )
+        })
+        .collect();
+    assert_eq!(listed, expected);
+}
+
 async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
@@ -60,8 +132,12 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     }
     run(&restored, include_str!("restore/backup.sql")).await;
 
-    let lost = run(&restored, &KEEP.replace("imobflix_before", current)).await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", current)).await;
+    let (lost, requests): (Vec<_>, Vec<_>) = lists
+        .iter()
+        .partition(|row| row.try_get::<String, _>("lost").is_ok());
     let mut lost: Vec<String> = lost.iter().map(|row| row.get("lost")).collect();
+    check_requests(&restored, &requests, has_t5_tables).await;
     lost.sort();
     lost.dedup();
     let wrong = run(&restored, include_str!("restore/expected.sql")).await;

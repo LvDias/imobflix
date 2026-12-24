@@ -78,4 +78,4 @@ The migration `20261224120000_several_accounts` drops the index that kept each p
 
 - **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away. Write down which commit is on the air before starting.
 - Back up right before, and check the date of the file.
-- If `imobflix-migrate` stops with `lock timeout`, nothing changed: the table was busy. Deploy again.
+- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. Deploy the same version again. If it brought more than one migration, the previous version may already refuse the database.
