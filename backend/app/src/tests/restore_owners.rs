@@ -2,6 +2,7 @@ use sqlx::Row;
 
 use super::property_owners::{contact, property, set_owners};
 use super::restore::{BACKUP, KEEP, run};
+use super::uploads::{JPG, upload};
 use super::*;
 
 /// A copy of the database as it is now, like the backup of that instant.
@@ -82,6 +83,13 @@ async fn a_plain_restore_hides_the_property_of_who_was_anonymized_until_it_is_em
     let id = property(&old, &session, flat("Rua Reservada")).await;
     let other = property(&old, &session, flat("Rua Aberta")).await;
     assert_eq!(set_owners(&old, &session, &id, (1, &[&rui])).await.0, 200);
+    for property_id in [&id, &other] {
+        let key = Uuid::now_v7();
+        let uri =
+            format!("/api/properties/{property_id}/photos?action_id={key}&batch_id={key}&place=1");
+        let sent = upload(&old, &session, ("POST", &uri), JPG.to_vec()).await;
+        assert_eq!(sent.0, 201);
+    }
 
     let (pool, restored) = copy(pool).await;
     let anonymization = format!("/api/contacts/{rui}/anonymize");
@@ -92,6 +100,12 @@ async fn a_plain_restore_hides_the_property_of_who_was_anonymized_until_it_is_em
     assert_eq!(done.0, 204, "{}", done.1);
 
     run(&restored, &what_the_guide_hides(&pool).await).await;
+    let with_photos: Vec<String> =
+        sqlx::query_scalar("SELECT property_id::text FROM properties.photos")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(with_photos, [other.as_str()]);
     let back = router(restored.clone());
     let session = ana.sign_in(&back).await;
     let uri = |id: &str| format!("/api/properties/{id}");

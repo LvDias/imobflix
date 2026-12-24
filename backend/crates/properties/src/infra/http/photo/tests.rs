@@ -448,6 +448,22 @@ async fn a_removed_property_takes_no_photo_and_prepares_none_until_it_is_back(po
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_anonymized_property_takes_no_photo_and_prepares_none(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(10, 10)).await;
+    api.run(
+        "UPDATE properties.properties SET status = 'off_market', title_is_manual = false, \
+         registry_number = NULL, anonymized_at = now()",
+    )
+    .await;
+    assert!(!api.prepare_with(WebpPreparer).await);
+    let (status, refused) = api.send(jpg(20, 10)).await;
+    let answer = (status, &refused["error"]["code"]);
+    assert_eq!(answer, (409, &json!("refused")));
+    assert_eq!(api.files().await.len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_order_is_one_and_the_first_ready_photo_is_the_cover(pool: PgPool) {
     let api = Api::new(&pool).await;
     let first = api.sent(jpg(10, 10)).await;

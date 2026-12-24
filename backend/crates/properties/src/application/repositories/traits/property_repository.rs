@@ -102,7 +102,8 @@ pub enum HistoryEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryLine {
     pub event: HistoryEvent,
-    pub changed_by_member_id: Uuid,
+    /// None when it came from the erasure of the owner.
+    pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 

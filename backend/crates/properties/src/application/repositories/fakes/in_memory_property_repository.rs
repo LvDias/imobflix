@@ -84,7 +84,7 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
     let changed_at = clock::now();
     let line = |event| HistoryLine {
         event,
-        changed_by_member_id,
+        changed_by_member_id: Some(changed_by_member_id),
         changed_at,
     };
     events.into_iter().map(line).collect()
@@ -295,7 +295,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let prices = prices.filter_map(|line| match line.event {
             HistoryEvent::PriceChanged(price) => Some(PricedLine {
                 price,
-                changed_by_member_id: line.changed_by_member_id,
+                changed_by_member_id: line.changed_by_member_id?,
                 changed_at: line.changed_at,
             }),
             _ => None,

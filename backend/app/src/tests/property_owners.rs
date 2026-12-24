@@ -355,6 +355,11 @@ async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgP
     assert_eq!(shown["data"]["status"], "off_market");
     assert_eq!(shown["data"]["sale_price_cents"], 100);
     assert!(shown["data"]["anonymized_at"].is_string());
+    let (_, history) = get_as(&router, &session, &format!("{}/history", uri(&alone))).await;
+    let last = &history["data"][0];
+    let change = [&last["kind"], &last["to_status"], &last["changed_by"]];
+    let expected = [json!("status_changed"), json!("off_market"), Value::Null];
+    assert_eq!(change, expected.each_ref(), "{history}");
     let version = shown["data"]["version"].as_i64().unwrap();
     for version in [old_form.as_i64().unwrap(), version] {
         let edit = json!({ "version": version, "street": "Rua Reservada" });
@@ -403,6 +408,14 @@ async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgP
     .fetch_one(&pool)
     .await
     .unwrap();
+    let ids_and_times =
+        "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\\d{4}-\\d\\d-\\d\\d[ T][\\d:.+Z-]+";
+    let stored: String = sqlx::query_scalar("SELECT regexp_replace($1, $2, '', 'g')")
+        .bind(stored)
+        .bind(ids_and_times)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     for original in [
         "eservad",
         "74000001",
@@ -411,7 +424,7 @@ async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgP
         "900000008",
         "443",
     ] {
-        assert!(!stored.contains(original), "{original}");
+        assert!(!stored.contains(original), "{original}: {stored}");
     }
     let audited: Value = sqlx::query_scalar(
         "SELECT changes -> 'property_ids' FROM audit.records WHERE changes ? 'anonymized'",

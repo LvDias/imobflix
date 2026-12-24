@@ -406,7 +406,7 @@ impl PhotoRepository for PostgresPhotoRepository {
                  JOIN properties.properties p \
                    ON p.workspace_id = due.workspace_id AND p.id = due.property_id \
                  WHERE due.status = 'preparing' AND due.next_attempt_at <= now() \
-                 AND p.deleted_at IS NULL \
+                 AND p.deleted_at IS NULL AND p.anonymized_at IS NULL \
                  ORDER BY due.next_attempt_at, due.id LIMIT 1 FOR UPDATE OF due SKIP LOCKED) \
              RETURNING {COLUMNS}"
         )))
