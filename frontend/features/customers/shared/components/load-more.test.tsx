@@ -88,3 +88,25 @@ it("does not take the focus when the button comes back later", () => {
   rerender(<List names={["Ana"]} />);
   expect(document.body).toHaveFocus();
 });
+
+it("leaves the focus where the person took it when more arrives", async () => {
+  const { rerender } = render(<List names={["Ana"]} />);
+  await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+  rerender(<List names={["Ana"]} loading />);
+  screen.getByText("Ana").focus();
+  rerender(<List names={["Ana", "Bia"]} />);
+  expect(screen.getByText("Ana")).toHaveFocus();
+});
+
+it.each([true, false])("focuses the first new row from the content around the list, with more to load: %s", async (more) => {
+  const page = (names: string[], hasMore = true) => (
+    <main id="conteudo" tabIndex={-1}>
+      <List names={names} more={hasMore} />
+    </main>
+  );
+  const { rerender } = render(page(["Ana"]));
+  await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+  screen.getByRole("main").focus();
+  rerender(page(["Ana", "Bia"], more));
+  expect(screen.getByText("Bia")).toHaveFocus();
+});
