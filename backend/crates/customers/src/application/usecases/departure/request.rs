@@ -120,17 +120,18 @@ impl CustomerRequestUseCase {
         name: Option<String>,
     ) -> Result<Vec<FoundCustomer>, UseCaseError> {
         authorize(actor)?;
-        let mut number = searched(number)?;
+        let number = searched(number)?;
         let name = text::line("name", name, TITLE)?;
-        if name.is_none() {
-            // Two people may use the same WhatsApp, and the wrong one would be erased.
-            number.whatsapp = None;
-            if number.documents.is_empty() {
-                return Err(UseCaseError::validation(
-                    "name",
-                    "Digite também o nome da pessoa, ou procure pelo CPF ou CNPJ inteiro.",
-                ));
-            }
+        // Two people may use the same WhatsApp, and the wrong one would be erased.
+        if name.is_none() && number.whatsapp.is_some() {
+            return Err(UseCaseError::validation(
+                "name",
+                if number.documents.is_empty() {
+                    "Digite também o nome da pessoa, ou procure pelo CPF ou CNPJ inteiro."
+                } else {
+                    "Este número também pode ser um WhatsApp. Digite o nome da pessoa."
+                },
+            ));
         }
         let person = actor.user_id().to_string();
         self.limits

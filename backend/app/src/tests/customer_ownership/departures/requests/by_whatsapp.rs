@@ -118,6 +118,57 @@ async fn who_already_asked_to_be_erased_still_counts(pool: PgPool) {
     assert!(found(&asked, "Pedro Inventado").await.is_empty());
 }
 
+/// A CPF of nobody that is also a phone.
+const AMBIGUOUS: &str = "62987654332";
+
+#[sqlx::test(migrations = false)]
+async fn a_number_that_may_be_a_cpf_and_a_phone_asks_for_the_name(pool: PgPool) {
+    let asked = family(pool, &["Ana Inventada", "Rui Inventado"], &[]).await;
+    for sql in [
+        "UPDATE customers.contacts SET whatsapp = '+5562987654332' WHERE name = 'Ana Inventada'",
+        "UPDATE customers.contacts SET document_type = 'cpf', document = '62987654332' WHERE name = 'Rui Inventado'",
+    ] {
+        let changed = sqlx::query(sql).execute(&asked.pool).await.unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+    }
+    let of_ana = &asked.of_ana;
+    let (status, answer) = asked.search_named(of_ana, AMBIGUOUS, None).await;
+    assert_eq!(status, 422, "{answer}");
+    assert_eq!(answer["error"]["field"], "name", "{answer}");
+    for (name, expected) in [("Ana", 2), ("Rui", 1), ("Bruna", 1)] {
+        let (status, answer) = asked.search_named(of_ana, AMBIGUOUS, Some(name)).await;
+        assert_eq!(status, 200, "{answer}");
+        let found = answer["data"].as_array().unwrap().len();
+        assert_eq!(found, expected, "the CPF needs no name: {name}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_is_held_or_was_removed_still_counts(pool: PgPool) {
+    let asked = family(pool, &["Pedro Inventado", "Pedro Inventado Filho"], &[]).await;
+    for (sql, undo) in [
+        (
+            "UPDATE customers.contacts SET deleted_at = now() WHERE name = 'Pedro Inventado'",
+            "UPDATE customers.contacts SET deleted_at = NULL WHERE name = 'Pedro Inventado'",
+        ),
+        (
+            "UPDATE customers.departure_contacts SET left_at = NULL WHERE contact_id = \
+             (SELECT id FROM customers.contacts WHERE name = 'Pedro Inventado')",
+            "UPDATE customers.contacts SET whatsapp = '+5562900000000' WHERE name = 'Pedro Inventado'",
+        ),
+    ] {
+        let changed = sqlx::query(sql).execute(&asked.pool).await.unwrap();
+        assert_eq!(changed.rows_affected(), 1, "{sql}");
+        assert!(found(&asked, "Pedro Inventado").await.is_empty(), "{sql}");
+        sqlx::query(undo).execute(&asked.pool).await.unwrap();
+    }
+    assert_eq!(
+        found(&asked, "Pedro Inventado").await,
+        ["Pedro Inventado Filho"],
+        "only with another number"
+    );
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_name_of_who_asks_is_not_audited(pool: PgPool) {
     let asked = family(pool, &["Ana Inventada"], &[]).await;

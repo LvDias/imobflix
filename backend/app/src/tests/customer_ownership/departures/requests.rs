@@ -117,8 +117,10 @@ impl Asked {
         }
     }
 
+    /// The CPFs of these tests may be phones too, so they need the name.
     async fn search(&self, session: &str, number: &str) -> (u16, Value) {
-        self.search_named(session, number, None).await
+        let name = Some("Cliente Inventada");
+        self.search_named(session, number, name).await
     }
 
     async fn search_named(&self, session: &str, number: &str, name: Option<&str>) -> (u16, Value) {
@@ -882,9 +884,7 @@ async fn another_agency_neither_finds_who_left_nor_records_a_request_about_them(
     let nobody = asked.search(&of_dora, "39053344705").await;
     assert_eq!(nobody, (200, json!({ "data": [] })));
     for number in [CPFS[0], &whatsapp] {
-        let name = Some("Cliente Inventada");
-        let found = asked.search_named(&of_dora, number, name).await;
-        assert_eq!(found, nobody, "{number}");
+        assert_eq!(asked.search(&of_dora, number).await, nobody, "{number}");
     }
     for body in [
         json!({ "kind": "correction", "note": "O telefone" }),

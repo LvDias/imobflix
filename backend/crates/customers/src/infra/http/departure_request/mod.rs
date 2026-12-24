@@ -67,7 +67,7 @@ pub fn router(context: &CustomersContext) -> Router {
         (status = 200, description = "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again. By WhatsApp the name has to match too (the same first name, and every word of the shorter one in the longer): another name, two records of the same broker and nobody are the same empty list", body = FoundCustomerListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
-        (status = 422, description = "Field number: only a part of it. Field name: missing with a WhatsApp", body = ErrorBody),
+        (status = 422, description = "Field number: only a part of it. Field name: missing, and the number may be a WhatsApp", body = ErrorBody),
         (status = 429, description = "More than 30 searches in an hour, with Retry-After", body = ErrorBody),
     )
 )]
