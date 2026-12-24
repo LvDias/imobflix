@@ -47,26 +47,25 @@ beforeEach(() => {
 describe("navigation by permission", () => {
   it("leaves out Clientes and Negócios without customer:read", async () => {
     open("/", ["member:read", "finance:access"]);
-    expect(await screen.findByRole("link", { name: "Financeiro" })).toBeInTheDocument();
+    await screen.findAllByRole("link", { name: "Financeiro" });
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toEqual(["Início", "Imóveis", "Afiliados", "Publicações", "Financeiro", "Configurações"]);
-    expect(texts(bar)).toEqual(["Início", "Imóveis"]);
+    expect(texts(sidebar)).toEqual(["Início", "Financeiro", "Imóveis", "Afiliados", "Publicações", "Configurações"]);
+    expect(texts(bar)).toEqual(["Início", "Financeiro", "Configurações"]);
     await userEvent.click(within(bar).getByRole("button", { name: "Mais" }));
     expect(texts(await screen.findByRole("dialog"))).toEqual([
+      "Imóveis",
       "Afiliados",
       "Publicações",
-      "Financeiro",
-      "Configurações",
     ]);
   });
 
   it("keeps the places of the hidden items until it knows the person", async () => {
     open("/", ["finance:access"]);
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(sidebar.querySelectorAll("li")).toHaveLength(8);
+    expect(sidebar.querySelectorAll("li")).toHaveLength(9);
     expect(bar.querySelectorAll("li")).toHaveLength(5);
-    expect(texts(bar)).toEqual(["Início", "Imóveis"]);
-    await waitFor(() => expect(bar.querySelectorAll("li")).toHaveLength(3));
+    expect(texts(bar)).toEqual(["Início"]);
+    await waitFor(() => expect(bar.querySelectorAll("li")).toHaveLength(4));
     expect(sidebar.querySelectorAll("li")).toHaveLength(6);
   });
 
@@ -74,9 +73,9 @@ describe("navigation by permission", () => {
     open("/clientes/ana", ["customer:read"]);
     expect(await screen.findByText("Conteúdo")).toBeInTheDocument();
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toHaveLength(7);
+    expect(texts(sidebar)).toHaveLength(8);
     expect(texts(sidebar)).not.toContain("Financeiro");
-    expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Imóveis"]);
+    expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Agenda"]);
   });
 
   it("puts the count beside Financeiro only for who can open it", async () => {
@@ -85,9 +84,7 @@ describe("navigation by permission", () => {
     open("/", ["finance:access"], counters);
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
     expect(await within(sidebar).findByRole("link", { name: "Financeiro, 4 para ver" })).toHaveTextContent("Financeiro (4)");
-    await userEvent.click(within(bar).getByRole("button", { name: "Mais" }));
-    const sheet = within(await screen.findByRole("dialog"));
-    expect(sheet.getByRole("link", { name: "Financeiro, 4 para ver" })).toBeInTheDocument();
+    expect(within(bar).getByRole("link", { name: "Financeiro, 4 para ver" })).toBeInTheDocument();
     cleanup();
     Counter.mockClear();
     open("/", ["customer:read"], counters);

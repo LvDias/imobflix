@@ -17,8 +17,8 @@ import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./te
 
 type Schemas = components["schemas"];
 
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn() }) }));
+const { replace, push } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push, back: vi.fn() }) }));
 
 const assistant = ["customer:read", "customer:write"];
 const owner = [...assistant, "customer:document", "customer:manage", "deal:close"];
@@ -50,6 +50,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
   replace.mockReset();
   serveMembers([member("membro-ana", "Ana Exemplo", true), member("membro-caio", "Caio Membro")]);
@@ -63,6 +64,7 @@ beforeEach(() => {
       return answerDeal();
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("a possible duplicate", () => {
@@ -180,6 +182,32 @@ describe("the open card", () => {
     expect(main).toHaveTextContent("Principal");
     expect(main).toHaveTextContent("Falta: CPF, RG, endereço");
     expect(seller).toHaveTextContent("Vendedor");
+  });
+
+  it("in an agency, asks to erase a file that only the sender may remove", async () => {
+    const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/erasure-requests", () => list([])),
+      http.get("*/api/contacts/:id/anonymize", () =>
+        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+      ),
+      http.get("*/api/contact-documents", () =>
+        HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),
+      ),
+      http.delete("*/api/contact-documents/:id", () =>
+        HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Só essa pessoa pode remover." } },
+          { status: 409 },
+        ),
+      ),
+    );
+    open(owner, undefined, "", "agency");
+    await press("Remover contrato.pdf");
+    await press("Remover");
+    expect(await screen.findByText("Só essa pessoa pode remover.")).toBeInTheDocument();
+    await press("Pedir para apagar um arquivo (Contrato)");
+    const sheet = await screen.findByRole("dialog", { name: "Pedir para apagar dados" });
+    expect(await within(sheet).findByText(/um arquivo \(Contrato\) de Bia Inventada/)).toBeInTheDocument();
   });
 
   it("says nothing about the fee or files without the permissions", async () => {
@@ -411,6 +439,17 @@ describe("saving a part", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Editar Descrição" })).toHaveFocus());
   });
 
+  it("holds a link while the description was not saved", async () => {
+    open();
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Linha um");
+    await userEvent.click(screen.getByRole("link", { name: "Negócios" }));
+    expect(await screen.findByText("Descartar o que você digitou?")).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    await press("Descartar");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/negocios");
+  });
+
   it("keeps the source of a lead that came from the site", async () => {
     deal = { ...openDeal, leads: [{ ...lead, source: "site" }] };
     const saved: unknown[] = [];
@@ -469,7 +508,7 @@ describe("parties", () => {
     const dialog = await add();
     await userEvent.type(within(dialog).getByRole("searchbox"), "Dora");
     await userEvent.click(await within(dialog).findByRole("button", { name: "Cadastrar novo cliente" }, { timeout: 5000 }));
-    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " Nova");
     await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
     await save(dialog);
@@ -496,6 +535,21 @@ describe("parties", () => {
       ],
     });
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
+  });
+
+  it("keeps the person typed for a new participant after a look at the search", async () => {
+    server.use(http.get("*/api/contacts", () => list([])));
+    open();
+    const dialog = within(await add());
+    await userEvent.click(dialog.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(dialog.getByLabelText("Nome"), "Maria Souza");
+    await userEvent.type(dialog.getByLabelText("WhatsApp"), "11912345678");
+    const { value } = dialog.getByLabelText<HTMLInputElement>("WhatsApp");
+    await userEvent.click(dialog.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(dialog.getByLabelText("Nome")).toHaveValue("Maria Souza");
+    expect(value).not.toBe("");
+    expect(dialog.getByLabelText("WhatsApp")).toHaveValue(value);
   });
 
   it("in an agency, asks who brought the new customer", async () => {

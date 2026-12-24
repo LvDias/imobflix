@@ -1,5 +1,8 @@
 export const requiredField = "Preencha este campo.";
-export const submitFailed = "Não foi possível concluir. Verifique sua conexão e tente de novo.";
+export const checkConnection = "Verifique sua conexão e tente de novo.";
+export const ourFailure = "O problema é nosso, não da sua conexão. Tente de novo em alguns minutos.";
+export const submitFailed = `Não foi possível concluir. ${checkConnection}`;
+export const serverFailed = `Não foi possível concluir. ${ourFailure}`;
 export const recordGone = "Este registro não existe mais.";
 export const accountNotSwitched = "Não foi possível trocar de conta. Tente de novo.";
 export const accountNotOpened = "Não foi possível abrir esta conta.";

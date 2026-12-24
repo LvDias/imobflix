@@ -80,7 +80,7 @@ impl RegisterStatementImportUseCase {
             lines,
         };
         let statement = StatementImport::new(statement, request.now)?;
-        repository.create(&statement).await?;
+        repository.create(&statement, request.now).await?;
         let preview = self.desk.preview(actor, statement).await?;
         Ok(RegisterStatementImportResponse {
             data: RegisteredStatement::Preview(preview),

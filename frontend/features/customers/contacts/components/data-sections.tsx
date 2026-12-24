@@ -7,7 +7,8 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { formatZipCode } from "@/components/shared/zip-code";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { documentLocked, tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
@@ -80,6 +81,8 @@ function EditableSection({
         onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
+          // The sheet to ask for an erasure may have opened in its place.
+          if (document.activeElement?.closest("[role=dialog]")) return;
           if (opener instanceof HTMLButtonElement && opener.isConnected) opener.focus();
           else editRef.current?.focus();
         }}
@@ -106,13 +109,14 @@ export function ContactSection(section: Section) {
 export function DocumentsSection(section: Section) {
   const { contact } = section;
   const canSeeDocuments = useCanSeeDocuments();
+  const { isLocked } = useDocumentLock(contact.origin);
   const [first, setFirst] = useState<NumberField>();
   const [saves, setSaves] = useState(0);
   const company = contact.contact_type === "company";
   const documentLabel = documentLabels[taxDocumentType(contact)];
   const numbers = [
-    { name: "document" as const, label: documentLabel, saved: contact.document },
-    ...(company ? [] : [{ name: "rg" as const, label: "RG", saved: contact.rg }]),
+    { name: "document" as const, label: documentLabel, saved: contact.document, locked: isLocked },
+    ...(company ? [] : [{ name: "rg" as const, label: "RG", saved: contact.rg, locked: false }]),
   ];
 
   if (!canSeeDocuments) {
@@ -138,6 +142,7 @@ export function DocumentsSection(section: Section) {
         <DocumentsForm
           {...props}
           first={first}
+          locked={isLocked}
           onSaved={() => {
             setSaves(saves + 1);
             props.onSaved();
@@ -160,7 +165,7 @@ export function DocumentsSection(section: Section) {
             headingId={section.id}
             onRestored={() => setSaves(saves + 1)}
           />
-          {numbers.map(({ name, label, saved }) =>
+          {numbers.map(({ name, label, saved, locked }) =>
             saved ? (
               <SensitiveField
                 key={name}
@@ -171,18 +176,26 @@ export function DocumentsSection(section: Section) {
                 reveal={revealField(contact.id, name)}
                 tooManyReveals={tooManyReveals}
                 editing={false}
-                onEdit={() => {
-                  setFirst(name);
-                  edit();
-                }}
+                onEdit={
+                  locked
+                    ? undefined
+                    : () => {
+                        setFirst(name);
+                        edit();
+                      }
+                }
+                help={locked ? documentLocked : undefined}
                 onCancel={() => {}}
               >
                 {() => null}
               </SensitiveField>
             ) : (
-              <Values key={name}>
-                <Value label={label}>{null}</Value>
-              </Values>
+              <div key={name} className="space-y-2">
+                <Values>
+                  <Value label={label}>{null}</Value>
+                </Values>
+                {locked && <p className="text-sm text-muted-foreground">{documentLocked}</p>}
+              </div>
             ),
           )}
           {!company && (

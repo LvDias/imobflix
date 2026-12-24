@@ -103,7 +103,7 @@ describe("AuditPage", () => {
     server.use(http.get(url, () => HttpResponse.error()));
     renderPage();
     const alert = await screen.findByRole("alert");
-    expect(within(alert).getByText("Verifique sua conexão e tente novamente.")).toBeInTheDocument();
+    expect(within(alert).getByText("Verifique sua conexão e tente de novo.")).toBeInTheDocument();
     expect(within(alert).getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
   });
 

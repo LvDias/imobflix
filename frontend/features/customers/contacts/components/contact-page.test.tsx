@@ -45,6 +45,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
   replace.mockReset();
   serveMembers([member("membro-ana", "Ana Exemplo", true)]);
@@ -58,6 +59,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: contact });
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("data", () => {
@@ -262,7 +264,7 @@ describe("submissions of the site", () => {
     expect(await within(profile).findByText("Não foi possível carregar os envios do site.")).toBeInTheDocument();
     expect(within(profile).getByText("Procedimentos para contrato")).toBeInTheDocument();
     serve(() => list([consent("23")]));
-    await userEvent.click(within(profile).getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(within(profile).getByRole("button", { name: "Tentar novamente" }));
     expect(await within(profile).findByText(/^Autorização pelo site em 23/)).toBeInTheDocument();
     expect(within(profile).getByRole("heading", { name: "Perfil e origem" })).toHaveFocus();
   });
@@ -545,12 +547,28 @@ describe("deals, timeline and removal", () => {
     open(permissions);
     await press("Remover cliente");
     const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
-    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, mas os dados continuam guardados\. /);
+    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os dados continuam guardados\. /);
     expect(question).toHaveAccessibleDescription(how);
   });
 
-  it("explains a refused removal, and leaves after one that worked", async () => {
-    server.use(http.delete("*/api/contacts/:id", () => refuse(409, "Recusado", null, "refused"), { once: true }));
+  it.each([
+    ["someone else", "membro-caio", "Pedir para apagar"],
+    ["the reader", "membro-ana", "Anonimizar"],
+  ])("points to the way of erasing a customer that %s brought", async (_, owner_id, action) => {
+    contact = { ...bia, origin: { owner_id, ownership: "broker", changed_by_others: [], repeated: [] } };
+    open([...broker, "customer:manage"]);
+    await press("Remover cliente");
+    const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
+    await waitFor(() =>
+      expect(question).toHaveAccessibleDescription(new RegExp(`use ${action}, aqui na ficha ou depois em Clientes removidos`)),
+    );
+  });
+
+  it.each([
+    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
+  ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
+    server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));
     open();
     await section("Dados e privacidade");
     const remove = async () => {
@@ -559,9 +577,7 @@ describe("deals, timeline and removal", () => {
       await press("Remover");
     };
     await remove();
-    expect(
-      await screen.findByText("Este cliente tem negócios ou arquivos e não pode ser removido."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
     await remove();

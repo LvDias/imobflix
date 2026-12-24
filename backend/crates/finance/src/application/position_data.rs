@@ -63,19 +63,18 @@ impl PositionData for LoanData {
             AuditField::shown("total_installments", self.total_installments),
             AuditField::shown("paid_installments", self.paid_installments),
             AuditField::shown("next_due_on", self.next_due_on.to_string()),
+            AuditField::shown("due_day", self.due_day().get()),
             AuditField::shown("monthly_rate", monthly_rate),
             AuditField::shown("external_reference", self.external_reference.clone()),
         ]
     }
 
     fn changed_from(self, before: &Self) -> Self {
-        let due_day = if self.next_due_on == before.next_due_on {
-            before.due_day
-        } else {
-            self.due_day
-        };
+        let kept = before
+            .due_day
+            .filter(|_| self.next_due_on == before.next_due_on);
         Self {
-            due_day,
+            due_day: self.due_day.or(kept),
             external_reference: before.external_reference.clone(),
             ..self
         }

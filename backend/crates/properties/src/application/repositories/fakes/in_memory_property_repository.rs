@@ -1,0 +1,287 @@
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
+    PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
+};
+use crate::enterprise::entities::{Property, PropertyRecord};
+use crate::enterprise::value_objects::{HistoryKind, PriceKind};
+
+struct Row {
+    action_id: Uuid,
+    stored: StoredProperty,
+    removed: Option<(OffsetDateTime, Uuid)>,
+    history: Vec<HistoryLine>,
+}
+
+#[derive(Default)]
+pub struct InMemoryPropertyRepository {
+    rows: Mutex<Vec<Row>>,
+    events: Mutex<Vec<OutboxEvent>>,
+}
+
+impl InMemoryPropertyRepository {
+    pub fn events(&self) -> Vec<OutboxEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    fn read<T>(
+        &self,
+        workspace_id: Uuid,
+        is_removed: bool,
+        map: impl Fn(&Row) -> Option<T>,
+    ) -> Vec<T> {
+        let rows = self.rows.lock().unwrap();
+        rows.iter()
+            .rev()
+            .filter(|row| row.stored.property.record().workspace_id == workspace_id)
+            .filter(|row| row.removed.is_some() == is_removed)
+            .filter_map(map)
+            .collect()
+    }
+
+    fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
+        let of_property = |row: &Row| {
+            let is_it = row.stored.property.record().id == id;
+            is_it.then(|| row.history.iter().rev().cloned().collect::<Vec<_>>())
+        };
+        let found = self.read(workspace_id, false, of_property);
+        found.into_iter().flatten().collect()
+    }
+}
+
+fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLine> {
+    let changed_at = clock::now();
+    let line = |event| HistoryLine {
+        event,
+        changed_by_member_id,
+        changed_at,
+    };
+    events.into_iter().map(line).collect()
+}
+
+fn differs(ours: &Option<String>, theirs: &Option<String>) -> bool {
+    ours.is_some() && theirs.is_some() && ours != theirs
+}
+
+fn paged<T>(all: Vec<T>, page: PageRequest) -> (Vec<T>, u64) {
+    let total = all.len() as u64;
+    let skipped = usize::try_from(page.offset()).unwrap();
+    let rows = all.into_iter().skip(skipped);
+    (rows.take(page.per_page as usize).collect(), total)
+}
+
+fn keeps(property: &Property, filter: &PropertyFilter) -> bool {
+    let data = property.data();
+    filter.statuses.contains(&property.record().status)
+        && match filter.purpose {
+            Some(PriceKind::Sale) => data.purpose.has_sale(),
+            Some(PriceKind::Rent) => data.purpose.has_rent(),
+            None => true,
+        }
+        && filter
+            .category
+            .is_none_or(|category| category == data.category)
+}
+
+#[async_trait]
+impl PropertyRepository for InMemoryPropertyRepository {
+    async fn register(
+        &self,
+        property: &Property,
+        action_id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<Uuid, UseCaseError> {
+        let now = clock::now();
+        let record = property.record();
+        let mut rows = self.rows.lock().unwrap();
+        let of_workspace =
+            |row: &&Row| row.stored.property.record().workspace_id == record.workspace_id;
+        let code_number = i32::try_from(rows.iter().filter(of_workspace).count()).unwrap() + 1;
+        let repeated = rows
+            .iter()
+            .filter(of_workspace)
+            .find(|row| row.action_id == action_id);
+        if let Some(row) = repeated {
+            return Ok(row.stored.property.record().id);
+        }
+        let prices = property.data().informed_prices().into_iter();
+        let mut events = vec![HistoryEvent::Registered];
+        events.extend(prices.map(HistoryEvent::PriceChanged));
+        rows.push(Row {
+            action_id,
+            stored: StoredProperty {
+                property: Property::restore(PropertyRecord {
+                    code_number,
+                    ..record.clone()
+                }),
+                has_price_history: false,
+                created_at: now,
+                updated_at: now,
+            },
+            removed: None,
+            history: lines(events, record.registered_by_member_id),
+        });
+        self.events.lock().unwrap().push(audit);
+        Ok(record.id)
+    }
+
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<StoredProperty>, UseCaseError> {
+        let stored =
+            |row: &Row| (row.stored.property.record().id == id).then(|| row.stored.clone());
+        Ok(self.read(workspace_id, false, stored).pop())
+    }
+
+    async fn find_removed(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Property>, UseCaseError> {
+        let property = |row: &Row| {
+            let property = &row.stored.property;
+            (property.record().id == id).then(|| property.clone())
+        };
+        Ok(self.read(workspace_id, true, property).pop())
+    }
+
+    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+        let now = clock::now();
+        let mut rows = self.rows.lock().unwrap();
+        let row = rows
+            .iter_mut()
+            .find(|row| row.stored.property == change.before)
+            .filter(|row| row.removed.is_some() == (change.kind == HistoryKind::Restored))
+            .ok_or_else(|| UseCaseError::Conflict("property".into()))?;
+        let (before, after) = (&change.before, &change.after);
+        let prices = before.data().price_changes(after.data());
+        let sections = before.data().changed_sections(after.data());
+        row.stored.has_price_history |= prices.iter().any(|price| price.from_cents.is_some());
+        row.stored.property = after.clone();
+        row.stored.updated_at = now;
+        row.removed = (change.kind == HistoryKind::Removed).then_some((now, change.member_id));
+        let mut events = Vec::new();
+        match change.kind {
+            HistoryKind::Updated if sections.is_empty() => {}
+            HistoryKind::Updated => events.push(HistoryEvent::Updated(sections)),
+            HistoryKind::Registered => events.push(HistoryEvent::Registered),
+            HistoryKind::Removed => events.push(HistoryEvent::Removed),
+            HistoryKind::Restored => events.push(HistoryEvent::Restored),
+            HistoryKind::StatusChanged => events.push(HistoryEvent::StatusChanged {
+                from: before.record().status,
+                to: after.record().status,
+            }),
+        }
+        events.extend(prices.into_iter().map(HistoryEvent::PriceChanged));
+        row.history.extend(lines(events, change.member_id));
+        self.events.lock().unwrap().push(change.audit);
+        Ok(())
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        filter: &PropertyFilter,
+        page: PageRequest,
+    ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
+        let kept = |row: &Row| keeps(&row.stored.property, filter).then(|| row.stored.clone());
+        Ok(paged(self.read(workspace_id, false, kept), page))
+    }
+
+    async fn list_removed(
+        &self,
+        workspace_id: Uuid,
+        only_registered_by: Option<Uuid>,
+        page: PageRequest,
+    ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
+        let removed = |row: &Row| {
+            let property = &row.stored.property;
+            let (removed_at, removed_by_member_id) = row.removed?;
+            let registered_by = property.record().registered_by_member_id;
+            only_registered_by
+                .is_none_or(|id| id == registered_by)
+                .then(|| RemovedProperty {
+                    id: property.record().id,
+                    code: property.code(),
+                    title: property.data().title(),
+                    city: property.data().city.clone(),
+                    district: property.data().district.clone(),
+                    removed_at,
+                    removed_by_member_id,
+                })
+        };
+        Ok(paged(self.read(workspace_id, true, removed), page))
+    }
+
+    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
+        let place = |row: &Row| {
+            let data = row.stored.property.data();
+            Some(StatePlaces {
+                state: data.state.clone(),
+                city: data.city.clone(),
+                districts: vec![data.district.clone()],
+            })
+        };
+        Ok(self.read(workspace_id, false, place))
+    }
+
+    async fn list_matches(
+        &self,
+        workspace_id: Uuid,
+        address: &PropertyAddress,
+        except_id: Option<Uuid>,
+    ) -> Result<Vec<AddressMatch>, UseCaseError> {
+        let same = |row: &Row| {
+            let property = &row.stored.property;
+            let data = property.data();
+            let is_same = data.zip_code.as_ref() == Some(&address.zip_code)
+                && data.number.as_ref() == Some(&address.number)
+                && data.complement == address.complement
+                && !differs(&data.block, &address.block)
+                && !differs(&data.unit, &address.unit)
+                && Some(property.record().id) != except_id;
+            is_same.then(|| AddressMatch {
+                id: property.record().id,
+                code: property.code(),
+                title: data.title(),
+                district: data.district.clone(),
+            })
+        };
+        Ok(self.read(workspace_id, false, same))
+    }
+
+    async fn list_price_changes(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<PricedLine>, u64), UseCaseError> {
+        let prices = self.history(workspace_id, id).into_iter();
+        let prices = prices.filter_map(|line| match line.event {
+            HistoryEvent::PriceChanged(price) => Some(PricedLine {
+                price,
+                changed_by_member_id: line.changed_by_member_id,
+                changed_at: line.changed_at,
+            }),
+            _ => None,
+        });
+        Ok(paged(prices.collect(), page))
+    }
+
+    async fn list_history(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<HistoryLine>, u64), UseCaseError> {
+        Ok(paged(self.history(workspace_id, id), page))
+    }
+}

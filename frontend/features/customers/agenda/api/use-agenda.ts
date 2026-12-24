@@ -93,15 +93,3 @@ export function useStoppedDeals() {
     select: joinPages,
   });
 }
-
-export function useHasNoContacts(enabled: boolean) {
-  return useQuery({
-    queryKey: ["customers", "has-no-contacts"],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/contacts", { params: { query: { per_page: 1 } }, signal });
-      if (!data) throw new ApiError(response, error);
-      return data.meta.total === 0;
-    },
-    enabled,
-  });
-}

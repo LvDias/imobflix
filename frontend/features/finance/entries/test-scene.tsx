@@ -136,7 +136,7 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
   const base = "*/api/finance";
   server.use(
     http.get("*/api/me", () =>
-      HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access"] } } }),
+      HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access", "finance:manage"] } } }),
     ),
     http.get(`${base}/books`, () => HttpResponse.json({ data: scene.books })),
     http.get(`${base}/books/:book/catalog`, async ({ params }) => {

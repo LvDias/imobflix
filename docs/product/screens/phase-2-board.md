@@ -63,18 +63,18 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 
 **At the top of each open column:** button "Adicionar negócio" ("Adicionar negócio em {etapa}"). It opens in place:
 
-- "Nome", `InternationalPhoneField`, buttons "Adicionar" / "Adicionando…" and "Cancelar". Esc cancels.
+- "Nome", `InternationalPhoneField`, buttons "Adicionar" / "Adicionando…" and "Cancelar". Esc cancels. With a name or WhatsApp typed, both ask "Descartar o que você digitou?", as in the sheets.
 - `PossibleMatches` as in the shared file; "Usar este cadastro" creates the card for that customer.
 - Success: the card enters at the top, the form empties and keeps focus on "Nome" for the next one. Polite: "Negócio de {nome} criado em {etapa}.".
 - If the active filters hide the new card: toast "Negócio criado. Os filtros atuais escondem este cartão." with "Limpar filtros".
 
-**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. Quick creation assumes "Comprar"; it changes in the open card.
+**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). Quick creation assumes "Comprar"; it changes in the open card.
 
 ## Moving
 
 ### "Mover para" (every width; the main way at 360 px)
 
-Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar de novo", which sends the focus to the title of the sheet.
+Button "Mover" opens a `FormSheet`: title "Mover negócio de {cliente}". Radios with every allowed stage, the current one marked "(etapa atual)" and selected; then "Posição": "Primeiro da etapa" (default) / "Último da etapa". Buttons "Mover" and "Cancelar". Pressed before the stages arrive, the sheet opens at once, loading; if they fail, "Não foi possível carregar as etapas." with "Tentar novamente", which sends the focus to the title of the sheet.
 
 First and last count the whole stage, even cards hidden by filters or not loaded yet.
 
@@ -124,8 +124,8 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 - If the focused card is gone, focus goes to the heading of its column.
 - **409 on a move:** the card goes to its current place, and a toast says "Este negócio foi alterado por outra pessoa. O quadro já mostra a versão atual.". If a "Mover para" sheet was open, it closes.
 - **404:** the card leaves: "Este negócio foi removido.".
-- **Network failure:** the card goes back: "Não foi possível mover. Verifique sua conexão e tente de novo.".
-- Refresh fails with cards on screen: they stay, and a line above the board says "Não foi possível atualizar. Última atualização às 14:05." with "Tentar de novo".
+- **Network failure:** the card goes back: "Não foi possível mover. Verifique sua conexão e tente de novo.". With a 5xx, the second sentence of `access-shared.md`.
+- Refresh fails with cards on screen: they stay, and a line above the board says "Não foi possível atualizar. Última atualização às 14:05." with "Tentar novamente".
 
 ## List view (`?ver=lista`)
 
@@ -140,7 +140,7 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 - **No deals at all:** the columns still show; Novo has "Nenhum negócio ainda", "Adicione o primeiro com nome e WhatsApp.". The list uses the shared empty state with "Novo negócio".
 - **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards.
 - **Nothing with the filters:** shared text above the board.
-- **Error:** shared error state: "Não foi possível carregar seus negócios." "Carregar mais" failing affects only its column: "Não foi possível carregar mais." + "Tentar de novo".
+- **Error:** shared error state: "Não foi possível carregar seus negócios." "Carregar mais" failing affects only its column: "Não foi possível carregar mais." + "Tentar novamente".
 
 ## Keyboard and screen readers
 

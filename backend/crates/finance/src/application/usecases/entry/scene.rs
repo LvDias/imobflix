@@ -8,7 +8,9 @@ use super::{EntryDesk, EntryDetails, EntryFields};
 use crate::application::book_access::{ACCESS_PERMISSION, BookAccess};
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
-use crate::application::repositories::fakes::{InMemoryBookRepository, InMemoryEntryRepository};
+use crate::application::repositories::fakes::{
+    InMemoryBookRepository, InMemoryEntryRepository, InMemoryInvoiceRepository,
+};
 use crate::application::repositories::traits::EntryRepository;
 use crate::enterprise::entities::{Book, Entry, EntryData};
 use crate::enterprise::value_objects::{BookKind, EntryGroup, EntryOrigin, EntryStatus};
@@ -17,6 +19,7 @@ use crate::test_support::{Catalog, actor, member, owner};
 pub struct Scene {
     pub desk: EntryDesk,
     pub entries: Arc<InMemoryEntryRepository>,
+    pub invoices: Arc<InMemoryInvoiceRepository>,
     pub company: Catalog,
     pub personal: Catalog,
     pub owner: Actor,
@@ -46,13 +49,16 @@ impl Scene {
             company.book.clone(),
             personal.book.clone(),
         ]));
+        let invoices = Arc::new(InMemoryInvoiceRepository::over(entries.clone()));
         Self {
             desk: EntryDesk::new(
                 BookAccess::new(books, members),
                 entries.clone(),
                 entries.clone(),
+                invoices.clone(),
             ),
             entries,
+            invoices,
             company,
             personal,
             owner,

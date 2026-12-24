@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useEffectEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowUpDown } from "lucide-react";
@@ -7,6 +8,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/lib/session";
 import { entryGroups } from "../../shared/amounts";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import { useCatalog } from "../../shared/api/use-catalog";
@@ -44,10 +46,24 @@ export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description
 type Props = { book: Book; draft?: TransferDraft; headingRef: HeadingRef; onClose: () => void };
 
 export function TransferForm(props: Props) {
+  const { data: user } = useCurrentUser();
   const { data: books = [] } = useBooks();
   const others = books.filter(({ id }) => id !== props.book.id);
   const other = others.find(({ kind }) => kind !== props.book.kind) ?? others[0];
-  if (!other) return <p className="text-sm">Para transferir, você precisa ter acesso a dois livros.</p>;
+  if (!other) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm">Para transferir, você precisa ter acesso a dois livros.</p>
+        {user?.workspace?.permissions.includes("finance:manage") ? (
+          <Button asChild className="h-11 md:h-9">
+            <Link href="/financeiro/ajustes?secao=livros&novo=1">Criar livro</Link>
+          </Button>
+        ) : (
+          <p className="text-sm">Peça ao titular da conta.</p>
+        )}
+      </div>
+    );
+  }
   return <TransferFields {...props} books={books} other={other} />;
 }
 

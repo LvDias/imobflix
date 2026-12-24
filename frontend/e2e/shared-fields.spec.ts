@@ -50,7 +50,7 @@ for (const width of [360, 1280]) {
       await page.goto("/clientes");
       await expect(page.getByText("Você não tem permissão para ver esta página.")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Principal" });
-      await expect(nav.getByRole("link", { name: "Imóveis" })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Financeiro" })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Clientes" })).toHaveCount(0);
       await expect(nav.getByRole("link", { name: "Negócios" })).toHaveCount(0);
       await expectAccessible(page, width);

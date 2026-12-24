@@ -36,7 +36,7 @@ const places: FinancePlace[] = [
   { label: "Lançamentos", path: "/financeiro/lancamentos", icon: ReceiptText, inRow: "always" },
   { label: "Fluxo de caixa", path: "/financeiro/fluxo-de-caixa", icon: ChartLine, inRow: "wide" },
   { label: "Cartões", path: "/financeiro/cartoes", icon: CreditCard, inRow: "wide" },
-  { label: "Avisos", path: "/financeiro/avisos", icon: Bell, inRow: "always" },
+  { label: "Cobranças", path: "/financeiro/avisos", icon: Bell, inRow: "always" },
   { label: "Metas", path: "/financeiro/metas", icon: Target, inRow: "wide" },
   { label: "Dívidas", path: "/financeiro/dividas", icon: Banknote },
   { label: "Patrimônio", path: "/financeiro/patrimonio", icon: Landmark },
@@ -101,7 +101,7 @@ export function FinanceNav() {
               aria-label="Mais em Financeiro"
               className={cn(rowItemClass, "gap-1", inSheet.some(isOpen) && rowActiveClass)}
             >
-              <Ellipsis className="size-4" aria-hidden />
+              <Ellipsis className="size-4 max-md:hidden" aria-hidden />
               Mais
             </SheetTrigger>
             <SheetContent

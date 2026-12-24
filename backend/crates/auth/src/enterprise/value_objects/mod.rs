@@ -1,3 +1,4 @@
+mod account_limits;
 mod contact_address;
 mod device;
 mod disposable_domains;
@@ -13,6 +14,7 @@ mod rate_limit;
 mod role;
 mod workspace_kind;
 
+pub use account_limits::{AccountLimits, OwnedAccount, second_individual};
 pub use contact_address::{ContactAddress, ContactChannel};
 pub use device::Device;
 pub use disposable_domains::refuse_disposable;

@@ -40,6 +40,21 @@ const expectClosed = async () => {
 };
 
 describe("FormSheet", () => {
+  it("lets the keyboard scroll a sheet that is only read, without one more stop in a form", async () => {
+    const { unmount } = render(
+      <FormSheet title="Regra" open startsAtTitle readOnly onOpenChange={() => undefined}>
+        <p>Texto longo</p>
+      </FormSheet>,
+    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Regra" })).toHaveFocus());
+    await userEvent.tab();
+    expect(screen.getByRole("region", { name: "Regra" })).toHaveFocus();
+    unmount();
+    await openSheet();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveFocus();
+  });
+
   it("closes at once when nothing was typed", async () => {
     await openSheet();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));

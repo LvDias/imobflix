@@ -4,7 +4,25 @@ use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use super::{Limit, Limits, Member, MemberDirectory};
+use super::{Limit, Limits, Member, MemberDirectory, PasswordCheck};
+
+pub const PASSWORD: &str = "senha inventada";
+
+pub struct FakePasswordCheck;
+
+#[async_trait]
+impl PasswordCheck for FakePasswordCheck {
+    async fn check(&self, _: Uuid, password: &str, _: &str) -> Result<(), UseCaseError> {
+        if password == PASSWORD {
+            Ok(())
+        } else {
+            Err(UseCaseError::validation(
+                "current_password",
+                "Senha incorreta.",
+            ))
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct InMemoryLimits {
@@ -68,6 +86,10 @@ impl MemberDirectory for InMemoryMemberDirectory {
 
     async fn public_name(&self, _workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {
         Ok(self.public_name.clone())
+    }
+
+    async fn accepted_hold_days(&self, _: Uuid, _: Uuid) -> Result<Option<i64>, UseCaseError> {
+        Ok(Some(90))
     }
 }
 

@@ -392,7 +392,7 @@ async fn nothing_crosses_workspaces_books_accounts_or_people(pool: PgPool) {
     ] {
         let history = scene.repository.history(&stolen).await.unwrap();
         assert!(history.imported.is_empty() && history.entries.is_empty());
-        assert!(scene.repository.create(&stolen).await.is_err());
+        assert!(scene.repository.create(&stolen, NOW).await.is_err());
     }
     let elsewhere = StatementImport {
         account_id: Uuid::now_v7(),
@@ -490,6 +490,31 @@ async fn previews_expire_have_a_limit_and_only_they_are_deleted(pool: PgPool) {
     assert_eq!(scene.counts().await.2, i64::from(OPEN_PREVIEWS_MAX));
     scene.repository.clean_up(expiry).await.unwrap();
     assert_eq!(scene.counts().await, before);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_uploads_at_the_same_time_share_the_last_place(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let statement = scene.upload(&ofx(1)).await.statement;
+    for _ in 2..OPEN_PREVIEWS_MAX {
+        scene.upload(&ofx(1)).await;
+    }
+    let another = || StatementImport {
+        id: Uuid::now_v7(),
+        ..statement.clone()
+    };
+    let (first, second) = (another(), another());
+    let (first, second) = tokio::join!(
+        scene.repository.create(&first, NOW),
+        scene.repository.create(&second, NOW),
+    );
+    assert_ne!(first.is_ok(), second.is_ok());
+    let refused = first.and(second);
+    let Err(UseCaseError::DailyLimitReached { retry_after }) = refused else {
+        panic!("no limit");
+    };
+    assert_eq!(retry_after, Duration::hours(24));
+    assert_eq!(scene.counts().await.2, i64::from(OPEN_PREVIEWS_MAX));
 }
 
 #[sqlx::test(migrations = false)]

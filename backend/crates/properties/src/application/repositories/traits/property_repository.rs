@@ -1,0 +1,168 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::enterprise::entities::{PriceChange, Property};
+use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredProperty {
+    pub property: Property,
+    pub has_price_history: bool,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+pub struct PropertyChange {
+    pub kind: HistoryKind,
+    pub before: Property,
+    pub after: Property,
+    pub member_id: Uuid,
+    pub audit: OutboxEvent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropertySort {
+    Updated,
+    PriceAsc,
+    PriceDesc,
+    AreaAsc,
+    AreaDesc,
+}
+
+#[derive(Debug, Clone)]
+pub struct PropertyFilter {
+    pub text: Option<String>,
+    pub code_number: Option<i32>,
+    pub purpose: Option<PriceKind>,
+    pub statuses: Vec<Status>,
+    pub category: Option<Category>,
+    pub state: Option<String>,
+    pub city: Option<String>,
+    pub district: Option<String>,
+    pub price_from: Option<i64>,
+    pub price_to: Option<i64>,
+    pub bedrooms_from: Option<i16>,
+    pub sort: PropertySort,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovedProperty {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub city: String,
+    pub district: String,
+    pub removed_at: OffsetDateTime,
+    pub removed_by_member_id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatePlaces {
+    pub state: String,
+    pub city: String,
+    pub districts: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyAddress {
+    pub zip_code: String,
+    pub number: String,
+    pub complement: Option<String>,
+    pub block: Option<String>,
+    pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressMatch {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub district: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricedLine {
+    pub price: PriceChange,
+    pub changed_by_member_id: Uuid,
+    pub changed_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HistoryEvent {
+    Registered,
+    Updated(Vec<Section>),
+    PriceChanged(PriceChange),
+    StatusChanged { from: Status, to: Status },
+    Removed,
+    Restored,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryLine {
+    pub event: HistoryEvent,
+    pub changed_by_member_id: Uuid,
+    pub changed_at: OffsetDateTime,
+}
+
+#[async_trait]
+pub trait PropertyRepository: Send + Sync {
+    async fn register(
+        &self,
+        property: &Property,
+        action_id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<Uuid, UseCaseError>;
+
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<StoredProperty>, UseCaseError>;
+
+    async fn find_removed(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Property>, UseCaseError>;
+
+    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError>;
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        filter: &PropertyFilter,
+        page: PageRequest,
+    ) -> Result<(Vec<StoredProperty>, u64), UseCaseError>;
+
+    async fn list_removed(
+        &self,
+        workspace_id: Uuid,
+        only_registered_by: Option<Uuid>,
+        page: PageRequest,
+    ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError>;
+
+    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError>;
+
+    async fn list_matches(
+        &self,
+        workspace_id: Uuid,
+        address: &PropertyAddress,
+        except_id: Option<Uuid>,
+    ) -> Result<Vec<AddressMatch>, UseCaseError>;
+
+    async fn list_price_changes(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<PricedLine>, u64), UseCaseError>;
+
+    async fn list_history(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<HistoryLine>, u64), UseCaseError>;
+}

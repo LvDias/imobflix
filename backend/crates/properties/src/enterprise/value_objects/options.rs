@@ -1,0 +1,155 @@
+macro_rules! options {
+    ($name:ident { $($variant:ident = $value:literal),+ $(,)? }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $($variant),+
+        }
+
+        impl $name {
+            pub const ALL: &[Self] = &[$(Self::$variant),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $value),+
+                }
+            }
+
+            pub fn parse(value: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|option| option.as_str() == value)
+            }
+        }
+    };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AreaUnit {
+    SquareMeter,
+    Hectare,
+}
+
+options!(Purpose { Sale = "sale", Rent = "rent", SaleAndRent = "sale_and_rent" });
+options!(Status {
+    Available = "available",
+    Reserved = "reserved",
+    Sold = "sold",
+    Rented = "rented",
+    OffMarket = "off_market",
+});
+options!(Category {
+    Apartment = "apartment",
+    Studio = "studio",
+    Flat = "flat",
+    Loft = "loft",
+    Penthouse = "penthouse",
+    House = "house",
+    Townhouse = "townhouse",
+    CondominiumHouse = "condominium_house",
+    Office = "office",
+    Store = "store",
+    FloorSlab = "floor_slab",
+    CommercialPoint = "commercial_point",
+    Lot = "lot",
+    Land = "land",
+    Smallholding = "smallholding",
+    CountryPlace = "country_place",
+    Farm = "farm",
+});
+options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
+options!(Guarantee {
+    Deposit = "deposit",
+    Guarantor = "guarantor",
+    RentInsurance = "rent_insurance",
+    CapitalizationBond = "capitalization_bond",
+    InvestmentFundShares = "investment_fund_shares",
+});
+options!(PriceKind { Sale = "sale", Rent = "rent" });
+options!(HistoryKind {
+    Registered = "registered",
+    Updated = "updated",
+    StatusChanged = "status_changed",
+    Removed = "removed",
+    Restored = "restored",
+});
+options!(Section {
+    PurposeAndTitle = "purpose_and_title",
+    Prices = "prices",
+    Features = "features",
+    Location = "location",
+    Description = "description",
+    PrivateNotes = "private_notes",
+});
+
+impl Purpose {
+    pub fn has_sale(self) -> bool {
+        self != Self::Rent
+    }
+
+    pub fn has_rent(self) -> bool {
+        self != Self::Sale
+    }
+}
+
+impl Status {
+    pub fn fits(self, purpose: Purpose) -> bool {
+        match self {
+            Self::Sold => purpose.has_sale(),
+            Self::Rented => purpose.has_rent(),
+            Self::Available | Self::Reserved | Self::OffMarket => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Family {
+    Apartment,
+    House,
+    Commercial,
+    Land,
+    Rural,
+}
+
+impl Category {
+    pub(super) fn family(self) -> Family {
+        match self {
+            Self::Apartment | Self::Studio | Self::Flat | Self::Loft | Self::Penthouse => {
+                Family::Apartment
+            }
+            Self::House | Self::Townhouse | Self::CondominiumHouse => Family::House,
+            Self::Office | Self::Store | Self::FloorSlab | Self::CommercialPoint => {
+                Family::Commercial
+            }
+            Self::Lot | Self::Land => Family::Land,
+            Self::Smallholding | Self::CountryPlace | Self::Farm => Family::Rural,
+        }
+    }
+
+    pub fn total_area_unit(self) -> AreaUnit {
+        if self.family() == Family::Rural {
+            AreaUnit::Hectare
+        } else {
+            AreaUnit::SquareMeter
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Apartment => "Apartamento",
+            Self::Studio => "Studio",
+            Self::Flat => "Flat",
+            Self::Loft => "Loft",
+            Self::Penthouse => "Cobertura",
+            Self::House => "Casa",
+            Self::Townhouse => "Sobrado",
+            Self::CondominiumHouse => "Casa em condomínio",
+            Self::Office => "Sala",
+            Self::Store => "Loja",
+            Self::FloorSlab => "Laje",
+            Self::CommercialPoint => "Ponto comercial",
+            Self::Lot => "Lote",
+            Self::Land => "Terreno",
+            Self::Smallholding => "Chácara",
+            Self::CountryPlace => "Sítio",
+            Self::Farm => "Fazenda",
+        }
+    }
+}

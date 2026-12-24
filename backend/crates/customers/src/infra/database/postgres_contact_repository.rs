@@ -6,6 +6,8 @@ use sqlx::{PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
 
+use super::erasure::refuse_open_erasure;
+use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
@@ -223,6 +225,13 @@ impl ContactRepository for PostgresContactRepository {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
+        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+            return Err(UseCaseError::Refused(
+                "Este cliente foi trazido por outra pessoa. Só ela pode remover.".into(),
+            ));
+        }
+        // One that waits for the 5 years is applied to a removed customer too.
+        refuse_open_erasure(&mut tx, workspace_id, &[id], false).await?;
         let in_use: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM customers.deal_parties p \
                  JOIN customers.deals d ON d.workspace_id = p.workspace_id AND d.id = p.deal_id \
@@ -245,6 +254,8 @@ impl ContactRepository for PostgresContactRepository {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        let audit =
+            ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

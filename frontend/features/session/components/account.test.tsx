@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { newAccountsFor } from "@/components/shared/account-kind";
 import { AccountSwitcher } from "@/components/shared/account-switcher";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
@@ -53,13 +54,61 @@ const press = async (name: string | RegExp) => userEvent.click(await screen.find
 
 describe("switcher", () => {
   it("only names the account of who has one", () => {
-    wrap(<AccountSwitcher accounts={[a]} activeId={a.id} side="left" />);
+    wrap(<AccountSwitcher creatable={[]} accounts={[a]} activeId={a.id} side="left" />);
     expect(screen.getByText("Conta A").closest("p")).toHaveTextContent("Conta ativa: Conta A Conta individual");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("offers new accounts also to who has a single one", async () => {
+    wrap(<AccountSwitcher accounts={[a]} activeId={a.id} creatable={["agency"]} side="left" />);
+    await press("Conta ativa: Conta A, Conta individual. Ver suas contas");
+    expect(screen.getByRole("dialog", { name: "Suas contas" })).not.toHaveAccessibleDescription();
+    await press("Criar imobiliária");
+    expect(leavePage).toHaveBeenCalledWith("/criar-conta?tipo=imobiliaria");
+  });
+
+  it("asks once before leaving typed text for a new account", async () => {
+    wrap(
+      <>
+        <AccountSwitcher accounts={[a, b]} activeId={a.id} creatable={["individual"]} side="left" />
+        <main>
+          <form>
+            <textarea aria-label="Descrição" />
+          </form>
+        </main>
+      </>,
+    );
+    await userEvent.type(screen.getByLabelText("Descrição"), "Texto");
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    await press("Criar conta individual");
+    const question = await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    expect(question).toHaveTextContent("Ao sair desta página, o que não foi salvo se perde.");
+    expect(leavePage).not.toHaveBeenCalled();
+    await press("Descartar e sair");
+    expect(leavePage).toHaveBeenCalledWith("/criar-conta?tipo=individual");
+    expect(switched).toEqual([]);
+  });
+
+  it.each([
+    [[a], true, ["agency"]],
+    [[a], false, []],
+    [[b], false, ["individual"]],
+    [[{ ...a, role: "assistant" as const }, b], true, ["agency", "individual"]],
+  ])("knows what each person may create (%#)", (workspaces, agency_creation_enabled, kinds) => {
+    const person = {
+      id: "ana",
+      name: "Ana",
+      email: "",
+      phone: "",
+      workspaces,
+      agency_creation_enabled,
+      properties_enabled: false,
+    };
+    expect(newAccountsFor(person)).toEqual(kinds);
+  });
+
   it("switches to the chosen account, and closes on the current one", async () => {
-    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    wrap(<AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />);
     await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
     await press(/^Conta A/);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -75,7 +124,7 @@ describe("switcher", () => {
     [404, "Não foi possível abrir esta conta."],
   ])("says why it did not switch after %i, and can try again", async (refusal, text) => {
     status = refusal;
-    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    wrap(<AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />);
     await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
     await press(rowB);
     expect((await screen.findByText(text)).closest("[tabindex]")).toHaveFocus();
@@ -88,7 +137,7 @@ describe("switcher", () => {
   it("asks before discarding what was typed in the page", async () => {
     wrap(
       <>
-        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />
         <main>
           <form>
             <textarea aria-label="Descrição" />
@@ -125,7 +174,7 @@ describe("switcher", () => {
     }
     wrap(
       <>
-        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />
         <Opening />
       </>,
     );
@@ -141,7 +190,7 @@ describe("switcher", () => {
   it("asks when saved text was erased, and not when the typing was undone", async () => {
     wrap(
       <>
-        <AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />
+        <AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />
         <main>
           <form>
             <input aria-label="Descrição" defaultValue="Salva" />
@@ -180,7 +229,7 @@ describe("switcher", () => {
       const { data } = useCurrentUser();
       return (
         <>
-          {data && <AccountSwitcher accounts={data.workspaces!} activeId={a.id} side="left" />}
+          {data && <AccountSwitcher creatable={[]} accounts={data.workspaces!} activeId={a.id} side="left" />}
           <main id="conteudo" tabIndex={-1} />
         </>
       );
@@ -197,7 +246,7 @@ describe("switcher", () => {
   });
 
   it("tells accounts with the same name apart by kind and role", async () => {
-    wrap(<AccountSwitcher accounts={[a, { ...b, name: a.name }]} activeId={a.id} side="left" />);
+    wrap(<AccountSwitcher creatable={[]} accounts={[a, { ...b, name: a.name }]} activeId={a.id} side="left" />);
     await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
     await press("Conta A Imobiliária · Administrador");
     await waitFor(() => expect(switched).toEqual([{ workspace_id: "conta-b" }]));
@@ -206,7 +255,7 @@ describe("switcher", () => {
   it("asks when the page holds the browser from closing", async () => {
     const hold = (event: Event) => event.preventDefault();
     window.addEventListener("beforeunload", hold);
-    wrap(<AccountSwitcher accounts={[a, b]} activeId={a.id} side="left" />);
+    wrap(<AccountSwitcher creatable={[]} accounts={[a, b]} activeId={a.id} side="left" />);
     await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
     await press(rowB);
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
@@ -333,6 +382,27 @@ describe("the link of the daily e-mail", () => {
     openGuard(null);
     await press(rowB);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?livro=x"));
+  });
+
+  it.each([
+    ["an individual account", "/clientes/avisos", a, b, true],
+    ["another agency", "/clientes/avisos", b, a, false],
+    ["an individual account", "/clientes/apagamentos", a, b, true],
+  ])("goes to the start page when staying in %s from %s", async (_, path, active, linked, leaves) => {
+    window.history.replaceState(null, "", `${path}?conta=${linked.id}`);
+    openGuard(active.id);
+    await screen.findByRole("alertdialog");
+    await press("Ficar na conta atual");
+    await waitFor(() => expect(address()).toBe(path));
+    expect(vi.mocked(leavePage).mock.calls).toEqual(leaves ? [["/"]] : []);
+    expect(switched).toEqual([]);
+  });
+
+  it("of the notices opens its account at the same page", async () => {
+    window.history.replaceState(null, "", `/clientes/avisos?conta=${b.id}`);
+    openGuard(a.id);
+    await press("Abrir a conta");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/clientes/avisos"));
   });
 
   it("is malformed when repeated", async () => {
